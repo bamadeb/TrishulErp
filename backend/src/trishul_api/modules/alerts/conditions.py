@@ -426,6 +426,46 @@ def coverage_expiry(db: Session, scope: Scope, params: dict[str, Any], now: date
     return found
 
 
+def reorder_due(db: Session, scope: Scope, params: dict[str, Any], now: datetime) -> list[Candidate]:
+    """Stock items of the company at or below their reorder level (stock and orders of the rule's branch, if set)."""
+    # Imported here: inventory is a heavier module than the alert engine needs for every other type.
+    from trishul_api.db.models import Branch, Location, PurchaseOrder
+    from trishul_api.modules.inv.planning_service import reorder_statement
+
+    company_branches = select(Branch.id).where(Branch.company_id == scope.company_id)
+    location_filter = Location.branch_id.in_(company_branches)
+    po_filter = PurchaseOrder.company_id == scope.company_id
+    if scope.branch_id is not None:
+        location_filter = Location.branch_id == scope.branch_id
+        po_filter = po_filter & (PurchaseOrder.branch_id == scope.branch_id)
+    item_filter = Item.company_id == scope.company_id
+    if scope.principal_id is not None:
+        item_filter = item_filter & (Item.principal_id == scope.principal_id)
+    statement = reorder_statement(
+        location_filter=location_filter, po_filter=po_filter, item_filter=item_filter, at=now
+    ).order_by(Item.id)
+    return [
+        Candidate(
+            entity_type="core.item",
+            entity_id=row.item_id,
+            dedupe_key=f"core.item:{row.item_id}:reorder",
+            company_id=scope.company_id,
+            principal_id=row.principal_id,
+            branch_id=scope.branch_id,
+            title=f"Reorder {row.item_code}",
+            message=f"{row.item_code} {row.item_description}: {_n(row.qty_available)} available and "
+            f"{_n(row.qty_on_order)} on order, reorder level {_n(row.reorder_level)}. "
+            f"Suggested order: {_n(row.suggested_qty)} {row.uom_code}.",
+        )
+        for row in db.execute(statement)
+    ]
+
+
+def _n(value: Any) -> str:
+    text = format(value, "f")
+    return text.rstrip("0").rstrip(".") if "." in text else text
+
+
 # ------------------------------------------------------------------ dispatch
 
 _SCHEDULED = {
@@ -434,6 +474,7 @@ _SCHEDULED = {
     "SVC_STATUS_STALE": status_stale,
     "SVC_AWAITING_PARTS": awaiting_parts,
     "MACHINE_COVERAGE_EXPIRY": coverage_expiry,
+    "INV_REORDER": reorder_due,
 }
 
 

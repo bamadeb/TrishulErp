@@ -47753,6 +47753,2834 @@
         }
       }
     },
+    "/inv/stock-issues": {
+      "get": {
+        "tags": [
+          "stock-issues"
+        ],
+        "summary": "Stock issues, newest first",
+        "operationId": "list_stock_issues",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 20,
+              "title": "Pagesize"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Field name; prefix with '-' for descending.",
+              "title": "Sort"
+            },
+            "description": "Field name; prefix with '-' for descending."
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "Draft",
+                    "Issued",
+                    "Dispatched",
+                    "Delivered",
+                    "Cancelled"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "issueType",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "Service",
+                    "Internal",
+                    "Sample"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Issuetype"
+            }
+          },
+          {
+            "name": "locationId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Locationid"
+            }
+          },
+          {
+            "name": "serviceCallId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Servicecallid"
+            }
+          },
+          {
+            "name": "fromDate",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fromdate"
+            }
+          },
+          {
+            "name": "toDate",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Todate"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_IssueListItem_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "stock-issues"
+        ],
+        "summary": "Issue parts to an engineer, service call or internal use; the stock goes out at once",
+        "operationId": "create_stock_issue",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssueCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/inv/stock-issues/{issueId}": {
+      "get": {
+        "tags": [
+          "stock-issues"
+        ],
+        "summary": "One stock issue",
+        "operationId": "get_stock_issue",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "issueId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Issueid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/inv/stock-issues/{issueId}/dispatch": {
+      "post": {
+        "tags": [
+          "stock-issues"
+        ],
+        "summary": "Record how the parts left (engineer carry, courier, transport)",
+        "operationId": "dispatch_stock_issue",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "issueId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Issueid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssueDispatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/inv/stock-issues/{issueId}/deliver": {
+      "post": {
+        "tags": [
+          "stock-issues"
+        ],
+        "summary": "Record that the parts reached the site (proof of delivery)",
+        "operationId": "deliver_stock_issue",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "issueId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Issueid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssueDeliver"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/inv/stock-issues/{issueId}/cancel": {
+      "post": {
+        "tags": [
+          "stock-issues"
+        ],
+        "summary": "Cancel an issue: the same batches and serial numbers go back where they came from",
+        "operationId": "cancel_stock_issue",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "issueId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Issueid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssueCancel"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/inv/service-calls/{serviceCallId}/issue-context": {
+      "get": {
+        "tags": [
+          "stock-issues"
+        ],
+        "summary": "A service call's engineers, customer sites and open part requests, for the issue form",
+        "operationId": "get_issue_context",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "serviceCallId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Servicecallid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueContext"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/inv/defective-returns": {
+      "get": {
+        "tags": [
+          "stock-issues"
+        ],
+        "summary": "Defective parts received back, newest first",
+        "operationId": "list_defective_returns",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 20,
+              "title": "Pagesize"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Field name; prefix with '-' for descending.",
+              "title": "Sort"
+            },
+            "description": "Field name; prefix with '-' for descending."
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          },
+          {
+            "name": "disposition",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "Return to OEM",
+                    "Scrap",
+                    "Repair",
+                    "Pending"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Disposition"
+            }
+          },
+          {
+            "name": "locationId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Locationid"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Itemid"
+            }
+          },
+          {
+            "name": "serviceCallId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Servicecallid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_DefectiveOut_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "stock-issues"
+        ],
+        "summary": "Receive a defective part from the field (kept apart from saleable stock)",
+        "operationId": "create_defective_return",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DefectiveCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefectiveOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/inv/defective-returns/{returnId}": {
+      "get": {
+        "tags": [
+          "stock-issues"
+        ],
+        "summary": "One defective return",
+        "operationId": "get_defective_return",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "returnId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Returnid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefectiveOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/inv/defective-returns/{returnId}/decide": {
+      "post": {
+        "tags": [
+          "stock-issues"
+        ],
+        "summary": "Decide what happens to a defective part: return to OEM, scrap or repair",
+        "operationId": "decide_defective_return",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "returnId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Returnid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DefectiveDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefectiveOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/inv/movement-classes": {
+      "get": {
+        "tags": [
+          "stock-planning"
+        ],
+        "summary": "Movement classes (fast, slow, non-moving) with their thresholds and item counts",
+        "operationId": "list_movement_classes",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MovementClassOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Movement Classes"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/inv/movement-classes/{classId}": {
+      "put": {
+        "tags": [
+          "stock-planning"
+        ],
+        "summary": "Change a movement class's threshold (issues in 12 months)",
+        "operationId": "update_movement_class",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "classId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Classid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovementClassUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovementClassOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another user changed the record since it was loaded; reload and retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "The If-Match header with the record's rowVersion is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/inv/movement-classifications": {
+      "post": {
+        "tags": [
+          "stock-planning"
+        ],
+        "summary": "Classify every stock item by its sales and issues in the last 12 months",
+        "operationId": "create_movement_classification",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClassificationCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClassificationResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/inv/movement-analysis": {
+      "get": {
+        "tags": [
+          "stock-planning"
+        ],
+        "summary": "Stock items with their class, sales and issues in 12 months, and stock held",
+        "operationId": "list_movement_analysis",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 20,
+              "title": "Pagesize"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Field name; prefix with '-' for descending.",
+              "title": "Sort"
+            },
+            "description": "Field name; prefix with '-' for descending."
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          },
+          {
+            "name": "classCode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 5
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Classcode"
+            }
+          },
+          {
+            "name": "categoryId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Categoryid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_MovementAnalysisRow_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/inv/reorder": {
+      "get": {
+        "tags": [
+          "stock-planning"
+        ],
+        "summary": "Items at or below their reorder level, counting reserved stock and open purchase orders",
+        "operationId": "list_reorder",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 20,
+              "title": "Pagesize"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Field name; prefix with '-' for descending.",
+              "title": "Sort"
+            },
+            "description": "Field name; prefix with '-' for descending."
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          },
+          {
+            "name": "branchId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Count only stock and orders of this branch.",
+              "title": "Branchid"
+            },
+            "description": "Count only stock and orders of this branch."
+          },
+          {
+            "name": "categoryId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Categoryid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ReorderRow_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/inv/reorder-orders": {
+      "post": {
+        "tags": [
+          "stock-planning"
+        ],
+        "summary": "Put items to reorder on a new draft purchase order for one supplier",
+        "operationId": "create_reorder_order",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReorderOrderCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReorderOrderOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/inv/reservations": {
+      "get": {
+        "tags": [
+          "reservations"
+        ],
+        "summary": "Stock reservations, newest first",
+        "operationId": "list_reservations",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 20,
+              "title": "Pagesize"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Field name; prefix with '-' for descending.",
+              "title": "Sort"
+            },
+            "description": "Field name; prefix with '-' for descending."
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 60
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Item code, order number or call number.",
+              "title": "Search"
+            },
+            "description": "Item code, order number or call number."
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "Active",
+                    "Expired",
+                    "Consumed",
+                    "Released"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Itemid"
+            }
+          },
+          {
+            "name": "locationId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Locationid"
+            }
+          },
+          {
+            "name": "salesOrderId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Salesorderid"
+            }
+          },
+          {
+            "name": "serviceCallId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Servicecallid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ReservationOut_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "reservations"
+        ],
+        "summary": "Reserve free stock at a location for a sales order or service call",
+        "operationId": "create_reservation",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReservationCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReservationOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/inv/reservations/{reservationId}": {
+      "get": {
+        "tags": [
+          "reservations"
+        ],
+        "summary": "One reservation",
+        "operationId": "get_reservation",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "reservationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Reservationid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReservationOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/inv/reservations/{reservationId}/release": {
+      "post": {
+        "tags": [
+          "reservations"
+        ],
+        "summary": "Give the rest of a reservation back to free stock",
+        "operationId": "release_reservation",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "reservationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Reservationid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReservationRelease"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReservationOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/inv/reservation-owners": {
+      "get": {
+        "tags": [
+          "reservations"
+        ],
+        "summary": "Open sales orders and service calls stock can be reserved for, by number or customer",
+        "operationId": "list_reservation_owners",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 60
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReservationOwner"
+                  },
+                  "title": "Response List Reservation Owners"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/inv/items/{itemId}/availability": {
+      "get": {
+        "tags": [
+          "reservations"
+        ],
+        "summary": "An item's on-hand, blocked, reserved and free quantity at each of your locations",
+        "operationId": "list_item_availability",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Itemid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LocationAvailability"
+                  },
+                  "title": "Response List Item Availability"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/inv/serials": {
+      "get": {
+        "tags": [
+          "reservations"
+        ],
+        "summary": "Serial numbers of serialized items: where each one is",
+        "operationId": "list_serials",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 20,
+              "title": "Pagesize"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Field name; prefix with '-' for descending.",
+              "title": "Sort"
+            },
+            "description": "Field name; prefix with '-' for descending."
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 60
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Serial number or item code.",
+              "title": "Search"
+            },
+            "description": "Serial number or item code."
+          },
+          {
+            "name": "itemId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Itemid"
+            }
+          },
+          {
+            "name": "locationId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Locationid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "In stock",
+                    "Reserved",
+                    "Issued",
+                    "Sold",
+                    "Returned",
+                    "Scrapped"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_SerialOut_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/inv/serials/{serialId}": {
+      "get": {
+        "tags": [
+          "reservations"
+        ],
+        "summary": "One serial number with every movement it made",
+        "operationId": "get_serial",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "serialId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Serialid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SerialDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/inv/stock": {
       "get": {
         "tags": [
@@ -49061,6 +51889,94 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TransferDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/inv/transfers/{transferId}/challan": {
+      "get": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "The delivery challan of a transfer between branches, for printing",
+        "operationId": "get_transfer_challan",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "transferId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Transferid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryChallan"
                 }
               }
             }
@@ -59840,6 +62756,38 @@
               }
             ],
             "title": "Remarks"
+          },
+          "serialNumbers": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serialnumbers",
+            "description": "Serialized items: one serial number per unit added (an increase)."
+          },
+          "serialIds": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array",
+                "maxItems": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serialids",
+            "description": "Serialized items: the units removed (a decrease); empty = the oldest in stock."
           }
         },
         "additionalProperties": false,
@@ -68822,6 +71770,170 @@
         "title": "CategoryUpdate",
         "description": "Only the fields sent are changed; send parentCategoryId null to make it a top category."
       },
+      "ChallanLine": {
+        "properties": {
+          "lineNo": {
+            "type": "integer",
+            "title": "Lineno"
+          },
+          "itemCode": {
+            "type": "string",
+            "title": "Itemcode"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "hsnCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hsncode"
+          },
+          "uomCode": {
+            "type": "string",
+            "title": "Uomcode"
+          },
+          "quantity": {
+            "type": "string",
+            "title": "Quantity"
+          },
+          "unitValue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unitvalue"
+          },
+          "taxableValue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taxablevalue"
+          }
+        },
+        "type": "object",
+        "required": [
+          "lineNo",
+          "itemCode",
+          "description",
+          "hsnCode",
+          "uomCode",
+          "quantity",
+          "unitValue",
+          "taxableValue"
+        ],
+        "title": "ChallanLine"
+      },
+      "ChallanParty": {
+        "properties": {
+          "companyName": {
+            "type": "string",
+            "title": "Companyname"
+          },
+          "branchName": {
+            "type": "string",
+            "title": "Branchname"
+          },
+          "locationName": {
+            "type": "string",
+            "title": "Locationname"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "pincode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pincode"
+          },
+          "stateName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Statename"
+          },
+          "stateCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Statecode"
+          },
+          "gstin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gstin"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          }
+        },
+        "type": "object",
+        "required": [
+          "companyName",
+          "branchName",
+          "locationName",
+          "address",
+          "pincode",
+          "stateName",
+          "stateCode",
+          "gstin",
+          "phone"
+        ],
+        "title": "ChallanParty"
+      },
       "ChallengeOut": {
         "properties": {
           "nonce": {
@@ -69460,6 +72572,49 @@
           "items"
         ],
         "title": "ChecklistTemplateUpdate"
+      },
+      "ClassificationCreate": {
+        "properties": {
+          "lookbackDays": {
+            "type": "integer",
+            "maximum": 730.0,
+            "minimum": 30.0,
+            "title": "Lookbackdays",
+            "description": "Sales and issues counted over this many days.",
+            "default": 365
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ClassificationCreate"
+      },
+      "ClassificationResult": {
+        "properties": {
+          "classifiedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Classifiedat"
+          },
+          "items": {
+            "type": "integer",
+            "title": "Items"
+          },
+          "byClass": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Byclass",
+            "description": "Items per class code."
+          }
+        },
+        "type": "object",
+        "required": [
+          "classifiedAt",
+          "items",
+          "byClass"
+        ],
+        "title": "ClassificationResult"
       },
       "CompOffAuthorizationItem": {
         "properties": {
@@ -75094,6 +78249,411 @@
         "title": "DashboardVisit",
         "description": "A service call with a planned visit (not yet started): its earliest planned day and who is planned."
       },
+      "DefectiveCreate": {
+        "properties": {
+          "receivedLocationId": {
+            "type": "integer",
+            "title": "Receivedlocationid",
+            "description": "Where the part is received (kept apart from saleable stock)."
+          },
+          "itemId": {
+            "type": "integer",
+            "title": "Itemid"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "serialId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serialid",
+            "description": "The serial number returned (serialized items)."
+          },
+          "serviceCallId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Servicecallid"
+          },
+          "stockIssueId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stockissueid",
+            "description": "The issue the replacement went out on."
+          },
+          "returnedByEmployeeId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Returnedbyemployeeid"
+          },
+          "faultDescription": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Faultdescription"
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          },
+          "receivedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receivedat",
+            "description": "Default now."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "receivedLocationId",
+          "itemId",
+          "quantity"
+        ],
+        "title": "DefectiveCreate"
+      },
+      "DefectiveDecision": {
+        "properties": {
+          "disposition": {
+            "type": "string",
+            "enum": [
+              "Return to OEM",
+              "Scrap",
+              "Repair",
+              "Pending"
+            ],
+            "title": "Disposition"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference",
+            "description": "RMA, docket or scrap note number."
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "disposition"
+        ],
+        "title": "DefectiveDecision"
+      },
+      "DefectiveOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "returnNo": {
+            "type": "string",
+            "title": "Returnno"
+          },
+          "receivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Receivedat"
+          },
+          "receivedLocationId": {
+            "type": "integer",
+            "title": "Receivedlocationid"
+          },
+          "receivedLocationName": {
+            "type": "string",
+            "title": "Receivedlocationname"
+          },
+          "branchName": {
+            "type": "string",
+            "title": "Branchname"
+          },
+          "itemId": {
+            "type": "integer",
+            "title": "Itemid"
+          },
+          "itemCode": {
+            "type": "string",
+            "title": "Itemcode"
+          },
+          "itemDescription": {
+            "type": "string",
+            "title": "Itemdescription"
+          },
+          "uomCode": {
+            "type": "string",
+            "title": "Uomcode"
+          },
+          "quantity": {
+            "type": "string",
+            "title": "Quantity"
+          },
+          "serialId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serialid"
+          },
+          "serialNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serialno"
+          },
+          "serviceCallId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Servicecallid"
+          },
+          "callNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Callno"
+          },
+          "stockIssueId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stockissueid"
+          },
+          "issueNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issueno"
+          },
+          "returnedByName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Returnedbyname"
+          },
+          "faultDescription": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Faultdescription"
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          },
+          "disposition": {
+            "type": "string",
+            "enum": [
+              "Return to OEM",
+              "Scrap",
+              "Repair",
+              "Pending"
+            ],
+            "title": "Disposition"
+          },
+          "dispositionReference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dispositionreference"
+          },
+          "dispositionNote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dispositionnote"
+          },
+          "dispositionAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dispositionat"
+          },
+          "dispositionBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dispositionby"
+          },
+          "createdBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Createdby"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "returnNo",
+          "receivedAt",
+          "receivedLocationId",
+          "receivedLocationName",
+          "branchName",
+          "itemId",
+          "itemCode",
+          "itemDescription",
+          "uomCode",
+          "quantity",
+          "serialId",
+          "serialNo",
+          "serviceCallId",
+          "callNo",
+          "stockIssueId",
+          "issueNo",
+          "returnedByName",
+          "faultDescription",
+          "remarks",
+          "disposition",
+          "dispositionReference",
+          "dispositionNote",
+          "dispositionAt",
+          "dispositionBy",
+          "createdBy"
+        ],
+        "title": "DefectiveOut"
+      },
       "DeliveryBatch": {
         "properties": {
           "lotNo": {
@@ -75150,6 +78710,103 @@
           "reason"
         ],
         "title": "DeliveryCancel"
+      },
+      "DeliveryChallan": {
+        "properties": {
+          "transferId": {
+            "type": "integer",
+            "title": "Transferid"
+          },
+          "transferNo": {
+            "type": "string",
+            "title": "Transferno"
+          },
+          "deliveryChallanNo": {
+            "type": "string",
+            "title": "Deliverychallanno"
+          },
+          "challanDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Challandate"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "consignor": {
+            "$ref": "#/components/schemas/ChallanParty"
+          },
+          "consignee": {
+            "$ref": "#/components/schemas/ChallanParty"
+          },
+          "vehicleNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vehicleno"
+          },
+          "transporterName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transportername"
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ChallanLine"
+            },
+            "type": "array",
+            "title": "Lines"
+          },
+          "totalQty": {
+            "type": "string",
+            "title": "Totalqty"
+          },
+          "totalValue": {
+            "type": "string",
+            "title": "Totalvalue"
+          }
+        },
+        "type": "object",
+        "required": [
+          "transferId",
+          "transferNo",
+          "deliveryChallanNo",
+          "challanDate",
+          "reason",
+          "consignor",
+          "consignee",
+          "vehicleNo",
+          "transporterName",
+          "remarks",
+          "lines",
+          "totalQty",
+          "totalValue"
+        ],
+        "title": "DeliveryChallan",
+        "description": "A delivery challan for stock moved between branches (no sale: goods sent for stock transfer)."
       },
       "DeliveryConfirm": {
         "properties": {
@@ -82207,6 +85864,22 @@
             ],
             "title": "Purchaseorderlineid",
             "description": "The order line this receives against."
+          },
+          "serialNumbers": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serialnumbers",
+            "description": "Serialized items: one serial number per stock unit accepted."
           }
         },
         "additionalProperties": false,
@@ -84169,6 +87842,981 @@
         ],
         "title": "InvoiceListItem"
       },
+      "IssueCancel": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 3,
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "IssueCancel"
+      },
+      "IssueContext": {
+        "properties": {
+          "serviceCallId": {
+            "type": "integer",
+            "title": "Servicecallid"
+          },
+          "callNo": {
+            "type": "string",
+            "title": "Callno"
+          },
+          "callStatus": {
+            "type": "string",
+            "title": "Callstatus"
+          },
+          "customerName": {
+            "type": "string",
+            "title": "Customername"
+          },
+          "principalId": {
+            "type": "integer",
+            "title": "Principalid"
+          },
+          "branchId": {
+            "type": "integer",
+            "title": "Branchid"
+          },
+          "engineers": {
+            "items": {
+              "$ref": "#/components/schemas/IssueEngineer"
+            },
+            "type": "array",
+            "title": "Engineers"
+          },
+          "sites": {
+            "items": {
+              "$ref": "#/components/schemas/IssueSite"
+            },
+            "type": "array",
+            "title": "Sites"
+          },
+          "partRequests": {
+            "items": {
+              "$ref": "#/components/schemas/IssuePartRequest"
+            },
+            "type": "array",
+            "title": "Partrequests"
+          }
+        },
+        "type": "object",
+        "required": [
+          "serviceCallId",
+          "callNo",
+          "callStatus",
+          "customerName",
+          "principalId",
+          "branchId",
+          "engineers",
+          "sites",
+          "partRequests"
+        ],
+        "title": "IssueContext",
+        "description": "What an issue form needs to know about a service call."
+      },
+      "IssueCreate": {
+        "properties": {
+          "fromLocationId": {
+            "type": "integer",
+            "title": "Fromlocationid"
+          },
+          "issueType": {
+            "type": "string",
+            "enum": [
+              "Service",
+              "Internal",
+              "Sample"
+            ],
+            "title": "Issuetype",
+            "default": "Service"
+          },
+          "serviceCallId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Servicecallid",
+            "description": "Required for a Service issue."
+          },
+          "issuedToEmployeeId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issuedtoemployeeid",
+            "description": "The engineer the parts are handed to."
+          },
+          "issueDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issuedate",
+            "description": "Default today."
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/IssueLineIn"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Lines"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "fromLocationId",
+          "lines"
+        ],
+        "title": "IssueCreate"
+      },
+      "IssueDeliver": {
+        "properties": {
+          "deliveredToSiteId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deliveredtositeid",
+            "description": "The customer's site it reached."
+          },
+          "receivedByName": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receivedbyname"
+          },
+          "deliveredAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deliveredat",
+            "description": "Default now."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "IssueDeliver"
+      },
+      "IssueDetail": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "issueNo": {
+            "type": "string",
+            "title": "Issueno"
+          },
+          "issueDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Issuedate"
+          },
+          "issueType": {
+            "type": "string",
+            "enum": [
+              "Service",
+              "Internal",
+              "Sample"
+            ],
+            "title": "Issuetype"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Draft",
+              "Issued",
+              "Dispatched",
+              "Delivered",
+              "Cancelled"
+            ],
+            "title": "Status"
+          },
+          "fromLocationId": {
+            "type": "integer",
+            "title": "Fromlocationid"
+          },
+          "fromLocationName": {
+            "type": "string",
+            "title": "Fromlocationname"
+          },
+          "branchName": {
+            "type": "string",
+            "title": "Branchname"
+          },
+          "serviceCallId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Servicecallid"
+          },
+          "callNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Callno"
+          },
+          "customerName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customername"
+          },
+          "issuedToName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issuedtoname"
+          },
+          "lineCount": {
+            "type": "integer",
+            "title": "Linecount"
+          },
+          "totalQty": {
+            "type": "string",
+            "title": "Totalqty"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "issuedToEmployeeId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issuedtoemployeeid"
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          },
+          "dispatchMode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "Engineer carry",
+                  "Hand delivery",
+                  "Courier",
+                  "Transport"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dispatchmode"
+          },
+          "courierName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Couriername"
+          },
+          "docketNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Docketno"
+          },
+          "dispatchedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dispatchedat"
+          },
+          "deliveredAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deliveredat"
+          },
+          "deliveredToSiteId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deliveredtositeid"
+          },
+          "deliveredToSiteName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deliveredtositename"
+          },
+          "receivedByName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receivedbyname"
+          },
+          "cancelledAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelledat"
+          },
+          "cancelReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelreason"
+          },
+          "createdBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Createdby"
+          },
+          "totalValue": {
+            "type": "string",
+            "title": "Totalvalue"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/IssueLineOut"
+            },
+            "type": "array",
+            "title": "Lines"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "issueNo",
+          "issueDate",
+          "issueType",
+          "status",
+          "fromLocationId",
+          "fromLocationName",
+          "branchName",
+          "serviceCallId",
+          "callNo",
+          "customerName",
+          "issuedToName",
+          "lineCount",
+          "totalQty",
+          "createdAt",
+          "issuedToEmployeeId",
+          "remarks",
+          "dispatchMode",
+          "courierName",
+          "docketNo",
+          "dispatchedAt",
+          "deliveredAt",
+          "deliveredToSiteId",
+          "deliveredToSiteName",
+          "receivedByName",
+          "cancelledAt",
+          "cancelReason",
+          "createdBy",
+          "totalValue",
+          "lines"
+        ],
+        "title": "IssueDetail"
+      },
+      "IssueDispatch": {
+        "properties": {
+          "dispatchMode": {
+            "type": "string",
+            "enum": [
+              "Engineer carry",
+              "Hand delivery",
+              "Courier",
+              "Transport"
+            ],
+            "title": "Dispatchmode"
+          },
+          "courierName": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Couriername",
+            "description": "Courier or transporter."
+          },
+          "docketNo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Docketno",
+            "description": "Docket / LR number."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "dispatchMode"
+        ],
+        "title": "IssueDispatch"
+      },
+      "IssueEngineer": {
+        "properties": {
+          "employeeId": {
+            "type": "integer",
+            "title": "Employeeid"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "isLead": {
+            "type": "boolean",
+            "title": "Islead"
+          }
+        },
+        "type": "object",
+        "required": [
+          "employeeId",
+          "name",
+          "isLead"
+        ],
+        "title": "IssueEngineer"
+      },
+      "IssueLineIn": {
+        "properties": {
+          "itemId": {
+            "type": "integer",
+            "title": "Itemid"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "binId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Binid",
+            "description": "Take from this rack / bin; empty = any, oldest batch first."
+          },
+          "stockLotId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stocklotid",
+            "description": "Take this GRN batch; empty = oldest first."
+          },
+          "serialIds": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array",
+                "maxItems": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serialids",
+            "description": "Serialized items: the units issued; empty = the oldest in stock."
+          },
+          "servicePartRequestId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Servicepartrequestid",
+            "description": "The engineer's part request this supplies."
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "itemId",
+          "quantity"
+        ],
+        "title": "IssueLineIn"
+      },
+      "IssueLineOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "itemId": {
+            "type": "integer",
+            "title": "Itemid"
+          },
+          "itemCode": {
+            "type": "string",
+            "title": "Itemcode"
+          },
+          "itemDescription": {
+            "type": "string",
+            "title": "Itemdescription"
+          },
+          "uomCode": {
+            "type": "string",
+            "title": "Uomcode"
+          },
+          "quantity": {
+            "type": "string",
+            "title": "Quantity"
+          },
+          "unitCost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unitcost"
+          },
+          "binCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bincode"
+          },
+          "servicePartRequestId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Servicepartrequestid"
+          },
+          "serialNumbers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Serialnumbers"
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "itemId",
+          "itemCode",
+          "itemDescription",
+          "uomCode",
+          "quantity",
+          "unitCost",
+          "binCode",
+          "servicePartRequestId",
+          "serialNumbers",
+          "remarks"
+        ],
+        "title": "IssueLineOut"
+      },
+      "IssueListItem": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "issueNo": {
+            "type": "string",
+            "title": "Issueno"
+          },
+          "issueDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Issuedate"
+          },
+          "issueType": {
+            "type": "string",
+            "enum": [
+              "Service",
+              "Internal",
+              "Sample"
+            ],
+            "title": "Issuetype"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Draft",
+              "Issued",
+              "Dispatched",
+              "Delivered",
+              "Cancelled"
+            ],
+            "title": "Status"
+          },
+          "fromLocationId": {
+            "type": "integer",
+            "title": "Fromlocationid"
+          },
+          "fromLocationName": {
+            "type": "string",
+            "title": "Fromlocationname"
+          },
+          "branchName": {
+            "type": "string",
+            "title": "Branchname"
+          },
+          "serviceCallId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Servicecallid"
+          },
+          "callNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Callno"
+          },
+          "customerName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customername"
+          },
+          "issuedToName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issuedtoname"
+          },
+          "lineCount": {
+            "type": "integer",
+            "title": "Linecount"
+          },
+          "totalQty": {
+            "type": "string",
+            "title": "Totalqty"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "issueNo",
+          "issueDate",
+          "issueType",
+          "status",
+          "fromLocationId",
+          "fromLocationName",
+          "branchName",
+          "serviceCallId",
+          "callNo",
+          "customerName",
+          "issuedToName",
+          "lineCount",
+          "totalQty",
+          "createdAt"
+        ],
+        "title": "IssueListItem"
+      },
+      "IssuePartRequest": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "itemId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Itemid"
+          },
+          "itemCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Itemcode"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "quantity": {
+            "type": "string",
+            "title": "Quantity"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "reservedLocationId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reservedlocationid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "itemId",
+          "itemCode",
+          "description",
+          "quantity",
+          "status",
+          "reservedLocationId"
+        ],
+        "title": "IssuePartRequest"
+      },
+      "IssueSite": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "siteName": {
+            "type": "string",
+            "title": "Sitename"
+          },
+          "address": {
+            "type": "string",
+            "title": "Address"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "siteName",
+          "address"
+        ],
+        "title": "IssueSite"
+      },
       "ItemBarcodeCreate": {
         "properties": {
           "barcode": {
@@ -84773,6 +89421,11 @@
             ],
             "title": "Reorderlevel"
           },
+          "isSerialized": {
+            "type": "boolean",
+            "title": "Isserialized",
+            "description": "Tracked by serial number: one per unit in and out."
+          },
           "qtyOnHand": {
             "type": "string",
             "title": "Qtyonhand",
@@ -84826,10 +89479,6 @@
               }
             ],
             "title": "Hsncode"
-          },
-          "isSerialized": {
-            "type": "boolean",
-            "title": "Isserialized"
           },
           "isBatchTracked": {
             "type": "boolean",
@@ -84894,13 +89543,13 @@
           "standardCost",
           "mrp",
           "reorderLevel",
+          "isSerialized",
           "qtyOnHand",
           "stockValue",
           "isActive",
           "longDescription",
           "hsnSacId",
           "hsnCode",
-          "isSerialized",
           "isBatchTracked",
           "lastPurchaseCost",
           "reorderQty",
@@ -85455,6 +90104,11 @@
             ],
             "title": "Reorderlevel"
           },
+          "isSerialized": {
+            "type": "boolean",
+            "title": "Isserialized",
+            "description": "Tracked by serial number: one per unit in and out."
+          },
           "qtyOnHand": {
             "type": "string",
             "title": "Qtyonhand",
@@ -85493,6 +90147,7 @@
           "standardCost",
           "mrp",
           "reorderLevel",
+          "isSerialized",
           "qtyOnHand",
           "stockValue",
           "isActive"
@@ -88544,6 +93199,56 @@
           "endDate"
         ],
         "title": "LeaveYearOut"
+      },
+      "LocationAvailability": {
+        "properties": {
+          "locationId": {
+            "type": "integer",
+            "title": "Locationid"
+          },
+          "locationName": {
+            "type": "string",
+            "title": "Locationname"
+          },
+          "branchId": {
+            "type": "integer",
+            "title": "Branchid"
+          },
+          "branchName": {
+            "type": "string",
+            "title": "Branchname"
+          },
+          "qtyOnHand": {
+            "type": "string",
+            "title": "Qtyonhand"
+          },
+          "qtyBlocked": {
+            "type": "string",
+            "title": "Qtyblocked",
+            "description": "In blocked bins or racks: on hand but not pickable."
+          },
+          "qtyReserved": {
+            "type": "string",
+            "title": "Qtyreserved"
+          },
+          "qtyFree": {
+            "type": "string",
+            "title": "Qtyfree",
+            "description": "On hand, outside blocked bins, less what is reserved."
+          }
+        },
+        "type": "object",
+        "required": [
+          "locationId",
+          "locationName",
+          "branchId",
+          "branchName",
+          "qtyOnHand",
+          "qtyBlocked",
+          "qtyReserved",
+          "qtyFree"
+        ],
+        "title": "LocationAvailability"
       },
       "LocationCreate": {
         "properties": {
@@ -91713,6 +96418,190 @@
         ],
         "title": "MonthlyMusterPageOut"
       },
+      "MovementAnalysisRow": {
+        "properties": {
+          "itemId": {
+            "type": "integer",
+            "title": "Itemid"
+          },
+          "itemCode": {
+            "type": "string",
+            "title": "Itemcode"
+          },
+          "itemDescription": {
+            "type": "string",
+            "title": "Itemdescription"
+          },
+          "categoryName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Categoryname"
+          },
+          "uomCode": {
+            "type": "string",
+            "title": "Uomcode"
+          },
+          "classCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Classcode"
+          },
+          "className": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Classname"
+          },
+          "issueCount": {
+            "type": "integer",
+            "title": "Issuecount",
+            "description": "Sales and issues in the last 12 months (documents)."
+          },
+          "qtyOut": {
+            "type": "string",
+            "title": "Qtyout"
+          },
+          "lastOutAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastoutat"
+          },
+          "qtyOnHand": {
+            "type": "string",
+            "title": "Qtyonhand"
+          },
+          "stockValue": {
+            "type": "string",
+            "title": "Stockvalue"
+          }
+        },
+        "type": "object",
+        "required": [
+          "itemId",
+          "itemCode",
+          "itemDescription",
+          "categoryName",
+          "uomCode",
+          "classCode",
+          "className",
+          "issueCount",
+          "qtyOut",
+          "lastOutAt",
+          "qtyOnHand",
+          "stockValue"
+        ],
+        "title": "MovementAnalysisRow"
+      },
+      "MovementClassOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "criteria": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Criteria"
+          },
+          "minIssuesPerYear": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minissuesperyear"
+          },
+          "itemCount": {
+            "type": "integer",
+            "title": "Itemcount"
+          },
+          "rowVersion": {
+            "type": "string",
+            "title": "Rowversion"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "name",
+          "criteria",
+          "minIssuesPerYear",
+          "itemCount",
+          "rowVersion"
+        ],
+        "title": "MovementClassOut"
+      },
+      "MovementClassUpdate": {
+        "properties": {
+          "minIssuesPerYear": {
+            "type": "integer",
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Minissuesperyear",
+            "description": "Issues or sales in 12 months to be in this class."
+          },
+          "criteria": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Criteria"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "minIssuesPerYear"
+        ],
+        "title": "MovementClassUpdate"
+      },
       "MovementRow": {
         "properties": {
           "id": {
@@ -92971,6 +97860,22 @@
               }
             ],
             "title": "Remarks"
+          },
+          "serialNumbers": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serialnumbers",
+            "description": "Serialized items: one serial number per unit received."
           }
         },
         "additionalProperties": false,
@@ -94936,6 +99841,37 @@
         ],
         "title": "Page[CustomerListItem]"
       },
+      "Page_DefectiveOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DefectiveOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "pageSize": {
+            "type": "integer",
+            "title": "Pagesize"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ],
+        "title": "Page[DefectiveOut]"
+      },
       "Page_DeliveryListItem_": {
         "properties": {
           "items": {
@@ -95246,6 +100182,37 @@
         ],
         "title": "Page[InvoiceListItem]"
       },
+      "Page_IssueListItem_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/IssueListItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "pageSize": {
+            "type": "integer",
+            "title": "Pagesize"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ],
+        "title": "Page[IssueListItem]"
+      },
       "Page_ItemImportBatch_": {
         "properties": {
           "items": {
@@ -95493,6 +100460,37 @@
           "pageSize"
         ],
         "title": "Page[MachineListItem]"
+      },
+      "Page_MovementAnalysisRow_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MovementAnalysisRow"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "pageSize": {
+            "type": "integer",
+            "title": "Pagesize"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ],
+        "title": "Page[MovementAnalysisRow]"
       },
       "Page_MovementRow_": {
         "properties": {
@@ -95897,6 +100895,68 @@
         ],
         "title": "Page[ReceiptListItem]"
       },
+      "Page_ReorderRow_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReorderRow"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "pageSize": {
+            "type": "integer",
+            "title": "Pagesize"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ],
+        "title": "Page[ReorderRow]"
+      },
+      "Page_ReservationOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReservationOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "pageSize": {
+            "type": "integer",
+            "title": "Pagesize"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ],
+        "title": "Page[ReservationOut]"
+      },
       "Page_SalaryComponentListItem_": {
         "properties": {
           "items": {
@@ -96020,6 +101080,37 @@
           "pageSize"
         ],
         "title": "Page[SalesInvoiceListItem]"
+      },
+      "Page_SerialOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SerialOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "pageSize": {
+            "type": "integer",
+            "title": "Pagesize"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ],
+        "title": "Page[SerialOut]"
       },
       "Page_ServiceCallListItem_": {
         "properties": {
@@ -103818,6 +108909,256 @@
         ],
         "title": "RegularizationRowOut"
       },
+      "ReorderLineIn": {
+        "properties": {
+          "itemId": {
+            "type": "integer",
+            "title": "Itemid"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "unitPrice": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unitprice",
+            "description": "Default: last purchase cost, else standard cost."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "itemId",
+          "quantity"
+        ],
+        "title": "ReorderLineIn"
+      },
+      "ReorderOrderCreate": {
+        "properties": {
+          "supplierId": {
+            "type": "integer",
+            "title": "Supplierid"
+          },
+          "deliveryLocationId": {
+            "type": "integer",
+            "title": "Deliverylocationid"
+          },
+          "expectedDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expecteddate"
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ReorderLineIn"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Lines"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "supplierId",
+          "deliveryLocationId",
+          "lines"
+        ],
+        "title": "ReorderOrderCreate"
+      },
+      "ReorderOrderOut": {
+        "properties": {
+          "purchaseOrderId": {
+            "type": "integer",
+            "title": "Purchaseorderid"
+          },
+          "poNo": {
+            "type": "string",
+            "title": "Pono"
+          },
+          "lineCount": {
+            "type": "integer",
+            "title": "Linecount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "purchaseOrderId",
+          "poNo",
+          "lineCount"
+        ],
+        "title": "ReorderOrderOut"
+      },
+      "ReorderRow": {
+        "properties": {
+          "itemId": {
+            "type": "integer",
+            "title": "Itemid"
+          },
+          "itemCode": {
+            "type": "string",
+            "title": "Itemcode"
+          },
+          "itemDescription": {
+            "type": "string",
+            "title": "Itemdescription"
+          },
+          "uomCode": {
+            "type": "string",
+            "title": "Uomcode"
+          },
+          "principalId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Principalid"
+          },
+          "reorderLevel": {
+            "type": "string",
+            "title": "Reorderlevel"
+          },
+          "reorderQty": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reorderqty"
+          },
+          "leadTimeDays": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leadtimedays"
+          },
+          "qtyOnHand": {
+            "type": "string",
+            "title": "Qtyonhand"
+          },
+          "qtyReserved": {
+            "type": "string",
+            "title": "Qtyreserved"
+          },
+          "qtyAvailable": {
+            "type": "string",
+            "title": "Qtyavailable"
+          },
+          "qtyOnOrder": {
+            "type": "string",
+            "title": "Qtyonorder",
+            "description": "Ordered from suppliers, not yet received."
+          },
+          "suggestedQty": {
+            "type": "string",
+            "title": "Suggestedqty"
+          },
+          "lastSupplierId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastsupplierid"
+          },
+          "lastSupplierName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastsuppliername"
+          },
+          "lastCost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastcost"
+          }
+        },
+        "type": "object",
+        "required": [
+          "itemId",
+          "itemCode",
+          "itemDescription",
+          "uomCode",
+          "principalId",
+          "reorderLevel",
+          "reorderQty",
+          "leadTimeDays",
+          "qtyOnHand",
+          "qtyReserved",
+          "qtyAvailable",
+          "qtyOnOrder",
+          "suggestedQty",
+          "lastSupplierId",
+          "lastSupplierName",
+          "lastCost"
+        ],
+        "title": "ReorderRow"
+      },
       "ReportAttachment": {
         "properties": {
           "id": {
@@ -104451,6 +109792,389 @@
           "status"
         ],
         "title": "RequestRow"
+      },
+      "ReservationCreate": {
+        "properties": {
+          "itemId": {
+            "type": "integer",
+            "title": "Itemid"
+          },
+          "locationId": {
+            "type": "integer",
+            "title": "Locationid",
+            "description": "The stock location the quantity is held at."
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "reservedForType": {
+            "type": "string",
+            "enum": [
+              "Service call",
+              "Sales order"
+            ],
+            "title": "Reservedfortype"
+          },
+          "salesOrderId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salesorderid"
+          },
+          "serviceCallId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Servicecallid"
+          },
+          "servicePartRequestId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Servicepartrequestid",
+            "description": "The engineer's part request this reservation answers (service calls only)."
+          },
+          "reservedUntil": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserveduntil",
+            "description": "After this it no longer holds stock."
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "itemId",
+          "locationId",
+          "quantity",
+          "reservedForType"
+        ],
+        "title": "ReservationCreate"
+      },
+      "ReservationOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "itemId": {
+            "type": "integer",
+            "title": "Itemid"
+          },
+          "itemCode": {
+            "type": "string",
+            "title": "Itemcode"
+          },
+          "itemDescription": {
+            "type": "string",
+            "title": "Itemdescription"
+          },
+          "uomCode": {
+            "type": "string",
+            "title": "Uomcode"
+          },
+          "locationId": {
+            "type": "integer",
+            "title": "Locationid"
+          },
+          "locationName": {
+            "type": "string",
+            "title": "Locationname"
+          },
+          "branchName": {
+            "type": "string",
+            "title": "Branchname"
+          },
+          "quantity": {
+            "type": "string",
+            "title": "Quantity"
+          },
+          "qtyConsumed": {
+            "type": "string",
+            "title": "Qtyconsumed"
+          },
+          "qtyRemaining": {
+            "type": "string",
+            "title": "Qtyremaining"
+          },
+          "reservedForType": {
+            "type": "string",
+            "enum": [
+              "Service call",
+              "Sales order"
+            ],
+            "title": "Reservedfortype"
+          },
+          "salesOrderId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salesorderid"
+          },
+          "orderNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Orderno"
+          },
+          "serviceCallId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Servicecallid"
+          },
+          "callNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Callno"
+          },
+          "customerName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customername"
+          },
+          "reservedUntil": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserveduntil"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Active",
+              "Expired",
+              "Consumed",
+              "Released"
+            ],
+            "title": "Status",
+            "description": "Expired = still Active but past reservedUntil."
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          },
+          "reservedBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reservedby"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "releasedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Releasedat"
+          },
+          "releaseReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Releasereason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "itemId",
+          "itemCode",
+          "itemDescription",
+          "uomCode",
+          "locationId",
+          "locationName",
+          "branchName",
+          "quantity",
+          "qtyConsumed",
+          "qtyRemaining",
+          "reservedForType",
+          "salesOrderId",
+          "orderNo",
+          "serviceCallId",
+          "callNo",
+          "customerName",
+          "reservedUntil",
+          "status",
+          "remarks",
+          "reservedBy",
+          "createdAt",
+          "releasedAt",
+          "releaseReason"
+        ],
+        "title": "ReservationOut"
+      },
+      "ReservationOwner": {
+        "properties": {
+          "reservedForType": {
+            "type": "string",
+            "enum": [
+              "Service call",
+              "Sales order"
+            ],
+            "title": "Reservedfortype"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "number": {
+            "type": "string",
+            "title": "Number"
+          },
+          "customerName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customername"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reservedForType",
+          "id",
+          "number",
+          "customerName",
+          "status",
+          "date"
+        ],
+        "title": "ReservationOwner",
+        "description": "An open sales order or service call stock can be reserved for."
+      },
+      "ReservationRelease": {
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ReservationRelease"
       },
       "ResolveExceptionIn": {
         "properties": {
@@ -108683,6 +114407,339 @@
           "batches"
         ],
         "title": "ScanResult"
+      },
+      "SerialDetail": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "serialNo": {
+            "type": "string",
+            "title": "Serialno"
+          },
+          "itemId": {
+            "type": "integer",
+            "title": "Itemid"
+          },
+          "itemCode": {
+            "type": "string",
+            "title": "Itemcode"
+          },
+          "itemDescription": {
+            "type": "string",
+            "title": "Itemdescription"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "In stock",
+              "Reserved",
+              "Issued",
+              "Sold",
+              "Returned",
+              "Scrapped"
+            ],
+            "title": "Status"
+          },
+          "locationId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locationid"
+          },
+          "locationName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locationname"
+          },
+          "stockLotId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stocklotid"
+          },
+          "lotNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lotno"
+          },
+          "grnNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grnno"
+          },
+          "grnDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grndate"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "movements": {
+            "items": {
+              "$ref": "#/components/schemas/SerialMovement"
+            },
+            "type": "array",
+            "title": "Movements"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "serialNo",
+          "itemId",
+          "itemCode",
+          "itemDescription",
+          "status",
+          "locationId",
+          "locationName",
+          "stockLotId",
+          "lotNo",
+          "grnNo",
+          "grnDate",
+          "createdAt",
+          "movements"
+        ],
+        "title": "SerialDetail"
+      },
+      "SerialMovement": {
+        "properties": {
+          "moveAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Moveat"
+          },
+          "movement": {
+            "type": "string",
+            "title": "Movement"
+          },
+          "quantity": {
+            "type": "string",
+            "title": "Quantity"
+          },
+          "locationName": {
+            "type": "string",
+            "title": "Locationname"
+          },
+          "binCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bincode"
+          },
+          "documentType": {
+            "type": "string",
+            "title": "Documenttype"
+          },
+          "documentId": {
+            "type": "integer",
+            "title": "Documentid"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference"
+          },
+          "performedBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Performedby"
+          }
+        },
+        "type": "object",
+        "required": [
+          "moveAt",
+          "movement",
+          "quantity",
+          "locationName",
+          "binCode",
+          "documentType",
+          "documentId",
+          "reference",
+          "performedBy"
+        ],
+        "title": "SerialMovement"
+      },
+      "SerialOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "serialNo": {
+            "type": "string",
+            "title": "Serialno"
+          },
+          "itemId": {
+            "type": "integer",
+            "title": "Itemid"
+          },
+          "itemCode": {
+            "type": "string",
+            "title": "Itemcode"
+          },
+          "itemDescription": {
+            "type": "string",
+            "title": "Itemdescription"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "In stock",
+              "Reserved",
+              "Issued",
+              "Sold",
+              "Returned",
+              "Scrapped"
+            ],
+            "title": "Status"
+          },
+          "locationId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locationid"
+          },
+          "locationName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locationname"
+          },
+          "stockLotId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stocklotid"
+          },
+          "lotNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lotno"
+          },
+          "grnNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grnno"
+          },
+          "grnDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grndate"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "serialNo",
+          "itemId",
+          "itemCode",
+          "itemDescription",
+          "status",
+          "locationId",
+          "locationName",
+          "stockLotId",
+          "lotNo",
+          "grnNo",
+          "grnDate",
+          "createdAt"
+        ],
+        "title": "SerialOut"
       },
       "ServiceCallCreate": {
         "properties": {
@@ -117228,6 +123285,32 @@
             ],
             "title": "Remarks"
           },
+          "vehicleNo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vehicleno",
+            "description": "Printed on the delivery challan."
+          },
+          "transporterName": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transportername",
+            "description": "Printed on the delivery challan."
+          },
           "lines": {
             "items": {
               "$ref": "#/components/schemas/TransferLineIn"
@@ -117286,6 +123369,18 @@
             "type": "string",
             "title": "Tobranchname"
           },
+          "deliveryChallanNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deliverychallanno",
+            "description": "Set when stock leaves for another branch."
+          },
           "lineCount": {
             "type": "integer",
             "title": "Linecount"
@@ -117313,6 +123408,28 @@
               }
             ],
             "title": "Remarks"
+          },
+          "vehicleNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vehicleno"
+          },
+          "transporterName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transportername"
           },
           "createdBy": {
             "anyOf": [
@@ -117356,11 +123473,14 @@
           "toLocationId",
           "toLocationName",
           "toBranchName",
+          "deliveryChallanNo",
           "lineCount",
           "totalQty",
           "status",
           "createdAt",
           "remarks",
+          "vehicleNo",
+          "transporterName",
           "createdBy",
           "totalValue",
           "lines",
@@ -117421,6 +123541,22 @@
             ],
             "title": "Stocklotid",
             "description": "Move only this GRN batch; default oldest GRN date first."
+          },
+          "serialIds": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array",
+                "maxItems": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serialids",
+            "description": "Serialized items: the units leaving; empty = the oldest in stock."
           }
         },
         "additionalProperties": false,
@@ -117489,6 +123625,17 @@
               }
             ],
             "title": "Value"
+          },
+          "hsnCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hsncode"
           }
         },
         "type": "object",
@@ -117501,7 +123648,8 @@
           "quantity",
           "fromBinCode",
           "toBinCode",
-          "value"
+          "value",
+          "hsnCode"
         ],
         "title": "TransferLineOut"
       },
@@ -117544,6 +123692,18 @@
             "type": "string",
             "title": "Tobranchname"
           },
+          "deliveryChallanNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deliverychallanno",
+            "description": "Set when stock leaves for another branch."
+          },
           "lineCount": {
             "type": "integer",
             "title": "Linecount"
@@ -117573,6 +123733,7 @@
           "toLocationId",
           "toLocationName",
           "toBranchName",
+          "deliveryChallanNo",
           "lineCount",
           "totalQty",
           "status",

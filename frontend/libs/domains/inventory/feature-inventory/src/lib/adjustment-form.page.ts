@@ -46,6 +46,7 @@ import {
   ItemPicker,
   ScanBox,
   ScanHit,
+  SerialField,
   placeScan,
 } from '@trishul/inventory-data-access';
 import {
@@ -78,6 +79,7 @@ import { StockLine, batchLabel } from './stock-line';
     MatIcon,
     MatTooltip,
     ItemPicker,
+    SerialField,
     ScanBox,
     PageHeader,
   ],
@@ -225,6 +227,21 @@ import { StockLine, batchLabel } from './stock-line';
                   <mat-hint>Blank: the item's standard cost</mat-hint>
                 </mat-form-field>
               }
+              @if (line.serialized()) {
+                <trishul-serial-field
+                  class="line-note"
+                  [mode]="
+                    line.form.controls.direction.value === 'add' ? 'in' : 'out'
+                  "
+                  [itemId]="line.form.controls.item.value?.id ?? null"
+                  [locationId]="locationId()"
+                  [units]="line.form.controls.quantity.value ?? 0"
+                  [ids]="line.serialIds()"
+                  (idsChange)="line.serialIds.set($event)"
+                  [numbers]="line.serialNumbers()"
+                  (numbersChange)="line.serialNumbers.set($event)"
+                />
+              }
             </div>
           }
         </div>
@@ -341,6 +358,14 @@ export class AdjustmentFormPage {
         stockLotId: x.stockLotId,
         unitCost: x.direction === 'add' && !x.stockLotId ? x.unitCost : null,
         remarks: x.remarks?.trim() || null,
+        serialNumbers:
+          x.direction === 'add' && l.serialNumbers().length
+            ? l.serialNumbers()
+            : null,
+        serialIds:
+          x.direction === 'remove' && l.serialIds().length
+            ? l.serialIds()
+            : null,
       };
     });
     const removed = lines.filter((l) => Number(l.qtyChange) < 0).length;

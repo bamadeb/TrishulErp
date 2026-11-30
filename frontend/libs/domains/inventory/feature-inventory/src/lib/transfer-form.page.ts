@@ -45,6 +45,7 @@ import {
   ItemPicker,
   ScanBox,
   ScanHit,
+  SerialField,
   placeScan,
 } from '@trishul/inventory-data-access';
 import {
@@ -78,6 +79,7 @@ import { StockLine, batchLabel } from './stock-line';
     MatTooltip,
     ItemPicker,
     ScanBox,
+    SerialField,
     PageHeader,
   ],
   providers: [provideNativeDateAdapter()],
@@ -125,6 +127,15 @@ import { StockLine, batchLabel } from './stock-line';
           <mat-form-field appearance="outline" class="wide">
             <mat-label>Remarks</mat-label>
             <input matInput formControlName="remarks" />
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Vehicle no</mat-label>
+            <input matInput formControlName="vehicleNo" maxlength="20" />
+            <mat-hint>On the delivery challan (between branches)</mat-hint>
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Transporter</mat-label>
+            <input matInput formControlName="transporterName" maxlength="100" />
           </mat-form-field>
         </div>
       </section>
@@ -199,6 +210,17 @@ import { StockLine, batchLabel } from './stock-line';
                 <mat-icon>delete</mat-icon>
               </button>
             </div>
+            @if (line.serialized()) {
+              <trishul-serial-field
+                class="serials"
+                mode="out"
+                [itemId]="line.form.controls.item.value?.id ?? null"
+                [locationId]="fromLocationId()"
+                [units]="line.form.controls.quantity.value ?? 0"
+                [ids]="line.serialIds()"
+                (idsChange)="line.serialIds.set($event)"
+              />
+            }
           }
         </div>
         <button mat-button type="button" (click)="addLine()">
@@ -237,6 +259,11 @@ export class TransferFormPage {
     toLocationId: new FormControl<number | null>(null, Validators.required),
     transferDate: new FormControl<Date | null>(new Date(), Validators.required),
     remarks: new FormControl<string | null>(null, Validators.maxLength(300)),
+    vehicleNo: new FormControl<string | null>(null, Validators.maxLength(20)),
+    transporterName: new FormControl<string | null>(
+      null,
+      Validators.maxLength(100),
+    ),
   });
   protected readonly lines = signal([this.newLine()]);
   protected readonly fromLocationId = toSignal(
@@ -311,6 +338,7 @@ export class TransferFormPage {
         fromBinId: x.fromBinId,
         toBinId: x.toBinId,
         stockLotId: x.stockLotId,
+        serialIds: l.serialIds().length ? l.serialIds() : null,
       };
     });
     const from = this.locations().find((l) => l.id === v.fromLocationId);
@@ -331,6 +359,8 @@ export class TransferFormPage {
                 toLocationId: v.toLocationId as number,
                 transferDate: v.transferDate ? isoDate(v.transferDate) : null,
                 remarks: v.remarks?.trim() || null,
+                vehicleNo: v.vehicleNo?.trim() || null,
+                transporterName: v.transporterName?.trim() || null,
                 lines,
               },
             })

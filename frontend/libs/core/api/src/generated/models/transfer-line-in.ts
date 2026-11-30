@@ -11,6 +11,11 @@ export interface TransferLineIn {
   quantity: (number | string);
 
   /**
+   * Serialized items: the units leaving; empty = the oldest in stock.
+   */
+  serialIds?: (Array<number> | null);
+
+  /**
    * Move only this GRN batch; default oldest GRN date first.
    */
   stockLotId?: (number | null);

@@ -20,7 +20,18 @@ def order_by_sort[S: Select[Any]](
     so clients can never order by arbitrary SQL. The tiebreaker keeps paging stable."""
     key = sort if sort and sort.removeprefix("-") in columns else default
     column = columns[key.removeprefix("-")]
-    return statement.order_by(column.desc() if key.startswith("-") else column.asc(), tiebreaker)
+    primary = column.desc() if key.startswith("-") else column.asc()
+    # SQL Server rejects a column named twice in ORDER BY, so a sort on the tiebreaker column stands alone.
+    if _ordered_column(primary).compare(_ordered_column(tiebreaker)):
+        return statement.order_by(primary)
+    return statement.order_by(primary, tiebreaker)
+
+
+def _ordered_column(expression: Any) -> Any:
+    """The column an ORDER BY term sorts on, without its ASC/DESC or ORM wrapping."""
+    if hasattr(expression, "__clause_element__"):
+        expression = expression.__clause_element__()
+    return expression.element if isinstance(expression, UnaryExpression) else expression
 
 
 def paginate[T: BaseModel](session: Session, statement: Select[Any], query: PageQuery, item: type[T]) -> Page[T]:

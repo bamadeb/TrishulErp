@@ -45,6 +45,7 @@ from trishul_api.db.models import (
 )
 from trishul_api.modules.inv.common import company_of_branch, now, rack_of, stock_location, visible_branch
 from trishul_api.modules.inv.ledger import Source, StockLedger
+from trishul_api.modules.inv.reservations import Owner
 from trishul_api.modules.sal.common import (
     DELIVERY_OVER_ORDER,
     ZERO,
@@ -184,6 +185,7 @@ class DeliveryService:
                 row.unit_cost = take_for_sale(
                     ledger, item=item, location=location, bin_id=bin_id, quantity=line.quantity,
                     lot_id=line.stock_lot_id, source=Source(DOCUMENT, note.id, note.delivery_no, row.id),
+                    owner=Owner(sales_order_id=order.id) if order is not None else None,
                 )  # fmt: skip
             if order_line is not None:
                 order_line.qty_delivered = order_line.qty_delivered + line.quantity

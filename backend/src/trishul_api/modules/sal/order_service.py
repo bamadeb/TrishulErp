@@ -46,6 +46,7 @@ from trishul_api.db.models import (
     Uom,
 )
 from trishul_api.modules.inv.common import now, visible_branch
+from trishul_api.modules.inv.reservations import Owner, release_for
 from trishul_api.modules.sal.common import (
     ORDER_CLOSE,
     ZERO,
@@ -595,6 +596,7 @@ class SalesOrderService:
         order.closed_at = now()
         order.closed_by_user_id = self._actor.id
         order.close_reason = data.note
+        release_for(self._db, Owner(sales_order_id=order.id), self._actor.id, order.closed_at, "Order closed")
         return self._touch(order)
 
     def cancel(self, order_id: int, data: OrderNote) -> OrderDetail:
@@ -619,6 +621,7 @@ class SalesOrderService:
         order.closed_at = now()
         order.closed_by_user_id = self._actor.id
         order.close_reason = data.note
+        release_for(self._db, Owner(sales_order_id=order.id), self._actor.id, order.closed_at, "Order cancelled")
         return self._touch(order)
 
     def pick_list(self, order_id: int, location_id: int) -> PickList:

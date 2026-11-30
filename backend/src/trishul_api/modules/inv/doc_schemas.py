@@ -46,6 +46,9 @@ class OpeningLineIn(InputModel):
     grn_date: dt.date = Field(description="The original GRN date: the stock's age counts from it.")
     supplier_id: int | None = None
     remarks: str | None = Field(None, max_length=200)
+    serial_numbers: list[str] | None = Field(
+        None, max_length=500, description="Serialized items: one serial number per unit received."
+    )
 
 
 class OpeningStockCreate(InputModel):
@@ -62,6 +65,9 @@ class TransferLineIn(InputModel):
     from_bin_id: int | None = Field(None, description="Rack to take from; leave out for any rack (oldest first).")
     to_bin_id: int | None = Field(None, description="Rack to put into at the destination.")
     stock_lot_id: int | None = Field(None, description="Move only this GRN batch; default oldest GRN date first.")
+    serial_ids: list[int] | None = Field(
+        None, max_length=500, description="Serialized items: the units leaving; empty = the oldest in stock."
+    )
 
 
 class TransferCreate(InputModel):
@@ -69,6 +75,8 @@ class TransferCreate(InputModel):
     to_location_id: int = Field(description="May be the same location, to move stock between racks.")
     transfer_date: dt.date | None = Field(None, description="Default today.")
     remarks: str | None = Field(None, max_length=300)
+    vehicle_no: str | None = Field(None, max_length=20, description="Printed on the delivery challan.")
+    transporter_name: str | None = Field(None, max_length=100, description="Printed on the delivery challan.")
     lines: list[TransferLineIn] = Field(min_length=1, max_length=200)
 
 
@@ -82,6 +90,7 @@ class TransferListItem(ApiModel):
     to_location_id: int
     to_location_name: str
     to_branch_name: str
+    delivery_challan_no: str | None = Field(description="Set when stock leaves for another branch.")
     line_count: int
     total_qty: Decimal
     status: str
@@ -98,14 +107,58 @@ class TransferLineOut(ApiModel):
     from_bin_code: str | None
     to_bin_code: str | None
     value: Decimal | None
+    hsn_code: str | None
 
 
 class TransferDetail(TransferListItem):
     remarks: str | None
+    vehicle_no: str | None
+    transporter_name: str | None
     created_by: str | None
     total_value: Decimal
     lines: list[TransferLineOut]
     batches: list[BatchMoved] = Field(description="GRN batches moved; each keeps its original GRN date.")
+
+
+class ChallanParty(ApiModel):
+    company_name: str
+    branch_name: str
+    location_name: str
+    address: str | None
+    pincode: str | None
+    state_name: str | None
+    state_code: str | None
+    gstin: str | None
+    phone: str | None
+
+
+class ChallanLine(ApiModel):
+    line_no: int
+    item_code: str
+    description: str
+    hsn_code: str | None
+    uom_code: str
+    quantity: Decimal
+    unit_value: Decimal | None
+    taxable_value: Decimal | None
+
+
+class DeliveryChallan(ApiModel):
+    """A delivery challan for stock moved between branches (no sale: goods sent for stock transfer)."""
+
+    transfer_id: int
+    transfer_no: str
+    delivery_challan_no: str
+    challan_date: dt.date
+    reason: str
+    consignor: ChallanParty
+    consignee: ChallanParty
+    vehicle_no: str | None
+    transporter_name: str | None
+    remarks: str | None
+    lines: list[ChallanLine]
+    total_qty: Decimal
+    total_value: Decimal
 
 
 # ---------------------------------------------------------------- adjustments
@@ -123,6 +176,14 @@ class AdjustmentLineIn(InputModel):
         None, ge=0, max_digits=18, decimal_places=4, description="For a new batch; default the item's standard cost."
     )
     remarks: str | None = Field(None, max_length=200)
+    serial_numbers: list[str] | None = Field(
+        None, max_length=500, description="Serialized items: one serial number per unit added (an increase)."
+    )
+    serial_ids: list[int] | None = Field(
+        None,
+        max_length=500,
+        description="Serialized items: the units removed (a decrease); empty = the oldest in stock.",
+    )
 
     @model_validator(mode="after")
     def _not_zero(self) -> "AdjustmentLineIn":

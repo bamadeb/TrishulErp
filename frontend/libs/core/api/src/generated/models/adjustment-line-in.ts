@@ -16,6 +16,16 @@ export interface AdjustmentLineIn {
   remarks?: (string | null);
 
   /**
+   * Serialized items: the units removed (a decrease); empty = the oldest in stock.
+   */
+  serialIds?: (Array<number> | null);
+
+  /**
+   * Serialized items: one serial number per unit added (an increase).
+   */
+  serialNumbers?: (Array<string> | null);
+
+  /**
    * Batch to change. A decrease without one takes the oldest; an increase without one is a new batch.
    */
   stockLotId?: (number | null);

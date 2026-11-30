@@ -51,6 +51,8 @@ TABLES = [
     "inv.movement_type",
     "inv.uom_conversion",
     "inv.stock_lot",
+    "inv.stock_reservation",
+    "inv.serial_batch",
     "inv.lot_balance",
     "inv.stock_balance",
     "inv.stock_move",
@@ -69,11 +71,24 @@ TABLES = [
     "sal.price_list",
     "sal.price_list_item",
     "inv.item_price_history",  # manual price changes are logged
-    "core.customer",  # item status: who wants the item
-    "sal.sales_order",
-    "sal.sales_order_line",
+    # reservations, stock issues, defective returns, challans, movement classes (test_inventory_completion.py)
+    "inv.stock_issue",
+    "inv.stock_issue_line",
+    "inv.defective_return",
+    "inv.movement_class",
     "svc.service_call",
     "svc.service_part_request",
+    "svc.call_assignment",
+    "sal.sales_order",
+    "sal.sales_order_line",
+    "core.customer",
+    "core.customer_site",
+    "core.payment_terms",
+    "core.state",
+    "core.pincode",
+    "acc.gstin_registration",
+    "pur.supplier_invoice",
+    "pur.supplier_invoice_line",
 ]
 COMPANY = 1
 WAREHOUSE, BRANCH, OTHER_BRANCH = 1, 2, 3

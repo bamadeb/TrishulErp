@@ -7,6 +7,11 @@ export interface ItemListItem {
   description: string;
   id: number;
   isActive: boolean;
+
+  /**
+   * Tracked by serial number: one per unit in and out.
+   */
+  isSerialized: boolean;
   itemCode: string;
   itemType: 'Stock' | 'Non stock' | 'Service';
   mrp: (string | null);

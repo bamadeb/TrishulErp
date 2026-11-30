@@ -31,6 +31,12 @@ export class StockLine {
   readonly batches: WritableSignal<StockRow[]> = signal([]);
   private readonly rack = signal<number | null>(null);
   private readonly lot = signal<number | null>(null);
+  /** The item is tracked by serial number. */
+  readonly serialized = signal(false);
+  /** Serial numbers leaving (transfer, decrease): empty = the oldest go. */
+  readonly serialIds = signal<number[]>([]);
+  /** Serial numbers arriving (an increase). */
+  readonly serialNumbers = signal<string[]>([]);
 
   /** Batches on the chosen rack (all racks when none is chosen). */
   readonly batchesHere: Signal<StockRow[]> = computed(() => {
@@ -47,6 +53,11 @@ export class StockLine {
   });
 
   constructor() {
+    this.form.controls.item.valueChanges.subscribe((item) => {
+      this.serialized.set(!!item?.isSerialized);
+      this.serialIds.set([]);
+      this.serialNumbers.set([]);
+    });
     this.form.controls.fromBinId.valueChanges.subscribe((rack) => {
       this.rack.set(rack);
       this.form.controls.stockLotId.setValue(null);

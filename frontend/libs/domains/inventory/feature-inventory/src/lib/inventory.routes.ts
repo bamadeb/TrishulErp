@@ -24,6 +24,9 @@ import {
   INV_STOCK_VIEW,
   INV_TRANSFER_MANAGE,
   INV_TRANSFER_VIEW_PERMISSIONS,
+  INV_ISSUE_VIEW_PERMISSIONS,
+  INV_PLANNING_PERMISSIONS,
+  INV_STOCK_ISSUE,
 } from '@trishul/inventory-data-access';
 import { ItemDetailPage } from './item-detail.page';
 import { ItemFormPage } from './item-form.page';
@@ -42,6 +45,15 @@ import { StockCountsPage } from './stock-counts.page';
 import { ItemStatusPage } from './item-status.page';
 import { StockPage } from './stock.page';
 import { TransferFormPage } from './transfer-form.page';
+import { TransferChallanPage } from './transfer-challan.page';
+import { ReservationsPage } from './reservations.page';
+import { StockIssuesPage } from './stock-issues.page';
+import { StockIssueFormPage } from './stock-issue-form.page';
+import { StockIssueDetailPage } from './stock-issue-detail.page';
+import { DefectiveReturnsPage } from './defective-returns.page';
+import { SerialsPage } from './serials.page';
+import { MovementPage } from './movement.page';
+import { ReorderPage } from './reorder.page';
 
 /** Lazy-loaded under /inventory. */
 export const inventoryRoutes: Route[] = [
@@ -191,6 +203,12 @@ export const inventoryRoutes: Route[] = [
     data: { kind: 'transfer' },
   },
   {
+    path: 'transfers/:documentId/challan',
+    title: 'Delivery challan',
+    canActivate: [permissionGuard(...INV_TRANSFER_VIEW_PERMISSIONS)],
+    component: TransferChallanPage,
+  },
+  {
     path: 'adjustments',
     title: 'Stock adjustments',
     canActivate: [permissionGuard(...INV_ADJUSTMENT_VIEW_PERMISSIONS)],
@@ -209,5 +227,53 @@ export const inventoryRoutes: Route[] = [
     canActivate: [permissionGuard(...INV_ADJUSTMENT_VIEW_PERMISSIONS)],
     component: DocumentDetailPage,
     data: { kind: 'adjustment' },
+  },
+  {
+    path: 'reservations',
+    title: 'Stock reservations',
+    canActivate: [permissionGuard(...INV_ISSUE_VIEW_PERMISSIONS)],
+    component: ReservationsPage,
+  },
+  {
+    path: 'stock-issues',
+    title: 'Stock issues',
+    canActivate: [permissionGuard(...INV_ISSUE_VIEW_PERMISSIONS)],
+    component: StockIssuesPage,
+  },
+  {
+    path: 'stock-issues/new',
+    title: 'Issue parts',
+    canActivate: [permissionGuard(INV_STOCK_ISSUE)],
+    component: StockIssueFormPage,
+  },
+  {
+    path: 'stock-issues/:issueId',
+    title: 'Stock issue',
+    canActivate: [permissionGuard(...INV_ISSUE_VIEW_PERMISSIONS)],
+    component: StockIssueDetailPage,
+  },
+  {
+    path: 'defective-returns',
+    title: 'Defective returns',
+    canActivate: [permissionGuard(...INV_ISSUE_VIEW_PERMISSIONS)],
+    component: DefectiveReturnsPage,
+  },
+  {
+    path: 'serials',
+    title: 'Serial numbers',
+    canActivate: [permissionGuard(...INV_ANY_PERMISSIONS)],
+    component: SerialsPage,
+  },
+  {
+    path: 'movement',
+    title: 'Movement analysis',
+    canActivate: [permissionGuard(...INV_PLANNING_PERMISSIONS)],
+    component: MovementPage,
+  },
+  {
+    path: 'reorder',
+    title: 'Reorder',
+    canActivate: [permissionGuard(...INV_PLANNING_PERMISSIONS)],
+    component: ReorderPage,
   },
 ];

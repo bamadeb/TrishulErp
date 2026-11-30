@@ -147,6 +147,8 @@ class SerialBatch(Base):
     current_location_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.location.id"), doc="Where now")
     status: Mapped[SerialBatchStatus] = mapped_column(sa.NVARCHAR(30), doc="Status")
     grn_line_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("pur.grn_line.id"), doc="Received on")
+    # Migration 0056: the GRN batch the serial number arrived in.
+    stock_lot_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("inv.stock_lot.id"), doc="Batch")
     created_at: Mapped[dt.datetime] = mapped_column(mssql.DATETIME2(0), server_default=sa.FetchedValue())
     created_by_user_id: Mapped[int | None] = mapped_column(sa.BigInteger())
     updated_at: Mapped[dt.datetime | None] = mapped_column(mssql.DATETIME2(0))
@@ -246,6 +248,12 @@ class StockReservation(Base):
     reserved_by_user_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.app_user.id"), doc="By")
     reserved_until: Mapped[dt.datetime | None] = mapped_column(mssql.DATETIME2(0), doc="Until")
     status: Mapped[StockReservationStatus] = mapped_column(sa.NVARCHAR(30), doc="Status")
+    # Migration 0056: how much a delivery or issue has used, and who released the rest.
+    qty_consumed: Mapped[Decimal] = mapped_column(sa.Numeric(18, 3), server_default=sa.text("0"), doc="Used")
+    remarks: Mapped[str | None] = mapped_column(sa.NVARCHAR(300), doc="Remarks")
+    released_at: Mapped[dt.datetime | None] = mapped_column(mssql.DATETIME2(0), doc="Released")
+    released_by_user_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.app_user.id"), doc="Released by")
+    release_reason: Mapped[str | None] = mapped_column(sa.NVARCHAR(200), doc="Why released")
     created_at: Mapped[dt.datetime] = mapped_column(mssql.DATETIME2(0), server_default=sa.FetchedValue())
     created_by_user_id: Mapped[int | None] = mapped_column(sa.BigInteger())
     updated_at: Mapped[dt.datetime | None] = mapped_column(mssql.DATETIME2(0))
@@ -284,6 +292,12 @@ class StockIssue(Base):
     dispatched_at: Mapped[dt.datetime | None] = mapped_column(mssql.DATETIME2(0))
     delivered_at: Mapped[dt.datetime | None] = mapped_column(mssql.DATETIME2(0))
     delivered_to_site_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.customer_site.id"))
+    # Migration 0056
+    remarks: Mapped[str | None] = mapped_column(sa.NVARCHAR(300), doc="Remarks")
+    received_by_name: Mapped[str | None] = mapped_column(sa.NVARCHAR(100), doc="Received by (proof of delivery)")
+    cancelled_at: Mapped[dt.datetime | None] = mapped_column(mssql.DATETIME2(0), doc="Cancelled")
+    cancelled_by_user_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.app_user.id"), doc="Cancelled by")
+    cancel_reason: Mapped[str | None] = mapped_column(sa.NVARCHAR(200), doc="Why cancelled")
 
     __mapper_args__ = {"version_id_col": row_version, "version_id_generator": False}
 
@@ -301,6 +315,10 @@ class StockIssueLine(Base):
     quantity: Mapped[Decimal] = mapped_column(sa.Numeric(18, 3), doc="Qty")
     unit_cost: Mapped[Decimal | None] = mapped_column(sa.Numeric(18, 4), doc="Cost")
     service_part_request_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("svc.service_part_request.id"), doc="Part request")
+    # Migration 0056: where to take it from (blank = any rack, oldest GRN batch first).
+    bin_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("inv.bin.id"), doc="Rack / bin")
+    stock_lot_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("inv.stock_lot.id"), doc="Batch")
+    remarks: Mapped[str | None] = mapped_column(sa.NVARCHAR(200), doc="Remarks")
     created_at: Mapped[dt.datetime] = mapped_column(mssql.DATETIME2(0), server_default=sa.FetchedValue())
     created_by_user_id: Mapped[int | None] = mapped_column(sa.BigInteger())
     updated_at: Mapped[dt.datetime | None] = mapped_column(mssql.DATETIME2(0))
@@ -327,6 +345,15 @@ class DefectiveReturn(Base):
     received_location_id: Mapped[int] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.location.id"), doc="Received at")
     received_at: Mapped[dt.datetime] = mapped_column(mssql.DATETIME2(0), doc="When")
     disposition: Mapped[DefectiveReturnDisposition] = mapped_column(sa.NVARCHAR(30), doc="What happens")
+    # Migration 0056
+    stock_issue_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("inv.stock_issue.id"), doc="Issued on")
+    returned_by_employee_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.employee.id"), doc="Returned by")
+    fault_description: Mapped[str | None] = mapped_column(sa.NVARCHAR(300), doc="Fault")
+    remarks: Mapped[str | None] = mapped_column(sa.NVARCHAR(300), doc="Remarks")
+    disposition_reference: Mapped[str | None] = mapped_column(sa.NVARCHAR(60), doc="RMA / docket / scrap note")
+    disposition_note: Mapped[str | None] = mapped_column(sa.NVARCHAR(300), doc="Disposition note")
+    disposition_at: Mapped[dt.datetime | None] = mapped_column(mssql.DATETIME2(0), doc="Decided")
+    disposition_by_user_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.app_user.id"), doc="Decided by")
     created_at: Mapped[dt.datetime] = mapped_column(mssql.DATETIME2(0), server_default=sa.FetchedValue())
     created_by_user_id: Mapped[int | None] = mapped_column(sa.BigInteger())
     updated_at: Mapped[dt.datetime | None] = mapped_column(mssql.DATETIME2(0))
@@ -360,6 +387,9 @@ class StockTransfer(Base):
     row_version: Mapped[bytes] = mapped_column(mssql.ROWVERSION(), server_default=sa.FetchedValue(), server_onupdate=sa.FetchedValue())
     delivery_challan_no: Mapped[str | None] = mapped_column(sa.NVARCHAR(30))
     remarks: Mapped[str | None] = mapped_column(sa.NVARCHAR(300))
+    # Migration 0056: printed on the delivery challan.
+    vehicle_no: Mapped[str | None] = mapped_column(sa.NVARCHAR(20), doc="Vehicle number")
+    transporter_name: Mapped[str | None] = mapped_column(sa.NVARCHAR(100), doc="Transporter")
 
     __mapper_args__ = {"version_id_col": row_version, "version_id_generator": False}
 

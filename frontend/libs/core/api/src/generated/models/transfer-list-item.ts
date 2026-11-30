@@ -3,6 +3,11 @@
 
 export interface TransferListItem {
   createdAt: string;
+
+  /**
+   * Set when stock leaves for another branch.
+   */
+  deliveryChallanNo: (string | null);
   fromBranchName: string;
   fromLocationId: number;
   fromLocationName: string;

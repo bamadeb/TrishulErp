@@ -48,6 +48,7 @@ import {
   ItemPicker,
   ScanBox,
   ScanHit,
+  SerialField,
   placeScan,
 } from '@trishul/inventory-data-access';
 import { INV_GRN_MANAGE } from '@trishul/inventory-data-access';
@@ -77,6 +78,8 @@ function openingLine() {
     ]),
     grnDate: new FormControl<Date | null>(null, Validators.required),
     supplierId: new FormControl<number | null>(null),
+    /** Serialized items: one serial number per unit. */
+    serialNumbers: new FormControl<string[]>([], { nonNullable: true }),
   });
 }
 
@@ -107,6 +110,7 @@ function openingLine() {
     MatTooltip,
     MatPaginator,
     ItemPicker,
+    SerialField,
     ScanBox,
     PageHeader,
   ],
@@ -197,6 +201,14 @@ function openingLine() {
                   <mat-icon>delete</mat-icon>
                 </button>
               </div>
+              @if (line.controls.item.value?.isSerialized) {
+                <trishul-serial-field
+                  mode="in"
+                  [units]="line.controls.quantity.value ?? 0"
+                  [numbers]="line.controls.serialNumbers.value"
+                  (numbersChange)="line.controls.serialNumbers.setValue($event)"
+                />
+              }
             }
           </div>
           <button mat-button type="button" (click)="addLine()">
@@ -373,6 +385,7 @@ export class OpeningStockPage {
         grnNo: (x.grnNo as string).trim(),
         grnDate: isoDate(x.grnDate as Date),
         supplierId: x.supplierId,
+        serialNumbers: x.serialNumbers.length ? x.serialNumbers : null,
       };
     });
     confirmAction(this.dialog, {

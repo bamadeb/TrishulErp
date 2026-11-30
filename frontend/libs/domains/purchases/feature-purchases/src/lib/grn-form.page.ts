@@ -51,6 +51,7 @@ import {
   ItemPicker,
   ScanBox,
   ScanHit,
+  SerialField,
   isoDate,
   locationLabel,
   num,
@@ -87,6 +88,8 @@ function grnLine() {
     ),
     purchaseOrderLineId: new FormControl<number | null>(null),
     pending: new FormControl<number | null>(null),
+    /** Serialized items: one serial number per stock unit accepted. */
+    serialNumbers: new FormControl<string[]>([], { nonNullable: true }),
   });
 }
 type GrnLineForm = ReturnType<typeof grnLine>;
@@ -114,6 +117,7 @@ type GrnLineForm = ReturnType<typeof grnLine>;
     MatIcon,
     MatTooltip,
     ItemPicker,
+    SerialField,
     ScanBox,
     PageHeader,
   ],
@@ -306,6 +310,15 @@ type GrnLineForm = ReturnType<typeof grnLine>;
                   <mat-label>Why rejected</mat-label>
                   <input matInput formControlName="rejectionReason" />
                 </mat-form-field>
+              }
+              @if (line.controls.item.value?.isSerialized) {
+                <trishul-serial-field
+                  class="line-note"
+                  mode="in"
+                  [units]="line.controls.quantity.value ?? 0"
+                  [numbers]="line.controls.serialNumbers.value"
+                  (numbersChange)="line.controls.serialNumbers.setValue($event)"
+                />
               }
             </div>
           }
@@ -550,6 +563,7 @@ export class GrnFormPage {
         rejectedQty: x.rejectedQty ?? 0,
         binId: x.binId,
         rejectionReason: x.rejectionReason?.trim() || null,
+        serialNumbers: x.serialNumbers.length ? x.serialNumbers : null,
         purchaseOrderLineId: x.purchaseOrderLineId,
       };
     });

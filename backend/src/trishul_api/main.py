@@ -40,10 +40,13 @@ from trishul_api.modules.hr.tada.router import router as tada_router
 from trishul_api.modules.inv.barcode_router import router as inv_barcode_router
 from trishul_api.modules.inv.binmove_router import router as inv_binmove_router
 from trishul_api.modules.inv.count_router import router as inv_count_router
+from trishul_api.modules.inv.issue_router import router as inv_issue_router
 from trishul_api.modules.inv.item_list_import_router import router as inv_item_imports_router
 from trishul_api.modules.inv.item_router import router as inv_items_router
 from trishul_api.modules.inv.masters_router import router as inv_masters_router
+from trishul_api.modules.inv.planning_router import router as inv_planning_router
 from trishul_api.modules.inv.price_import_router import router as inv_price_imports_router
+from trishul_api.modules.inv.reservation_router import router as inv_reservation_router
 from trishul_api.modules.inv.stock_router import router as inv_stock_router
 from trishul_api.modules.inv.storage_router import router as inv_storage_router
 from trishul_api.modules.presales.router import router as presales_router
@@ -95,6 +98,9 @@ V1_ROUTERS: list[APIRouter] = [
     inv_barcode_router,
     inv_binmove_router,
     inv_count_router,
+    inv_issue_router,
+    inv_planning_router,
+    inv_reservation_router,
     inv_stock_router,
     purchases_router,
     sales_router,

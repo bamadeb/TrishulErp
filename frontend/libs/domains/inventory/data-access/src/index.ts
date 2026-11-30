@@ -8,3 +8,4 @@ export * from './lib/barcode.api';
 export * from './lib/binmove.api';
 export * from './lib/scan-box';
 export * from './lib/count.api';
+export * from './lib/serial-field';
