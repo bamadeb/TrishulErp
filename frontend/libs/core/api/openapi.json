@@ -18444,6 +18444,76 @@
         ]
       }
     },
+    "/hr/reporting/teams": {
+      "get": {
+        "tags": [
+          "reporting"
+        ],
+        "summary": "Teams for the organization tree",
+        "operationId": "list_reporting_teams",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ReportingTeam"
+                  },
+                  "type": "array",
+                  "title": "Response List Reporting Teams"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/hr/reporting/employees/{employeeId}/history": {
       "get": {
         "tags": [
@@ -104202,6 +104272,80 @@
         ],
         "title": "ReportingRemovalCreate",
         "description": "Clears the live reporting manager and keeps the closed assignment."
+      },
+      "ReportingTeam": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "teamType": {
+            "type": "string",
+            "title": "Teamtype",
+            "description": "The team's department name (the old team type for teams without one)."
+          },
+          "teamLeadEmployeeId": {
+            "type": "integer",
+            "title": "Teamleademployeeid"
+          },
+          "teamLeadName": {
+            "type": "string",
+            "title": "Teamleadname"
+          },
+          "leadManagerId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leadmanagerid"
+          },
+          "location": {
+            "type": "string",
+            "title": "Location"
+          },
+          "memberCount": {
+            "type": "integer",
+            "title": "Membercount"
+          },
+          "memberIds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Memberids"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Active",
+              "Inactive"
+            ],
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "teamType",
+          "teamLeadEmployeeId",
+          "teamLeadName",
+          "leadManagerId",
+          "location",
+          "memberCount",
+          "memberIds",
+          "status"
+        ],
+        "title": "ReportingTeam",
+        "description": "One team from core.team, placed on the organization tree by the lead's reporting manager."
       },
       "RequestPage": {
         "properties": {

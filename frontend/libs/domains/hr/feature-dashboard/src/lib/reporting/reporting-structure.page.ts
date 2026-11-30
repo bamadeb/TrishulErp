@@ -375,7 +375,7 @@ export class ReportingStructurePage {
       (this.seats().get(id) ?? []).some((seat) => seat.lead && seat.type === target.teamType && seat.teamId !== teamId),
     );
     if (leadsElsewhere.length) {
-      this.snackBar.open('A team lead cannot also join another team of the same type.', 'Close', { duration: 4000 });
+      this.snackBar.open('A team lead cannot also join another team of the same department.', 'Close', { duration: 4000 });
       return;
     }
     const moving = employeeIds.filter((id) => id !== target.teamLeadEmployeeId);

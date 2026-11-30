@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from trishul_api.auth import CurrentUser
 from trishul_api.common.errors import ApiError, NotFound
-from trishul_api.db.models import AppUser, Branch, Employee, ReportingAssignment, Team, TeamMember
+from trishul_api.db.models import AppUser, Branch, Department, Employee, ReportingAssignment, Team, TeamMember
 from trishul_api.modules.core.teams.repository import current_member
 from trishul_api.modules.hr.organization.repository import OrganizationRepository
 from trishul_api.modules.hr.organization.schemas import HierarchyListItem, OrganizationQuery
@@ -48,7 +48,8 @@ class ReportingService:
             select(
                 Team.id,
                 Team.name,
-                Team.team_type,
+                # The team's department (Organization Management); teams made before departments keep their old type.
+                func.coalesce(Department.name, Team.team_type),
                 Team.team_lead_employee_id,
                 lead_name,
                 Employee.reporting_manager_id,
@@ -57,6 +58,7 @@ class ReportingService:
             )
             .join(Branch, Branch.id == Team.branch_id)
             .join(Employee, Employee.id == Team.team_lead_employee_id)
+            .outerjoin(Department, Department.id == Team.department_id)
             .order_by(Team.name, Team.id)
         ).all()
         members: dict[int, list[int]] = {}

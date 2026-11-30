@@ -55,7 +55,7 @@ class ReportingTeam(ApiModel):
 
     id: int
     name: str
-    team_type: str
+    team_type: str = Field(description="The team's department name (the old team type for teams without one).")
     team_lead_employee_id: int
     team_lead_name: str
     lead_manager_id: int | None
