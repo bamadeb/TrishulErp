@@ -39,6 +39,7 @@ import { ScanPage } from './scan.page';
 import { SetupPage } from './setup.page';
 import { StockCountPage } from './stock-count.page';
 import { StockCountsPage } from './stock-counts.page';
+import { ItemStatusPage } from './item-status.page';
 import { StockPage } from './stock.page';
 import { TransferFormPage } from './transfer-form.page';
 
@@ -144,6 +145,12 @@ export const inventoryRoutes: Route[] = [
     title: 'Locations & racks',
     canActivate: [permissionGuard(...INV_ANY_PERMISSIONS)],
     component: LocationsPage,
+  },
+  {
+    path: 'item-status',
+    title: 'Item status',
+    canActivate: [permissionGuard(...INV_STOCK_USER_PERMISSIONS)],
+    component: ItemStatusPage,
   },
   {
     path: 'stock',

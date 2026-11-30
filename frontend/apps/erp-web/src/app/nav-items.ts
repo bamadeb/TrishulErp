@@ -216,6 +216,12 @@ export const navItems: NavItem[] = [
         permissions: [...INV_ANY_PERMISSIONS],
       },
       {
+        label: 'Item status',
+        icon: 'manage_search',
+        route: '/inventory/item-status',
+        permissions: [...INV_STOCK_USER_PERMISSIONS],
+      },
+      {
         label: 'Stock by batch',
         icon: 'inventory',
         route: '/inventory/stock',
@@ -565,15 +571,60 @@ export const navItems: NavItem[] = [
         permissions: [...EMPLOYEE_VIEW_PERMISSIONS],
         // Admin/HR leave admin screens. My Leave lives under My ESS for all roles.
         children: [
-          { label: 'Leave Dashboard', icon: 'insights', route: '/hr/leave/dashboard', permissions: [...EMPLOYEE_VIEW_PERMISSIONS] },
-          { label: 'Employee Leaves', icon: 'groups', route: '/hr/leave/employees', permissions: [...EMPLOYEE_VIEW_PERMISSIONS] },
-          { label: 'Leave Requests', icon: 'fact_check', route: '/hr/leave/requests', permissions: [...LEAVE_REQUEST_PERMISSIONS] },
-          { label: 'Leave Balance', icon: 'account_balance_wallet', route: '/hr/leave/balances', permissions: [...EMPLOYEE_VIEW_PERMISSIONS] },
-          { label: 'Leave Calendar', icon: 'calendar_month', route: '/hr/leave/calendar', permissions: [...EMPLOYEE_VIEW_PERMISSIONS] },
-          { label: 'Leave Policies', icon: 'policy', route: '/hr/leave/policies', permissions: [...EMPLOYEE_VIEW_PERMISSIONS] },
-          { label: 'Leave Types', icon: 'category', route: '/hr/leave/types', permissions: [...EMPLOYEE_VIEW_PERMISSIONS] },
-          { label: 'Holiday Calendar', icon: 'celebration', route: '/hr/leave/holidays', permissions: [...EMPLOYEE_VIEW_PERMISSIONS] },
-          { label: 'Leave Reports', icon: 'assessment', route: '/hr/leave/reports', permissions: [...EMPLOYEE_VIEW_PERMISSIONS] },
+          {
+            label: 'Leave Dashboard',
+            icon: 'insights',
+            route: '/hr/leave/dashboard',
+            permissions: [...EMPLOYEE_VIEW_PERMISSIONS],
+          },
+          {
+            label: 'Employee Leaves',
+            icon: 'groups',
+            route: '/hr/leave/employees',
+            permissions: [...EMPLOYEE_VIEW_PERMISSIONS],
+          },
+          {
+            label: 'Leave Requests',
+            icon: 'fact_check',
+            route: '/hr/leave/requests',
+            permissions: [...LEAVE_REQUEST_PERMISSIONS],
+          },
+          {
+            label: 'Leave Balance',
+            icon: 'account_balance_wallet',
+            route: '/hr/leave/balances',
+            permissions: [...EMPLOYEE_VIEW_PERMISSIONS],
+          },
+          {
+            label: 'Leave Calendar',
+            icon: 'calendar_month',
+            route: '/hr/leave/calendar',
+            permissions: [...EMPLOYEE_VIEW_PERMISSIONS],
+          },
+          {
+            label: 'Leave Policies',
+            icon: 'policy',
+            route: '/hr/leave/policies',
+            permissions: [...EMPLOYEE_VIEW_PERMISSIONS],
+          },
+          {
+            label: 'Leave Types',
+            icon: 'category',
+            route: '/hr/leave/types',
+            permissions: [...EMPLOYEE_VIEW_PERMISSIONS],
+          },
+          {
+            label: 'Holiday Calendar',
+            icon: 'celebration',
+            route: '/hr/leave/holidays',
+            permissions: [...EMPLOYEE_VIEW_PERMISSIONS],
+          },
+          {
+            label: 'Leave Reports',
+            icon: 'assessment',
+            route: '/hr/leave/reports',
+            permissions: [...EMPLOYEE_VIEW_PERMISSIONS],
+          },
         ],
       },
       {
@@ -676,13 +727,21 @@ export const navItems: NavItem[] = [
         label: 'My Punch Logs',
         icon: 'fingerprint',
         route: '/hr/attendance/punch-logs',
-        permissions: ['hr.attendance.mark', 'hr.attendance.view.team', EMPLOYEE_MANAGE_PERMISSION],
+        permissions: [
+          'hr.attendance.mark',
+          'hr.attendance.view.team',
+          EMPLOYEE_MANAGE_PERMISSION,
+        ],
       },
       {
         label: 'My Regularization',
         icon: 'edit_note',
         route: '/hr/attendance/my-regularization',
-        permissions: ['hr.attendance.mark', 'hr.attendance.view.team', EMPLOYEE_MANAGE_PERMISSION],
+        permissions: [
+          'hr.attendance.mark',
+          'hr.attendance.view.team',
+          EMPLOYEE_MANAGE_PERMISSION,
+        ],
       },
       {
         label: 'My Leave',

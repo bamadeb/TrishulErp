@@ -791,6 +791,8 @@ export type { UpdateItem$Params as UpdateItem$Params } from './fn/items/update-i
 export { updateItem as updateItem } from './fn/items/update-item';
 export type { GetItemPrices$Params as GetItemPrices$Params } from './fn/items/get-item-prices';
 export { getItemPrices as getItemPrices } from './fn/items/get-item-prices';
+export type { GetItemStatus$Params as GetItemStatus$Params } from './fn/stock/get-item-status';
+export { getItemStatus as getItemStatus } from './fn/stock/get-item-status';
 export type { CreateSalesPrice$Params as CreateSalesPrice$Params } from './fn/items/create-sales-price';
 export { createSalesPrice as createSalesPrice } from './fn/items/create-sales-price';
 export type { UpdateSalesPrice$Params as UpdateSalesPrice$Params } from './fn/items/update-sales-price';

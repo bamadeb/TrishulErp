@@ -18772,6 +18772,23 @@
               "minimum": 1,
               "title": "Month"
             }
+          },
+          {
+            "name": "employeeId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Employeeid"
+            }
           }
         ],
         "responses": {
@@ -19024,7 +19041,7 @@
             "required": false,
             "schema": {
               "type": "integer",
-              "maximum": 200,
+              "maximum": 1000,
               "minimum": 1,
               "default": 20,
               "title": "Pagesize"
@@ -19154,6 +19171,8 @@
                   "enum": [
                     "Present",
                     "Late",
+                    "Half Day",
+                    "In Progress",
                     "Missing Punch",
                     "Absent",
                     "On Leave",
@@ -20075,7 +20094,9 @@
                     "Wrong Attendance",
                     "Early Exit",
                     "WFH Correction",
-                    "Late Arrival"
+                    "Late Arrival",
+                    "Holiday Work",
+                    "Attendance Against Leave"
                   ],
                   "type": "string"
                 },
@@ -20084,6 +20105,21 @@
                 }
               ],
               "title": "Requesttype"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "all",
+                "team",
+                "self"
+              ],
+              "type": "string",
+              "default": "all",
+              "title": "Scope"
             }
           }
         ],
@@ -23898,6 +23934,16 @@
                 }
               ],
               "title": "Employeeid"
+            }
+          },
+          {
+            "name": "mineOnly",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Mineonly"
             }
           },
           {
@@ -27937,6 +27983,7 @@
                 {
                   "enum": [
                     "National",
+                    "Festival",
                     "Regional",
                     "Optional"
                   ],
@@ -28123,6 +28170,7 @@
                 {
                   "enum": [
                     "National",
+                    "Festival",
                     "Regional",
                     "Optional"
                   ],
@@ -28392,6 +28440,7 @@
                 {
                   "enum": [
                     "National",
+                    "Festival",
                     "Regional",
                     "Optional"
                   ],
@@ -29329,6 +29378,397 @@
             }
           }
         }
+      }
+    },
+    "/hr/leave/comp-off/reports": {
+      "get": {
+        "tags": [
+          "leave"
+        ],
+        "summary": "Direct reports a manager can authorize for Comp Off",
+        "operationId": "comp_off_reports",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CompOffReport"
+                  },
+                  "type": "array",
+                  "title": "Response Comp Off Reports"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/hr/leave/comp-off/authorizations": {
+      "get": {
+        "tags": [
+          "leave"
+        ],
+        "summary": "Comp Off work authorizations",
+        "operationId": "comp_off_authorizations",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "employeeId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Employeeid"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "mine",
+              "title": "Scope"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CompOffAuthorizationItem"
+                  },
+                  "title": "Response Comp Off Authorizations"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "leave"
+        ],
+        "summary": "Authorize an employee to work a weekly off or declared holiday",
+        "operationId": "comp_off_authorize",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompOffAuthorizeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompOffAuthorizationItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/hr/leave/comp-off/ledger": {
+      "get": {
+        "tags": [
+          "leave"
+        ],
+        "summary": "Comp Off credit, use, expiry and adjustment history",
+        "operationId": "comp_off_ledger",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "employeeId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Employeeid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CompOffLedgerItem"
+                  },
+                  "title": "Response Comp Off Ledger"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/hr/leave/comp-off/lapse": {
+      "post": {
+        "tags": [
+          "leave"
+        ],
+        "summary": "Lapse Comp Off credits that are 90 days old",
+        "operationId": "comp_off_lapse",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompOffLapseResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/hr/leave/mine/holidays": {
@@ -47369,6 +47809,94 @@
         }
       }
     },
+    "/inv/items/{itemId}/status": {
+      "get": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "An item's stock by branch and location, with what is on order, in transit and wanted",
+        "operationId": "get_item_status",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Itemid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/inv/reports/ageing": {
       "get": {
         "tags": [
@@ -62216,6 +62744,8 @@
               "enum": [
                 "Present",
                 "Late",
+                "Half Day",
+                "In Progress",
                 "Missing Punch",
                 "Absent",
                 "On Leave",
@@ -62250,6 +62780,8 @@
             "enum": [
               "Present",
               "Late",
+              "Half Day",
+              "In Progress",
               "Missing Punch",
               "Absent",
               "On Leave",
@@ -62332,6 +62864,7 @@
             "type": "string",
             "enum": [
               "National",
+              "Festival",
               "Regional",
               "Optional"
             ],
@@ -63198,6 +63731,11 @@
             "type": "integer",
             "title": "Late"
           },
+          "halfDay": {
+            "type": "integer",
+            "title": "Halfday",
+            "default": 0
+          },
           "missingPunch": {
             "type": "integer",
             "title": "Missingpunch"
@@ -63224,6 +63762,7 @@
           "total",
           "present",
           "late",
+          "halfDay",
           "missingPunch",
           "absent",
           "onLeave",
@@ -68765,6 +69304,207 @@
         ],
         "title": "ChecklistTemplateUpdate"
       },
+      "CompOffAuthorizationItem": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "employeeId": {
+            "type": "integer",
+            "title": "Employeeid"
+          },
+          "employeeCode": {
+            "type": "string",
+            "title": "Employeecode"
+          },
+          "employeeName": {
+            "type": "string",
+            "title": "Employeename"
+          },
+          "workDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Workdate"
+          },
+          "dayKind": {
+            "type": "string",
+            "title": "Daykind"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "employeeId",
+          "employeeCode",
+          "employeeName",
+          "workDate",
+          "dayKind",
+          "status",
+          "remarks"
+        ],
+        "title": "CompOffAuthorizationItem"
+      },
+      "CompOffAuthorizeIn": {
+        "properties": {
+          "employeeId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employeeid"
+          },
+          "employeeCode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employeecode"
+          },
+          "workDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Workdate"
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "workDate"
+        ],
+        "title": "CompOffAuthorizeIn"
+      },
+      "CompOffLapseResult": {
+        "properties": {
+          "lapsed": {
+            "type": "integer",
+            "title": "Lapsed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "lapsed"
+        ],
+        "title": "CompOffLapseResult"
+      },
+      "CompOffLedgerItem": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "creditId": {
+            "type": "integer",
+            "title": "Creditid"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "days": {
+            "type": "string",
+            "title": "Days"
+          },
+          "leaveRequestId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leaverequestid"
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date",
+            "title": "Createdat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "creditId",
+          "kind",
+          "days",
+          "leaveRequestId",
+          "remarks",
+          "createdAt"
+        ],
+        "title": "CompOffLedgerItem"
+      },
+      "CompOffReport": {
+        "properties": {
+          "employeeId": {
+            "type": "integer",
+            "title": "Employeeid"
+          },
+          "employeeCode": {
+            "type": "string",
+            "title": "Employeecode"
+          },
+          "employeeName": {
+            "type": "string",
+            "title": "Employeename"
+          }
+        },
+        "type": "object",
+        "required": [
+          "employeeId",
+          "employeeCode",
+          "employeeName"
+        ],
+        "title": "CompOffReport"
+      },
       "CompanyChoice": {
         "properties": {
           "id": {
@@ -73506,11 +74246,123 @@
             ],
             "title": "Workinghours"
           },
+          "workingHoursDetail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workinghoursdetail"
+          },
+          "currentPunch": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "IN",
+                  "OUT"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currentpunch"
+          },
+          "currentPunchSince": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currentpunchsince"
+          },
+          "requiredHours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requiredhours"
+          },
+          "shortfall": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shortfall"
+          },
+          "elapsedHours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elapsedhours"
+          },
+          "breakHours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Breakhours"
+          },
+          "excessHours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excesshours"
+          },
+          "openInAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Openinat"
+          },
+          "closedWorkedMinutes": {
+            "type": "integer",
+            "title": "Closedworkedminutes",
+            "default": 0
+          },
           "status": {
             "type": "string",
             "enum": [
               "Present",
               "Late",
+              "Half Day",
+              "In Progress",
               "Missing Punch",
               "Absent",
               "On Leave",
@@ -73559,6 +74411,61 @@
             },
             "type": "array",
             "title": "History"
+          },
+          "leaveRequestId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leaverequestid"
+          },
+          "leaveTypeCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leavetypecode"
+          },
+          "leaveTypeName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leavetypename"
+          },
+          "pendingLeaveTypeCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pendingleavetypecode"
+          },
+          "pendingLeaveTypeName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pendingleavetypename"
           }
         },
         "type": "object",
@@ -73576,12 +74483,27 @@
           "lastOut",
           "firstInLate",
           "workingHours",
+          "workingHoursDetail",
+          "currentPunch",
+          "currentPunchSince",
+          "requiredHours",
+          "shortfall",
+          "elapsedHours",
+          "breakHours",
+          "excessHours",
+          "openInAt",
+          "closedWorkedMinutes",
           "status",
           "remarks",
           "lateArrivalMinutes",
           "earlyExitMinutes",
           "punches",
-          "history"
+          "history",
+          "leaveRequestId",
+          "leaveTypeCode",
+          "leaveTypeName",
+          "pendingLeaveTypeCode",
+          "pendingLeaveTypeName"
         ],
         "title": "DailyAttendanceRowOut"
       },
@@ -76866,6 +77788,18 @@
             "type": "string",
             "title": "Closing",
             "default": "0.0"
+          },
+          "nextExpiry": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextexpiry"
           }
         },
         "type": "object",
@@ -76875,7 +77809,8 @@
           "consumed",
           "adjustments",
           "expired",
-          "closing"
+          "closing",
+          "nextExpiry"
         ],
         "title": "EmployeeLeaveBalanceView"
       },
@@ -81860,6 +82795,7 @@
             "type": "string",
             "enum": [
               "National",
+              "Festival",
               "Regional",
               "Optional"
             ],
@@ -81906,6 +82842,14 @@
             },
             "type": "array",
             "title": "Financialyears"
+          },
+          "policyFestivals": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Policyfestivals",
+            "default": []
           }
         },
         "type": "object",
@@ -81913,7 +82857,8 @@
           "categories",
           "states",
           "locations",
-          "financialYears"
+          "financialYears",
+          "policyFestivals"
         ],
         "title": "HolidayFilters"
       },
@@ -81940,6 +82885,7 @@
             "type": "string",
             "enum": [
               "National",
+              "Festival",
               "Regional",
               "Optional"
             ],
@@ -82093,6 +83039,11 @@
             "type": "integer",
             "title": "National"
           },
+          "festival": {
+            "type": "integer",
+            "title": "Festival",
+            "default": 0
+          },
           "regional": {
             "type": "integer",
             "title": "Regional"
@@ -82107,6 +83058,7 @@
           "total",
           "upcoming",
           "national",
+          "festival",
           "regional",
           "optional"
         ],
@@ -82129,6 +83081,7 @@
             "type": "string",
             "enum": [
               "National",
+              "Festival",
               "Regional",
               "Optional"
             ],
@@ -83490,6 +84443,74 @@
         ],
         "title": "ItemCreate"
       },
+      "ItemDemandLine": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "Sales order",
+              "Part request"
+            ],
+            "title": "Source"
+          },
+          "documentId": {
+            "type": "integer",
+            "title": "Documentid",
+            "description": "Sales order id, or the service call id for a part request."
+          },
+          "documentNo": {
+            "type": "string",
+            "title": "Documentno"
+          },
+          "documentDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Documentdate"
+          },
+          "branchId": {
+            "type": "integer",
+            "title": "Branchid"
+          },
+          "branchName": {
+            "type": "string",
+            "title": "Branchname"
+          },
+          "customerName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customername"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "quantity": {
+            "type": "string",
+            "title": "Quantity",
+            "description": "Still needed."
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "documentId",
+          "documentNo",
+          "documentDate",
+          "branchId",
+          "branchName",
+          "customerName",
+          "status",
+          "quantity"
+        ],
+        "title": "ItemDemandLine",
+        "description": "An open need for the item: a sales order line not yet delivered, or a part request not yet issued."
+      },
       "ItemDetail": {
         "properties": {
           "id": {
@@ -84321,6 +85342,70 @@
         ],
         "title": "ItemListItem"
       },
+      "ItemOnOrderLine": {
+        "properties": {
+          "purchaseOrderId": {
+            "type": "integer",
+            "title": "Purchaseorderid"
+          },
+          "poNo": {
+            "type": "string",
+            "title": "Pono"
+          },
+          "poDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Podate"
+          },
+          "expectedDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expecteddate"
+          },
+          "supplierName": {
+            "type": "string",
+            "title": "Suppliername"
+          },
+          "locationId": {
+            "type": "integer",
+            "title": "Locationid"
+          },
+          "locationName": {
+            "type": "string",
+            "title": "Locationname"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "quantity": {
+            "type": "string",
+            "title": "Quantity",
+            "description": "Ordered, not yet received."
+          }
+        },
+        "type": "object",
+        "required": [
+          "purchaseOrderId",
+          "poNo",
+          "poDate",
+          "expectedDate",
+          "supplierName",
+          "locationId",
+          "locationName",
+          "status",
+          "quantity"
+        ],
+        "title": "ItemOnOrderLine",
+        "description": "An open purchase order line for the item."
+      },
       "ItemPriceChange": {
         "properties": {
           "id": {
@@ -84691,6 +85776,366 @@
           "stock"
         ],
         "title": "ItemSaleInfo"
+      },
+      "ItemStatus": {
+        "properties": {
+          "itemId": {
+            "type": "integer",
+            "title": "Itemid"
+          },
+          "itemCode": {
+            "type": "string",
+            "title": "Itemcode"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "uomCode": {
+            "type": "string",
+            "title": "Uomcode"
+          },
+          "reorderLevel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reorderlevel"
+          },
+          "reorderQty": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reorderqty"
+          },
+          "firstReceivedDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Firstreceiveddate",
+            "description": "Earliest GRN date of the item at the user's locations."
+          },
+          "totalAgeDays": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Totalagedays"
+          },
+          "qtyOnHand": {
+            "type": "string",
+            "title": "Qtyonhand"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "onOrder": {
+            "type": "string",
+            "title": "Onorder"
+          },
+          "inTransit": {
+            "type": "string",
+            "title": "Intransit"
+          },
+          "demand": {
+            "type": "string",
+            "title": "Demand"
+          },
+          "available": {
+            "type": "string",
+            "title": "Available"
+          },
+          "belowReorder": {
+            "type": "boolean",
+            "title": "Belowreorder",
+            "description": "On hand is at or below the item's reorder level."
+          },
+          "branches": {
+            "items": {
+              "$ref": "#/components/schemas/ItemStatusBranch"
+            },
+            "type": "array",
+            "title": "Branches"
+          },
+          "demandLines": {
+            "items": {
+              "$ref": "#/components/schemas/ItemDemandLine"
+            },
+            "type": "array",
+            "title": "Demandlines"
+          },
+          "onOrderLines": {
+            "items": {
+              "$ref": "#/components/schemas/ItemOnOrderLine"
+            },
+            "type": "array",
+            "title": "Onorderlines"
+          }
+        },
+        "type": "object",
+        "required": [
+          "itemId",
+          "itemCode",
+          "description",
+          "uomCode",
+          "reorderLevel",
+          "reorderQty",
+          "firstReceivedDate",
+          "totalAgeDays",
+          "qtyOnHand",
+          "value",
+          "onOrder",
+          "inTransit",
+          "demand",
+          "available",
+          "belowReorder",
+          "branches",
+          "demandLines",
+          "onOrderLines"
+        ],
+        "title": "ItemStatus"
+      },
+      "ItemStatusBranch": {
+        "properties": {
+          "branchId": {
+            "type": "integer",
+            "title": "Branchid"
+          },
+          "branchCode": {
+            "type": "string",
+            "title": "Branchcode"
+          },
+          "branchName": {
+            "type": "string",
+            "title": "Branchname"
+          },
+          "branchType": {
+            "type": "string",
+            "enum": [
+              "Head office",
+              "Warehouse",
+              "Branch",
+              "Service point"
+            ],
+            "title": "Branchtype"
+          },
+          "suppliedFrom": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suppliedfrom",
+            "description": "Warehouse that supplies this branch, if any."
+          },
+          "qtyOnHand": {
+            "type": "string",
+            "title": "Qtyonhand"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "onOrder": {
+            "type": "string",
+            "title": "Onorder"
+          },
+          "inTransit": {
+            "type": "string",
+            "title": "Intransit"
+          },
+          "demand": {
+            "type": "string",
+            "title": "Demand"
+          },
+          "available": {
+            "type": "string",
+            "title": "Available",
+            "description": "On hand less demand; negative when demand is more than stock."
+          },
+          "locations": {
+            "items": {
+              "$ref": "#/components/schemas/ItemStatusLocation"
+            },
+            "type": "array",
+            "title": "Locations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "branchId",
+          "branchCode",
+          "branchName",
+          "branchType",
+          "suppliedFrom",
+          "qtyOnHand",
+          "value",
+          "onOrder",
+          "inTransit",
+          "demand",
+          "available",
+          "locations"
+        ],
+        "title": "ItemStatusBranch",
+        "description": "A branch's locations with their totals. Demand and available are per branch."
+      },
+      "ItemStatusLocation": {
+        "properties": {
+          "locationId": {
+            "type": "integer",
+            "title": "Locationid"
+          },
+          "locationCode": {
+            "type": "string",
+            "title": "Locationcode"
+          },
+          "locationName": {
+            "type": "string",
+            "title": "Locationname"
+          },
+          "qtyOnHand": {
+            "type": "string",
+            "title": "Qtyonhand"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value",
+            "description": "At GRN cost; empty for users who may not see costs."
+          },
+          "minQty": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minqty",
+            "description": "Minimum set on the item's home bin here, if any."
+          },
+          "onOrder": {
+            "type": "string",
+            "title": "Onorder",
+            "description": "Open purchase orders to be delivered here, not yet received."
+          },
+          "inTransit": {
+            "type": "string",
+            "title": "Intransit",
+            "description": "Transfers sent to this location and not yet received."
+          },
+          "oldestGrnDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oldestgrndate",
+            "description": "GRN date of the oldest stock still here."
+          },
+          "oldestAgeDays": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oldestagedays"
+          },
+          "lastInAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastinat",
+            "description": "Last time stock came in (GRN, transfer, adjustment)."
+          },
+          "lastOutAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastoutat",
+            "description": "Last time stock went out (issue, transfer, adjustment)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "locationId",
+          "locationCode",
+          "locationName",
+          "qtyOnHand",
+          "value",
+          "minQty",
+          "onOrder",
+          "inTransit",
+          "oldestGrnDate",
+          "oldestAgeDays",
+          "lastInAt",
+          "lastOutAt"
+        ],
+        "title": "ItemStatusLocation",
+        "description": "The item at one stock location."
       },
       "ItemStorageOut": {
         "properties": {
@@ -85742,6 +87187,17 @@
             "type": "boolean",
             "title": "Carryforward"
           },
+          "carryForwardMax": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Carryforwardmax"
+          },
           "maxAccumulation": {
             "anyOf": [
               {
@@ -85765,6 +87221,10 @@
               "ELIGIBILITY"
             ],
             "title": "Calculationmethod"
+          },
+          "proRata": {
+            "type": "boolean",
+            "title": "Prorata"
           },
           "creditDays": {
             "anyOf": [
@@ -85898,9 +87358,11 @@
           "annualEntitlement",
           "accrualFrequency",
           "carryForward",
+          "carryForwardMax",
           "maxAccumulation",
           "encashmentEligible",
           "calculationMethod",
+          "proRata",
           "creditDays",
           "qualifyingDaysPerCredit",
           "minimumQualifyingDays",
@@ -85952,6 +87414,21 @@
             "title": "Carryforward",
             "default": false
           },
+          "carryForwardMax": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Carryforwardmax"
+          },
           "maxAccumulation": {
             "anyOf": [
               {
@@ -85981,6 +87458,11 @@
             ],
             "title": "Calculationmethod",
             "default": "FIXED"
+          },
+          "proRata": {
+            "type": "boolean",
+            "title": "Prorata",
+            "default": true
           },
           "creditDays": {
             "anyOf": [
@@ -88619,6 +90101,17 @@
             ],
             "title": "Defaultbranchid"
           },
+          "employeeId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employeeid"
+          },
           "permissions": {
             "items": {
               "type": "string"
@@ -88649,6 +90142,7 @@
           "roleNames",
           "email",
           "defaultBranchId",
+          "employeeId",
           "permissions",
           "branches",
           "principals"
@@ -88822,6 +90316,8 @@
             "enum": [
               "Present",
               "Late",
+              "Half Day",
+              "In Progress",
               "Missing Punch",
               "Absent",
               "On Leave",
@@ -88852,6 +90348,11 @@
             ],
             "title": "Lastout"
           },
+          "firstInLate": {
+            "type": "boolean",
+            "title": "Firstinlate",
+            "default": false
+          },
           "workingHours": {
             "anyOf": [
               {
@@ -88863,6 +90364,136 @@
             ],
             "title": "Workinghours"
           },
+          "workingHoursDetail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workinghoursdetail"
+          },
+          "currentPunch": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "IN",
+                  "OUT"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currentpunch"
+          },
+          "currentPunchSince": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currentpunchsince"
+          },
+          "requiredHours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requiredhours"
+          },
+          "shortfall": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shortfall"
+          },
+          "elapsedHours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elapsedhours"
+          },
+          "breakHours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Breakhours"
+          },
+          "excessHours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excesshours"
+          },
+          "openInAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Openinat"
+          },
+          "closedWorkedMinutes": {
+            "type": "integer",
+            "title": "Closedworkedminutes",
+            "default": 0
+          },
+          "lateArrivalMinutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latearrivalminutes"
+          },
+          "earlyExitMinutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Earlyexitminutes"
+          },
           "shift": {
             "type": "string",
             "title": "Shift"
@@ -88871,6 +90502,73 @@
             "type": "string",
             "title": "Remarks",
             "default": ""
+          },
+          "resolved": {
+            "type": "boolean",
+            "title": "Resolved",
+            "default": false
+          },
+          "punches": {
+            "items": {
+              "$ref": "#/components/schemas/AttendancePunchOut"
+            },
+            "type": "array",
+            "title": "Punches"
+          },
+          "leaveRequestId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leaverequestid"
+          },
+          "leaveTypeCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leavetypecode"
+          },
+          "leaveTypeName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leavetypename"
+          },
+          "pendingLeaveTypeCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pendingleavetypecode"
+          },
+          "pendingLeaveTypeName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pendingleavetypename"
           }
         },
         "type": "object",
@@ -88879,9 +90577,29 @@
           "status",
           "firstIn",
           "lastOut",
+          "firstInLate",
           "workingHours",
+          "workingHoursDetail",
+          "currentPunch",
+          "currentPunchSince",
+          "requiredHours",
+          "shortfall",
+          "elapsedHours",
+          "breakHours",
+          "excessHours",
+          "openInAt",
+          "closedWorkedMinutes",
+          "lateArrivalMinutes",
+          "earlyExitMinutes",
           "shift",
-          "remarks"
+          "remarks",
+          "resolved",
+          "punches",
+          "leaveRequestId",
+          "leaveTypeCode",
+          "leaveTypeName",
+          "pendingLeaveTypeCode",
+          "pendingLeaveTypeName"
         ],
         "title": "MineAttendanceDayOut"
       },
@@ -88965,6 +90683,11 @@
             "type": "integer",
             "title": "Late"
           },
+          "halfDay": {
+            "type": "integer",
+            "title": "Halfday",
+            "default": 0
+          },
           "absent": {
             "type": "integer",
             "title": "Absent"
@@ -88990,6 +90713,7 @@
         "required": [
           "present",
           "late",
+          "halfDay",
           "absent",
           "onLeave",
           "offDay",
@@ -89050,7 +90774,7 @@
           },
           "lines": {
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/MineCompOffLine"
             },
             "type": "array",
             "title": "Lines"
@@ -89066,6 +90790,41 @@
           "lines"
         ],
         "title": "MineCompOff"
+      },
+      "MineCompOffLine": {
+        "properties": {
+          "earnedOn": {
+            "type": "string",
+            "format": "date",
+            "title": "Earnedon"
+          },
+          "days": {
+            "type": "string",
+            "title": "Days"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          },
+          "expires": {
+            "type": "string",
+            "format": "date",
+            "title": "Expires"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "earnedOn",
+          "days",
+          "note",
+          "expires",
+          "status"
+        ],
+        "title": "MineCompOffLine"
       },
       "MineDayCount": {
         "properties": {
@@ -89103,6 +90862,18 @@
               }
             ],
             "title": "Halfdaypart"
+          },
+          "excludeRequestId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excluderequestid"
           }
         },
         "additionalProperties": false,
@@ -90031,6 +91802,7 @@
               "enum": [
                 "P",
                 "L",
+                "HD",
                 "A",
                 "PL",
                 "WFH",
@@ -101450,7 +103222,9 @@
               "Wrong Attendance",
               "Early Exit",
               "WFH Correction",
-              "Late Arrival"
+              "Late Arrival",
+              "Holiday Work",
+              "Attendance Against Leave"
             ],
             "title": "Requesttype"
           },
@@ -101495,6 +103269,18 @@
               }
             ],
             "title": "Attachmentname"
+          },
+          "leaveRequestId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leaverequestid"
           }
         },
         "additionalProperties": false,
@@ -101550,7 +103336,9 @@
                 "Wrong Attendance",
                 "Early Exit",
                 "WFH Correction",
-                "Late Arrival"
+                "Late Arrival",
+                "Holiday Work",
+                "Attendance Against Leave"
               ]
             },
             "type": "array",
@@ -101685,6 +103473,11 @@
             "type": "string",
             "title": "Location"
           },
+          "reportingManager": {
+            "type": "string",
+            "title": "Reportingmanager",
+            "default": "—"
+          },
           "attendanceDate": {
             "type": "string",
             "format": "date",
@@ -101697,9 +103490,21 @@
               "Wrong Attendance",
               "Early Exit",
               "WFH Correction",
-              "Late Arrival"
+              "Late Arrival",
+              "Holiday Work",
+              "Attendance Against Leave"
             ],
             "title": "Requesttype"
+          },
+          "designation": {
+            "type": "string",
+            "title": "Designation",
+            "default": "—"
+          },
+          "shift": {
+            "type": "string",
+            "title": "Shift",
+            "default": "—"
           },
           "originalIn": {
             "anyOf": [
@@ -101725,6 +103530,17 @@
             ],
             "title": "Originalout"
           },
+          "originalStatus": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Originalstatus"
+          },
           "requestedIn": {
             "anyOf": [
               {
@@ -101747,6 +103563,11 @@
             ],
             "title": "Requestedout"
           },
+          "requestedStatus": {
+            "type": "string",
+            "title": "Requestedstatus",
+            "default": "Present"
+          },
           "reason": {
             "type": "string",
             "title": "Reason"
@@ -101764,6 +103585,18 @@
               "Rejected"
             ],
             "title": "Status"
+          },
+          "decidedOn": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decidedon"
           },
           "rejectionReason": {
             "anyOf": [
@@ -101786,6 +103619,17 @@
               }
             ],
             "title": "Attachmentname"
+          },
+          "leaveRequestId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leaverequestid"
           }
         },
         "type": "object",
@@ -101796,17 +103640,24 @@
           "employeeName",
           "department",
           "location",
+          "reportingManager",
           "attendanceDate",
           "requestType",
+          "designation",
+          "shift",
           "originalIn",
           "originalOut",
+          "originalStatus",
           "requestedIn",
           "requestedOut",
+          "requestedStatus",
           "reason",
           "submittedOn",
           "status",
+          "decidedOn",
           "rejectionReason",
-          "attachmentName"
+          "attachmentName",
+          "leaveRequestId"
         ],
         "title": "RegularizationRowOut"
       },

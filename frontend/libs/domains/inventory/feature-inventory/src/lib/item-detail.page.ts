@@ -87,6 +87,7 @@ import {
   n0,
   num,
 } from '@trishul/inventory-data-access';
+import { ItemStatusPanel } from './item-status-panel';
 
 /** One item: stock by GRN batch, movements, sales / purchase prices and unit conversions. */
 @Component({
@@ -110,6 +111,7 @@ import {
     MatTab,
     HasPermission,
     PageHeader,
+    ItemStatusPanel,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: '../../../data-access/src/lib/inventory.scss',
@@ -214,6 +216,9 @@ import {
 
       <mat-tab-group mat-stretch-tabs="false" animationDuration="0ms">
         @if (canSeeStock) {
+          <mat-tab label="Stock by location">
+            <trishul-item-status-panel [itemId]="i.id" />
+          </mat-tab>
           <mat-tab label="Stock by GRN batch">
             <div class="table-card">
               <div class="table-scroll">
