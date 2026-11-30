@@ -1,7 +1,8 @@
 """Team management (core.team and core.team_member): add, rename, choose lead and members, activate/deactivate.
 
-A team belongs to one branch for good; its lead and members must be active employees of that branch. An
-employee is in at most one active team of each type, so a call's engineer has a single team lead. The
+A team belongs to one branch for good and to one department (hr.department, Organization Management);
+its lead and members must be active employees of that branch. An employee is in at most one active team
+of each department, so a call's engineer has a single team lead. The
 lead is not a member of their own team (they see their own calls anyway).
 
 Leaving a team ends the membership (to_date today, row inactive) rather than deleting it, so the history
@@ -35,14 +36,15 @@ class TeamService:
             raise ApiError("You do not have access to that branch.", errors={"branchId": ["Not one of your branches."]})
         name = data.name.strip()
         self._check_name(data.branch_id, name, None)
+        self._check_department(data.department_id)
         members = set(data.member_employee_ids)
         self._check_people(data.branch_id, data.team_lead_employee_id, members)
-        self._check_elsewhere(members, data.team_type, None)
+        self._check_elsewhere(members, data.department_id, None)
 
         team = Team(
             branch_id=data.branch_id,
             name=name,
-            team_type=data.team_type,
+            department_id=data.department_id,
             team_lead_employee_id=data.team_lead_employee_id,
             created_by_user_id=self._actor.id,
         )
@@ -59,7 +61,11 @@ class TeamService:
         changed = data.model_fields_set
 
         name = data.name.strip() if "name" in changed and data.name else team.name
-        team_type = data.team_type if "team_type" in changed and data.team_type else team.team_type
+        department_id = data.department_id if "department_id" in changed and data.department_id else team.department_id
+        if department_id is None:
+            raise ApiError("Choose the team's department.", errors={"departmentId": ["Required."]})
+        if department_id != team.department_id:
+            self._check_department(department_id)
         lead = (
             data.team_lead_employee_id
             if "team_lead_employee_id" in changed and data.team_lead_employee_id
@@ -72,11 +78,11 @@ class TeamService:
 
         if team.is_active:
             self._check_name(team.branch_id, name, team_id)
-            self._check_elsewhere(members, team_type, team_id)
+            self._check_elsewhere(members, department_id, team_id)
         self._check_people(team.branch_id, lead, members)
 
         team.name = name
-        team.team_type = team_type
+        team.department_id = department_id
         team.team_lead_employee_id = lead
         self._set_members(team_id, members)
         _touch(team, self._actor)  # also moves row_version, so a stale form can't overwrite the member list
@@ -97,7 +103,8 @@ class TeamService:
             # Meanwhile another team may have taken the name or some of the members.
             self._check_name(team.branch_id, team.name, team_id)
             members = {row.employee_id for row in self._repo.current_members(team_id)}
-            self._check_elsewhere(members, team.team_type, team_id)
+            if team.department_id is not None:
+                self._check_elsewhere(members, team.department_id, team_id)
             team.is_active = True
             _touch(team, self._actor)
             self._db.commit()
@@ -134,11 +141,19 @@ class TeamService:
         if errors:
             raise ApiError("Some of the selected people can't be in this team.", errors=errors)
 
-    def _check_elsewhere(self, member_ids: set[int], team_type: str, team_id: int | None) -> None:
-        taken = self._repo.memberships_elsewhere(member_ids, team_type, team_id)
-        if taken:
+    def _check_department(self, department_id: int) -> None:
+        if self._repo.department_name(department_id) is None:
             raise ApiError(
-                f"Some people are already in another {team_type.lower()} team.",
+                "That department doesn't exist or is inactive.",
+                errors={"departmentId": ["Pick an active department from Organization Management."]},
+            )
+
+    def _check_elsewhere(self, member_ids: set[int], department_id: int, team_id: int | None) -> None:
+        taken = self._repo.memberships_elsewhere(member_ids, department_id, team_id)
+        if taken:
+            department = self._repo.department_name(department_id) or "this department"
+            raise ApiError(
+                f"Some people are already in another {department} team.",
                 errors={"memberEmployeeIds": [f"{person} is in {team}." for person, team in taken]},
             )
 

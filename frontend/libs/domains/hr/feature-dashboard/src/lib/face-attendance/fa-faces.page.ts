@@ -70,8 +70,9 @@ import { FACE_STATUS_SEVERITIES } from './face-attendance.shared';
         <div>
           <h2>Face registrations</h2>
           <p>
-            A face is used for punches only after a second HR user approves it.
-            You cannot approve a face you registered.
+            A face registered by Admin or HR is active at once. One registered
+            by anyone else is used for punches only after a user who can approve
+            faces approves it; nobody can approve a face they registered.
           </p>
         </div>
       </div>

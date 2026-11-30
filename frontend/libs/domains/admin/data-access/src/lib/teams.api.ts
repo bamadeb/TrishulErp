@@ -6,6 +6,7 @@ import {
   createTeam,
   deactivateTeam,
   getTeam,
+  listTeamDepartmentOptions,
   listTeamEmployeeOptions,
   listTeams,
   updateTeam,
@@ -13,6 +14,7 @@ import {
 } from '@trishul/core-api';
 import {
   TeamCreate,
+  TeamDepartmentOption,
   TeamDetail,
   TeamEmployeeOption,
   TeamListItem,
@@ -56,6 +58,11 @@ export class TeamsApi {
 
   activate(teamId: number): Observable<TeamDetail> {
     return this.api.call(activateTeam, { teamId });
+  }
+
+  /** Active departments (Organization Management) a team can belong to. */
+  departmentOptions(): Observable<TeamDepartmentOption[]> {
+    return this.api.call(listTeamDepartmentOptions);
   }
 
   /** Active employees of the branch, to pick the lead and members. */

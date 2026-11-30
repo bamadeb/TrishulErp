@@ -29,6 +29,7 @@ import {
   FACE_ATTENDANCE_MANAGE_PERMISSION,
   FACE_REGISTER_PERMISSION,
   FaceAttendanceApi,
+  FaceRegistrationStatus,
   WorkLocation,
 } from '@trishul/hr-data-access';
 import { StatusBadge } from '@trishul/shared-ui';
@@ -378,10 +379,12 @@ export class FaEmployeesPage implements OnInit {
     this.dialog
       .open(FaRegisterFaceDialog, { data, width: '32rem' })
       .afterClosed()
-      .subscribe((saved?: boolean) => {
-        if (!saved) return;
+      .subscribe((status?: FaceRegistrationStatus) => {
+        if (!status) return;
         this.snackBar.open(
-          'Face registered. A different HR user must approve it (Face approvals).',
+          status === 'Active'
+            ? 'Face registered and active. The employee can punch if a policy is set.'
+            : 'Face registered. A user who can approve faces must approve it (Face approvals).',
           'OK',
           {
             duration: 5000,

@@ -1,4 +1,7 @@
-"""Face registration by HR, approval by a second HR user, removal, and audited photo access.
+"""Face registration, approval, removal, and audited photo access.
+
+A face registered by someone who may approve faces (Admin / HR) is Active at once. One registered by anyone
+else waits for a different user with approval rights.
 
 A registration photo must show exactly one clear, well-lit face of a usable size, and must not match
 another employee's registered face (one person registered twice, or the wrong employee chosen).
@@ -38,6 +41,7 @@ MIN_SHARPNESS = 30.0
 BRIGHTNESS_RANGE = (50.0, 215.0)
 
 _LIVE = ("Pending approval", "Active")
+APPROVE_PERMISSION = "hr.face.approve"
 
 
 class FaceRegistrationService:
@@ -93,11 +97,15 @@ class FaceRegistrationService:
             raise ApiError(message, errors={"photo": [message]})
 
         now = utc_now()
-        # A newer registration replaces one still waiting for approval; an Active face stays until approval.
-        for old in self._faces(employee_id, ("Pending approval",)):
+        # Someone who may approve faces (Admin / HR) needs no second approval: their registration is Active at once.
+        approved = actor.can(APPROVE_PERMISSION)
+        # A newer registration replaces one still waiting for approval; an Active face stays until approval
+        # (or is replaced right away when this registration needs none).
+        for old in self._faces(employee_id, ("Pending approval", "Active") if approved else ("Pending approval",)):
             old.status = "Superseded"
             old.updated_at = now
             old.updated_by_user_id = actor.id
+        self._db.flush()  # the filtered unique index allows one Active face per employee
 
         row = EmployeeFace(
             employee_id=employee_id,
@@ -109,8 +117,10 @@ class FaceRegistrationService:
             sharpness=_dec(analysis.sharpness, 2),
             brightness=_dec(analysis.brightness, 2),
             face_count=analysis.face_count,
-            status="Pending approval",
+            status="Active" if approved else "Pending approval",
             registered_by_user_id=actor.id,
+            approved_by_user_id=actor.id if approved else None,
+            approved_at=now if approved else None,
             consent_at=now,
             created_at=now,
             created_by_user_id=actor.id,
@@ -119,6 +129,8 @@ class FaceRegistrationService:
         self._db.add(row)
         self._db.flush()
         self._audit(actor, row.id, "Registered", {"employeeId": employee_id, "modelId": model.id}, ip_address)
+        if approved:
+            self._audit(actor, row.id, "Approved", {"employeeId": employee_id, "automatic": True}, ip_address)
         self._db.commit()
         logger.info("face.registered id=%s employee=%s actor=%s", row.id, employee_id, actor.id)
         return self._out(row)

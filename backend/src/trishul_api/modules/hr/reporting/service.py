@@ -2,12 +2,13 @@
 
 from datetime import UTC, date, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from trishul_api.auth import CurrentUser
 from trishul_api.common.errors import ApiError, NotFound
-from trishul_api.db.models import AppUser, Employee, ReportingAssignment
+from trishul_api.db.models import AppUser, Branch, Department, Employee, ReportingAssignment, Team, TeamMember
+from trishul_api.modules.core.teams.repository import current_member
 from trishul_api.modules.hr.organization.repository import OrganizationRepository
 from trishul_api.modules.hr.organization.schemas import HierarchyListItem, OrganizationQuery
 from trishul_api.modules.hr.reporting.schemas import (
@@ -16,6 +17,7 @@ from trishul_api.modules.hr.reporting.schemas import (
     ReportingEmployee,
     ReportingHistoryItem,
     ReportingRemovalCreate,
+    ReportingTeam,
 )
 
 _PAGE = 200
@@ -37,6 +39,50 @@ class ReportingService:
             page += 1
         upcoming = self._upcoming({row.id for row in rows})
         return [_employee(row, upcoming.get(row.id)) for row in rows]
+
+    def list_teams(self) -> list[ReportingTeam]:
+        """Every team, including inactive ones. Membership is the current core.team_member rows."""
+        today = date.today()
+        lead_name = func.concat_ws(" ", Employee.first_name, Employee.last_name)
+        rows = self._db.execute(
+            select(
+                Team.id,
+                Team.name,
+                # The team's department (Organization Management); teams made before departments keep their old type.
+                func.coalesce(Department.name, Team.team_type),
+                Team.team_lead_employee_id,
+                lead_name,
+                Employee.reporting_manager_id,
+                Branch.name,
+                Team.is_active,
+            )
+            .join(Branch, Branch.id == Team.branch_id)
+            .join(Employee, Employee.id == Team.team_lead_employee_id)
+            .outerjoin(Department, Department.id == Team.department_id)
+            .order_by(Team.name, Team.id)
+        ).all()
+        members: dict[int, list[int]] = {}
+        for team_id, employee_id in self._db.execute(
+            select(TeamMember.team_id, TeamMember.employee_id)
+            .where(current_member(today))
+            .order_by(TeamMember.employee_id)
+        ):
+            members.setdefault(team_id, []).append(employee_id)
+        return [
+            ReportingTeam(
+                id=team_id,
+                name=name,
+                team_type=team_type,
+                team_lead_employee_id=lead_id,
+                team_lead_name=lead,
+                lead_manager_id=manager_id,
+                location=location,
+                member_ids=members.get(team_id, []),
+                member_count=len(members.get(team_id, [])),
+                status="Active" if active else "Inactive",
+            )
+            for team_id, name, team_type, lead_id, lead, manager_id, location, active in rows
+        ]
 
     def _upcoming(self, ids: set[int]) -> dict[int, date]:
         if not ids:

@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { ApiConfiguration, withoutErrorToast } from '@trishul/core-api';
+import { ApiConfiguration, withoutErrorToast, withRowVersion } from '@trishul/core-api';
 
 export interface ReportingPerson {
   id: number;
@@ -15,6 +15,29 @@ export interface ReportingPerson {
   status: 'Active' | 'Inactive';
   /** Set when the live manager change starts after today. */
   managerEffectiveFrom?: string | null;
+}
+
+/** Team detail used when adding or removing members through the existing teams API. */
+export interface ReportingTeamRecord {
+  id: number;
+  teamType: string;
+  teamLeadEmployeeId: number;
+  rowVersion: string;
+  members: { employeeId: number }[];
+}
+
+/** A core.team row for the organization tree. memberIds are current members. */
+export interface ReportingTeam {
+  id: number;
+  name: string;
+  teamType: string;
+  teamLeadEmployeeId: number;
+  teamLeadName: string;
+  leadManagerId: number | null;
+  location: string;
+  memberCount: number;
+  memberIds: number[];
+  status: 'Active' | 'Inactive';
 }
 
 export interface ReportingAssignmentWrite {
@@ -62,6 +85,10 @@ export class ReportingApi {
     return this.http.get<ReportingPerson[]>(`${this.config.rootUrl}/hr/reporting/employees`);
   }
 
+  teams(): Observable<ReportingTeam[]> {
+    return this.http.get<ReportingTeam[]>(`${this.config.rootUrl}/hr/reporting/teams`);
+  }
+
   history(employeeId: number): Observable<ReportingHistoryItem[]> {
     return this.http.get<ReportingHistoryItem[]>(`${this.config.rootUrl}/hr/reporting/employees/${employeeId}/history`);
   }
@@ -72,6 +99,20 @@ export class ReportingApi {
       `${this.config.rootUrl}/hr/reporting/assignments`,
       body,
       { context: withoutErrorToast() },
+    );
+  }
+
+  /** Existing team record, including the current member list and row version. */
+  team(teamId: number): Observable<ReportingTeamRecord> {
+    return this.http.get<ReportingTeamRecord>(`${this.config.rootUrl}/core/teams/${teamId}`);
+  }
+
+  /** Replaces the team's member list. The lead is not a member. */
+  setTeamMembers(teamId: number, rowVersion: string, memberIds: number[]): Observable<ReportingTeamRecord> {
+    return this.http.patch<ReportingTeamRecord>(
+      `${this.config.rootUrl}/core/teams/${teamId}`,
+      { memberEmployeeIds: memberIds },
+      { context: withoutErrorToast(withRowVersion(rowVersion)) },
     );
   }
 

@@ -3,6 +3,7 @@ import {
   Component,
   ElementRef,
   OnDestroy,
+  computed,
   inject,
   signal,
   viewChild,
@@ -18,9 +19,12 @@ import {
 import { MatIcon } from '@angular/material/icon';
 import { MatProgressBar } from '@angular/material/progress-bar';
 import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
+import { AuthStore } from '@trishul/core-auth';
 import {
   AttendanceEmployee,
+  FACE_APPROVE_PERMISSION,
   FaceAttendanceApi,
+  FaceRegistrationStatus,
   faceAttendanceError,
 } from '@trishul/hr-data-access';
 
@@ -31,8 +35,9 @@ export interface FaRegisterFaceDialogData {
 const MAX_BYTES = 8 * 1024 * 1024;
 
 /**
- * Registers an employee's face from an uploaded photo or one taken now, with their consent; a second
- * HR user approves it afterwards.
+ * Registers an employee's face from an uploaded photo or one taken now, with their consent. A face
+ * registered by someone who may approve faces (Admin / HR) is active at once; otherwise a user with
+ * approval rights approves it afterwards. Closes with the saved registration's status.
  *
  * Taking a photo: browsers allow the webcam (getUserMedia) only on HTTPS pages. Where it isn't
  * available (the ERP on plain HTTP), "Take photo" opens the device camera through a file input with
@@ -135,8 +140,13 @@ const MAX_BYTES = 8 * 1024 * 1024;
         <p class="error">{{ error() }}</p>
       }
       <p class="muted">
-        After saving, a different HR user must approve the face before the
-        employee can punch.
+        @if (approvesOwn()) {
+          The face is active as soon as it is saved; no separate approval is
+          needed.
+        } @else {
+          After saving, a user who can approve faces must approve it before the
+          employee can punch.
+        }
       </p>
     </mat-dialog-content>
     <mat-dialog-actions align="end">
@@ -212,7 +222,14 @@ const MAX_BYTES = 8 * 1024 * 1024;
 })
 export class FaRegisterFaceDialog implements OnDestroy {
   private readonly api = inject(FaceAttendanceApi);
-  private readonly ref = inject(MatDialogRef<FaRegisterFaceDialog, boolean>);
+  private readonly ref = inject(
+    MatDialogRef<FaRegisterFaceDialog, FaceRegistrationStatus>,
+  );
+  private readonly auth = inject(AuthStore);
+  /** Admin / HR: the server makes their registration active without a second approval. */
+  protected readonly approvesOwn = computed(() =>
+    this.auth.hasPermission(FACE_APPROVE_PERMISSION),
+  );
   private readonly sanitizer = inject(DomSanitizer);
   protected readonly data = inject<FaRegisterFaceDialogData>(MAT_DIALOG_DATA);
   private readonly video = viewChild<ElementRef<HTMLVideoElement>>('video');
@@ -312,7 +329,7 @@ export class FaRegisterFaceDialog implements OnDestroy {
     this.saving.set(true);
     this.error.set(null);
     this.api.registerFace(this.data.employee.employeeId, file, true).subscribe({
-      next: () => this.ref.close(true),
+      next: (face) => this.ref.close(face.status),
       error: (err) => {
         this.saving.set(false);
         this.error.set(

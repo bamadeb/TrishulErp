@@ -4,6 +4,12 @@
 export interface TeamListItem {
   branchId: number;
   branchName: string;
+
+  /**
+   * Empty only for teams made before departments were used.
+   */
+  departmentId: (number | null);
+  departmentName: (string | null);
   id: number;
   isActive: boolean;
 
@@ -14,5 +20,4 @@ export interface TeamListItem {
   name: string;
   teamLeadEmployeeId: number;
   teamLeadName: string;
-  teamType: 'Service' | 'Sales' | 'Back office';
 }

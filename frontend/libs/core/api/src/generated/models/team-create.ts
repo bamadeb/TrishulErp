@@ -7,8 +7,12 @@ export interface TeamCreate {
    * Cannot be changed later.
    */
   branchId: number;
+
+  /**
+   * An active department from Organization Management.
+   */
+  departmentId: number;
   memberEmployeeIds?: Array<number>;
   name: string;
   teamLeadEmployeeId: number;
-  teamType?: 'Service' | 'Sales' | 'Back office';
 }

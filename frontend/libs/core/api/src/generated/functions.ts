@@ -47,6 +47,8 @@ export type { CreateTeam$Params as CreateTeam$Params } from './fn/teams/create-t
 export { createTeam as createTeam } from './fn/teams/create-team';
 export type { ListTeamEmployeeOptions$Params as ListTeamEmployeeOptions$Params } from './fn/teams/list-team-employee-options';
 export { listTeamEmployeeOptions as listTeamEmployeeOptions } from './fn/teams/list-team-employee-options';
+export type { ListTeamDepartmentOptions$Params as ListTeamDepartmentOptions$Params } from './fn/teams/list-team-department-options';
+export { listTeamDepartmentOptions as listTeamDepartmentOptions } from './fn/teams/list-team-department-options';
 export type { GetTeam$Params as GetTeam$Params } from './fn/teams/get-team';
 export { getTeam as getTeam } from './fn/teams/get-team';
 export type { UpdateTeam$Params as UpdateTeam$Params } from './fn/teams/update-team';
@@ -791,6 +793,8 @@ export type { UpdateItem$Params as UpdateItem$Params } from './fn/items/update-i
 export { updateItem as updateItem } from './fn/items/update-item';
 export type { GetItemPrices$Params as GetItemPrices$Params } from './fn/items/get-item-prices';
 export { getItemPrices as getItemPrices } from './fn/items/get-item-prices';
+export type { GetItemStatus$Params as GetItemStatus$Params } from './fn/stock/get-item-status';
+export { getItemStatus as getItemStatus } from './fn/stock/get-item-status';
 export type { CreateSalesPrice$Params as CreateSalesPrice$Params } from './fn/items/create-sales-price';
 export { createSalesPrice as createSalesPrice } from './fn/items/create-sales-price';
 export type { UpdateSalesPrice$Params as UpdateSalesPrice$Params } from './fn/items/update-sales-price';

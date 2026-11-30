@@ -522,3 +522,183 @@ def test_store_users_without_the_report_permission_cannot_see_ageing(settings: S
     with make_client(settings, db, {"inv.transfer.manage"}) as client:
         assert client.get(f"{API}/stock").status_code == 200  # to pick what to move
         assert client.get(f"{API}/reports/ageing").status_code == 403
+
+
+# ---------------------------------------------------------------- item status
+
+
+def test_item_status_shows_stock_on_order_in_transit_and_demand_per_branch(
+    client: TestClient, settings: Settings, db: Engine
+) -> None:
+    grn(client, line(quantity="5", cost="10"), grn_date=days_ago(100))
+    grn(client, line(quantity="3", cost="20"), grn_date=days_ago(10))
+    grn(client, line(quantity="2", cost="10"), grn_date=days_ago(40), location=BR_MAIN)
+    insert_row(
+        db,
+        "core.item",
+        id=FILTER_ITEM + 100,
+        company_id=COMPANY,
+        item_code="UNUSED",
+        description="x",
+        category_id=SPARES,
+        uom_id=NOS,
+        item_type="Stock",
+    )
+    with db.begin() as connection:
+        connection.exec_driver_sql("UPDATE item SET reorder_level = 20 WHERE id = ?", (FILTER_ITEM,))
+
+    # POs: one open to the warehouse (6 to come); a draft, and one at a branch the user lacks, don't count.
+    money = {"subtotal": 0, "tax_total": 0, "total": 0, "place_of_supply_state_id": 1, "currency_id": 1}
+    for po_id, location, status, received in (
+        (1, WH_MAIN, "Part received", 4),
+        (2, WH_MAIN, "Draft", 0),
+        (3, OTHER_MAIN, "Approved", 0),
+    ):
+        branch = {WH_MAIN: WAREHOUSE, OTHER_MAIN: OTHER_BRANCH}[location]
+        insert_row(
+            db,
+            "pur.purchase_order",
+            id=po_id,
+            po_no=f"PO/{po_id}",
+            company_id=COMPANY,
+            branch_id=branch,
+            supplier_id=SUPPLIER,
+            po_date=days_ago(5),
+            delivery_location_id=location,
+            status=status,
+            **money,
+        )
+        insert_row(
+            db,
+            "pur.purchase_order_line",
+            purchase_order_id=po_id,
+            line_no=1,
+            item_id=FILTER_ITEM,
+            quantity=10,
+            qty_received=received,
+            uom_id=NOS,
+            unit_price=10,
+            taxable_value=0,
+            tax_amount=0,
+            line_total=0,
+        )
+
+    # Demand at the branch: a confirmed order with 3 still to deliver; a draft order doesn't count.
+    insert_row(
+        db,
+        "core.customer",
+        id=1,
+        company_id=COMPANY,
+        code="C1",
+        name="Mahanadi Coal",
+        customer_type="Company",
+        primary_phone="1",
+    )
+    totals = {"subtotal": 0, "tax_total": 0, "total": 0, "principal_id": 1, "customer_id": 1}
+    for so_id, status in ((1, "Confirmed"), (2, "Draft")):
+        insert_row(
+            db,
+            "sal.sales_order",
+            id=so_id,
+            order_no=f"SO/{so_id}",
+            branch_id=BRANCH,
+            order_date=days_ago(2),
+            status=status,
+            **totals,
+        )
+        insert_row(
+            db,
+            "sal.sales_order_line",
+            sales_order_id=so_id,
+            line_no=1,
+            item_id=FILTER_ITEM,
+            quantity=4,
+            qty_delivered=1,
+            unit_price=10,
+            taxable_value=0,
+            tax_amount=0,
+            line_total=0,
+        )
+
+    # Warehouse demand: an engineer's open request for 2; one on a closed call and a rejected one don't count.
+    call = {
+        "company_id": COMPANY,
+        "principal_id": 1,
+        "call_source_lookup_id": 1,
+        "call_type_lookup_id": 1,
+        "complaint_description": "x",
+        "customer_id": 1,
+        "caller_phone": "1",
+        "received_at": days_ago(1),
+    }
+    for call_id, call_status, request_status in (
+        (1, "Open", "Requested"),
+        (2, "Closed", "Requested"),
+        (3, "Open", "Rejected"),
+    ):
+        insert_row(
+            db,
+            "svc.service_call",
+            id=call_id,
+            branch_id=WAREHOUSE,
+            call_no=f"SC/{call_id}",
+            current_status=call_status,
+            **call,
+        )
+        insert_row(
+            db,
+            "svc.service_part_request",
+            service_call_id=call_id,
+            item_id=FILTER_ITEM,
+            quantity=2,
+            status=request_status,
+        )
+
+    # One sent from the warehouse to the branch, not yet received there.
+    insert_row(
+        db,
+        "inv.stock_transfer",
+        id=1,
+        transfer_no="ST/9",
+        from_location_id=WH_MAIN,
+        to_location_id=BR_MAIN,
+        transfer_date=days_ago(1),
+        status="Dispatched",
+    )
+    insert_row(db, "inv.stock_transfer_line", stock_transfer_id=1, item_id=FILTER_ITEM, qty_sent=1)
+
+    status = ok(client.get(f"{API}/items/{FILTER_ITEM}/status"))
+    assert (status["firstReceivedDate"], status["totalAgeDays"]) == (days_ago(100).isoformat(), 100)
+    assert [d(status[k]) for k in ("qtyOnHand", "value", "onOrder", "inTransit", "demand", "available")] == [
+        10,
+        130,
+        6,
+        1,
+        5,
+        5,
+    ]
+    assert status["belowReorder"] is True
+    # Warehouses first; the branch the user lacks (Angul) is not shown.
+    assert [b["branchCode"] for b in status["branches"]] == ["BBSR", "BHADRAK"]
+    warehouse, branch = status["branches"]
+    assert [d(warehouse[k]) for k in ("qtyOnHand", "onOrder", "demand", "available")] == [8, 6, 2, 6]
+    assert [d(branch[k]) for k in ("qtyOnHand", "inTransit", "demand", "available")] == [2, 1, 3, -1]
+    wh_main = warehouse["locations"][0]
+    assert (wh_main["locationCode"], wh_main["oldestAgeDays"], d(wh_main["value"])) == ("WH-MAIN", 100, 110)
+    assert wh_main["lastInAt"] is not None and wh_main["lastOutAt"] is None
+    assert [(x["source"], x["documentNo"], d(x["quantity"])) for x in status["demandLines"]] == [
+        ("Sales order", "SO/1", 3),
+        ("Part request", "SC/1", 2),
+    ]
+    assert [(x["poNo"], d(x["quantity"])) for x in status["onOrderLines"]] == [("PO/1", 6)]
+
+    # An item never received: nothing on hand, no age.
+    empty = ok(client.get(f"{API}/items/{FILTER_ITEM + 100}/status"))
+    assert (d(empty["qtyOnHand"]), empty["firstReceivedDate"], empty["belowReorder"]) == (0, None, False)
+
+    # A delivery clerk sees the stock but not what it cost; an item-lookup-only user can't open the screen.
+    clerk = make_client(settings, db, {"sal.delivery.manage"})
+    seen = ok(clerk.get(f"{API}/items/{FILTER_ITEM}/status"))
+    assert (d(seen["qtyOnHand"]), seen["value"], seen["branches"][0]["locations"][0]["value"]) == (10, None, None)
+    assert make_client(settings, db, {"inv.item.view"}).get(f"{API}/items/{FILTER_ITEM}/status").status_code == 403
+    assert client.get(f"{API}/items/999/status").status_code == 404

@@ -15,6 +15,7 @@ _TYPES: tuple[RegularizationRequestType, ...] = (
     "WFH Correction",
     "Late Arrival",
     "Holiday Work",
+    "Attendance Against Leave",
 )
 
 _TYPE_TO_STATUS = {
@@ -24,6 +25,7 @@ _TYPE_TO_STATUS = {
     "WFH Correction": "On duty",
     "Late Arrival": "Present",
     "Holiday Work": "Present",
+    "Attendance Against Leave": "Present",
 }
 
 
@@ -38,8 +40,10 @@ def encode_reason(
     requested_out: str | None,
     reason: str,
     rejection_reason: str | None = None,
+    leave_request_id: int | None = None,
 ) -> str:
-    head = f"[{request_type}|{requested_in or ''}|{requested_out or ''}]"
+    leave_part = str(leave_request_id) if leave_request_id is not None else ""
+    head = f"[{request_type}|{requested_in or ''}|{requested_out or ''}|{leave_part}]"
     body = reason.strip()
     if rejection_reason and rejection_reason.strip():
         body = f"{body}\n[RJ]{rejection_reason.strip()}"
@@ -47,11 +51,14 @@ def encode_reason(
     return text[:300]
 
 
-def decode_reason(raw: str) -> tuple[RegularizationRequestType, str | None, str | None, str, str | None]:
+def decode_reason(
+    raw: str,
+) -> tuple[RegularizationRequestType, str | None, str | None, str, str | None, int | None]:
     text = (raw or "").strip()
     request_type: RegularizationRequestType = "Missed Punch"
     requested_in: str | None = None
     requested_out: str | None = None
+    leave_request_id: int | None = None
     rejection: str | None = None
     body = text
 
@@ -64,6 +71,8 @@ def decode_reason(raw: str) -> tuple[RegularizationRequestType, str | None, str 
             requested_in = parts[1].strip()
         if len(parts) > 2 and parts[2].strip():
             requested_out = parts[2].strip()
+        if len(parts) > 3 and parts[3].strip().isdigit():
+            leave_request_id = int(parts[3].strip())
 
     if "\n[RJ]" in body:
         body, _, rej = body.partition("\n[RJ]")
@@ -72,4 +81,4 @@ def decode_reason(raw: str) -> tuple[RegularizationRequestType, str | None, str 
         rejection = body[4:].strip() or None
         body = ""
 
-    return request_type, requested_in, requested_out, body.strip(), rejection
+    return request_type, requested_in, requested_out, body.strip(), rejection, leave_request_id

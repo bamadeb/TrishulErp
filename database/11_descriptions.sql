@@ -80,7 +80,7 @@ EXEC sys.sp_addextendedproperty N'MS_Description', N'PIN code', N'SCHEMA', N'cor
 EXEC sys.sp_addextendedproperty N'MS_Description', N'Service or sales team led by a Team Lead.', N'SCHEMA', N'core', N'TABLE', N'team';
 EXEC sys.sp_addextendedproperty N'MS_Description', N'Branch', N'SCHEMA', N'core', N'TABLE', N'team', N'COLUMN', N'branch_id';
 EXEC sys.sp_addextendedproperty N'MS_Description', N'Team name', N'SCHEMA', N'core', N'TABLE', N'team', N'COLUMN', N'name';
-EXEC sys.sp_addextendedproperty N'MS_Description', N'Team type Allowed: Service, Sales, Back office.', N'SCHEMA', N'core', N'TABLE', N'team', N'COLUMN', N'team_type';
+EXEC sys.sp_addextendedproperty N'MS_Description', N'Team type Allowed: Service, Sales, Back office, HR, Admin.', N'SCHEMA', N'core', N'TABLE', N'team', N'COLUMN', N'team_type';
 EXEC sys.sp_addextendedproperty N'MS_Description', N'Team Lead', N'SCHEMA', N'core', N'TABLE', N'team', N'COLUMN', N'team_lead_employee_id';
 EXEC sys.sp_addextendedproperty N'MS_Description', N'Engineers or salespeople in a team, with their territory.', N'SCHEMA', N'core', N'TABLE', N'team_member';
 EXEC sys.sp_addextendedproperty N'MS_Description', N'Team', N'SCHEMA', N'core', N'TABLE', N'team_member', N'COLUMN', N'team_id';

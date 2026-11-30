@@ -12,11 +12,20 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { interval } from 'rxjs';
+import {
+  Subject,
+  catchError,
+  finalize,
+  interval,
+  of,
+  switchMap,
+  tap,
+} from 'rxjs';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatFormField, MatPrefix } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
+import { MatProgressBar } from '@angular/material/progress-bar';
 import { MatOption, MatSelect } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { AuthStore } from '@trishul/core-auth';
@@ -26,8 +35,14 @@ import {
   RegularizationRow,
 } from '@trishul/hr-data-access';
 import { PageHeader, StatusBadge, StatusSeverity } from '@trishul/shared-ui';
+import { AttendanceAgainstLeaveDrawer } from './attendance-against-leave-drawer';
 import { AttendanceDailyDrawer } from './attendance-daily.drawer';
-import { AttendanceRegularizeDrawer, RegularizeDrawerMode } from './attendance-regularize-drawer';
+import {
+  AttendanceRegularizeDrawer,
+  RegularizeDrawerMode,
+  RegularizeMonthSeed,
+  regularizationViewLabel,
+} from './attendance-regularize-drawer';
 import { DailyAttendanceRow } from './attendance.models';
 import { displaySessionWorkingHours, displayWorkingHours } from './live-working-hours';
 
@@ -46,7 +61,17 @@ const MONTHS = [
   'December',
 ];
 
-type DayAction = 'request' | 'compOff' | 'unavailable' | 'locked' | 'submitted' | 'resolved';
+type DayAction =
+  | 'request'
+  | 'compOff'
+  | 'againstLeave'
+  | 'againstLeaveDisabled'
+  | 'unavailable'
+  | 'locked'
+  | 'submitted'
+  | 'resolved'
+  | 'regularized'
+  | 'none';
 
 /** ESS — logged-in employee's monthly attendance from GET /hr/attendance/mine. */
 @Component({
@@ -62,9 +87,11 @@ type DayAction = 'request' | 'compOff' | 'unavailable' | 'locked' | 'submitted' 
     MatInput,
     MatOption,
     MatPrefix,
+    MatProgressBar,
     MatSelect,
     PageHeader,
     StatusBadge,
+    AttendanceAgainstLeaveDrawer,
     AttendanceDailyDrawer,
     AttendanceRegularizeDrawer,
   ],
@@ -82,6 +109,7 @@ export class AttendanceMinePage implements OnInit {
   private readonly clockTick = signal(Date.now());
   /** Last auth user id that loaded this page — clears rows when the account switches. */
   private boundUserId: number | null = null;
+  private readonly reload$ = new Subject<void>();
 
   protected readonly months = MONTHS;
   protected readonly years = [2026, 2025, 2024];
@@ -111,10 +139,12 @@ export class AttendanceMinePage implements OnInit {
   protected readonly drawerDate = signal<string | null>(null);
   protected readonly drawerMode = signal<RegularizeDrawerMode>('regularize');
   protected readonly detailDay = signal<MineAttendanceDay | null>(null);
+  protected readonly againstLeaveDay = signal<MineAttendanceDay | null>(null);
 
   protected readonly severities: Partial<Record<string, StatusSeverity>> = {
     Present: 'success',
     Late: 'warn',
+    'Half Day': 'warn',
     'In Progress': 'info',
     'Missing Punch': 'warn',
     Absent: 'danger',
@@ -148,6 +178,50 @@ export class AttendanceMinePage implements OnInit {
   });
 
   constructor() {
+    this.reload$
+      .pipe(
+        tap(() => {
+          this.loading.set(true);
+          this.error.set(null);
+          this.detailDay.set(null);
+        }),
+        switchMap(() => {
+          const linked = this.auth.user()?.employeeId ?? null;
+          if (linked == null) {
+            this.loading.set(false);
+            return of(null);
+          }
+          return this.api.mine(this.year(), this.monthIndex() + 1).pipe(
+            tap((page) => {
+              if (page.employeeId !== linked) {
+                this.clearEmployeeState();
+                this.error.set('Attendance could not be scoped to your employee profile.');
+                return;
+              }
+              this.employeeId.set(page.employeeId);
+              this.employeeName.set(page.employeeName);
+              this.employeeCode.set(page.employeeCode);
+              this.monthLabel.set(page.monthLabel);
+              this.isFinalized.set(page.isMonthFinalized);
+              this.canRegularize.set(page.canRegularize !== false && !page.isMonthFinalized);
+              this.summary.set(page.summary);
+              this.items.set(page.items);
+              this.regularizations.set(page.regularizations ?? []);
+            }),
+            catchError((err: unknown) => {
+              this.clearEmployeeState();
+              const message = messageFrom(err);
+              this.error.set(message);
+              this.snackBar.open(message, 'OK', { duration: 4500 });
+              return of(null);
+            }),
+            finalize(() => this.loading.set(false)),
+          );
+        }),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe();
+
     effect(() => {
       const user = this.auth.user();
       const userId = user?.id ?? null;
@@ -156,7 +230,7 @@ export class AttendanceMinePage implements OnInit {
       this.boundUserId = userId;
       this.clearEmployeeState();
       if (userId != null && linkedEmployeeId != null) {
-        this.reload();
+        this.reload$.next();
       }
     });
   }
@@ -165,7 +239,7 @@ export class AttendanceMinePage implements OnInit {
     interval(60_000)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.clockTick.set(Date.now()));
-    if (this.boundUserId == null) this.reload();
+    // First load is owned by the auth effect (and month/year handlers) via reload$.
   }
 
   private clearEmployeeState(): void {
@@ -230,8 +304,25 @@ export class AttendanceMinePage implements OnInit {
     return null;
   }
 
-  protected requestStatus(row: MineAttendanceDay): RegularizationRow['status'] | null {
-    return this.requestFor(row.date)?.status ?? null;
+  protected viewLabel(status: string): string {
+    return regularizationViewLabel(status);
+  }
+
+  protected requestStatus(row: MineAttendanceDay): RegularizationRow['status'] | 'Regularized' | null {
+    const request = this.requestFor(row.date);
+    if (!request) return null;
+    if (request.status === 'Approved' && request.requestType === 'Attendance Against Leave') {
+      return 'Regularized';
+    }
+    return request.status;
+  }
+
+  /** Regularization status opens that request. It does not replace the attendance status. */
+  protected openRequestDetails(row: MineAttendanceDay): void {
+    if (!this.requestFor(row.date)) return;
+    this.drawerKeys.set([]);
+    this.againstLeaveDay.set(null);
+    this.detailDay.set(row);
   }
 
   protected onYear(value: number): void {
@@ -245,40 +336,8 @@ export class AttendanceMinePage implements OnInit {
   }
 
   protected reload(): void {
-    const linked = this.auth.user()?.employeeId ?? null;
-    this.loading.set(true);
-    this.error.set(null);
-    this.detailDay.set(null);
-    // Never keep the previous employee's month while a new request is in flight.
-    this.items.set([]);
-    this.regularizations.set([]);
-    this.api.mine(this.year(), this.monthIndex() + 1).subscribe({
-      next: (page) => {
-        if (linked != null && page.employeeId !== linked) {
-          this.clearEmployeeState();
-          this.error.set('Attendance could not be scoped to your employee profile.');
-          this.loading.set(false);
-          return;
-        }
-        this.employeeId.set(page.employeeId);
-        this.employeeName.set(page.employeeName);
-        this.employeeCode.set(page.employeeCode);
-        this.monthLabel.set(page.monthLabel);
-        this.isFinalized.set(page.isMonthFinalized);
-        this.canRegularize.set(page.canRegularize !== false && !page.isMonthFinalized);
-        this.summary.set(page.summary);
-        this.items.set(page.items);
-        this.regularizations.set(page.regularizations ?? []);
-        this.loading.set(false);
-      },
-      error: (err: unknown) => {
-        this.loading.set(false);
-        this.clearEmployeeState();
-        const message = messageFrom(err);
-        this.error.set(message);
-        this.snackBar.open(message, 'OK', { duration: 4500 });
-      },
-    });
+    // Keep prior rows visible while the cancellable mine() request runs.
+    this.reload$.next();
   }
 
   protected requestFor(date: string): RegularizationRow | undefined {
@@ -286,17 +345,26 @@ export class AttendanceMinePage implements OnInit {
   }
 
   protected dayAction(row: MineAttendanceDay): DayAction {
-    if (this.requestFor(row.date)) return 'submitted';
+    const request = this.requestFor(row.date);
+    if (request?.status === 'Pending') return 'submitted';
+    if (request?.status === 'Approved' && request.requestType === 'Attendance Against Leave') {
+      return 'regularized';
+    }
+    if (request?.status === 'Approved') return 'submitted';
     if (row.resolved) return 'resolved';
     if (!this.canRegularize()) return 'locked';
-    // Still punched in — regularization waits until checked out / day closes.
-    if (row.currentPunch === 'IN' || (row.status === 'In Progress' && !row.lastOut)) return 'unavailable';
-    if (row.status === 'On Leave') return 'locked';
+    if (row.status === 'On Leave') {
+      if (!row.leaveRequestId) return 'locked';
+      return this.hasValidInPunch(row) ? 'againstLeave' : 'againstLeaveDisabled';
+    }
+    // An open shift is not ready. A Missing Punch after the shift (only IN or only OUT) is.
+    if (row.status === 'In Progress') return 'unavailable';
     if ((row.status === 'Holiday' || row.status === 'Off Day') && this.hasWorkedPunches(row)) {
       return 'compOff';
     }
     if (row.status === 'Holiday' || row.status === 'Off Day') return 'locked';
-    if (row.status === 'Present' || row.status === 'Late' || row.status === 'Missing Punch' || row.status === 'Absent') {
+    if (row.status === 'Present') return 'none';
+    if (row.status === 'Late' || row.status === 'Half Day' || row.status === 'Missing Punch' || row.status === 'Absent') {
       return 'request';
     }
     return 'locked';
@@ -308,26 +376,26 @@ export class AttendanceMinePage implements OnInit {
       return true;
     }
     const action = this.dayAction(row);
-    return action === 'request' || action === 'compOff';
+    return action === 'request' || action === 'compOff' || action === 'againstLeave';
   }
 
   protected canViewDetails(row: MineAttendanceDay): boolean {
     return !!(row.firstIn || row.lastOut || row.punches?.length || row.workingHours);
   }
 
-  /** Punch Status / Hours: Attendance Details with IN–OUT punch logs (same as Daily Attendance). */
+  /** Punch Status / Hours / Remarks. An existing request opens its regularization details. */
   protected openPunchDetails(row: MineAttendanceDay): void {
-    if (!this.canViewDetails(row)) return;
+    if (!this.canViewDetails(row) && !this.requestFor(row.date)) return;
     this.drawerKeys.set([]);
+    this.againstLeaveDay.set(null);
     this.detailDay.set(row);
   }
 
-  /** No approval yet opens the request form. Pending and Approved open that status drawer. */
+  /** A pending, approved, or rejected request opens regularization details, not a new form. */
   protected openRow(row: MineAttendanceDay): void {
     const request = this.requestFor(row.date);
     if (request?.status === 'Pending' || request?.status === 'Approved' || request?.status === 'Rejected') {
-      this.drawerKeys.set([]);
-      this.detailDay.set(row);
+      this.openPunchDetails(row);
       return;
     }
     const action = this.dayAction(row);
@@ -335,8 +403,13 @@ export class AttendanceMinePage implements OnInit {
       this.openCompOff(row);
       return;
     }
+    if (action === 'againstLeave') {
+      this.openAgainstLeave(row);
+      return;
+    }
     if (action !== 'request') return;
     this.detailDay.set(null);
+    this.againstLeaveDay.set(null);
     this.openRegularize(row);
   }
 
@@ -346,6 +419,7 @@ export class AttendanceMinePage implements OnInit {
       return;
     }
     this.detailDay.set(null);
+    this.againstLeaveDay.set(null);
     this.drawerMode.set('compOff');
     this.drawerDate.set(row.date.slice(0, 10));
     this.drawerKeys.set([Date.now()]);
@@ -353,6 +427,35 @@ export class AttendanceMinePage implements OnInit {
 
   private hasWorkedPunches(row: MineAttendanceDay): boolean {
     return !!row.firstIn && !!row.lastOut;
+  }
+
+  /** Against Leave needs a valid IN; OUT is optional while still working. */
+  protected hasValidInPunch(row: MineAttendanceDay): boolean {
+    if (row.firstIn) return true;
+    if (row.currentPunch === 'IN') return true;
+    return (row.punches ?? []).some((punch) => punch.kind === 'IN');
+  }
+
+  protected openAgainstLeave(row: MineAttendanceDay): void {
+    if (!this.canRegularize()) {
+      this.snackBar.open('This month is finalized; Attendance Against Leave is locked.', 'OK', {
+        duration: 3500,
+      });
+      return;
+    }
+    if (this.dayAction(row) !== 'againstLeave') return;
+    this.drawerKeys.set([]);
+    this.detailDay.set(null);
+    this.againstLeaveDay.set(row);
+  }
+
+  protected closeAgainstLeave(): void {
+    this.againstLeaveDay.set(null);
+  }
+
+  protected onAgainstLeaveSubmitted(): void {
+    this.againstLeaveDay.set(null);
+    this.reload();
   }
 
   protected detailAttendance(): DailyAttendanceRow | null {
@@ -392,7 +495,18 @@ export class AttendanceMinePage implements OnInit {
         location: punch.location ?? null,
       })),
       history: [],
+      leaveRequestId: day.leaveRequestId ?? null,
+      leaveTypeCode: day.leaveTypeCode ?? null,
+      leaveTypeName: day.leaveTypeName ?? null,
+      pendingLeaveTypeCode: day.pendingLeaveTypeCode ?? null,
+      pendingLeaveTypeName: day.pendingLeaveTypeName ?? null,
     };
+  }
+
+  protected detailRequest(): RegularizationRow | null {
+    const day = this.detailDay();
+    if (!day) return null;
+    return this.requestFor(day.date) ?? null;
   }
 
   protected detailDate(): Date {
@@ -401,12 +515,33 @@ export class AttendanceMinePage implements OnInit {
     return new Date(year || this.year(), (month || 1) - 1, day || 1);
   }
 
+  protected regularizeSeed(): RegularizeMonthSeed {
+    return {
+      year: this.year(),
+      month: this.monthIndex() + 1,
+      employeeId: this.employeeId(),
+      employeeCode: this.employeeCode(),
+      employeeName: this.employeeName(),
+      canRegularize: this.canRegularize(),
+      items: this.items(),
+      regularizations: this.regularizations(),
+    };
+  }
+
+  protected requestAgain(): void {
+    const day = this.detailDay();
+    this.detailDay.set(null);
+    if (day) this.openRegularize(day);
+  }
+
   protected openRegularize(row?: MineAttendanceDay): void {
     if (!this.canRegularize()) {
       this.snackBar.open('This month is finalized; regularization is locked.', 'OK', { duration: 3500 });
       return;
     }
     const date = row && this.dayAction(row) === 'request' ? row.date.slice(0, 10) : null;
+    this.detailDay.set(null);
+    this.againstLeaveDay.set(null);
     this.drawerMode.set('regularize');
     this.drawerDate.set(date);
     this.drawerKeys.set([Date.now()]);
@@ -436,6 +571,7 @@ export class AttendanceMinePage implements OnInit {
       case 'In Progress':
         return 'more_time';
       case 'Late':
+      case 'Half Day':
         return 'schedule';
       case 'Missing Punch':
         return 'fingerprint';

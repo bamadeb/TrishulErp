@@ -20,6 +20,8 @@ from trishul_api.modules.inv.doc_schemas import (
     TransferListItem,
 )
 from trishul_api.modules.inv.doc_service import DocumentService
+from trishul_api.modules.inv.item_status_schemas import ItemStatus
+from trishul_api.modules.inv.item_status_service import ItemStatusService
 from trishul_api.modules.inv.stock_schemas import (
     AgeingQuery,
     AgeingReport,
@@ -54,8 +56,14 @@ def _stock(db: DbSession, actor: CurrentUserDep) -> StockService:
     return StockService(db, actor)
 
 
+def _item_status(db: DbSession, actor: CurrentUserDep) -> ItemStatusService:
+    return ItemStatusService(db, actor)
+
+
 Documents = Annotated[DocumentService, Depends(_documents)]
 Stock = Annotated[StockService, Depends(_stock)]
+ItemStatuses = Annotated[ItemStatusService, Depends(_item_status)]
+ItemId = Annotated[int, Path(alias="itemId", gt=0)]
 
 
 # ---------------------------------------------------------------- stock and reports
@@ -64,6 +72,16 @@ Stock = Annotated[StockService, Depends(_stock)]
 @router.get("/stock", summary="Stock on hand by GRN batch, location and rack", dependencies=[CAN_VIEW_STOCK])
 def list_stock(query: Annotated[StockQuery, Query()], scope: ScopeDep, stock: Stock) -> Page[StockRow]:
     return stock.stock(scope, query)
+
+
+@router.get(
+    "/items/{itemId}/status",
+    summary="An item's stock by branch and location, with what is on order, in transit and wanted",
+    dependencies=[CAN_VIEW_STOCK],
+    responses=NOT_FOUND_RESPONSE,
+)
+def get_item_status(item_id: ItemId, scope: ScopeDep, statuses: ItemStatuses) -> ItemStatus:
+    return statuses.status(item_id, scope)
 
 
 @router.get(

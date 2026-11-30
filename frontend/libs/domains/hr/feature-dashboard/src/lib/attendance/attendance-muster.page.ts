@@ -20,6 +20,7 @@ import { MatFormField, MatPrefix } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
 import { MatPaginator, PageEvent } from '@angular/material/paginator';
+import { MatProgressBar } from '@angular/material/progress-bar';
 import { MatOption, MatSelect } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTooltip } from '@angular/material/tooltip';
@@ -103,6 +104,7 @@ const MUSTER_PAGE_SIZE = 200;
     MatOption,
     MatPaginator,
     MatPrefix,
+    MatProgressBar,
     MatSelect,
     MatTooltip,
     PageHeader,
@@ -316,6 +318,8 @@ export class AttendanceMusterPage implements OnInit {
       case 'P':
         return 'mark present';
       case 'L':
+        return 'mark late';
+      case 'HD':
         return 'mark late';
       case 'A':
         return 'mark absent';

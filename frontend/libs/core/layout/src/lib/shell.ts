@@ -5,8 +5,10 @@ import {
   Component,
   DestroyRef,
   computed,
+  effect,
   inject,
   signal,
+  untracked,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatIconButton } from '@angular/material/button';
@@ -125,11 +127,23 @@ export class Shell {
     (this.auth.user()?.roleNames ?? []).join(', '),
   );
 
-  /** Labels of the categories the user has opened; all start closed. */
+  /**
+   * Labels of the menu sections the user has opened. All start collapsed; the section holding the page
+   * on screen opens by itself (on sign-in and on each navigation), so the user still sees where they are.
+   */
   private readonly expanded = signal<ReadonlySet<string>>(new Set());
 
   protected isCollapsed(label: string): boolean {
     return !this.expanded().has(label);
+  }
+
+  /** Labels of the sections (and sub-sections) that lead to the current page. */
+  private activeSections(items: NavItem[]): string[] {
+    return items.flatMap((item) =>
+      item.children && this.sectionActive(item)
+        ? [item.label, ...this.activeSections(item.children)]
+        : [],
+    );
   }
 
   /** True when this group, or one of its links, is the page on screen. */
@@ -182,6 +196,18 @@ export class Shell {
   constructor() {
     // The shell is only shown to a signed-in user, so it owns the idle sign-out.
     inject(DestroyRef).onDestroy(inject(IdleTimeout).start());
+    // Open the section of the page on screen; the user's other open/closed choices are kept.
+    effect(() => {
+      const open = this.activeSections(this.menu());
+      if (open.length === 0) return;
+      untracked(() =>
+        this.expanded.update((current) =>
+          open.every((label) => current.has(label))
+            ? current
+            : new Set([...current, ...open]),
+        ),
+      );
+    });
   }
 
   private filter(items: NavItem[]): NavItem[] {

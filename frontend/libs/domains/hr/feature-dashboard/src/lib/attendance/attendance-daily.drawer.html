@@ -45,7 +45,10 @@
           <div><dt>Request Type</dt><dd>{{ reg.requestType }}</dd></div>
           <div><dt>Reason</dt><dd>{{ reg.reason || '—' }}</dd></div>
           <div><dt>Attachment</dt><dd>{{ reg.attachmentName || 'None' }}</dd></div>
-          <div><dt>Reporting Manager</dt><dd>{{ reg.reportingManager || '—' }}</dd></div>
+          <div><dt>Approver</dt><dd>{{ reg.reportingManager || '—' }}</dd></div>
+          @if (reg.status !== 'Pending') {
+            <div><dt>Decision</dt><dd>{{ reg.decidedOn ? (reg.decidedOn | date: 'd MMM y, h:mm a') : '—' }}</dd></div>
+          }
         </dl>
         <p class="note" [attr.data-status]="reg.status">
           <mat-icon>info</mat-icon>
@@ -118,6 +121,9 @@
                 Waiting for {{ reg.reportingManager || 'the reporting manager' }}.
               } @else if (reg.status === 'Rejected') {
                 {{ reg.rejectionReason || 'Rejected.' }}
+                @if (reg.decidedOn) {
+                  <small>{{ reg.decidedOn | date: 'd MMM y, h:mm a' }}</small>
+                }
               } @else {
                 {{ reg.reportingManager || 'The reporting manager' }} approved the requested punches.
               }
@@ -132,6 +138,9 @@
     </div>
 
     <footer>
+      @if (reg.status === 'Rejected') {
+        <button mat-flat-button type="button" (click)="resubmit.emit()">Request again</button>
+      }
       <button mat-stroked-button type="button" (click)="closed.emit()">Close</button>
     </footer>
   </aside>
@@ -186,12 +195,46 @@
         <div><dt>Location</dt><dd>{{ row().location }}</dd></div>
         <div><dt>In Time</dt><dd>{{ row().firstIn || '—' }}</dd></div>
         <div><dt>Out Time</dt><dd>{{ row().lastOut || '—' }}</dd></div>
+        <div><dt>Elapsed</dt><dd>{{ row().elapsedHours || '—' }}</dd></div>
+        <div><dt>Break</dt><dd>{{ row().breakHours || '—' }}</dd></div>
         <div><dt>Worked Hours</dt><dd>{{ workedHoursLabel() }}</dd></div>
+        <div><dt>Required Hours</dt><dd>{{ row().requiredHours || '—' }}</dd></div>
+        <div><dt>Shortfall</dt><dd>{{ row().shortfall || '—' }}</dd></div>
+        <div><dt>Excess</dt><dd>{{ row().excessHours || '—' }}</dd></div>
+        <div>
+          <dt>Late Arrival</dt>
+          <dd>
+            @if (row().lateArrivalMinutes != null) {
+              {{ row().lateArrivalMinutes }} min
+            } @else {
+              —
+            }
+          </dd>
+        </div>
+        <div>
+          <dt>Early Exit</dt>
+          <dd>
+            @if (row().earlyExitMinutes != null) {
+              {{ row().earlyExitMinutes }} min
+            } @else {
+              —
+            }
+          </dd>
+        </div>
         <div><dt>Status</dt><dd>{{ row().status }}</dd></div>
         <div>
           <dt>Remarks</dt>
           <dd>{{ row().remarks.trim() || 'No remarks available' }}</dd>
         </div>
+        @if (row().pendingLeaveTypeCode || row().pendingLeaveTypeName) {
+          <div>
+            <dt>Pending Leave</dt>
+            <dd>
+              {{ row().pendingLeaveTypeName || row().pendingLeaveTypeCode }}
+              — awaiting approval (attendance follows punches)
+            </dd>
+          </div>
+        }
         @if (exceptionType()) {
           <div><dt>Exception</dt><dd>{{ exceptionType() }}</dd></div>
           <div><dt>Review</dt><dd>{{ exceptionReviewLabel(exceptionStatus()) }}</dd></div>

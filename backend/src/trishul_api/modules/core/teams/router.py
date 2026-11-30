@@ -8,6 +8,7 @@ from trishul_api.common.errors import CONCURRENCY_RESPONSES, NOT_FOUND_RESPONSE
 from trishul_api.modules.core.teams.repository import TeamRepository
 from trishul_api.modules.core.teams.schemas import (
     TeamCreate,
+    TeamDepartmentOption,
     TeamDetail,
     TeamEmployeeOption,
     TeamEmployeeOptionQuery,
@@ -55,7 +56,16 @@ def list_team_employee_options(
     return repo.employee_options(query)
 
 
-# Declared after /teams/employee-options so that literal path is not parsed as a team id.
+@router.get(
+    "/teams/department-options",
+    summary="Active departments (Organization Management) a team can belong to",
+    dependencies=[CAN_MANAGE],
+)
+def list_team_department_options(repo: TeamRepo) -> list[TeamDepartmentOption]:
+    return repo.department_options()
+
+
+# Declared after the /teams/...-options routes so those literal paths are not parsed as a team id.
 @router.get(
     "/teams/{teamId}", summary="One team and its members", dependencies=[CAN_VIEW], responses=NOT_FOUND_RESPONSE
 )
@@ -72,7 +82,7 @@ def create_team(data: TeamCreate, teams: Teams, response: Response) -> TeamDetai
 
 @router.patch(
     "/teams/{teamId}",
-    summary="Change a team's name, type, lead or members",
+    summary="Change a team's name, department, lead or members",
     dependencies=[CAN_MANAGE],
     responses={**NOT_FOUND_RESPONSE, **CONCURRENCY_RESPONSES},
 )

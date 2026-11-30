@@ -1,50 +1,69 @@
-<div class="tools">
-  <div class="heading">
-    <mat-icon>account_tree</mat-icon>
-    <span>
-      <strong>Organization Tree</strong>
-      <small>Reporting lines from each manager to their team</small>
-    </span>
-  </div>
-  <mat-form-field class="search" appearance="outline" subscriptSizing="dynamic">
-    <mat-icon matPrefix>search</mat-icon>
-    <input matInput placeholder="Search by employee ID or name" [value]="search()" (input)="search.set($any($event.target).value)" />
-  </mat-form-field>
-  <mat-form-field appearance="outline" subscriptSizing="dynamic">
-    <mat-label>Department</mat-label>
-    <mat-select panelClass="reporting-filter-panel" [value]="department()" (valueChange)="department.set($event)">
-      <mat-option value="All">All</mat-option>
-      @for (item of departments(); track item) { <mat-option [value]="item">{{ item }}</mat-option> }
-    </mat-select>
-  </mat-form-field>
-  <mat-form-field appearance="outline" subscriptSizing="dynamic">
-    <mat-label>Location</mat-label>
-    <mat-select panelClass="reporting-filter-panel" [value]="location()" (valueChange)="location.set($event)">
-      <mat-option value="All">All</mat-option>
-      @for (item of locations(); track item) { <mat-option [value]="item">{{ item }}</mat-option> }
-    </mat-select>
-  </mat-form-field>
-  <mat-form-field appearance="outline" subscriptSizing="dynamic">
-    <mat-label>Status</mat-label>
-    <mat-select panelClass="reporting-filter-panel" [value]="status()" (valueChange)="status.set($event)">
-      <mat-option value="All">All</mat-option>
-      <mat-option value="Active">Active</mat-option>
-      <mat-option value="Inactive">Inactive</mat-option>
-    </mat-select>
-  </mat-form-field>
-  <span class="actions">
-    <button mat-icon-button type="button" title="Expand all" aria-label="Expand all" (click)="expandAll()"><mat-icon>unfold_more</mat-icon></button>
-    <button mat-icon-button type="button" title="Collapse all" aria-label="Collapse all" (click)="collapseAll()"><mat-icon>unfold_less</mat-icon></button>
-    <button mat-icon-button type="button" title="Zoom in" aria-label="Zoom in" (click)="zoomBy(0.1)"><mat-icon>zoom_in</mat-icon></button>
-    <button mat-icon-button type="button" title="Zoom out" aria-label="Zoom out" (click)="zoomBy(-0.1)"><mat-icon>zoom_out</mat-icon></button>
-    <button mat-icon-button type="button" title="Fit to screen" aria-label="Fit to screen" (click)="fit()"><mat-icon>fit_screen</mat-icon></button>
-    @if (canFocusTeam()) {
-      <button mat-icon-button type="button" title="Show this team" aria-label="Show this team" (click)="showTeam(selectedId()!)"><mat-icon>account_tree</mat-icon></button>
-    }
-    <button mat-icon-button type="button" title="Export" aria-label="Export" (click)="exportBranch()"><mat-icon>download</mat-icon></button>
-    <button mat-icon-button type="button" title="Refresh" aria-label="Refresh" (click)="refresh()"><mat-icon>refresh</mat-icon></button>
-  </span>
-</div>
+<div class="board">
+  <aside class="filters">
+    <header>
+      <h2>Filters</h2>
+      <button type="button" class="clear" (click)="clearFilters()">Reset All</button>
+    </header>
+    <label>Search
+      <input type="search" placeholder="Search employee, lead, manager or team" [value]="searchInput()" (input)="searchInput.set($any($event.target).value)" />
+    </label>
+    <div class="kind">
+      <span>Hierarchy Type</span>
+      <div>
+        <button type="button" [class.on]="kind() === 'all'" (click)="setKind('all')">All</button>
+        <button type="button" [class.on]="kind() === 'manager'" (click)="setKind('manager')">Manager</button>
+        <button type="button" [class.on]="kind() === 'team'" (click)="setKind('team')">Team</button>
+      </div>
+    </div>
+    <label>Department
+      <select [value]="department()" (change)="department.set($any($event.target).value)">
+        <option value="All">All Departments</option>
+        @for (item of departments(); track item) { <option [value]="item">{{ item }}</option> }
+      </select>
+    </label>
+    <label>Location / Branch
+      <select [value]="location()" (change)="location.set($any($event.target).value)">
+        <option value="All">All Locations</option>
+        @for (item of locations(); track item) { <option [value]="item">{{ item }}</option> }
+      </select>
+    </label>
+    <label>Team
+      <select [value]="'' + teamFilter()" (change)="teamFilter.set($any($event.target).value === 'All' ? 'All' : +$any($event.target).value)">
+        <option value="All">All Teams</option>
+        @for (team of teamChoices(); track team.id) { <option [value]="team.id">{{ team.name }}</option> }
+      </select>
+    </label>
+    <div class="kind">
+      <span>Employee Status</span>
+      <div>
+        <button type="button" [class.on]="status() === 'All'" (click)="status.set('All')">All</button>
+        <button type="button" [class.on]="status() === 'Active'" (click)="status.set('Active')">Active</button>
+        <button type="button" [class.on]="status() === 'Inactive'" (click)="status.set('Inactive')">Inactive</button>
+      </div>
+    </div>
+  </aside>
+  <div class="chart">
+    <div class="chart-bar">
+      <div class="switch" role="tablist">
+        <button type="button" [class.on]="hierarchy() === 'reporting'" (click)="setHierarchy('reporting')">
+          <mat-icon>account_tree</mat-icon> Reporting Hierarchy
+        </button>
+        <button type="button" [class.on]="hierarchy() === 'teams'" (click)="setHierarchy('teams')">
+          <mat-icon>groups</mat-icon> Team Hierarchy
+        </button>
+      </div>
+      <span class="actions">
+        <button mat-icon-button type="button" title="Expand all" aria-label="Expand all" (click)="expandAll()"><mat-icon>unfold_more</mat-icon></button>
+        <button mat-icon-button type="button" title="Collapse all" aria-label="Collapse all" (click)="collapseAll()"><mat-icon>unfold_less</mat-icon></button>
+        <button mat-icon-button type="button" title="Zoom out" aria-label="Zoom out" (click)="zoomBy(-0.1)"><mat-icon>remove</mat-icon></button>
+        <span class="zoom">{{ zoom() * 100 | number:'1.0-0' }}%</span>
+        <button mat-icon-button type="button" title="Zoom in" aria-label="Zoom in" (click)="zoomBy(0.1)"><mat-icon>add</mat-icon></button>
+        <button mat-icon-button type="button" title="Fit" aria-label="Fit" (click)="fit()"><mat-icon>center_focus_strong</mat-icon></button>
+        <button mat-icon-button type="button" title="Refresh" aria-label="Refresh" (click)="refresh()"><mat-icon>refresh</mat-icon></button>
+      </span>
+    </div>
+    @if (filtering()) { <div class="load-bar" role="progressbar" aria-label="Refreshing hierarchy"></div> }
+    @if (loadError() && people().length) { <p class="focus">{{ loadError() }}</p> }
 
 @if (teamRoot(); as id) {
   <p class="focus">
@@ -61,18 +80,60 @@
           @for (path of links(); track path) { <path [attr.d]="path" /> }
         </svg>
       }
-      @if (view().roots.length) {
+      @if (loadError() && !people().length) {
+        <p class="empty">{{ loadError() }}</p>
+      } @else if (loading() && !people().length) {
+        <p class="empty">Loading the organization…</p>
+      } @else if (view().roots.length) {
         <ul class="tree">
-          @for (node of view().roots; track node.person.id) {
+          @for (node of view().roots; track node.key) {
             <ng-container [ngTemplateOutlet]="branch" [ngTemplateOutletContext]="{ $implicit: node, parentId: null }" />
           }
         </ul>
       } @else {
-        <p class="empty">No reporting lines match these filters.</p>
+        @if (!view().unassigned.length) {
+          <p class="empty">{{ kind() === 'team' ? 'No teams match these filters.' : 'No reporting lines match these filters.' }}</p>
+        }
       }
     </div>
   </div>
 
+  @if (selectedTeam(); as team) {
+    <aside class="team-panel">
+      <header>
+        <span class="team-badge"><mat-icon>groups</mat-icon></span>
+        <span>
+          <strong>{{ team.name }}</strong>
+          <small>{{ team.location }} · {{ team.teamType }}</small>
+        </span>
+        <em [class.off]="team.status !== 'Active'">{{ team.status }}</em>
+        <button type="button" aria-label="Close team" (click)="closeTeam()">×</button>
+      </header>
+      <h3>Summary</h3>
+      <dl>
+        <div><dt>Team lead</dt><dd>{{ shown(team.teamLeadName) }}</dd></div>
+        <div><dt>Members</dt><dd>{{ team.memberCount }}</dd></div>
+        <div><dt>Department</dt><dd>{{ team.teamType }}</dd></div>
+        <div><dt>Branch / Location</dt><dd>{{ team.location }}</dd></div>
+        <div><dt>Status</dt><dd>{{ team.status }}</dd></div>
+      </dl>
+      <h3>Members ({{ teamMembers(team).length }})</h3>
+      <ul>
+        @for (person of teamMembers(team); track person.id) {
+          <li>
+            <button type="button" (click)="pick(person.id)">
+              <strong>{{ shown(person.name) }}</strong>
+              <small>{{ person.id === team.teamLeadEmployeeId ? 'Team lead' : person.designation }}</small>
+            </button>
+          </li>
+        }
+      </ul>
+      <div class="panel-actions">
+        <a mat-stroked-button [routerLink]="['/admin/teams', team.id]">View in Teams</a>
+        <a mat-flat-button color="primary" [routerLink]="['/admin/teams', team.id]" *trishulHasPermission="'core.team.manage'">Edit Team</a>
+      </div>
+    </aside>
+  }
   @if (detail(); as row) {
     <trishul-reporting-detail
       [person]="row.person"
@@ -99,6 +160,9 @@
       Unassigned ({{ view().unassigned.length }})
     </button>
     @if (unassignedOpen()) {
+      @if (view().unassigned.length > 40 && !search().trim()) {
+        <p class="muted">Search by employee ID or name to list these {{ view().unassigned.length }} employees.</p>
+      } @else {
       <ul>
         @for (person of view().unassigned; track person.id) {
           <li [class.hit]="hit(person)" [class.picked]="selectedId() === person.id">
@@ -106,60 +170,107 @@
               <span class="avatar sm">{{ initials(person.name) }}</span>
               <span>
                 <strong>{{ shown(person.name) }}</strong>
-                <small>{{ person.code }} · {{ person.designation }}</small>
+                <small>{{ person.code }} · {{ subtitle(person) }}</small>
               </span>
             </button>
             <button type="button" class="assign" (click)="$event.stopPropagation(); assign(person)">Assign Manager</button>
           </li>
         }
       </ul>
+      }
     }
   </section>
 }
+  </div>
+</div>
 
-<ng-template #branch let-node let-parentId="parentId">
+<ng-template #branch let-node let-parentId="parentId" let-parentKind="parentKind">
   <li class="branch">
     <div class="node">
-      <div
-        class="card"
-        [attr.data-id]="node.person.id"
-        [attr.data-parent]="parentId"
-        [class.manager]="node.direct > 0"
-        [class.root]="node.depth === 1 && node.direct > 0"
-        [class.hit]="hit(node.person)"
-        [class.picked]="selectedId() === node.person.id"
-        [class.wide]="node.direct >= wideSpan"
-        [class.later]="later(node.person)"
-      >
-        <button type="button" class="face" [attr.title]="cardTitle(node)" (click)="pick(node.person.id)">
-          <span class="head">
-            <span class="avatar">{{ initials(node.person.name) }}</span>
-            <span class="id">
-              <strong>{{ shown(node.person.name) }}</strong>
-              <em>{{ node.person.designation }}</em>
+      @if (node.kind === 'team') {
+        <div
+          class="card team"
+          [attr.data-id]="node.key"
+          [attr.data-parent]="parentId"
+          [class.inactive]="node.team.status !== 'Active'"
+          [class.hit]="teamHit(node.team)"
+          [class.picked]="selectedTeam()?.id === node.team.id"
+        >
+          <button type="button" class="face" (click)="pickTeam(node.team)">
+            <span class="head">
+              <span class="avatar team-mark"><mat-icon>groups</mat-icon></span>
+              <span class="id">
+                <strong>{{ node.team.name }}</strong>
+                <em>{{ node.team.teamType }} · {{ shown(node.team.teamLeadName) }}</em>
+              </span>
+              <span class="level">{{ node.team.memberCount }}</span>
             </span>
-            <span class="level">L{{ node.depth }}</span>
-          </span>
-          <span class="meta">
-            <span class="code">{{ node.person.code }}</span>
-            <span class="dept">{{ node.person.department }}</span>
-            @if (node.direct > 0) {
-              <span class="count"><mat-icon>groups</mat-icon>{{ node.direct }}</span>
-            }
-            <span class="state" [class.off]="node.person.status !== 'Active'">{{ node.person.status }}</span>
-          </span>
-        </button>
-        @if (node.direct > 0) {
-          <button type="button" class="chevron" [class.open]="opened(node)" [attr.aria-label]="opened(node) ? 'Collapse team' : 'Expand team'" (click)="toggle($event, node.person.id)">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+            <span class="meta">
+              <span class="dept">{{ node.team.location }}</span>
+              <span class="state" [class.off]="node.team.status !== 'Active'">{{ node.team.status }}</span>
+            </span>
           </button>
-        }
-      </div>
+          @if (node.children.length || node.linked.length) {
+            <button type="button" class="chevron" [class.open]="opened(node)" [attr.aria-label]="opened(node) ? 'Collapse team' : 'Expand team'" (click)="toggle($event, node.key)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+            </button>
+          }
+        </div>
+      } @else {
+        <div
+          class="card"
+          [attr.data-id]="node.key"
+          [attr.data-person]="node.person.id"
+          [attr.data-parent]="parentId"
+          [class.manager]="node.direct > 0"
+          [class.lead]="parentKind === 'team'"
+          [class.member]="node.direct === 0"
+          [class.root]="parentId == null && node.direct > 0"
+          [class.hit]="hit(node.person)"
+          [class.picked]="selectedId() === node.person.id"
+          [class.wide]="node.direct >= wideSpan"
+          [class.later]="later(node.person)"
+        >
+          <button type="button" class="face" [attr.title]="cardTitle(node)" (click)="pick(node.person.id)">
+            <span class="head">
+              <span class="avatar">{{ initials(node.person.name) }}</span>
+              <span class="id">
+                <strong>{{ shown(node.person.name) }}</strong>
+                <em>{{ subtitle(node.person) }}</em>
+              </span>
+              <span class="level">L{{ node.depth }}</span>
+            </span>
+            <span class="meta">
+              <span class="code">{{ node.person.code }}</span>
+              <span class="dept">{{ node.person.department }}</span>
+              @if (node.direct > 0) {
+                <span class="count"><mat-icon>groups</mat-icon>{{ node.direct }}</span>
+              }
+              <span class="state" [class.off]="node.person.status !== 'Active'">{{ node.person.status }}</span>
+            </span>
+          </button>
+          @if (node.children.length) {
+            <button type="button" class="chevron" [class.open]="opened(node)" [attr.aria-label]="opened(node) ? 'Collapse team' : 'Expand team'" (click)="toggle($event, node.key)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+            </button>
+          }
+        </div>
+      }
     </div>
-    @if (node.direct > 0 && opened(node)) {
+    @if (opened(node) && (node.children.length || (node.kind === 'team' && node.linked.length))) {
       <ul>
-        @for (child of node.children; track child.person.id) {
-          <ng-container [ngTemplateOutlet]="branch" [ngTemplateOutletContext]="{ $implicit: child, parentId: node.person.id }" />
+        @for (child of node.children; track child.key) {
+          <ng-container [ngTemplateOutlet]="branch" [ngTemplateOutletContext]="{ $implicit: child, parentId: node.key, parentKind: node.kind }" />
+        }
+        @if (node.kind === 'team') {
+          @for (person of node.linked; track person.id) {
+            <li class="branch">
+              <button type="button" class="member-ref" (click)="pick(person.id)">
+                <strong>{{ shown(person.name) }}</strong>
+                <small>{{ reportsTo(person) }}</small>
+              </button>
+            </li>
+          }
         }
       </ul>
     }

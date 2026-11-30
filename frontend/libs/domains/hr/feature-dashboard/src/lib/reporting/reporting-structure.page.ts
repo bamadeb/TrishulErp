@@ -1,5 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { MatButton } from '@angular/material/button';
+import { HttpErrorResponse } from '@angular/common/http';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
+import { MatButton, MatIconButton } from '@angular/material/button';
+import { RouterLink } from '@angular/router';
+import { AuthStore, HasPermission } from '@trishul/core-auth';
 import { MatCheckbox } from '@angular/material/checkbox';
 import { MatOption, MatSelect } from '@angular/material/select';
 import { MatFormField, MatLabel, MatPrefix } from '@angular/material/form-field';
@@ -9,11 +12,21 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { PageHeader, StatusBadge, StatusSeverity } from '@trishul/shared-ui';
 import { ReportingApi, ReportingPerson } from '@trishul/hr-data-access';
+import { EMPTY, catchError, concatMap, from, last } from 'rxjs';
 import { ReportingAssignDialog } from './reporting-assign.dialog';
+import { ReportingTeamAssignDialog } from './reporting-team-assign.dialog';
 import { ReportingDemoStore } from './reporting.store';
 import { ReportingTree } from './reporting-tree';
 
-type ListTab = 'employees' | 'managers' | 'tree';
+type ListTab = 'tree' | 'mapping' | 'teams';
+type SortKey = 'name' | 'manager' | 'team' | 'level' | 'status';
+
+interface TeamSeat {
+  teamId: number;
+  name: string;
+  type: string;
+  lead: boolean;
+}
 
 const STATUS_SEVERITY: Record<string, StatusSeverity> = {
   Active: 'success',
@@ -25,7 +38,10 @@ const STATUS_SEVERITY: Record<string, StatusSeverity> = {
   imports: [
     PageHeader,
     StatusBadge,
+    RouterLink,
+    HasPermission,
     MatButton,
+    MatIconButton,
     MatCheckbox,
     MatFormField,
     MatLabel,
@@ -45,23 +61,65 @@ export class ReportingStructurePage {
   private readonly dialog = inject(MatDialog);
   private readonly store = inject(ReportingDemoStore);
   private readonly reporting = inject(ReportingApi);
+  private readonly auth = inject(AuthStore);
   protected readonly severities = STATUS_SEVERITY;
-  protected readonly tab = signal<ListTab>('employees');
+  protected readonly tab = signal<ListTab>('tree');
+  protected readonly teamRows = this.store.teams;
+  protected readonly searchInput = signal('');
   protected readonly search = signal('');
   protected readonly department = signal('All');
   protected readonly designation = signal('All');
   protected readonly location = signal('All');
   protected readonly status = signal<'All' | 'Active' | 'Inactive'>('All');
+  protected readonly teamFilter = signal<number | 'none' | 'All'>('All');
+  protected readonly page = signal(0);
+  protected readonly pageSize = signal(10);
+  protected readonly sortKey = signal<SortKey>('name');
+  protected readonly sortDir = signal<1 | -1>(1);
   protected readonly selected = signal<number[]>([]);
 
   protected readonly people = this.store.people;
+  protected readonly loading = this.store.loading;
   protected readonly departments = computed(() => unique(this.people().map((person) => person.department)));
   protected readonly designations = computed(() => unique(this.people().map((person) => person.designation)));
   protected readonly locations = computed(() => unique(this.people().map((person) => person.location)));
 
   constructor() {
+    effect((onCleanup) => {
+      const value = this.searchInput();
+      const handle = setTimeout(() => {
+        if (this.search() !== value) this.search.set(value);
+      }, 300);
+      onCleanup(() => clearTimeout(handle));
+    });
+    effect(() => {
+      this.search();
+      this.department();
+      this.designation();
+      this.location();
+      this.status();
+      this.teamFilter();
+      this.page.set(0);
+    });
     this.reload();
   }
+
+  protected readonly seats = computed(() => {
+    const map = new Map<number, TeamSeat[]>();
+    for (const team of this.teamRows()) {
+      if (team.status !== 'Active') continue;
+      const add = (id: number, lead: boolean): void => {
+        const list = map.get(id) ?? [];
+        if (!list.some((seat) => seat.teamId === team.id)) {
+          list.push({ teamId: team.id, name: team.name, type: team.teamType, lead });
+        }
+        map.set(id, list);
+      };
+      add(team.teamLeadEmployeeId, true);
+      for (const id of team.memberIds) add(id, false);
+    }
+    return map;
+  });
 
   protected readonly cards = computed(() => {
     const rows = this.people();
@@ -83,18 +141,59 @@ export class ReportingStructurePage {
     this.applyFilters(this.people().filter((person) => this.directReports(person.id) > 0)),
   );
 
-  protected readonly visibleRows = computed(() =>
-    this.tab() === 'employees' ? this.employeeRows() : this.managerRows(),
-  );
+  protected readonly orderedRows = computed(() => {
+    const dir = this.sortDir();
+    const key = this.sortKey();
+    return this.employeeRows().slice().sort((left, right) => dir * this.sortValue(left, key).localeCompare(this.sortValue(right, key)));
+  });
+
+  protected readonly pageCount = computed(() => Math.max(1, Math.ceil(this.orderedRows().length / this.pageSize())));
+  protected readonly currentPage = computed(() => Math.min(this.page(), this.pageCount() - 1));
+
+  protected readonly pagedRows = computed(() => {
+    const size = this.pageSize();
+    const start = this.currentPage() * size;
+    return this.orderedRows().slice(start, start + size);
+  });
+
+  protected readonly pageStart = computed(() => (this.orderedRows().length === 0 ? 0 : this.currentPage() * this.pageSize() + 1));
+
+  protected readonly pageEnd = computed(() => Math.min(this.pageStart() + this.pagedRows().length - (this.orderedRows().length ? 1 : 0), this.orderedRows().length));
+
+  protected readonly visibleRows = computed(() => this.orderedRows());
 
   protected readonly allSelected = computed(() => {
-    const rows = this.employeeRows();
+    const rows = this.pagedRows();
     return rows.length > 0 && rows.every((row) => this.selected().includes(row.id));
   });
 
+  protected managerOf(id: number | null): ReportingPerson | null {
+    if (id === null) return null;
+    return this.people().find((person) => person.id === id) ?? null;
+  }
+
   protected managerName(id: number | null): string {
-    if (id === null) return 'Not assigned';
-    return this.people().find((person) => person.id === id)?.name ?? 'Not assigned';
+    return this.managerOf(id)?.name ?? 'Unassigned';
+  }
+
+  protected teamSeats(id: number): TeamSeat[] {
+    return this.seats().get(id) ?? [];
+  }
+
+  protected reportingLevel(person: ReportingPerson): string {
+    const seen = new Set<number>([person.id]);
+    let depth = 1;
+    let current = person.managerId;
+    while (current != null) {
+      if (seen.has(current)) return 'Invalid';
+      const manager = this.managerOf(current);
+      if (!manager) return 'Invalid';
+      seen.add(current);
+      depth += 1;
+      if (depth > this.people().length) return 'Invalid';
+      current = manager.managerId;
+    }
+    return `L${depth}`;
   }
 
   protected directReports(id: number): number {
@@ -110,7 +209,7 @@ export class ReportingStructurePage {
   }
 
   protected onSearch(value: string): void {
-    this.search.set(value);
+    this.searchInput.set(value);
   }
 
   protected toggle(id: number, checked: boolean): void {
@@ -118,7 +217,25 @@ export class ReportingStructurePage {
   }
 
   protected toggleAll(checked: boolean): void {
-    this.selected.set(checked ? this.employeeRows().map((row) => row.id) : []);
+    const pageIds = this.pagedRows().map((row) => row.id);
+    this.selected.update((ids) => (checked ? [...new Set([...ids, ...pageIds])] : ids.filter((id) => !pageIds.includes(id))));
+  }
+
+  protected setPage(index: number): void {
+    this.page.set(Math.min(Math.max(index, 0), this.pageCount() - 1));
+  }
+
+  protected setPageSize(size: number): void {
+    this.pageSize.set(size);
+    this.page.set(0);
+  }
+
+  protected sort(key: SortKey): void {
+    if (this.sortKey() === key) this.sortDir.update((dir) => (dir === 1 ? -1 : 1));
+    else {
+      this.sortKey.set(key);
+      this.sortDir.set(1);
+    }
   }
 
   protected clearSelection(): void {
@@ -126,11 +243,40 @@ export class ReportingStructurePage {
   }
 
   protected clearFilters(): void {
+    this.searchInput.set('');
     this.search.set('');
     this.department.set('All');
     this.designation.set('All');
     this.location.set('All');
     this.status.set('All');
+    this.teamFilter.set('All');
+  }
+
+  protected editManager(row: ReportingPerson): void {
+    this.dialog
+      .open(ReportingAssignDialog, { data: { employeeId: row.id }, width: '34rem', panelClass: 'reporting-assign-dialog' })
+      .afterClosed()
+      .subscribe((saved) => {
+        if (!saved) return;
+        this.reload();
+        this.snackBar.open('Reporting manager updated. Team membership was not changed.', 'Close', { duration: 2500 });
+      });
+  }
+
+  protected assignTeam(employeeIds: readonly number[]): void {
+    if (!this.auth.hasPermission('core.team.manage') || employeeIds.length === 0) return;
+    const teams = this.teamRows().filter((team) => team.status === 'Active');
+    if (!teams.length) {
+      this.snackBar.open('There is no active team to assign.', 'Close', { duration: 2500 });
+      return;
+    }
+    this.dialog
+      .open(ReportingTeamAssignDialog, { data: { count: employeeIds.length, teams }, width: '28rem' })
+      .afterClosed()
+      .subscribe((teamId: number | null) => {
+        if (teamId == null) return;
+        this.placeOnTeam([...employeeIds], teamId);
+      });
   }
 
   protected assignOne(): void {
@@ -152,7 +298,7 @@ export class ReportingStructurePage {
   }
 
   private reload(): void {
-    this.reporting.list().subscribe((rows) => this.store.replace(rows));
+    this.store.reload(this.reporting);
   }
 
   protected assignBulk(): void {
@@ -173,9 +319,20 @@ export class ReportingStructurePage {
   }
 
   protected exportRows(): void {
-    const header = ['Employee ID', 'Name', 'Designation', 'Department', 'Location', 'Reporting Manager', 'Level', 'Status'];
+    const header = ['Employee ID', 'Name', 'Designation', 'Department', 'Location', 'Reporting Manager', 'Manager ID', 'Team', 'Level', 'Status'];
     const lines = this.visibleRows().map((row) =>
-      [row.code, row.name, row.designation, row.department, row.location, this.managerName(row.managerId), row.level, row.status]
+      [
+        row.code,
+        row.name,
+        row.designation,
+        row.department,
+        row.location,
+        this.managerName(row.managerId),
+        this.managerOf(row.managerId)?.code ?? '',
+        this.teamSeats(row.id).map((seat) => seat.name).join(', ') || 'Unassigned',
+        this.reportingLevel(row),
+        row.status,
+      ]
         .map((value) => `"${value.replaceAll('"', '""')}"`)
         .join(','),
     );
@@ -194,9 +351,79 @@ export class ReportingStructurePage {
       if (this.designation() !== 'All' && row.designation !== this.designation()) return false;
       if (this.location() !== 'All' && row.location !== this.location()) return false;
       if (this.status() !== 'All' && row.status !== this.status()) return false;
+      const seats = this.teamSeats(row.id);
+      if (this.teamFilter() === 'none' && seats.length > 0) return false;
+      if (typeof this.teamFilter() === 'number' && !seats.some((seat) => seat.teamId === this.teamFilter())) return false;
       if (!term) return true;
-      return `${row.code} ${row.name}`.toLowerCase().includes(term);
+      const manager = this.managerOf(row.managerId);
+      return `${row.code} ${row.name} ${manager?.name ?? ''} ${manager?.code ?? ''}`.toLowerCase().includes(term);
     });
+  }
+
+  private sortValue(row: ReportingPerson, key: SortKey): string {
+    if (key === 'manager') return this.managerName(row.managerId);
+    if (key === 'team') return this.teamSeats(row.id)[0]?.name ?? '';
+    if (key === 'level') return this.reportingLevel(row);
+    if (key === 'status') return row.status;
+    return row.name;
+  }
+
+  private placeOnTeam(employeeIds: number[], teamId: number): void {
+    const target = this.teamRows().find((team) => team.id === teamId);
+    if (!target) return;
+    const leadsElsewhere = employeeIds.filter((id) =>
+      (this.seats().get(id) ?? []).some((seat) => seat.lead && seat.type === target.teamType && seat.teamId !== teamId),
+    );
+    if (leadsElsewhere.length) {
+      this.snackBar.open('A team lead cannot also join another team of the same department.', 'Close', { duration: 4000 });
+      return;
+    }
+    const moving = employeeIds.filter((id) => id !== target.teamLeadEmployeeId);
+    const drops = new Map<number, number[]>();
+    for (const id of moving) {
+      for (const seat of this.seats().get(id) ?? []) {
+        if (!seat.lead && seat.type === target.teamType && seat.teamId !== teamId) {
+          const list = drops.get(seat.teamId) ?? [];
+          list.push(id);
+          drops.set(seat.teamId, list);
+        }
+      }
+    }
+    if (!moving.length && drops.size === 0) {
+      this.snackBar.open('Those employees are already on this team.', 'Close', { duration: 2500 });
+      return;
+    }
+    const steps: { teamId: number; add: boolean; ids: number[] }[] = [
+      ...[...drops.entries()].map(([id, ids]) => ({ teamId: id, add: false, ids })),
+      ...(moving.length ? [{ teamId, add: true, ids: moving }] : []),
+    ];
+    from(steps)
+      .pipe(
+        concatMap((step) =>
+          this.reporting.team(step.teamId).pipe(
+            concatMap((record) => {
+              const members = new Set(record.members.map((member) => member.employeeId));
+              for (const id of step.ids) {
+                if (step.add && id !== record.teamLeadEmployeeId) members.add(id);
+                if (!step.add) members.delete(id);
+              }
+              return this.reporting.setTeamMembers(step.teamId, record.rowVersion, [...members]);
+            }),
+          ),
+        ),
+        last(),
+        catchError((error: HttpErrorResponse) => {
+          const detail = error.error?.detail;
+          this.snackBar.open(typeof detail === 'string' ? detail : 'The team could not be updated.', 'Close', { duration: 4000 });
+          this.reload();
+          return EMPTY;
+        }),
+      )
+      .subscribe(() => {
+        this.selected.set([]);
+        this.reload();
+        this.snackBar.open('Team assignment saved. Reporting managers were not changed.', 'Close', { duration: 2500 });
+      });
   }
 }
 

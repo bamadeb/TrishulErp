@@ -4,11 +4,12 @@ from datetime import date, datetime, time
 
 from trishul_api.modules.hr.attendance.repository import (
     EmployeeDaySource,
+    LeaveCover,
     PunchSource,
     ShiftAssignment,
     off_weekdays,
 )
-from trishul_api.modules.hr.attendance.service import AttendanceService
+from trishul_api.modules.hr.attendance.service import AttendanceService, outside_employment
 
 
 def _employee() -> EmployeeDaySource:
@@ -54,11 +55,12 @@ def test_present_and_late_from_punches():
             PunchSource(1, datetime(2026, 11, 19, 18, 10), "OUT", "Gate"),
         ],
     )
+    # 09:02–18:10 on a 9h shift nets the required 8h 30m after one 30-minute lunch.
     assert present[4] == "Present"
     assert present[2] is False
     assert service._day_variance == (0, 0)
 
-    # 9:25 is after this shift's 9:00 start plus 10 minutes of grace.
+    # 09:25 is late, and 09:25–18:05 nets under the required 8h 30m → Half Day.
     late_for_shift = service._from_punches(
         day,
         shift,
@@ -67,11 +69,11 @@ def test_present_and_late_from_punches():
             PunchSource(1, datetime(2026, 11, 19, 18, 5), "OUT", "Gate"),
         ],
     )
-    assert late_for_shift[4] == "Late"
+    assert late_for_shift[4] == "Half Day"
     assert late_for_shift[2] is True
     assert service._day_variance == (15, 0)
 
-    # 9:05 is inside the 10-minute grace and still counts as on time.
+    # 09:05 is inside grace, but 09:05–18:00 is still short of the required net.
     grace = service._from_punches(
         day,
         shift,
@@ -81,10 +83,10 @@ def test_present_and_late_from_punches():
         ],
         grace_used=0,
     )
-    assert grace[4] == "Present"
+    assert grace[4] == "Half Day"
     assert service._day_variance == (0, 0)
 
-    late = service._from_punches(
+    short = service._from_punches(
         day,
         shift,
         [
@@ -93,9 +95,50 @@ def test_present_and_late_from_punches():
         ],
         grace_used=0,
     )
-    assert late[4] == "Late"
-    assert late[2] is True
+    assert short[4] == "Half Day"
+    assert short[2] is True
     assert service._day_variance == (40, 30)
+
+
+def test_net_hour_boundaries_on_the_standard_shift():
+    """Exactly 4h, just above 4h, just below 7h 30m, and exactly 7h 30m."""
+    service = AttendanceService.__new__(AttendanceService)
+    day = date(2026, 11, 19)
+    shift = ShiftAssignment(
+        shift_id=None,
+        shift_name="General",
+        start_time=time(9, 30),
+        end_time=time(17, 30),
+        grace_minutes=15,
+        weekly_off_days="SUN",
+    )
+
+    def status_for(*punches: tuple[int, int, str]) -> str:
+        rows = [
+            PunchSource(1, datetime(2026, 11, 19, hour, minute), kind, "Gate")
+            for hour, minute, kind in punches
+        ]
+        return service._from_punches(day, shift, rows)[4]
+
+    # 09:00–13:00 does not overlap the 13:30 lunch, so net is exactly 4h.
+    assert status_for((9, 0, "IN"), (13, 0, "OUT")) == "Absent"
+    assert status_for((9, 0, "IN"), (13, 1, "OUT")) == "Half Day"
+    # 09:30–17:29 overlaps lunch for 30 minutes → net 7h 29m.
+    assert status_for((9, 30, "IN"), (17, 29, "OUT")) == "Half Day"
+    # 09:30–17:30 overlaps lunch for 30 minutes → net exactly 7h 30m.
+    assert status_for((9, 30, "IN"), (17, 30, "OUT")) == "Present"
+
+    # A closed pair plus a later unmatched IN is Missing Punch, not Absent.
+    incomplete = service._from_punches(
+        day,
+        shift,
+        [
+            PunchSource(1, datetime(2026, 11, 19, 9, 30), "IN", "Gate"),
+            PunchSource(1, datetime(2026, 11, 19, 13, 0), "OUT", "Gate"),
+            PunchSource(1, datetime(2026, 11, 19, 14, 30), "IN", "Gate"),
+        ],
+    )
+    assert incomplete[4] == "Missing Punch"
 
 
 def test_missing_punch_and_absent():
@@ -146,9 +189,16 @@ def _repo_stub():
     )()
 
 
+def _ready(service: AttendanceService) -> None:
+    """Skip the approved-regularization lookup. These tests have no database."""
+    service._approved_span = (date(2000, 1, 1), date(2099, 1, 1))
+    service._approved_clocks = {}
+
+
 def test_weekly_off_without_punches():
     service = AttendanceService.__new__(AttendanceService)
     service._repo = _repo_stub()
+    _ready(service)
     sunday = date(2026, 11, 15)  # Sunday
     first_in, last_out, late, hours, status, remarks = service._evaluate(
         day=sunday,
@@ -163,6 +213,97 @@ def test_weekly_off_without_punches():
     assert first_in is None and last_out is None and late is False and hours is None
 
 
+def test_half_day_leave_without_punches_stays_absent():
+    service = AttendanceService.__new__(AttendanceService)
+    service._repo = _repo_stub()
+    _ready(service)
+    day = date(2026, 11, 19)  # Thursday, after this shift has ended
+    leave = LeaveCover(
+        employee_id=1,
+        is_half_day=True,
+        leave_request_id=9,
+        leave_type_code="CL",
+        leave_type_name="Casual Leave",
+    )
+    _first, _last, _late, _hours, status, remarks = service._evaluate(
+        day=day,
+        employee=_employee(),
+        shift=_shift(),
+        holidays=[],
+        leave=leave,
+        punches=[],
+    )
+    assert status == "Absent"
+    assert "Half-day leave (CL - Approved)" in remarks
+    assert "No punches" in remarks
+
+
+def test_half_day_leave_with_full_punches_keeps_attendance_status():
+    service = AttendanceService.__new__(AttendanceService)
+    service._repo = _repo_stub()
+    _ready(service)
+    day = date(2026, 11, 19)
+    leave = LeaveCover(
+        employee_id=1,
+        is_half_day=True,
+        leave_request_id=9,
+        leave_type_code="AL",
+        leave_type_name="Annual Leave",
+    )
+    _first, _last, _late, _hours, status, remarks = service._evaluate(
+        day=day,
+        employee=_employee(),
+        shift=_shift(),
+        holidays=[],
+        leave=leave,
+        punches=[
+            PunchSource(1, datetime(2026, 11, 19, 9, 2), "IN", "Gate"),
+            PunchSource(1, datetime(2026, 11, 19, 18, 5), "OUT", "Gate"),
+        ],
+    )
+    assert status == "Present"
+    assert "Half-day leave (AL - Approved)" in remarks
+
+
+def test_days_outside_employment_are_not_attendance():
+    employee = _employee()
+    employed = EmployeeDaySource(
+        id=employee.id,
+        employee_code=employee.employee_code,
+        first_name=employee.first_name,
+        last_name=employee.last_name,
+        employee_type=employee.employee_type,
+        department_name=employee.department_name,
+        branch_id=employee.branch_id,
+        branch_name=employee.branch_name,
+        branch_state_id=employee.branch_state_id,
+        reporting_manager_name=employee.reporting_manager_name,
+        date_of_joining=date(2026, 11, 10),
+        date_of_exit=date(2026, 11, 20),
+    )
+    assert outside_employment(employed, date(2026, 11, 9)) is True
+    assert outside_employment(employed, date(2026, 11, 10)) is False
+    assert outside_employment(employed, date(2026, 11, 20)) is False
+    assert outside_employment(employed, date(2026, 11, 21)) is True
+    assert outside_employment(_employee(), date(2026, 11, 21)) is False
+
+
+def test_out_without_in_is_missing_punch_and_no_punch_is_absent():
+    """21 Nov has neither an IN nor an OUT, so it is Absent, not Missing Punch."""
+    service = AttendanceService.__new__(AttendanceService)
+    day = date(2026, 11, 21)
+    shift = _shift()
+    absent = service._from_punches(day, shift, [])
+    assert absent[4] == "Absent"
+    missing_in = service._from_punches(
+        day,
+        shift,
+        [PunchSource(1, datetime(2026, 11, 21, 17, 30), "OUT", "Gate")],
+    )
+    assert missing_in[4] == "Missing Punch"
+    assert "Missing IN punch" in missing_in[5]
+
+
 def test_persist_status_policy_alignment():
     """TTPL: late beyond grace → Half day; Missing Punch not silently Absent."""
     from decimal import Decimal
@@ -172,6 +313,7 @@ def test_persist_status_policy_alignment():
     assert _persist_status("Missing Punch", None) is None
     assert _persist_status("In Progress", None) is None
     assert _persist_status("Late", None) == "Half day"
+    assert _persist_status("Half Day", None) == "Half day"
     assert _persist_status("Present", None) == "Present"
     assert _persist_status("Absent", None) == "Absent"
     assert (
@@ -254,7 +396,8 @@ def test_open_shift_status_is_present_or_late_while_current_punch_is_in_progress
         grace_used=0,
         grace_days=3,
     )
-    assert within_grace[4] == "Present"
+    # 09:40–17:30 nets 7h 20m: above 4h and below the required 7h 30m.
+    assert within_grace[4] == "Half Day"
     assert "Grace day 1 of 3" in within_grace[5]
 
     past_grace = service._from_punches(
@@ -267,7 +410,8 @@ def test_open_shift_status_is_present_or_late_while_current_punch_is_in_progress
         grace_used=0,
         grace_days=3,
     )
-    assert past_grace[4] == "Late"
+    # 09:50–17:30 nets 7h 10m, so the completed day is Half Day; arrival stays late.
+    assert past_grace[4] == "Half Day"
     assert past_grace[2] is True
 
     clock["now"] = datetime(2026, 11, 26, 18, 0)
@@ -285,6 +429,7 @@ def test_muster_status_codes_and_hours_parse():
     assert _status_to_muster_code("Present") == "P"
     assert _status_to_muster_code("In Progress") == "P"
     assert _status_to_muster_code("Late") == "L"
+    assert _status_to_muster_code("Half Day") == "HD"
     assert _status_to_muster_code("Missing Punch") == "P"
     assert _status_to_muster_code("Absent") == "A"
     assert _status_to_muster_code("On Leave") == "PL"
@@ -299,6 +444,7 @@ def test_muster_status_codes_and_hours_parse():
 def test_exception_detection_absent_late_missing():
     service = AttendanceService.__new__(AttendanceService)
     service._repo = _repo_stub()
+    _ready(service)
     day = date(2026, 11, 19)  # Wednesday
     shift = _shift()
 

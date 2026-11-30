@@ -116,6 +116,7 @@ export class AttendanceRegularizeDialog {
   protected readonly severities: Partial<Record<string, StatusSeverity>> = {
     Present: 'success',
     Late: 'warn',
+    'Half Day': 'warn',
     Absent: 'danger',
     'On Leave': 'info',
     WFH: 'info',

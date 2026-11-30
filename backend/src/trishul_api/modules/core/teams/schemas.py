@@ -4,7 +4,6 @@ from typing import Literal
 from pydantic import Field
 
 from trishul_api.common.schemas import ApiModel, InputModel, RowVersion, UtcDateTime
-from trishul_api.db.models.generated.core import TeamTeamType
 
 TeamStatusFilter = Literal["active", "inactive", "all"]
 
@@ -14,13 +13,15 @@ class TeamQuery(ApiModel):
 
     status: TeamStatusFilter = "active"
     branch_id: int | None = Field(None, gt=0)
+    department_id: int | None = Field(None, gt=0)
     search: str | None = Field(None, max_length=100, description="Team name or lead's name.")
 
 
 class TeamListItem(ApiModel):
     id: int
     name: str
-    team_type: TeamTeamType
+    department_id: int | None = Field(description="Empty only for teams made before departments were used.")
+    department_name: str | None
     branch_id: int
     branch_name: str
     team_lead_employee_id: int
@@ -46,7 +47,7 @@ class TeamDetail(TeamListItem):
 
 class TeamCreate(InputModel):
     name: str = Field(min_length=1, max_length=80)
-    team_type: TeamTeamType = "Service"
+    department_id: int = Field(gt=0, description="An active department from Organization Management.")
     branch_id: int = Field(gt=0, description="Cannot be changed later.")
     team_lead_employee_id: int = Field(gt=0)
     member_employee_ids: list[int] = Field(default_factory=list, max_length=200)
@@ -56,7 +57,7 @@ class TeamUpdate(InputModel):
     """Only the fields sent are changed. memberEmployeeIds, when sent, is the team's complete list."""
 
     name: str | None = Field(None, min_length=1, max_length=80)
-    team_type: TeamTeamType | None = None
+    department_id: int | None = Field(None, gt=0)
     team_lead_employee_id: int | None = Field(None, gt=0)
     member_employee_ids: list[int] | None = Field(None, max_length=200)
 
@@ -73,3 +74,11 @@ class TeamEmployeeOption(ApiModel):
     name: str
     designation: str | None
     designation_code: str | None
+
+
+class TeamDepartmentOption(ApiModel):
+    """An active department a team can belong to (Organization Management)."""
+
+    id: int
+    code: str
+    name: str

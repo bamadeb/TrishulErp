@@ -1,38 +1,38 @@
 <trishul-page-header
   title="Reporting Structure"
-  subtitle="See who reports to whom, and which employees still need a manager."
+  subtitle="Employee reporting lines and the teams those people belong to."
 >
-  <button mat-stroked-button type="button" (click)="assignBulk()">
-    <mat-icon>group_add</mat-icon>
-    Bulk Assign
-  </button>
-  <button mat-flat-button color="primary" type="button" (click)="assignOne()">
-    <mat-icon>person_add</mat-icon>
-    Assign Manager
-  </button>
-</trishul-page-header>
-
-<section class="cards" aria-label="Reporting totals">
-  @for (card of cards(); track card.label) {
-    <article class="stat" [attr.data-tone]="card.tone">
-      <span class="stat-icon"><mat-icon>{{ card.icon }}</mat-icon></span>
-      <span>
-        <span class="stat-label">{{ card.label }}</span>
-        <strong>{{ card.count }}</strong>
-      </span>
-    </article>
+  @if (tab() === 'mapping') {
+    <button mat-stroked-button type="button" (click)="assignBulk()">
+      <mat-icon>group_add</mat-icon>
+      Bulk Assign
+    </button>
+    <button mat-flat-button color="primary" type="button" (click)="assignOne()">
+      <mat-icon>person_add</mat-icon>
+      Assign Manager
+    </button>
   }
-</section>
+  <a mat-flat-button color="primary" routerLink="/admin/teams/new" *trishulHasPermission="'core.team.manage'">
+    <mat-icon>add</mat-icon>
+    Add Team
+  </a>
+</trishul-page-header>
 
 <section class="table-card">
   <div class="toolbar">
     <div class="tabs" role="tablist">
-      <button type="button" class="tab" [class.selected]="tab() === 'employees'" (click)="setTab('employees')">Employee List</button>
-      <button type="button" class="tab" [class.selected]="tab() === 'managers'" (click)="setTab('managers')">Manager List</button>
-      <button type="button" class="tab" [class.selected]="tab() === 'tree'" (click)="setTab('tree')">Organization Tree</button>
+      <button type="button" class="tab" [class.selected]="tab() === 'tree'" (click)="setTab('tree')">
+        <mat-icon>account_tree</mat-icon> Organization Tree
+      </button>
+      <button type="button" class="tab" [class.selected]="tab() === 'mapping'" (click)="setTab('mapping')">
+        <mat-icon>badge</mat-icon> Employee Mapping
+      </button>
+      <button type="button" class="tab" [class.selected]="tab() === 'teams'" (click)="setTab('teams')">
+        <mat-icon>groups</mat-icon> Teams
+      </button>
     </div>
     <span class="spacer"></span>
-    @if (tab() !== 'tree') {
+    @if (tab() === 'mapping') {
     <button mat-button type="button" (click)="exportRows()">
       <mat-icon>download</mat-icon>
       Export
@@ -42,11 +42,42 @@
 
   @if (tab() === 'tree') {
     <trishul-reporting-tree />
+  } @else if (tab() === 'teams') {
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Team</th>
+            <th>Type</th>
+            <th>Team lead</th>
+            <th>Location</th>
+            <th>Members</th>
+            <th>Status</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (team of teamRows(); track team.id) {
+            <tr>
+              <td class="name">{{ team.name }}</td>
+              <td>{{ team.teamType }}</td>
+              <td>{{ team.teamLeadName }}</td>
+              <td>{{ team.location }}</td>
+              <td>{{ team.memberCount }}</td>
+              <td><trishul-status-badge [status]="team.status" [severities]="severities" /></td>
+              <td><a [routerLink]="['/admin/teams', team.id]">Edit team</a></td>
+            </tr>
+          } @empty {
+            <tr><td class="empty" colspan="7">No teams yet. Add a team to show it here and in Team Hierarchy.</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
   } @else {
   <form class="filters">
     <mat-form-field class="search" appearance="outline" subscriptSizing="dynamic">
       <mat-icon matPrefix>search</mat-icon>
-      <input matInput placeholder="Search by employee ID or name" [value]="search()" (input)="onSearch($any($event.target).value)" />
+      <input matInput placeholder="Search by employee ID, name or manager" [value]="searchInput()" (input)="onSearch($any($event.target).value)" />
     </mat-form-field>
     <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>Department</mat-label>
@@ -70,6 +101,16 @@
       </mat-select>
     </mat-form-field>
     <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Team</mat-label>
+      <mat-select panelClass="reporting-filter-panel" [value]="teamFilter()" (valueChange)="teamFilter.set($event)">
+        <mat-option value="All">All</mat-option>
+        <mat-option value="none">Unassigned</mat-option>
+        @for (team of teamRows(); track team.id) {
+          @if (team.status === 'Active') { <mat-option [value]="team.id">{{ team.name }}</mat-option> }
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>Status</mat-label>
       <mat-select panelClass="reporting-filter-panel" [value]="status()" (valueChange)="status.set($event)">
         <mat-option value="All">All</mat-option>
@@ -84,28 +125,29 @@
     <table>
       <thead>
         <tr>
-          @if (tab() === 'employees') {
+          @if (tab() === 'mapping') {
             <th class="check">
               <mat-checkbox [checked]="allSelected()" (change)="toggleAll($event.checked)" aria-label="Select all employees" />
             </th>
           }
-          <th>Emp ID</th>
-          <th>Employee Name</th>
+          <th>Employee ID</th>
+          <th><button type="button" class="sort" (click)="sort('name')">Employee Name</button></th>
           <th>Designation</th>
           <th>Department</th>
-          @if (tab() === 'employees') {
-            <th>Reporting Manager</th>
-          } @else {
-            <th>Direct Reports</th>
-          }
-          <th>Level</th>
-          <th>Status</th>
+          <th><button type="button" class="sort" (click)="sort('manager')">Reporting Manager</button></th>
+          <th><button type="button" class="sort" (click)="sort('team')">Team</button></th>
+          <th><button type="button" class="sort" (click)="sort('level')">Level</button></th>
+          <th><button type="button" class="sort" (click)="sort('status')">Status</button></th>
+          <th>Actions</th>
         </tr>
       </thead>
       <tbody>
-        @for (row of visibleRows(); track row.id) {
+        @if (loading() && !people().length) {
+          <tr><td class="empty" colspan="10">Loading employees…</td></tr>
+        }
+        @for (row of pagedRows(); track row.id) {
           <tr>
-            @if (tab() === 'employees') {
+            @if (tab() === 'mapping') {
               <td class="check">
                 <mat-checkbox [checked]="isSelected(row.id)" (change)="toggle(row.id, $event.checked)" [attr.aria-label]="'Select ' + row.name" />
               </td>
@@ -114,30 +156,66 @@
             <td class="name">{{ row.name }}</td>
             <td>{{ row.designation }}</td>
             <td>{{ row.department }}</td>
-            @if (tab() === 'employees') {
-              <td [class.muted]="row.managerId === null">{{ managerName(row.managerId) }}</td>
-            } @else {
-              <td>{{ directReports(row.id) }}</td>
-            }
-            <td><span class="level">{{ row.level }}</span></td>
+            <td [class.muted]="!managerOf(row.managerId)">
+              @if (managerOf(row.managerId); as manager) {
+                <span class="who">{{ manager.name }}</span>
+                <small>{{ manager.code }}</small>
+              } @else { Unassigned }
+            </td>
+            <td>
+              @if (teamSeats(row.id).length) {
+                @for (seat of teamSeats(row.id); track seat.teamId) {
+                  <span class="team">{{ seat.name }}</span>
+                  @if (seat.lead) { <em class="lead">Team Lead</em> }
+                }
+              } @else { <span class="muted">Unassigned</span> }
+            </td>
+            <td><span class="level" [class.bad]="reportingLevel(row) === 'Invalid'">{{ reportingLevel(row) }}</span></td>
             <td><trishul-status-badge [status]="row.status" [severities]="severities" /></td>
+            <td class="actions">
+              <button mat-icon-button type="button" aria-label="Change reporting manager" *trishulHasPermission="['core.employee.manage', 'hr.organization.manage']" (click)="editManager(row)"><mat-icon>edit</mat-icon></button>
+            </td>
           </tr>
         } @empty {
-          <tr><td class="empty" [attr.colspan]="tab() === 'employees' ? 8 : 7">No employees match these filters.</td></tr>
+          @if (!loading()) {
+            <tr><td class="empty" colspan="10">No employees match these filters.</td></tr>
+          }
         }
       </tbody>
     </table>
   </div>
 
-  @if (tab() === 'employees' && selected().length) {
+  @if (tab() === 'mapping' && selected().length) {
     <div class="selection">
       <strong>{{ selected().length }} selected</strong>
       <button mat-flat-button color="primary" type="button" (click)="selected().length === 1 ? assignOne() : assignBulk()">
-        Assign Manager
+        Change Reporting Manager
+      </button>
+      <button mat-stroked-button type="button" *trishulHasPermission="'core.team.manage'" (click)="assignTeam(selected())">
+        Assign Team
       </button>
       <button mat-button type="button" (click)="clearSelection()">Clear Selection</button>
       <span class="spacer"></span>
       <button mat-button type="button" (click)="exportRows()">Export</button>
+    </div>
+  }
+  @if (tab() === 'mapping') {
+    <div class="pager">
+      <span>Showing {{ pageStart() }}–{{ pageEnd() }} of {{ orderedRows().length }} employees</span>
+      <label>
+        Rows per page
+        <select [value]="pageSize()" (change)="setPageSize(+$any($event.target).value)">
+          <option [value]="10">10</option>
+          <option [value]="25">25</option>
+          <option [value]="50">50</option>
+        </select>
+      </label>
+      <span class="pages">
+        <button type="button" (click)="setPage(currentPage() - 1)" [disabled]="currentPage() === 0">‹</button>
+        <strong>{{ currentPage() + 1 }}</strong>
+        <span>/ {{ pageCount() }}</span>
+        <button type="button" (click)="setPage(currentPage() + 1)" [disabled]="currentPage() + 1 >= pageCount()">›</button>
+      </span>
     </div>
   }
   }

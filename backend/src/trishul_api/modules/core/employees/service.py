@@ -87,6 +87,7 @@ class EmployeeService:
         self._repo.flush()
         self._write_profile(employee.id, data, actor, create=True)
         self._store_photo(employee.id, data.photo, actor)
+        self._sync_leave_accounts(employee.id, actor.id)
         new_id = self._save(employee)
         return self._detail(new_id)
 
@@ -151,6 +152,8 @@ class EmployeeService:
             is_active=True,
         )
         self._repo.add(row)
+        self._repo.flush()
+        self._sync_leave_accounts(employee_id, actor.id)
         self._db.commit()
         self._db.refresh(row)
         return EmploymentEvent(
@@ -169,6 +172,12 @@ class EmployeeService:
         return self._detail(employee_id)
 
     # ------------------------------------------------------------------ helpers
+
+    def _sync_leave_accounts(self, employee_id: int, actor_user_id: int) -> None:
+        """Assign matching leave policy and initialise balances when the employee is eligible."""
+        from trishul_api.modules.hr.leave.employee_leave_init import sync_employee_leave_accounts
+
+        sync_employee_leave_accounts(self._db, employee_id, actor_user_id=actor_user_id)
 
     def _require(self, employee_id: int) -> Employee:
         employee = self._repo.get(employee_id)
