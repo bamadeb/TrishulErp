@@ -50,6 +50,21 @@ class ReportingRemovalCreate(InputModel):
     remarks: str = Field(min_length=1, max_length=300)
 
 
+class ReportingTeam(ApiModel):
+    """One team from core.team, placed on the organization tree by the lead's reporting manager."""
+
+    id: int
+    name: str
+    team_type: str
+    team_lead_employee_id: int
+    team_lead_name: str
+    lead_manager_id: int | None
+    location: str
+    member_count: int
+    member_ids: list[int]
+    status: ReportingStatus
+
+
 class ReportingHistoryItem(ApiModel):
     """One saved change of an employee's reporting manager."""
 
