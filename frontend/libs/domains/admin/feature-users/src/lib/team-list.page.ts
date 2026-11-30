@@ -76,7 +76,7 @@ export class TeamListPage {
 
   protected readonly columns = [
     'name',
-    'type',
+    'department',
     'lead',
     'members',
     'status',

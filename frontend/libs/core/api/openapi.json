@@ -1717,6 +1717,23 @@
             }
           },
           {
+            "name": "departmentId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Departmentid"
+            }
+          },
+          {
             "name": "search",
             "in": "query",
             "required": false,
@@ -1979,6 +1996,76 @@
         }
       }
     },
+    "/core/teams/department-options": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Active departments (Organization Management) a team can belong to",
+        "operationId": "list_team_department_options",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TeamDepartmentOption"
+                  },
+                  "type": "array",
+                  "title": "Response List Team Department Options"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/core/teams/{teamId}": {
       "get": {
         "tags": [
@@ -2070,7 +2157,7 @@
         "tags": [
           "teams"
         ],
-        "summary": "Change a team's name, type, lead or members",
+        "summary": "Change a team's name, department, lead or members",
         "operationId": "update_team",
         "security": [
           {
@@ -116315,17 +116402,11 @@
             "minLength": 1,
             "title": "Name"
           },
-          "teamType": {
-            "type": "string",
-            "enum": [
-              "Service",
-              "Sales",
-              "Back office",
-              "HR",
-              "Admin"
-            ],
-            "title": "Teamtype",
-            "default": "Service"
+          "departmentId": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Departmentid",
+            "description": "An active department from Organization Management."
           },
           "branchId": {
             "type": "integer",
@@ -116351,10 +116432,35 @@
         "type": "object",
         "required": [
           "name",
+          "departmentId",
           "branchId",
           "teamLeadEmployeeId"
         ],
         "title": "TeamCreate"
+      },
+      "TeamDepartmentOption": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "name"
+        ],
+        "title": "TeamDepartmentOption",
+        "description": "An active department a team can belong to (Organization Management)."
       },
       "TeamDetail": {
         "properties": {
@@ -116366,16 +116472,28 @@
             "type": "string",
             "title": "Name"
           },
-          "teamType": {
-            "type": "string",
-            "enum": [
-              "Service",
-              "Sales",
-              "Back office",
-              "HR",
-              "Admin"
+          "departmentId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "title": "Teamtype"
+            "title": "Departmentid",
+            "description": "Empty only for teams made before departments were used."
+          },
+          "departmentName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Departmentname"
           },
           "branchId": {
             "type": "integer",
@@ -116436,7 +116554,8 @@
         "required": [
           "id",
           "name",
-          "teamType",
+          "departmentId",
+          "departmentName",
           "branchId",
           "branchName",
           "teamLeadEmployeeId",
@@ -116507,16 +116626,28 @@
             "type": "string",
             "title": "Name"
           },
-          "teamType": {
-            "type": "string",
-            "enum": [
-              "Service",
-              "Sales",
-              "Back office",
-              "HR",
-              "Admin"
+          "departmentId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "title": "Teamtype"
+            "title": "Departmentid",
+            "description": "Empty only for teams made before departments were used."
+          },
+          "departmentName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Departmentname"
           },
           "branchId": {
             "type": "integer",
@@ -116549,7 +116680,8 @@
         "required": [
           "id",
           "name",
-          "teamType",
+          "departmentId",
+          "departmentName",
           "branchId",
           "branchName",
           "teamLeadEmployeeId",
@@ -116615,23 +116747,17 @@
             ],
             "title": "Name"
           },
-          "teamType": {
+          "departmentId": {
             "anyOf": [
               {
-                "type": "string",
-                "enum": [
-                  "Service",
-                  "Sales",
-                  "Back office",
-                  "HR",
-                  "Admin"
-                ]
+                "type": "integer",
+                "exclusiveMinimum": 0.0
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Teamtype"
+            "title": "Departmentid"
           },
           "teamLeadEmployeeId": {
             "anyOf": [

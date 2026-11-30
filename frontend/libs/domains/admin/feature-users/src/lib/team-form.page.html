@@ -29,12 +29,19 @@
           <mat-error>Name is required.</mat-error>
         </mat-form-field>
         <mat-form-field appearance="outline">
-          <mat-label>Type</mat-label>
-          <mat-select formControlName="teamType">
-            @for (type of teamTypes; track type) {
-            <mat-option [value]="type">{{ type }}</mat-option>
-            }
+          <mat-label>Department</mat-label>
+          <mat-select formControlName="departmentId">
+            @for (d of departments(); track d.id) {
+            <mat-option [value]="d.id">{{ d.name }}</mat-option>
+            } @if (team(); as current) { @if (current.departmentId &&
+            current.departmentName && !hasDepartment(current.departmentId)) {
+            <mat-option [value]="current.departmentId"
+              >{{ current.departmentName }} (inactive)</mat-option
+            >
+            } }
           </mat-select>
+          <mat-hint>From Organization Management.</mat-hint>
+          <mat-error>Choose the team's department.</mat-error>
         </mat-form-field>
         <mat-form-field appearance="outline">
           <mat-label>Branch</mat-label>
@@ -90,7 +97,7 @@
           <h2>Members</h2>
           <p class="lead">
             {{ selected().size }} selected. A person can be in one active team
-            of each type.
+            of each department.
           </p>
         </div>
         @if (canManage) {

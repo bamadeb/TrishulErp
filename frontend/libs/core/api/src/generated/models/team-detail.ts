@@ -6,6 +6,12 @@ export interface TeamDetail {
   branchId: number;
   branchName: string;
   createdAt: string;
+
+  /**
+   * Empty only for teams made before departments were used.
+   */
+  departmentId: (number | null);
+  departmentName: (string | null);
   id: number;
   isActive: boolean;
 
@@ -18,6 +24,5 @@ export interface TeamDetail {
   rowVersion: string;
   teamLeadEmployeeId: number;
   teamLeadName: string;
-  teamType: 'Service' | 'Sales' | 'Back office' | 'HR' | 'Admin';
   updatedAt: (string | null);
 }

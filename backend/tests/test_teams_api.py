@@ -23,6 +23,7 @@ TABLES = [
     "core.branch",
     "core.employee",
     "hr.designation",
+    "hr.department",
     "core.team",
     "core.team_member",
     "core.app_user",
@@ -30,6 +31,7 @@ TABLES = [
 ]
 COMPANY, BRANCH, OTHER_BRANCH = 1, 1, 2
 LEAD, ENG_A, ENG_B, ELSEWHERE, INACTIVE = 10, 11, 12, 13, 14
+SERVICE, HR, CLOSED_DEPT = 1, 2, 3  # departments
 ACTOR_ID = 1
 URL = "/api/v1/core/teams"
 
@@ -42,6 +44,9 @@ def db() -> Engine:
     insert_row(engine, "core.branch", id=OTHER_BRANCH, company_id=COMPANY, code="CTC", name="Cuttack")
     insert_row(engine, "hr.designation", id=1, code="SERVICE_ENG", name="Service Engineer")
     insert_row(engine, "hr.designation", id=2, code="TEAM_LEAD", name="Service Team Lead")
+    insert_row(engine, "hr.department", id=SERVICE, code="SERVICE", name="Service")
+    insert_row(engine, "hr.department", id=HR, code="HR", name="HR")
+    insert_row(engine, "hr.department", id=CLOSED_DEPT, code="OLD", name="Old", is_active=False)
     for employee_id, first, branch, designation, active in (
         (LEAD, "Rahul", BRANCH, 2, True),
         (ENG_A, "Amit", BRANCH, 1, True),
@@ -87,7 +92,8 @@ def client(settings: Settings, db: Engine) -> Iterator[TestClient]:
 
 
 def create(client: TestClient, **changes: Any) -> httpx.Response:
-    body = {"name": "Service A", "branchId": BRANCH, "teamLeadEmployeeId": LEAD, "memberEmployeeIds": [ENG_A]} | changes
+    body = {"name": "Service A", "departmentId": SERVICE, "branchId": BRANCH, "teamLeadEmployeeId": LEAD}
+    body |= {"memberEmployeeIds": [ENG_A]} | changes
     return client.post(URL, json=body)
 
 
@@ -100,7 +106,8 @@ def test_create_lists_and_shows_a_team(client: TestClient) -> None:
     assert created.status_code == 201, created.text
     team = created.json()
     assert created.headers["Location"] == f"teams/{team['id']}"
-    assert (team["teamType"], team["branchName"], team["teamLeadName"]) == ("Service", "Bhubaneswar", "Rahul Kumar")
+    assert (team["departmentId"], team["departmentName"]) == (SERVICE, "Service")
+    assert (team["branchName"], team["teamLeadName"]) == ("Bhubaneswar", "Rahul Kumar")
     assert [m["employeeCode"] for m in team["members"]] == ["E11"]
     rows = client.get(URL).json()
     assert [(r["name"], r["memberCount"]) for r in rows] == [("Service A", 1)]
@@ -152,3 +159,29 @@ def test_employee_options_are_the_branchs_active_employees(client: TestClient) -
     rows = client.get(f"{URL}/employee-options", params={"branchId": BRANCH}).json()
     assert [r["employeeCode"] for r in rows] == ["E11", "E12", "E10"]
     assert rows[0]["designationCode"] == "SERVICE_ENG"
+
+
+def test_a_team_needs_an_active_department(client: TestClient) -> None:
+    body = {"name": "No dept", "branchId": BRANCH, "teamLeadEmployeeId": LEAD}
+    assert client.post(URL, json=body).status_code == 422  # departmentId is required
+    for department in (CLOSED_DEPT, 999):
+        rejected = create(client, departmentId=department)
+        assert rejected.status_code == 400 and "departmentId" in rejected.json()["errors"]
+
+
+def test_one_team_per_department_but_teams_of_other_departments_are_fine(client: TestClient) -> None:
+    assert create(client).status_code == 201
+    hr_team = create(client, name="HR team", departmentId=HR)  # Amit is also in the Service team
+    assert hr_team.status_code == 201, hr_team.text
+    moved = client.patch(
+        f"{URL}/{hr_team.json()['id']}", json={"departmentId": SERVICE}, headers=if_match(hr_team.json())
+    )
+    assert moved.status_code == 400  # Amit would then be in two Service teams
+    assert moved.json()["errors"]["memberEmployeeIds"] == ["Amit Kumar is in Service A."]
+    in_hr = client.get(URL, params={"departmentId": HR}).json()
+    assert [r["name"] for r in in_hr] == ["HR team"]
+
+
+def test_department_options_are_the_active_departments(client: TestClient) -> None:
+    rows = client.get(f"{URL}/department-options").json()
+    assert [(r["code"], r["name"]) for r in rows] == [("HR", "HR"), ("SERVICE", "Service")]

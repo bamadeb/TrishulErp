@@ -642,6 +642,7 @@ export type { TadaTripDetail } from './models/tada-trip-detail';
 export type { TadaTripDocument } from './models/tada-trip-document';
 export type { TadaTripItem } from './models/tada-trip-item';
 export type { TeamCreate } from './models/team-create';
+export type { TeamDepartmentOption } from './models/team-department-option';
 export type { TeamDetail } from './models/team-detail';
 export type { TeamEmployeeOption } from './models/team-employee-option';
 export type { TeamListItem } from './models/team-list-item';
@@ -738,6 +739,8 @@ export type { CreateTeam$Params as CreateTeam$Params } from './fn/teams/create-t
 export { createTeam as createTeam } from './fn/teams/create-team';
 export type { ListTeamEmployeeOptions$Params as ListTeamEmployeeOptions$Params } from './fn/teams/list-team-employee-options';
 export { listTeamEmployeeOptions as listTeamEmployeeOptions } from './fn/teams/list-team-employee-options';
+export type { ListTeamDepartmentOptions$Params as ListTeamDepartmentOptions$Params } from './fn/teams/list-team-department-options';
+export { listTeamDepartmentOptions as listTeamDepartmentOptions } from './fn/teams/list-team-department-options';
 export type { GetTeam$Params as GetTeam$Params } from './fn/teams/get-team';
 export { getTeam as getTeam } from './fn/teams/get-team';
 export type { UpdateTeam$Params as UpdateTeam$Params } from './fn/teams/update-team';

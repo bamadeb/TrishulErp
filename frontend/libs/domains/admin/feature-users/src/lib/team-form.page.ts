@@ -32,7 +32,7 @@ import { Router, RouterLink } from '@angular/router';
 import { EMPTY, catchError, finalize, of, startWith, switchMap } from 'rxjs';
 import {
   TEAM_MANAGE_PERMISSION,
-  TEAM_TYPES,
+  TeamDepartmentOption,
   TeamDetail,
   TeamEmployeeOption,
   TeamsApi,
@@ -89,7 +89,15 @@ export class TeamFormPage {
   protected readonly loading = signal(false);
   protected readonly saving = signal(false);
   protected readonly activeSeverity = ACTIVE_SEVERITY;
-  protected readonly teamTypes = TEAM_TYPES;
+  /** Active departments from Organization Management; a team belongs to one. */
+  protected readonly departments = toSignal(
+    this.canManage
+      ? this.api
+          .departmentOptions()
+          .pipe(catchError(() => of([] as TeamDepartmentOption[])))
+      : of([] as TeamDepartmentOption[]),
+    { initialValue: [] as TeamDepartmentOption[] },
+  );
   protected readonly filter = signal('');
   protected readonly branches = computed(
     () => this.auth.user()?.branches ?? [],
@@ -97,7 +105,7 @@ export class TeamFormPage {
 
   protected readonly form = this.fb.group({
     name: this.fb.control('', [Validators.required, Validators.maxLength(80)]),
-    teamType: this.fb.control<TeamDetail['teamType']>('Service'),
+    departmentId: this.fb.control<number | null>(null, Validators.required),
     branchId: this.fb.control<number | null>(null, Validators.required),
     teamLeadEmployeeId: this.fb.control<number | null>(
       null,
@@ -165,7 +173,8 @@ export class TeamFormPage {
     effect(() => {
       const lead = this.leadId();
       untracked(() => {
-        if (lead !== null && this.selected().has(lead)) this.toggle(lead, false);
+        if (lead !== null && this.selected().has(lead))
+          this.toggle(lead, false);
       });
     });
   }
@@ -179,6 +188,10 @@ export class TeamFormPage {
     control.markAsDirty();
   }
 
+  protected hasDepartment(id: number): boolean {
+    return this.departments().some((d) => d.id === id);
+  }
+
   protected branchChanged(): void {
     // Lead and members are employees of one branch.
     this.form.patchValue({ teamLeadEmployeeId: null, memberEmployeeIds: [] });
@@ -190,7 +203,7 @@ export class TeamFormPage {
     const v = this.form.getRawValue();
     const common = {
       name: v.name.trim(),
-      teamType: v.teamType,
+      departmentId: v.departmentId as number,
       teamLeadEmployeeId: v.teamLeadEmployeeId as number,
       memberEmployeeIds: v.memberEmployeeIds,
     };
@@ -205,9 +218,7 @@ export class TeamFormPage {
         catchError(() => EMPTY), // the error toast has been shown
       )
       .subscribe((saved) => {
-        this.actions.notify(
-          current ? 'Changes saved.' : `${saved.name} added`,
-        );
+        this.actions.notify(current ? 'Changes saved.' : `${saved.name} added`);
         if (current) this.show(saved);
         else void this.router.navigate(['/admin/teams', saved.id]);
       });
@@ -215,7 +226,8 @@ export class TeamFormPage {
 
   protected deactivate(): void {
     const t = this.team();
-    if (t) this.actions.deactivate(t).subscribe((updated) => this.show(updated));
+    if (t)
+      this.actions.deactivate(t).subscribe((updated) => this.show(updated));
   }
 
   protected activate(): void {
@@ -227,7 +239,7 @@ export class TeamFormPage {
     this.team.set(null);
     this.form.reset({
       name: '',
-      teamType: 'Service',
+      departmentId: null,
       branchId: this.auth.branchId() ?? this.branches()[0]?.id ?? null,
       teamLeadEmployeeId: null,
       memberEmployeeIds: [],
@@ -254,7 +266,7 @@ export class TeamFormPage {
     this.team.set(team);
     this.form.reset({
       name: team.name,
-      teamType: team.teamType,
+      departmentId: team.departmentId,
       branchId: team.branchId,
       teamLeadEmployeeId: team.teamLeadEmployeeId,
       memberEmployeeIds: team.members.map((m) => m.employeeId),

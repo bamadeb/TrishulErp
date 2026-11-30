@@ -5,8 +5,9 @@ from typing import Any
 from sqlalchemy import ColumnElement, Select, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
-from trishul_api.db.models import Branch, Designation, Employee, Team, TeamMember
+from trishul_api.db.models import Branch, Department, Designation, Employee, Team, TeamMember
 from trishul_api.modules.core.teams.schemas import (
+    TeamDepartmentOption,
     TeamEmployeeOption,
     TeamEmployeeOptionQuery,
     TeamListItem,
@@ -45,7 +46,8 @@ def _list_select(today: date) -> Select[*tuple[Any, ...]]:
         select(
             Team.id,
             Team.name,
-            Team.team_type,
+            Team.department_id,
+            Department.name.label("department_name"),
             Team.branch_id,
             Branch.name.label("branch_name"),
             Team.team_lead_employee_id,
@@ -55,6 +57,7 @@ def _list_select(today: date) -> Select[*tuple[Any, ...]]:
         )
         .join(Branch, Branch.id == Team.branch_id)
         .join(_lead, _lead.id == Team.team_lead_employee_id)
+        .outerjoin(Department, Department.id == Team.department_id)
     )
 
 
@@ -71,6 +74,8 @@ class TeamRepository:
             statement = statement.where(Team.branch_id.in_(branch_ids or [0]))
         if query.branch_id is not None:
             statement = statement.where(Team.branch_id == query.branch_id)
+        if query.department_id is not None:
+            statement = statement.where(Team.department_id == query.department_id)
         if query.status != "all":
             statement = statement.where(Team.is_active == (query.status == "active"))
         if query.search:
@@ -127,9 +132,9 @@ class TeamRepository:
         )
 
     def memberships_elsewhere(
-        self, employee_ids: Collection[int], team_type: str, team_id: int | None
+        self, employee_ids: Collection[int], department_id: int, team_id: int | None
     ) -> list[tuple[str, str]]:
-        """(employee name, team name) for each of `employee_ids` already in another active team of this type."""
+        """(employee name, team name) for each of `employee_ids` already in another active team of this department."""
         if not employee_ids:
             return []
         statement = (
@@ -139,7 +144,7 @@ class TeamRepository:
             .where(
                 Employee.id.in_(employee_ids),
                 Team.is_active,
-                Team.team_type == team_type,
+                Team.department_id == department_id,
                 current_member(date.today()),
             )
             .order_by(Employee.first_name)
@@ -152,6 +157,20 @@ class TeamRepository:
         """The id of the active team of the branch with this name, or None."""
         return self._session.scalar(
             select(Team.id).where(Team.branch_id == branch_id, Team.name == name, Team.is_active).limit(1)
+        )
+
+    def department_options(self) -> list[TeamDepartmentOption]:
+        rows = self._session.execute(
+            select(Department.id, Department.code, Department.name)
+            .where(Department.is_active)
+            .order_by(Department.name)
+        ).mappings()
+        return [TeamDepartmentOption.model_validate(row) for row in rows]
+
+    def department_name(self, department_id: int) -> str | None:
+        """The name of an active department, or None."""
+        return self._session.scalar(
+            select(Department.name).where(Department.id == department_id, Department.is_active).limit(1)
         )
 
     def employee_options(self, query: TeamEmployeeOptionQuery) -> list[TeamEmployeeOption]:

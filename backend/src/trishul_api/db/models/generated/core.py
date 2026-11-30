@@ -290,7 +290,7 @@ class TerritoryPincode(Base):
 
 
 class Team(Base):
-    """Service or sales team led by a Team Lead."""
+    """A team of one department, led by a Team Lead."""
 
     __tablename__ = "team"
     __table_args__ = {"schema": "core"}
@@ -298,7 +298,7 @@ class Team(Base):
     id: Mapped[int] = mapped_column(sa.BigInteger(), primary_key=True)
     branch_id: Mapped[int] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.branch.id"), doc="Branch")
     name: Mapped[str] = mapped_column(sa.NVARCHAR(80), doc="Team name")
-    team_type: Mapped[TeamTeamType] = mapped_column(sa.NVARCHAR(30), doc="Team type")
+    team_type: Mapped[TeamTeamType] = mapped_column(sa.NVARCHAR(30), server_default=sa.FetchedValue(), doc="Team type (superseded by department_id, migration 0058)")
     team_lead_employee_id: Mapped[int] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.employee.id"), doc="Team Lead")
     created_at: Mapped[dt.datetime] = mapped_column(mssql.DATETIME2(0), server_default=sa.FetchedValue())
     created_by_user_id: Mapped[int | None] = mapped_column(sa.BigInteger())
@@ -306,6 +306,7 @@ class Team(Base):
     updated_by_user_id: Mapped[int | None] = mapped_column(sa.BigInteger())
     is_active: Mapped[bool] = mapped_column(sa.Boolean(), server_default=sa.FetchedValue())
     row_version: Mapped[bytes] = mapped_column(mssql.ROWVERSION(), server_default=sa.FetchedValue(), server_onupdate=sa.FetchedValue())
+    department_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("hr.department.id"), doc="Department (Organization Management)")
 
     __mapper_args__ = {"version_id_col": row_version, "version_id_generator": False}
 

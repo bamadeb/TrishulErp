@@ -636,6 +636,7 @@ export type { TadaTripDetail } from './models/tada-trip-detail';
 export type { TadaTripDocument } from './models/tada-trip-document';
 export type { TadaTripItem } from './models/tada-trip-item';
 export type { TeamCreate } from './models/team-create';
+export type { TeamDepartmentOption } from './models/team-department-option';
 export type { TeamDetail } from './models/team-detail';
 export type { TeamEmployeeOption } from './models/team-employee-option';
 export type { TeamListItem } from './models/team-list-item';

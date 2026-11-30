@@ -12,6 +12,7 @@ import { TeamListItem } from '../../models/team-list-item';
 export interface ListTeams$Params {
   status?: 'active' | 'inactive' | 'all';
   branchId?: (number | null);
+  departmentId?: (number | null);
 
 /**
  * Team name or lead's name.
@@ -24,6 +25,7 @@ export function listTeams(http: HttpClient, rootUrl: string, params?: ListTeams$
   if (params) {
     rb.query('status', params.status, {});
     rb.query('branchId', params.branchId, {});
+    rb.query('departmentId', params.departmentId, {});
     rb.query('search', params.search, {});
   }
 

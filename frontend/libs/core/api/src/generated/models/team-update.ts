@@ -6,8 +6,8 @@
  * Only the fields sent are changed. memberEmployeeIds, when sent, is the team's complete list.
  */
 export interface TeamUpdate {
+  departmentId?: (number | null);
   memberEmployeeIds?: (Array<number> | null);
   name?: (string | null);
   teamLeadEmployeeId?: (number | null);
-  teamType?: ('Service' | 'Sales' | 'Back office' | 'HR' | 'Admin' | null);
 }
