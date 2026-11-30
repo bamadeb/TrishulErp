@@ -20,7 +20,13 @@ export const TEAM_STATUS_FILTERS = allOf<TeamStatusFilter>()([
   'all',
 ]);
 
-export const TEAM_TYPES = allOf<TeamType>()(['Service', 'Sales', 'Back office']);
+export const TEAM_TYPES = allOf<TeamType>()([
+  'Service',
+  'Sales',
+  'Back office',
+  'HR',
+  'Admin',
+]);
 
 /** Open the team screens / change teams. The API checks the same codes (modules/core/teams/router.py). */
 export const TEAM_VIEW_PERMISSIONS = [

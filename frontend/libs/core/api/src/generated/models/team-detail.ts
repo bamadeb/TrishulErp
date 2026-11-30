@@ -18,6 +18,6 @@ export interface TeamDetail {
   rowVersion: string;
   teamLeadEmployeeId: number;
   teamLeadName: string;
-  teamType: 'Service' | 'Sales' | 'Back office';
+  teamType: 'Service' | 'Sales' | 'Back office' | 'HR' | 'Admin';
   updatedAt: (string | null);
 }

@@ -116320,7 +116320,9 @@
             "enum": [
               "Service",
               "Sales",
-              "Back office"
+              "Back office",
+              "HR",
+              "Admin"
             ],
             "title": "Teamtype",
             "default": "Service"
@@ -116369,7 +116371,9 @@
             "enum": [
               "Service",
               "Sales",
-              "Back office"
+              "Back office",
+              "HR",
+              "Admin"
             ],
             "title": "Teamtype"
           },
@@ -116508,7 +116512,9 @@
             "enum": [
               "Service",
               "Sales",
-              "Back office"
+              "Back office",
+              "HR",
+              "Admin"
             ],
             "title": "Teamtype"
           },
@@ -116616,7 +116622,9 @@
                 "enum": [
                   "Service",
                   "Sales",
-                  "Back office"
+                  "Back office",
+                  "HR",
+                  "Admin"
                 ]
               },
               {

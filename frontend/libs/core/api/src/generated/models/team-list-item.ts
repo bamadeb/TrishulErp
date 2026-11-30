@@ -14,5 +14,5 @@ export interface TeamListItem {
   name: string;
   teamLeadEmployeeId: number;
   teamLeadName: string;
-  teamType: 'Service' | 'Sales' | 'Back office';
+  teamType: 'Service' | 'Sales' | 'Back office' | 'HR' | 'Admin';
 }

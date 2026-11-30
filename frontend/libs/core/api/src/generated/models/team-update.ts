@@ -9,5 +9,5 @@ export interface TeamUpdate {
   memberEmployeeIds?: (Array<number> | null);
   name?: (string | null);
   teamLeadEmployeeId?: (number | null);
-  teamType?: ('Service' | 'Sales' | 'Back office' | null);
+  teamType?: ('Service' | 'Sales' | 'Back office' | 'HR' | 'Admin' | null);
 }

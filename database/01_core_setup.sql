@@ -195,7 +195,7 @@ CREATE TABLE [core].[team] (
     [updated_by_user_id] BIGINT NULL,
     [is_active] BIT NOT NULL CONSTRAINT [DF_core_team_is_active] DEFAULT (1),
     [row_version] ROWVERSION NOT NULL,
-    CONSTRAINT [CK_core_team_team_type] CHECK ([team_type] IN (N'Service', N'Sales', N'Back office'))
+    CONSTRAINT [CK_core_team_team_type] CHECK ([team_type] IN (N'Service', N'Sales', N'Back office', N'HR', N'Admin'))
 );
 GO
 -- Engineers or salespeople in a team, with their territory.

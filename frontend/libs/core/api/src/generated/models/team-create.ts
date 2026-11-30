@@ -10,5 +10,5 @@ export interface TeamCreate {
   memberEmployeeIds?: Array<number>;
   name: string;
   teamLeadEmployeeId: number;
-  teamType?: 'Service' | 'Sales' | 'Back office';
+  teamType?: 'Service' | 'Sales' | 'Back office' | 'HR' | 'Admin';
 }

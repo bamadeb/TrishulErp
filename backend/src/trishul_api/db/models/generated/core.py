@@ -17,7 +17,7 @@ from trishul_api.db.models.base import Audited, Base
 BranchBranchType = Literal["Head office", "Warehouse", "Branch", "Service point"]
 ItemStorageType = Literal["Individual", "Grouped"]
 LocationLocationType = Literal["Main store", "Transit", "Quarantine", "Scrap", "Receiving", "Open area"]
-TeamTeamType = Literal["Service", "Sales", "Back office"]
+TeamTeamType = Literal["Service", "Sales", "Back office", "HR", "Admin"]
 CustomerCustomerType = Literal["Individual", "Contractor", "Company", "Government", "Rental", "Dealer"]
 CustomerGstRegistrationType = Literal["Regular", "Composition", "Unregistered", "SEZ"]
 CustomerPriorityTier = Literal["Key", "Normal", "Low"]
