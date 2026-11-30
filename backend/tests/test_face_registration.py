@@ -36,6 +36,8 @@ TABLES = ["core.company", "core.branch", "core.employee", "hr.face_model", "hr.e
 BASE = "/api/v1/hr/attendance"
 KEY = bytes(range(32))
 HR_PERMS = frozenset({"hr.face.register", "hr.face.approve", "hr.attendance.photo.view"})
+# May register but not approve: their registrations wait for a user with hr.face.approve.
+REGISTRAR_PERMS = frozenset({"hr.face.register", "hr.attendance.photo.view"})
 JPEG = b"\xff\xd8\xff\xe0fake-jpeg"
 
 
@@ -106,7 +108,7 @@ class Clients:
         settings = Settings(environment="test", auth_mode="dev", dev_username="tester", _env_file=None)
         self.app = create_app(settings, engine=db)
         api = self.app.state.api_v1
-        self.user = make_user(id=1, employee_id=None, permissions=HR_PERMS)
+        self.user = make_user(id=1, employee_id=None, permissions=REGISTRAR_PERMS)
         api.dependency_overrides[get_current_user] = lambda: self.user
 
         def session() -> Iterator[Session]:
@@ -180,6 +182,7 @@ def test_register_then_a_different_user_approves(c: Clients, db: Engine, vault: 
     stored = (vault._root / row.photo_s3_key).read_bytes()
     assert b"stored-jpeg" not in stored and vault.read_photo(row.photo_s3_key) == b"\xff\xd8\xffstored-jpeg"
 
+    c.as_user(1)  # the registrar, now also holding approval rights, still cannot approve their own
     self_approval = c.http.post(f"{BASE}/faces/{body['id']}/approve")
     assert self_approval.status_code == 403
 
@@ -194,7 +197,7 @@ def test_new_registration_supersedes_pending_and_approval_supersedes_active(c: C
     first = c.register().json()
     c.as_user(2)
     c.http.post(f"{BASE}/faces/{first['id']}/approve")
-    c.as_user(1)
+    c.as_user(1, REGISTRAR_PERMS)
     engine.next = good(1)
     second = c.register().json()
     third = c.register().json()
@@ -206,6 +209,31 @@ def test_new_registration_supersedes_pending_and_approval_supersedes_active(c: C
     statuses = {f["id"]: f["status"] for f in c.http.get(f"{BASE}/faces?employeeId=20").json()}
     assert statuses[first["id"]] == "Superseded" and statuses[third["id"]] == "Active"
     assert [f["id"] for f in c.http.get(f"{BASE}/faces?status=Active").json()] == [third["id"]]
+
+
+def test_a_face_registered_by_admin_or_hr_needs_no_approval(c: Clients, db: Engine) -> None:
+    c.as_user(5, HR_PERMS)  # holds hr.face.approve, as Admin and HR do
+    created = c.register()
+    assert created.status_code == 200, created.text
+    body = created.json()
+    assert body["status"] == "Active"
+    assert body["approvedByUserId"] == 5 and body["approvedAt"] is not None
+    assert c.http.get(f"{BASE}/faces?status=Pending%20approval").json() == []
+    with Session(db) as s:
+        actions = s.scalars(select(AttendanceAudit.action).order_by(AttendanceAudit.id)).all()
+    assert actions == ["Registered", "Approved"]  # the automatic approval is still in the audit trail
+
+
+def test_admin_or_hr_registration_replaces_the_active_and_waiting_faces(c: Clients, engine: FakeEngine) -> None:
+    waiting = c.register().json()  # by a registrar without approval rights
+    c.as_user(5, HR_PERMS)
+    engine.next = good(1)
+    first = c.register().json()
+    engine.next = good(1)
+    second = c.register().json()
+    statuses = {f["id"]: f["status"] for f in c.http.get(f"{BASE}/faces?employeeId=20").json()}
+    assert statuses == {waiting["id"]: "Superseded", first["id"]: "Superseded", second["id"]: "Active"}
+    assert [f["id"] for f in c.http.get(f"{BASE}/faces?status=Active").json()] == [second["id"]]
 
 
 def test_a_face_already_registered_for_someone_else_is_refused(c: Clients, engine: FakeEngine) -> None:
