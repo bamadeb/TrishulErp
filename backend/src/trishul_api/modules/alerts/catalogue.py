@@ -17,7 +17,7 @@ from trishul_api.modules.service.access import FINISHED_STATUSES
 
 ParamKind = Literal["integer", "multiselect", "boolean"]
 TriggerKind = Literal["Scheduled", "Event"]
-EntityType = Literal["svc.service_call", "core.machine_unit", "svc.service_contract", "core.complaint"]
+EntityType = Literal["svc.service_call", "core.machine_unit", "svc.service_contract", "core.complaint", "core.item"]
 
 # Recipients that come from the record itself rather than from the rule.
 CALL_RECIPIENTS = ("Assigned engineer", "Call logged by")
@@ -191,6 +191,17 @@ CATALOGUE: dict[str, AlertTypeDef] = {
             module="Complaints",
             trigger="Event",
             entity_type="core.complaint",
+        ),
+        AlertTypeDef(
+            code="INV_REORDER",
+            name="Item at or below its reorder level",
+            description=(
+                "A stock item's available quantity (on hand less reserved) plus what is on order from suppliers is "
+                "at or below its reorder level. Resolved once stock or orders bring it back above the level."
+            ),
+            module="Inventory",
+            trigger="Scheduled",
+            entity_type="core.item",
         ),
     )
 }

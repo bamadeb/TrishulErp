@@ -125,11 +125,11 @@ export class Shell {
     (this.auth.user()?.roleNames ?? []).join(', '),
   );
 
-  /** Labels of the categories the user has collapsed; all start expanded. */
-  private readonly collapsed = signal<ReadonlySet<string>>(new Set());
+  /** Labels of the categories the user has opened; all start closed. */
+  private readonly expanded = signal<ReadonlySet<string>>(new Set());
 
   protected isCollapsed(label: string): boolean {
-    return this.collapsed().has(label);
+    return !this.expanded().has(label);
   }
 
   /** True when this group, or one of its links, is the page on screen. */
@@ -144,7 +144,7 @@ export class Shell {
   }
 
   protected toggleGroup(label: string): void {
-    this.collapsed.update((current) => {
+    this.expanded.update((current) => {
       const next = new Set(current);
       if (!next.delete(label)) next.add(label);
       return next;

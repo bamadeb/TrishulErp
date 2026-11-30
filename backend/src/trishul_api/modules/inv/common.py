@@ -10,11 +10,13 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 
 from sqlalchemy import ColumnElement, case, or_, select, true
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from trishul_api.auth import CurrentUser, RequestScope
 from trishul_api.common.errors import ApiError, Forbidden, NotFound
-from trishul_api.db.models import Bin, Branch, Item, Location
+from trishul_api.common.numbering import next_document_no
+from trishul_api.db.models import Bin, Branch, Item, Location, NumberSeries
 
 ITEM_VIEW = "inv.item.view"
 ITEM_MANAGE = "inv.item.manage"
@@ -23,12 +25,16 @@ STOCK_VIEW = "inv.stock.view"
 GRN_MANAGE = "inv.grn.manage"
 TRANSFER_MANAGE = "inv.transfer.manage"
 STOCK_ADJUST = "inv.stock.adjust"
+RESERVATION_MANAGE = "inv.reservation.manage"
+STOCK_ISSUE = "inv.stock.issue"
+DEFECTIVE_MANAGE = "inv.defective.manage"
 
 #: Sales users who pick items, dispatch locations and racks (quotations, orders, deliveries, invoices).
 SALES_PICKERS = ("sal.quotation.manage", "sal.order.manage", "sal.delivery.manage", "sal.invoice.direct")
 #: Any inventory permission: enough to read the masters the inventory screens pick from.
 ANY_INVENTORY = (
-    ITEM_VIEW, ITEM_MANAGE, LOCATION_MANAGE, STOCK_VIEW, GRN_MANAGE, TRANSFER_MANAGE, STOCK_ADJUST, *SALES_PICKERS,
+    ITEM_VIEW, ITEM_MANAGE, LOCATION_MANAGE, STOCK_VIEW, GRN_MANAGE, TRANSFER_MANAGE, STOCK_ADJUST,
+    RESERVATION_MANAGE, STOCK_ISSUE, DEFECTIVE_MANAGE, *SALES_PICKERS,
 )  # fmt: skip
 #: Who may see what items cost us (standard / last purchase cost, stock value). Others, e.g. service engineers
 #: who only look items up, get these fields empty.
@@ -146,6 +152,44 @@ def default_company(db: Session, actor: CurrentUser, scope: RequestScope | None)
     if company_id is None:
         raise ApiError("No branch is set up yet, so there is no company to add this to.")
     return int(company_id)
+
+
+def branch_document_no(
+    db: Session, *, company_id: int, branch_id: int, document_type: str, part: str, user_id: int
+) -> str:
+    """The next number of a branch's series (<branch code><part>00001). Migration 0056 set up the series of the
+    branches that existed; a branch added later gets its own on its first document. Two first documents at
+    once: the unique index lets one insert win and the other uses that series."""
+    exists = db.scalar(
+        select(NumberSeries.id)
+        .where(
+            NumberSeries.company_id == company_id,
+            NumberSeries.document_type == document_type,
+            or_(NumberSeries.branch_id == branch_id, NumberSeries.branch_id.is_(None)),
+        )
+        .limit(1)
+    )
+    if exists is None:
+        branch = db.get(Branch, branch_id)
+        if branch is not None:
+            try:
+                with db.begin_nested():
+                    db.add(
+                        NumberSeries(
+                            company_id=company_id,
+                            branch_id=branch_id,
+                            document_type=document_type,
+                            prefix=f"{branch.code[:15]}{part}"[:20],
+                            next_number=1,
+                            padding=4,
+                            is_active=True,
+                            created_at=now(),
+                            created_by_user_id=user_id,
+                        )
+                    )
+            except IntegrityError:
+                pass
+    return next_document_no(db, company_id=company_id, document_type=document_type, branch_id=branch_id)
 
 
 def _add_months(day: date, months: int) -> date:

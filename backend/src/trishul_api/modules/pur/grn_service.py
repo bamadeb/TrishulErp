@@ -110,7 +110,7 @@ class GrnService:
         self._db.add(grn)
         self._db.flush()
         ledger = StockLedger(self._db, company_id=company_id, user_id=self._actor.id, at=at)
-        for line, item, factor, bin_id, order_line in lines:
+        for index, (line, item, factor, bin_id, order_line) in enumerate(lines):
             accepted = (line.quantity * factor).quantize(_QTY)
             rejected = (line.rejected_qty * factor).quantize(_QTY)
             unit_cost = (line.unit_cost / factor).quantize(_COST, ROUND_HALF_UP)
@@ -146,6 +146,8 @@ class GrnService:
                     supplier_id=supplier.id,
                     grn_id=grn.id,
                     grn_line_id=row.id,
+                    serial_numbers=line.serial_numbers,
+                    serial_field=f"lines[{index}].serialNumbers",
                 )
             if order_line is not None:
                 order_line.qty_received = order_line.qty_received + accepted

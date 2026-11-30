@@ -26,6 +26,9 @@ class GrnLineIn(InputModel):
     bin_id: int | None = Field(None, description="Rack the stock is put away in.")
     rejection_reason: str | None = Field(None, max_length=200)
     purchase_order_line_id: int | None = Field(None, description="The order line this receives against.")
+    serial_numbers: list[str] | None = Field(
+        None, max_length=500, description="Serialized items: one serial number per stock unit accepted."
+    )
 
 
 class GrnCreate(InputModel):

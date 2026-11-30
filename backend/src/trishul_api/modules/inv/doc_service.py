@@ -31,11 +31,16 @@ from trishul_api.db.models import (
     AppUser,
     Bin,
     Branch,
+    Company,
+    GstinRegistration,
+    HsnSac,
     Item,
     Location,
     LookupType,
     LookupValue,
     LotBalance,
+    Pincode,
+    State,
     StockAdjustment,
     StockAdjustmentLine,
     StockLot,
@@ -46,8 +51,10 @@ from trishul_api.db.models import (
     Uom,
     UomConversion,
 )
+from trishul_api.modules.inv import serials
 from trishul_api.modules.inv.common import (
     ZERO,
+    branch_document_no,
     company_of_branch,
     now,
     rack_of,
@@ -62,6 +69,9 @@ from trishul_api.modules.inv.doc_schemas import (
     AdjustmentLineOut,
     AdjustmentListItem,
     BatchMoved,
+    ChallanLine,
+    ChallanParty,
+    DeliveryChallan,
     DocumentQuery,
     LotListItem,
     LotQuery,
@@ -105,7 +115,7 @@ class DocumentService:
         company_id = company_of_branch(self._db, location.branch_id)
         ledger = StockLedger(self._db, company_id=company_id, user_id=self._actor.id, at=now())
         lot_ids = []
-        for line, item, bin_id in prepared:
+        for index, (line, item, bin_id) in enumerate(prepared):
             lot = ledger.receive(
                 item=item,
                 location_id=location.id,
@@ -119,6 +129,8 @@ class DocumentService:
                 source=Source("OPENING", 0, line.grn_no),
                 supplier_id=line.supplier_id,
                 remarks=line.remarks,
+                serial_numbers=line.serial_numbers,
+                serial_field=f"lines[{index}].serialNumbers",
             )
             lot_ids.append(lot.id)
         # The ledger rows name the batch itself as their document.
@@ -249,8 +261,16 @@ class DocumentService:
             dispatched_at=at,
             received_at=at,
             remarks=data.remarks,
+            vehicle_no=data.vehicle_no,
+            transporter_name=data.transporter_name,
             created_by_user_id=self._actor.id,
         )
+        if source.branch_id != target.branch_id:
+            # Goods leaving the branch travel on a delivery challan (no sale between branches of one GSTIN).
+            transfer.delivery_challan_no = branch_document_no(
+                self._db, company_id=company_id, branch_id=source.branch_id, document_type="DELIVERY_CHALLAN",
+                part="/DC/", user_id=self._actor.id,
+            )  # fmt: skip
         self._db.add(transfer)
         self._db.flush()
         ledger = StockLedger(self._db, company_id=company_id, user_id=self._actor.id, at=at)
@@ -258,6 +278,7 @@ class DocumentService:
             row = StockTransferLine(
                 stock_transfer_id=transfer.id,
                 item_id=item.id,
+                hsn_sac_id=item.hsn_sac_id,
                 qty_sent=line.quantity,
                 qty_received=line.quantity,
                 from_bin_id=from_bin,
@@ -276,10 +297,13 @@ class DocumentService:
                 source=document,
                 lot_id=line.stock_lot_id,
                 location_label=source.name,
+                serial_ids=line.serial_ids or None,
             )
             value = ZERO
             for portion in taken:
-                ledger.put(portion.lot, target.id, to_bin, portion.quantity, "TRANSFER_IN", document)
+                ledger.put(
+                    portion.lot, target.id, to_bin, portion.quantity, "TRANSFER_IN", document, portion.serial_ids
+                )
                 value += portion.quantity * portion.lot.unit_cost
             row.unit_value = (value / line.quantity).quantize(_COST)
             row.taxable_value = value.quantize(_VALUE)
@@ -318,7 +342,12 @@ class DocumentService:
         header = (
             self._db.execute(
                 self._transfer_select()
-                .add_columns(StockTransfer.remarks, AppUser.username.label("created_by"))
+                .add_columns(
+                    StockTransfer.remarks,
+                    StockTransfer.vehicle_no,
+                    StockTransfer.transporter_name,
+                    AppUser.username.label("created_by"),
+                )
                 .outerjoin(AppUser, AppUser.id == StockTransfer.created_by_user_id)
                 .where(StockTransfer.id == transfer_id)
             )
@@ -341,9 +370,11 @@ class DocumentService:
                     from_bin.code.label("from_bin_code"),
                     to_bin.code.label("to_bin_code"),
                     StockTransferLine.taxable_value.label("value"),
+                    HsnSac.code.label("hsn_code"),
                 )
                 .join(Item, Item.id == StockTransferLine.item_id)
                 .join(Uom, Uom.id == Item.uom_id)
+                .outerjoin(HsnSac, HsnSac.id == func.coalesce(StockTransferLine.hsn_sac_id, Item.hsn_sac_id))
                 .outerjoin(from_bin, from_bin.id == StockTransferLine.from_bin_id)
                 .outerjoin(to_bin, to_bin.id == StockTransferLine.to_bin_id)
                 .where(StockTransferLine.stock_transfer_id == transfer_id)
@@ -383,6 +414,7 @@ class DocumentService:
                 StockTransfer.to_location_id,
                 self._to_loc.name.label("to_location_name"),
                 to_branch.name.label("to_branch_name"),
+                StockTransfer.delivery_challan_no,
                 func.coalesce(totals.c.line_count, 0).label("line_count"),
                 func.coalesce(totals.c.total_qty, 0).label("total_qty"),
                 StockTransfer.status,
@@ -402,6 +434,74 @@ class DocumentService:
                 )
             )
         return statement
+
+    def challan(self, transfer_id: int) -> DeliveryChallan:
+        detail = self.transfer(transfer_id)
+        if detail.delivery_challan_no is None:
+            raise NotFound("This transfer stayed within one branch, so it has no delivery challan.")
+        transfer = self._db.get(StockTransfer, transfer_id)
+        assert transfer is not None
+        lines = [
+            ChallanLine.model_validate(row)
+            for row in self._db.execute(
+                select(
+                    func.row_number().over(order_by=StockTransferLine.id).label("line_no"),
+                    Item.item_code,
+                    Item.description,
+                    HsnSac.code.label("hsn_code"),
+                    Uom.code.label("uom_code"),
+                    StockTransferLine.qty_sent.label("quantity"),
+                    StockTransferLine.unit_value,
+                    StockTransferLine.taxable_value,
+                )
+                .join(Item, Item.id == StockTransferLine.item_id)
+                .join(Uom, Uom.id == Item.uom_id)
+                .outerjoin(HsnSac, HsnSac.id == func.coalesce(StockTransferLine.hsn_sac_id, Item.hsn_sac_id))
+                .where(StockTransferLine.stock_transfer_id == transfer_id)
+                .order_by(StockTransferLine.id)
+            ).mappings()
+        ]
+        return DeliveryChallan(
+            transfer_id=transfer.id,
+            transfer_no=transfer.transfer_no,
+            delivery_challan_no=detail.delivery_challan_no,
+            challan_date=transfer.transfer_date,
+            reason="Stock transfer between branches (not a sale)",
+            consignor=self._party(transfer.from_location_id),
+            consignee=self._party(transfer.to_location_id),
+            vehicle_no=transfer.vehicle_no,
+            transporter_name=transfer.transporter_name,
+            remarks=transfer.remarks,
+            lines=lines,
+            total_qty=sum((line.quantity for line in lines), ZERO),
+            total_value=sum((line.taxable_value or ZERO for line in lines), ZERO),
+        )
+
+    def _party(self, location_id: int) -> ChallanParty:
+        row = (
+            self._db.execute(
+                select(
+                    func.coalesce(Company.trade_name, Company.legal_name).label("company_name"),
+                    Branch.name.label("branch_name"),
+                    Location.name.label("location_name"),
+                    Branch.address,
+                    Pincode.pincode,
+                    State.name.label("state_name"),
+                    State.gst_state_code.label("state_code"),
+                    GstinRegistration.gstin,
+                    Branch.phone,
+                )
+                .join(Branch, Branch.id == Location.branch_id)
+                .join(Company, Company.id == Branch.company_id)
+                .outerjoin(State, State.id == Branch.state_id)
+                .outerjoin(Pincode, Pincode.id == Branch.pincode_id)
+                .outerjoin(GstinRegistration, GstinRegistration.id == Branch.gstin_registration_id)
+                .where(Location.id == location_id)
+            )
+            .mappings()
+            .one()
+        )
+        return ChallanParty.model_validate(row)
 
     # ================================================================ adjustments
 
@@ -441,7 +541,7 @@ class DocumentService:
         self._db.add(adjustment)
         self._db.flush()
         ledger = StockLedger(self._db, company_id=company_id, user_id=self._actor.id, at=at)
-        for line, item, bin_id in prepared:
+        for index, (line, item, bin_id) in enumerate(prepared):
             row = StockAdjustmentLine(
                 stock_adjustment_id=adjustment.id,
                 item_id=item.id,
@@ -458,7 +558,13 @@ class DocumentService:
                 if line.stock_lot_id is not None:
                     lot = self._db.get(StockLot, line.stock_lot_id)
                     assert lot is not None  # checked above
-                    ledger.put(lot, location.id, bin_id, line.qty_change, "ADJUST_IN", document)
+                    added: list[int] = []
+                    if item.is_serialized:
+                        field = f"lines[{index}].serialNumbers"
+                        numbers = serials.clean_numbers(item, line.qty_change, line.serial_numbers, field)
+                        created = serials.create(self._db, item, lot, location.id, numbers, self._actor.id, at)
+                        added = [s.id for s in created]
+                    ledger.put(lot, location.id, bin_id, line.qty_change, "ADJUST_IN", document, added)
                 else:
                     cost = line.unit_cost
                     if cost is None:
@@ -476,6 +582,8 @@ class DocumentService:
                         source=document,
                         stock_adjustment_id=adjustment.id,
                         remarks=line.remarks,
+                        serial_numbers=line.serial_numbers,
+                        serial_field=f"lines[{index}].serialNumbers",
                     )
                     row.stock_lot_id = lot.id
                 row.unit_cost = lot.unit_cost
@@ -489,6 +597,7 @@ class DocumentService:
                     source=document,
                     lot_id=line.stock_lot_id,
                     location_label=location.name,
+                    serial_ids=line.serial_ids or None,
                 )
                 value = sum((p.quantity * p.lot.unit_cost for p in taken), ZERO)
                 row.unit_cost = (value / -line.qty_change).quantize(_COST)

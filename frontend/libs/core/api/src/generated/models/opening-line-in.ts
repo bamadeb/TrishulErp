@@ -16,6 +16,11 @@ export interface OpeningLineIn {
   itemId: number;
   quantity: (number | string);
   remarks?: (string | null);
+
+  /**
+   * Serialized items: one serial number per unit received.
+   */
+  serialNumbers?: (Array<string> | null);
   supplierId?: (number | null);
   unitCost: (number | string);
 }

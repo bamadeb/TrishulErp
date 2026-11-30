@@ -3,6 +3,7 @@
 
 export interface TransferLineOut {
   fromBinCode: (string | null);
+  hsnCode: (string | null);
   id: number;
   itemCode: string;
   itemDescription: string;

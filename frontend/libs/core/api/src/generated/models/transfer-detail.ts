@@ -11,6 +11,11 @@ export interface TransferDetail {
   batches: Array<BatchMoved>;
   createdAt: string;
   createdBy: (string | null);
+
+  /**
+   * Set when stock leaves for another branch.
+   */
+  deliveryChallanNo: (string | null);
   fromBranchName: string;
   fromLocationId: number;
   fromLocationName: string;
@@ -26,4 +31,6 @@ export interface TransferDetail {
   totalValue: string;
   transferDate: string;
   transferNo: string;
+  transporterName: (string | null);
+  vehicleNo: (string | null);
 }

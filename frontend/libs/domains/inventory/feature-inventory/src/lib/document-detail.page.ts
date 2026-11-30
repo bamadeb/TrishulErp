@@ -51,6 +51,11 @@ type Detail = TransferDetail | AdjustmentDetail;
             [title]="'Transfer ' + t.transferNo"
             [subtitle]="t.fromBranchName + ' → ' + t.toBranchName"
           >
+            @if (t.deliveryChallanNo) {
+              <a mat-flat-button routerLink="challan"
+                ><mat-icon>print</mat-icon>Delivery challan</a
+              >
+            }
             <a mat-stroked-button routerLink=".."
               ><mat-icon>arrow_back</mat-icon>All transfers</a
             >
@@ -80,6 +85,17 @@ type Detail = TransferDetail | AdjustmentDetail;
                   {{ t.createdAt | date: 'dd MMM yyyy, HH:mm' }}
                 </dd>
               </div>
+              @if (t.deliveryChallanNo) {
+                <div>
+                  <dt>Delivery challan</dt>
+                  <dd>
+                    {{ t.deliveryChallanNo }}
+                    @if (t.vehicleNo || t.transporterName) {
+                      · {{ t.vehicleNo ?? '' }} {{ t.transporterName ?? '' }}
+                    }
+                  </dd>
+                </div>
+              }
               @if (t.remarks) {
                 <div>
                   <dt>Remarks</dt>

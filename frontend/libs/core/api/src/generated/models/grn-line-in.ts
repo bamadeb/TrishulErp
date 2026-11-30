@@ -22,6 +22,11 @@ export interface GrnLineIn {
   rejectionReason?: (string | null);
 
   /**
+   * Serialized items: one serial number per stock unit accepted.
+   */
+  serialNumbers?: (Array<string> | null);
+
+  /**
    * Per unit received.
    */
   unitCost: (number | string);

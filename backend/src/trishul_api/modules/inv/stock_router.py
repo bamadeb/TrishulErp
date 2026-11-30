@@ -10,6 +10,7 @@ from trishul_api.modules.inv.doc_schemas import (
     AdjustmentCreate,
     AdjustmentDetail,
     AdjustmentListItem,
+    DeliveryChallan,
     DocumentQuery,
     LotListItem,
     LotQuery,
@@ -114,6 +115,18 @@ def list_transfers(query: Annotated[DocumentQuery, Query()], documents: Document
 )
 def get_transfer(transfer_id: Annotated[int, Path(alias="transferId", gt=0)], documents: Documents) -> TransferDetail:
     return documents.transfer(transfer_id)
+
+
+@router.get(
+    "/transfers/{transferId}/challan",
+    summary="The delivery challan of a transfer between branches, for printing",
+    dependencies=[CAN_SEE_TRANSFERS],
+    responses=NOT_FOUND_RESPONSE,
+)
+def get_transfer_challan(
+    transfer_id: Annotated[int, Path(alias="transferId", gt=0)], documents: Documents
+) -> DeliveryChallan:
+    return documents.challan(transfer_id)
 
 
 @router.post(

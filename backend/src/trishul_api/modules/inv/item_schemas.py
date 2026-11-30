@@ -33,6 +33,7 @@ class ItemListItem(ApiModel):
     standard_cost: Decimal | None
     mrp: Decimal | None
     reorder_level: Decimal | None
+    is_serialized: bool = Field(description="Tracked by serial number: one per unit in and out.")
     qty_on_hand: Decimal = Field(description="Across the stock locations of the user's branches.")
     stock_value: Decimal | None = Field(
         description="At each GRN batch's actual cost. Empty (as are the costs) for users who may not see costs."
@@ -44,7 +45,6 @@ class ItemDetail(ItemListItem):
     long_description: str | None
     hsn_sac_id: int | None
     hsn_code: str | None
-    is_serialized: bool
     is_batch_tracked: bool
     last_purchase_cost: Decimal | None
     reorder_qty: Decimal | None

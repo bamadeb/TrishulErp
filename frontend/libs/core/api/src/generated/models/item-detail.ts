@@ -11,6 +11,10 @@ export interface ItemDetail {
   id: number;
   isActive: boolean;
   isBatchTracked: boolean;
+
+  /**
+   * Tracked by serial number: one per unit in and out.
+   */
   isSerialized: boolean;
   itemCode: string;
   itemType: 'Stock' | 'Non stock' | 'Service';

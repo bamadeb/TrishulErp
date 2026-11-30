@@ -10,10 +10,16 @@ location and rack) in step for screens that need totals.
 
 A transfer is take() at the source then put() of the same batches at the destination, so the batch and
 its GRN date never change: inventory age keeps counting from the original receipt.
+
+Serialized items (serials.py): receive() registers one serial number per unit, take() takes the serial numbers
+named (or the oldest in the batches taken) and writes one stock_move per serial number, put() moves them.
+Reservations (reservations.py): take() refuses to dip into stock other owners have reserved for a sale, issue
+or transfer out, and uses up the owner's own reservation.
 """
 
 import uuid
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
@@ -28,17 +34,20 @@ from trishul_api.db.models import (
     Location,
     LotBalance,
     MovementType,
+    SerialBatch,
     StockBalance,
     StockLot,
     StockLotSourceType,
     StockMove,
     StorageRack,
 )
+from trishul_api.modules.inv import reservations, serials
 from trishul_api.modules.inv.common import ZERO
+from trishul_api.modules.inv.reservations import Owner
 
 _QTY = Decimal("0.001")
 # Cancellations put stock back where it was taken from, even if that bin was blocked or filled since.
-_RETURNS_TO_ORIGIN = frozenset({"SALES_RETURN"})
+_RETURNS_TO_ORIGIN = frozenset({"SALES_RETURN", "ISSUE_RETURN"})
 _VALUE = Decimal("0.01")
 
 
@@ -75,6 +84,7 @@ class Taken:
     lot: StockLot
     bin_id: int | None
     quantity: Decimal
+    serial_ids: tuple[int, ...] = field(default=())
 
 
 class StockLedger:
@@ -108,8 +118,15 @@ class StockLedger:
         grn_line_id: int | None = None,
         stock_adjustment_id: int | None = None,
         remarks: str | None = None,
+        serial_numbers: Sequence[str] | None = None,
+        serial_field: str = "serialNumbers",
     ) -> StockLot:
-        """A new batch whose age starts on grn_date, placed at the location (and rack)."""
+        """A new batch whose age starts on grn_date, placed at the location (and rack).
+
+        A serialized item needs one serial number per unit (a physical count, as_found, may leave them out)."""
+        numbers: list[str] = []
+        if item.is_serialized and (serial_numbers is not None or not self._as_found):
+            numbers = serials.clean_numbers(item, quantity, serial_numbers, serial_field)
         lot = StockLot(
             company_id=self._company_id,
             item_id=item.id,
@@ -130,15 +147,27 @@ class StockLedger:
         self._db.add(lot)
         self._db.flush()
         lot.lot_no = f"LOT{lot.id:07d}"
-        self.put(lot, location_id, bin_id, quantity, movement, source)
+        registered = (
+            serials.create(self._db, item, lot, location_id, numbers, self._user_id, self._at) if numbers else []
+        )
+        self.put(lot, location_id, bin_id, quantity, movement, source, [s.id for s in registered])
         return lot
 
     def put(
-        self, lot: StockLot, location_id: int, bin_id: int | None, quantity: Decimal, movement: str, source: Source
+        self,
+        lot: StockLot,
+        location_id: int,
+        bin_id: int | None,
+        quantity: Decimal,
+        movement: str,
+        source: Source,
+        serial_ids: Sequence[int] = (),
     ) -> None:
-        """Quantity of an existing batch arriving at a place."""
+        """Quantity of an existing batch arriving at a place, with the serial numbers that come with it."""
         if quantity <= 0:
             raise ApiError("Quantity must be more than zero.")
+        if len(serial_ids) > quantity:
+            raise ApiError("More serial numbers than units.")
         if movement not in _RETURNS_TO_ORIGIN and not self._as_found:
             self._check_place(lot.item_id, location_id, bin_id, quantity)
         balance = self._lot_balance(lot, location_id, bin_id)
@@ -147,7 +176,12 @@ class StockLedger:
         balance.updated_at = self._at
         balance.updated_by_user_id = self._user_id
         self._item_balance(lot.item_id, location_id, bin_id, quantity, lot.unit_cost)
-        self._move(lot, location_id, bin_id, quantity, movement, source)
+        for serial in self._serials(serial_ids):
+            serial.status = "In stock"
+            serial.current_location_id = location_id
+            serial.updated_at = self._at
+            serial.updated_by_user_id = self._user_id
+        self._moves(lot, location_id, bin_id, quantity, movement, source, serial_ids)
 
     # ------------------------------------------------------------------ out
 
@@ -163,15 +197,70 @@ class StockLedger:
         lot_id: int | None = None,
         location_label: str = "this location",
         unbinned_only: bool = False,
+        serial_ids: Sequence[int] | None = None,
+        owner: Owner | None = None,
     ) -> list[Taken]:
         """Takes quantity from a place, oldest GRN date first (or only from lot_id).
 
         bin_id None takes from any rack of the location except blocked bins and racks (their stock leaves only
         when the bin is named), or with unbinned_only only stock kept without a bin.
+        serial_ids: the serial numbers leaving (a serialized item); none named = the oldest of the batches taken.
+        owner: the sales order or service call taking it, whose reservations it may use (and uses up).
         Fails, changing nothing, if there is not enough.
         """
         if quantity <= 0:
             raise ApiError("Quantity must be more than zero.")
+        if movement in reservations.CHECKED_MOVEMENTS and not self._as_found:
+            self._check_reserved(item, location_id, bin_id, quantity, owner, location_label)
+        if serial_ids:
+            if not item.is_serialized:
+                raise ApiError(
+                    f"{item.item_code} is not tracked by serial number.", errors={"serialIds": ["Not used."]}
+                )
+            chosen = serials.named(self._db, item, location_id, serial_ids, location_label)
+            if len(chosen) != quantity:
+                raise ApiError(
+                    f"Choose {serials.whole_units(item, quantity)} serial numbers of {item.item_code} "
+                    f"({len(chosen)} chosen).",
+                    errors={"serialIds": ["One per unit."]},
+                )
+            by_lot: dict[int, list[SerialBatch]] = {}
+            for serial in chosen:
+                if serial.stock_lot_id is None or (lot_id is not None and serial.stock_lot_id != lot_id):
+                    raise ApiError(
+                        f"Serial number {serial.serial_or_batch_no} is not in the batch chosen.",
+                        errors={"serialIds": ["Other batch."]},
+                    )
+                by_lot.setdefault(serial.stock_lot_id, []).append(serial)
+            taken: list[Taken] = []
+            for group_lot, group in by_lot.items():
+                taken += self._take(
+                    item, location_id, bin_id, Decimal(len(group)), movement, source, group_lot, location_label,
+                    unbinned_only, group,
+                )  # fmt: skip
+        else:
+            if item.is_serialized:
+                serials.whole_units(item, quantity)
+            taken = self._take(
+                item, location_id, bin_id, quantity, movement, source, lot_id, location_label, unbinned_only, None
+            )
+        if owner is not None:
+            reservations.consume(self._db, owner, item.id, location_id, quantity, self._user_id, self._at)
+        return taken
+
+    def _take(
+        self,
+        item: Item,
+        location_id: int,
+        bin_id: int | None,
+        quantity: Decimal,
+        movement: str,
+        source: Source,
+        lot_id: int | None,
+        location_label: str,
+        unbinned_only: bool,
+        named: list[SerialBatch] | None,
+    ) -> list[Taken]:
         statement = (
             select(LotBalance, StockLot)
             .join(StockLot, StockLot.id == LotBalance.stock_lot_id)
@@ -221,12 +310,72 @@ class StockLedger:
             balance.updated_at = self._at
             balance.updated_by_user_id = self._user_id
             self._item_balance(item.id, location_id, balance.bin_id, -portion, None)
-            self._move(lot, location_id, balance.bin_id, -portion, movement, source)
-            taken.append(Taken(lot=lot, bin_id=balance.bin_id, quantity=portion))
+            leaving: list[SerialBatch] = []
+            if item.is_serialized:
+                if named is not None:
+                    leaving, named = named[: int(portion)], named[int(portion) :]
+                else:
+                    used = [i for t in taken for i in t.serial_ids]
+                    leaving = serials.oldest_in_lot(self._db, item.id, location_id, lot.id, int(portion), used)
+                for serial in leaving:
+                    if movement in serials.OUT_STATUS:
+                        serial.status = serials.OUT_STATUS[movement]
+                    serial.updated_at = self._at
+                    serial.updated_by_user_id = self._user_id
+            ids = tuple(s.id for s in leaving)
+            self._moves(lot, location_id, balance.bin_id, -portion, movement, source, ids)
+            taken.append(Taken(lot=lot, bin_id=balance.bin_id, quantity=portion, serial_ids=ids))
             left -= portion
         return taken
 
     # ------------------------------------------------------------------ helpers
+
+    def _check_reserved(
+        self, item: Item, location_id: int, bin_id: int | None, quantity: Decimal, owner: Owner | None, label: str
+    ) -> None:
+        """Stock reserved for other orders and calls stays at the location."""
+        others = reservations.reserved_qty(self._db, item.id, location_id, self._at, exclude=owner)
+        if others <= 0:
+            return
+        usable = or_(not_blocked(), LotBalance.bin_id == bin_id) if bin_id is not None else not_blocked()
+        on_hand = Decimal(
+            self._db.scalar(
+                select(func.coalesce(func.sum(LotBalance.qty_on_hand), 0)).where(
+                    LotBalance.item_id == item.id, LotBalance.location_id == location_id, usable
+                )
+            )
+            or 0
+        )
+        free = max(on_hand - others, ZERO)
+        if free < quantity:
+            raise ApiError(
+                f"Only {_qty(free)} of {item.item_code} is free at {label}: {_qty(others)} is reserved for other "
+                f"orders or service calls; {_qty(quantity)} needed.",
+                errors={"quantity": [f"Only {_qty(free)} free (the rest is reserved)."]},
+            )
+
+    def _serials(self, serial_ids: Sequence[int]) -> list[SerialBatch]:
+        if not serial_ids:
+            return []
+        return list(self._db.scalars(select(SerialBatch).where(SerialBatch.id.in_(list(serial_ids)))))
+
+    def _moves(
+        self,
+        lot: StockLot,
+        location_id: int,
+        bin_id: int | None,
+        quantity: Decimal,
+        movement: str,
+        source: Source,
+        serial_ids: Sequence[int],
+    ) -> None:
+        """One ledger row, or for serial numbers one row per unit (and one for any units without a number)."""
+        sign = Decimal(1) if quantity > 0 else Decimal(-1)
+        for serial_id in serial_ids:
+            self._move(lot, location_id, bin_id, sign, movement, source, serial_id)
+        rest = quantity - sign * len(serial_ids)
+        if rest != 0:
+            self._move(lot, location_id, bin_id, rest, movement, source)
 
     def _blocked_qty(self, item_id: int, location_id: int, lot_id: int | None) -> Decimal:
         statement = select(func.coalesce(func.sum(LotBalance.qty_on_hand), 0)).where(
@@ -334,7 +483,14 @@ class StockLedger:
         row.updated_by_user_id = self._user_id
 
     def _move(
-        self, lot: StockLot, location_id: int, bin_id: int | None, quantity: Decimal, movement: str, source: Source
+        self,
+        lot: StockLot,
+        location_id: int,
+        bin_id: int | None,
+        quantity: Decimal,
+        movement: str,
+        source: Source,
+        serial_batch_id: int | None = None,
     ) -> None:
         self._db.add(
             StockMove(
@@ -345,6 +501,7 @@ class StockLedger:
                 location_id=location_id,
                 bin_id=bin_id,
                 stock_lot_id=lot.id,
+                serial_batch_id=serial_batch_id,
                 quantity=quantity,
                 unit_cost=lot.unit_cost,
                 value=(quantity * lot.unit_cost).quantize(_VALUE),

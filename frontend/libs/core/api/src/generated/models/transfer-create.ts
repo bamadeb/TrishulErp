@@ -16,4 +16,14 @@ export interface TransferCreate {
    * Default today.
    */
   transferDate?: (string | null);
+
+  /**
+   * Printed on the delivery challan.
+   */
+  transporterName?: (string | null);
+
+  /**
+   * Printed on the delivery challan.
+   */
+  vehicleNo?: (string | null);
 }

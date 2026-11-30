@@ -61,3 +61,21 @@ export const INV_PRICE_IMPORT_PERMISSIONS = [
   INV_PRICE_IMPORT_VIEW,
   INV_PRICE_APPROVE,
 ] as const;
+/** Reservations, stock issues, defective returns (backend: modules/inv/common.py). */
+export const INV_RESERVATION_MANAGE = 'inv.reservation.manage';
+export const INV_STOCK_ISSUE = 'inv.stock.issue';
+export const INV_DEFECTIVE_MANAGE = 'inv.defective.manage';
+export const PUR_PO_MANAGE = 'pur.po.manage';
+/** Screens that read reservations, issues and defective returns. */
+export const INV_ISSUE_VIEW_PERMISSIONS = [
+  INV_STOCK_ISSUE,
+  INV_RESERVATION_MANAGE,
+  INV_DEFECTIVE_MANAGE,
+  ...INV_STOCK_USER_PERMISSIONS,
+] as const;
+/** Reorder and movement analysis: stock users, item managers and buyers. */
+export const INV_PLANNING_PERMISSIONS = [
+  ...INV_STOCK_USER_PERMISSIONS,
+  INV_ITEM_MANAGE,
+  PUR_PO_MANAGE,
+] as const;
