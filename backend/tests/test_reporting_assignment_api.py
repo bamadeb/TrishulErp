@@ -26,6 +26,8 @@ TABLES = [
     "core.employee",
     "core.app_user",
     "hr.reporting_assignment",
+    "core.team",
+    "core.team_member",
 ]
 LEAD, MID, STAFF, INACTIVE = 10, 11, 12, 13
 URL = "/api/v1/hr/reporting/assignments"
@@ -250,3 +252,41 @@ def test_view_permission_cannot_save(settings: Settings, db: Engine) -> None:
         )
     assert response.status_code == 403
     assert removed.status_code == 403
+
+
+def test_organization_tree_reads_teams_from_the_team_tables(client: TestClient, db: Engine) -> None:
+    insert_row(
+        db,
+        "core.team",
+        id=7,
+        branch_id=1,
+        name="Field Service",
+        team_type="Service",
+        team_lead_employee_id=MID,
+        is_active=True,
+    )
+    insert_row(
+        db,
+        "core.team",
+        id=8,
+        branch_id=1,
+        name="Old Sales",
+        team_type="Sales",
+        team_lead_employee_id=LEAD,
+        is_active=False,
+    )
+    insert_row(db, "core.team_member", team_id=7, employee_id=STAFF, from_date=date(2026, 1, 1), is_active=True)
+    insert_row(db, "core.team_member", team_id=7, employee_id=LEAD, from_date=date(2026, 1, 1), is_active=False)
+    response = client.get("/api/v1/hr/reporting/teams")
+    assert response.status_code == 200, response.text
+    rows = {row["id"]: row for row in response.json()}
+    assert rows[7]["name"] == "Field Service"
+    assert rows[7]["teamType"] == "Service"
+    assert rows[7]["teamLeadEmployeeId"] == MID
+    assert rows[7]["leadManagerId"] == LEAD
+    assert rows[7]["location"] == "Head office"
+    assert rows[7]["memberIds"] == [STAFF]
+    assert rows[7]["memberCount"] == 1
+    assert rows[7]["status"] == "Active"
+    assert rows[8]["status"] == "Inactive"
+    assert rows[8]["memberCount"] == 0

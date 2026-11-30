@@ -1,13 +1,44 @@
 import { Injectable, signal } from '@angular/core';
-import { ReportingPerson } from '@trishul/hr-data-access';
+import { catchError, finalize, forkJoin, of } from 'rxjs';
+import { ReportingApi, ReportingPerson, ReportingTeam } from '@trishul/hr-data-access';
 
-/** Employees loaded from the reporting API. Assignments are saved on the server. */
+/** Employees and teams loaded for the reporting screen. Assignments are saved on the server. */
 @Injectable({ providedIn: 'root' })
 export class ReportingDemoStore {
   readonly people = signal<ReportingPerson[]>([]);
+  readonly teams = signal<ReportingTeam[]>([]);
+  readonly loading = signal(false);
+  readonly error = signal('');
+  private request = 0;
+
+  /** One employees call and one teams call. A newer reload supersedes an older one. */
+  reload(api: ReportingApi): void {
+    const ticket = ++this.request;
+    this.loading.set(true);
+    this.error.set('');
+    forkJoin({ people: api.list(), teams: api.teams() })
+      .pipe(
+        catchError(() => {
+          if (ticket === this.request) this.error.set('The hierarchy could not be loaded. Try Refresh.');
+          return of(null);
+        }),
+        finalize(() => {
+          if (ticket === this.request) this.loading.set(false);
+        }),
+      )
+      .subscribe((result) => {
+        if (!result || ticket !== this.request) return;
+        this.replace(result.people);
+        this.replaceTeams(result.teams);
+      });
+  }
 
   replace(rows: ReportingPerson[]): void {
     this.people.set(rows.map((person) => ({ ...person })));
+  }
+
+  replaceTeams(rows: ReportingTeam[]): void {
+    this.teams.set(rows.map((team) => ({ ...team, memberIds: [...team.memberIds] })));
   }
 }
 

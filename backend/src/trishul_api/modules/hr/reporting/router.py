@@ -12,6 +12,7 @@ from trishul_api.modules.hr.reporting.schemas import (
     ReportingEmployee,
     ReportingHistoryItem,
     ReportingRemovalCreate,
+    ReportingTeam,
 )
 from trishul_api.modules.hr.reporting.service import ReportingService
 
@@ -39,6 +40,11 @@ EmployeeId = Annotated[int, Path(alias="employeeId", gt=0)]
 @router.get("/employees", summary="Employees for the reporting structure screen", dependencies=[CAN_VIEW])
 def list_reporting_employees(reporting: Reporting) -> list[ReportingEmployee]:
     return reporting.list_employees()
+
+
+@router.get("/teams", summary="Teams for the organization tree", dependencies=[CAN_VIEW])
+def list_reporting_teams(reporting: Reporting) -> list[ReportingTeam]:
+    return reporting.list_teams()
 
 
 @router.get(
