@@ -15,8 +15,8 @@ from trishul_api.db.models import (
     LeaveBalance,
     Notification,
 )
+from trishul_api.modules.hr.leave.calculation import add_calendar_months
 from trishul_api.modules.hr.leave.comp_off_ops import (
-    EXPIRY_DAYS,
     assert_available,
     authorize,
     available_on,
@@ -133,7 +133,7 @@ def test_authorize_certify_consume_cancel_and_expire() -> None:
             regularization_id=41, half_day_hours=Decimal("4"),
         )
         assert credit.days == Decimal("1.0")
-        assert credit.expires_on == credit.credited_on + timedelta(days=EXPIRY_DAYS)
+        assert credit.expires_on == add_calendar_months(credit.credited_on, 3)
         with pytest.raises(AlreadyExists):
             certify_holiday_work(
                 db, MANAGER, employee_id=10, work_date=SUNDAY, attendance=worked,

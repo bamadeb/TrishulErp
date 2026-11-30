@@ -1,6 +1,11 @@
 <div class="drawer-root">
   <button type="button" class="backdrop" aria-label="Close regularization" (click)="close()"></button>
   <aside class="drawer" role="dialog" aria-labelledby="reg-title">
+    <div class="progress">
+      @if (loading()) {
+        <mat-progress-bar mode="indeterminate" />
+      }
+    </div>
     <header class="drawer-head">
       <div>
         <h2 id="reg-title">{{ title() }}</h2>
@@ -133,11 +138,21 @@
             </mat-select>
           </mat-form-field>
         }
+        @if (needsBothPunches()) {
+          <p class="hint inside">
+            @if (!day.firstIn && !day.lastOut) {
+              This day has no punch-in and no punch-out. Enter both times and the reason.
+            } @else {
+              The recorded punch is filled in. Enter the missing punch and the reason.
+            }
+          </p>
+        }
         <div class="time-row">
           <label>{{ isCompOff() ? 'Actual Punch-In Time *' : 'Requested Punch-In Time *' }}
             <input type="time" [ngModel]="requestedIn()" (ngModelChange)="requestedIn.set($event)" />
           </label>
-          <label>{{ isCompOff() ? 'Actual Punch-Out Time *' : 'Requested Punch-Out Time' }}
+          <label>
+            {{ isCompOff() ? 'Actual Punch-Out Time *' : needsBothPunches() ? 'Requested Punch-Out Time *' : 'Requested Punch-Out Time' }}
             <input type="time" [ngModel]="requestedOut()" (ngModelChange)="requestedOut.set($event)" />
           </label>
         </div>

@@ -50,6 +50,11 @@
 
 <section class="workspace" [class.loading]="loading()">
   <aside class="list">
+    <div class="progress">
+      @if (loading()) {
+        <mat-progress-bar mode="indeterminate" />
+      }
+    </div>
     <div class="filters" role="tablist">
       <button type="button" [class.on]="statusFilter() === 'pending'" (click)="setFilter('pending')">Pending ({{ kpi().pending }})</button>
       <button type="button" [class.on]="statusFilter() === 'approved'" (click)="setFilter('approved')">Approved ({{ kpi().approved }})</button>
@@ -75,7 +80,7 @@
             <small>{{ requestLabel(row) }} | {{ row.attendanceDate | date: 'dd MMM y' }}</small>
             <small>Submitted: {{ row.submittedOn | date: 'dd MMM y, hh:mm a' }}</small>
           </span>
-          <span class="pill" [class]="statusClass(row.status)">{{ row.status }}</span>
+          <span class="pill" [class]="statusClass(row.status)">{{ viewLabel(row.status) }}</span>
           <mat-icon class="chev">chevron_right</mat-icon>
         </button>
       } @empty {
@@ -92,7 +97,7 @@
           <h2>{{ row.employeeName }}</h2>
           <p>{{ row.employeeCode }} <span>|</span> {{ row.department }} <span>|</span> {{ row.designation || '—' }}</p>
         </div>
-        <span class="pill" [class]="statusClass(row.status)">{{ row.status === 'Pending' ? 'Pending Approval' : row.status }}</span>
+        <span class="pill" [class]="statusClass(row.status)">{{ viewLabel(row.status) }}</span>
       </header>
 
       <div class="facts">
@@ -180,10 +185,16 @@
               </button>
             </div>
           </section>
-        } @else if (row.rejectionReason) {
+        } @else if (row.rejectionReason || row.status === 'Rejected' || row.status === 'Approved') {
           <section class="decide">
             <h3><mat-icon>chat_bubble_outline</mat-icon> Manager's Comments</h3>
-            <p>{{ row.rejectionReason }}</p>
+            <p>{{ row.rejectionReason || '—' }}</p>
+            <p class="muted">
+              {{ row.reportingManager || 'Reporting manager' }}
+              @if (row.decidedOn) {
+                · {{ row.decidedOn | date: 'dd MMM y, hh:mm a' }}
+              }
+            </p>
           </section>
         }
       </div>

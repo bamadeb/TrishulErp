@@ -59,9 +59,11 @@ export interface LeavePolicyLine {
   annualEntitlement: string;
   accrualFrequency: 'None' | 'Monthly' | 'Yearly';
   carryForward: boolean;
+  carryForwardMax: string | null;
   maxAccumulation: string | null;
   encashmentEligible: boolean;
   calculationMethod: LeaveCalculationMethod;
+  proRata: boolean;
   creditDays: string | null;
   qualifyingDaysPerCredit: number | null;
   minimumQualifyingDays: number | null;
@@ -166,9 +168,11 @@ export interface LeavePolicyLineWrite {
   annualEntitlement: string;
   accrualFrequency: 'None' | 'Monthly' | 'Yearly';
   carryForward: boolean;
+  carryForwardMax?: string | null;
   maxAccumulation?: string | null;
   encashmentEligible: boolean;
   calculationMethod?: LeaveCalculationMethod;
+  proRata?: boolean;
   creditDays?: string | null;
   qualifyingDaysPerCredit?: number | null;
   minimumQualifyingDays?: number | null;
@@ -408,7 +412,9 @@ export class LeaveApi {
     return this.http.post<MineRequestDetail>(`${this.config.rootUrl}/hr/leave/mine/requests`, body);
   }
 
-  previewLeaveDays(body: Omit<MineApply, 'reason' | 'contact'>): Observable<{ days: string }> {
+  previewLeaveDays(
+    body: Omit<MineApply, 'reason' | 'contact'> & { excludeRequestId?: number | null },
+  ): Observable<{ days: string }> {
     return this.http.post<{ days: string }>(`${this.config.rootUrl}/hr/leave/mine/day-count`, body);
   }
 

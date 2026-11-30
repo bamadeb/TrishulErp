@@ -22,14 +22,21 @@ from trishul_api.db.models import (
     AuditLog,
     Employee,
     EmployeeShift,
+    LeaveBalance,
+    LeaveRequest,
+    LeaveType,
     Notification,
     Shift,
+    StatusHistory,
 )
 from trishul_api.modules.hr.attendance.finalization_ops import require_day_writable
 from trishul_api.modules.hr.attendance.policy import (
     GRACE_DAYS_PER_MONTH,
+    LUNCH_END,
+    LUNCH_START,
     OfficialVisit,
-    _clock_minutes,
+    account_for_day,
+    classify_completed_day,
     classify_arrival,
     early_exit_minutes,
     expected_net_minutes,
@@ -39,7 +46,6 @@ from trishul_api.modules.hr.attendance.policy import (
     ist_now,
     punch_sessions,
     punches_for_shift_day,
-    session_worked_minutes,
     shift_bounds,
     shift_gross_minutes,
 )
@@ -129,6 +135,7 @@ _MONTH_LABELS = (
 _PERSIST_STATUS: dict[AttendanceDisplayStatus, str] = {
     "Present": "Present",
     "Late": "Half day",
+    "Half Day": "Half day",
     "Absent": "Absent",
     "On Leave": "Leave",
     "Off Day": "Week off",
@@ -140,6 +147,7 @@ _WEEKDAY_LABELS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 _STATUSES: list[AttendanceDisplayStatus] = [
     "Present",
     "Late",
+    "Half Day",
     "In Progress",
     "Missing Punch",
     "Absent",
@@ -154,6 +162,10 @@ class AttendanceService:
         self._repo = AttendanceRepository(db)
 
     def list_daily(self, query: DailyAttendanceQuery) -> DailyAttendancePageOut:
+        import logging
+        import time
+
+        started = time.perf_counter()
         day = query.attendance_date
         self._prime_approved(day, day)
         self._prime_resolved(day, day)
@@ -162,88 +174,118 @@ class AttendanceService:
         assignments = self._repo.employee_shifts_for_date(day)
         holidays = self._repo.holidays_on(day)
         leaves = self._repo.approved_leave_for_date(day)
+        pending_leaves = self._repo.pending_leave_covering_range(day, day).get(day, {})
         start, end = self._attendance_bounds(day, day)
-        punches = self._repo.punches_between(start, end)
-        punches_by_employee: dict[int, list[PunchSource]] = defaultdict(list)
-        for punch in punches:
-            punches_by_employee[punch.employee_id].append(punch)
-
-        # Build lightweight status rows for summary / filters (no punch payload).
-        light_rows = [
-            self._build_row(
-                employee=employee,
-                day=day,
-                shift=resolve_shift(assignments.get(employee.id), shifts),
-                holidays=holidays,
-                leave=leaves.get(employee.id),
-                punches=punches_by_employee.get(employee.id, []),
-                include_punches=False,
-                history=[],
-            )
-            for employee in employees
-        ]
-
-        filter_options = self._filter_options(light_rows)
-        summary = self._summary(light_rows)
-        filtered = self._apply_filters(light_rows, query)
-        total = len(filtered)
-        page_size = query.page_size
-        page = query.page
-        start_idx = (page - 1) * page_size
-        page_slice = filtered[start_idx : start_idx + page_size]
-
-        # Attach punches only for the visible page (drawer needs them).
-        employee_map = {e.id: e for e in employees}
-        page_items = [
-            self._build_row(
-                employee=employee_map[row.employee_id],
-                day=day,
-                shift=resolve_shift(assignments.get(row.employee_id), shifts),
-                holidays=holidays,
-                leave=leaves.get(row.employee_id),
-                punches=punches_by_employee.get(row.employee_id, []),
-                include_punches=query.include_punches,
-                history=[],
-            )
-            for row in page_slice
-        ]
-
-        if query.include_history and page_items:
-            employee_map = {e.id: e for e in employees}
-            history_by_employee = self._history_for_employees(
-                employees=employee_map,
-                employee_ids=[row.employee_id for row in page_items],
-                before=day,
-                days=7,
-                shifts=shifts,
-            )
-            page_items = [
-                row.model_copy(update={"history": history_by_employee.get(row.employee_id, [])})
-                for row in page_items
-            ]
-
-        reasons = self._regularization_reasons(day, day)
-        if reasons:
-            page_items = [
-                row.model_copy(
-                    update={
-                        "remarks": _merge_remarks(
-                            row.remarks, reasons.get((row.employee_id, day))
-                        )
-                    }
-                )
-                for row in page_items
-            ]
-
-        return DailyAttendancePageOut(
-            date=day,
-            summary=summary,
-            filter_options=filter_options,
-            items=page_items,
-            total=total,
-            page=page,
-            page_size=page_size,
+        # One punch query for the calendar month covers grace + the selected day window.
+        month_start = date(day.year, day.month, 1)
+        month_end = (
+            date(day.year, 12, 31)
+            if day.month == 12
+            else date(day.year, day.month + 1, 1) - timedelta(days=1)
         )
+        month_end = min(month_end, date.today())
+        grace_start, grace_end = self._attendance_bounds(month_start, month_end)
+        month_punches = self._repo.punches_between(grace_start, grace_end)
+        self._grace_punches = (grace_start, grace_end, month_punches)
+        self._visits_by_day = self._repo.official_visits_between(day, day)
+
+        punches_by_employee: dict[int, list[PunchSource]] = defaultdict(list)
+        for punch in month_punches:
+            if start <= punch.punched_at <= end:
+                punches_by_employee[punch.employee_id].append(punch)
+
+        try:
+            # Status/summary for every employee — skip session board (page enrich adds it once).
+            light_rows = [
+                self._build_row(
+                    employee=employee,
+                    day=day,
+                    shift=resolve_shift(assignments.get(employee.id), shifts),
+                    holidays=holidays,
+                    leave=leaves.get(employee.id),
+                    punches=punches_by_employee.get(employee.id, []),
+                    include_punches=False,
+                    history=[],
+                    include_session=False,
+                    pending_leave=pending_leaves.get(employee.id),
+                )
+                for employee in employees
+                if not outside_employment(employee, day)
+            ]
+
+            filter_options = self._filter_options(light_rows)
+            summary = self._summary(light_rows)
+            filtered = self._apply_filters(light_rows, query)
+            total = len(filtered)
+            page_size = query.page_size
+            page = query.page
+            start_idx = (page - 1) * page_size
+            page_slice = filtered[start_idx : start_idx + page_size]
+
+            # Enrich only the page: session board + punches (no second _evaluate).
+            page_items = [
+                self._enrich_row_session(
+                    row,
+                    day=day,
+                    shift=resolve_shift(assignments.get(row.employee_id), shifts),
+                    punches=punches_by_employee.get(row.employee_id, []),
+                    include_punches=query.include_punches,
+                )
+                for row in page_slice
+            ]
+
+            if query.include_history and page_items:
+                employee_map = {e.id: e for e in employees}
+                history_by_employee = self._history_for_employees(
+                    employees=employee_map,
+                    employee_ids=[row.employee_id for row in page_items],
+                    before=day,
+                    days=7,
+                    shifts=shifts,
+                )
+                page_items = [
+                    row.model_copy(update={"history": history_by_employee.get(row.employee_id, [])})
+                    for row in page_items
+                ]
+
+            reasons = self._regularization_reasons(day, day)
+            if reasons:
+                page_items = [
+                    row.model_copy(
+                        update={
+                            "remarks": _merge_remarks(
+                                row.remarks, reasons.get((row.employee_id, day))
+                            )
+                        }
+                    )
+                    for row in page_items
+                ]
+
+            elapsed_ms = (time.perf_counter() - started) * 1000
+            logging.getLogger("trishul.attendance").info(
+                "list_daily day=%s employees=%s filtered=%s page=%s/%s include_punches=%s elapsed_ms=%.1f",
+                day.isoformat(),
+                len(employees),
+                total,
+                page,
+                page_size,
+                query.include_punches,
+                elapsed_ms,
+            )
+
+            return DailyAttendancePageOut(
+                date=day,
+                summary=summary,
+                filter_options=filter_options,
+                items=page_items,
+                total=total,
+                page=page,
+                page_size=page_size,
+            )
+        finally:
+            self._visits_by_day = None
+            self._grace_punches = None
+            self._grace_month = None
 
     def employee_history(
         self,
@@ -312,6 +354,9 @@ class AttendanceService:
             minutes_total = 0
             for day_num in range(1, days_in_month + 1):
                 day = date(query.year, query.month, day_num)
+                if outside_employment(employee, day):
+                    codes.append("OFF")
+                    continue
                 day_assignments = _assignments_for_day(overlapping, day)
                 shift = resolve_shift(day_assignments.get(employee.id), shifts)
                 day_punches = _punches_across_midnight(punches_by_day, employee.id, day)
@@ -500,6 +545,8 @@ class AttendanceService:
                 holidays = holidays_by_day.get(cursor, [])
                 leaves = leaves_by_day.get(cursor, {})
                 for employee in employees:
+                    if outside_employment(employee, cursor):
+                        continue
                     shift = resolve_shift(day_assignments.get(employee.id), shifts)
                     day_punches = _punches_across_midnight(punches_by_day, employee.id, cursor)
                     exception = self._detect_exception(
@@ -705,6 +752,7 @@ class AttendanceService:
                 "WFH Correction",
                 "Late Arrival",
                 "Holiday Work",
+                "Attendance Against Leave",
             ],
         )
         scoped = self._apply_regularization_filters(items, query, apply_status_tab=False)
@@ -759,6 +807,7 @@ class AttendanceService:
             employee = next((e for e in all_emps if e.id == employee_id), None)
         if employee is None:
             raise HTTPException(status_code=404, detail="Employee not found.")
+        leave_request_id: int | None = None
         if data.request_type == "Holiday Work":
             from trishul_api.modules.hr.leave.comp_off_ops import (
                 day_kind,
@@ -798,16 +847,41 @@ class AttendanceService:
                 worked_hours_of(attendance_probe)
             except LeaveRuleError as err:
                 raise ApiError(err.detail or "Actual attendance punches were not captured for this day.") from err
+        elif data.request_type == "Attendance Against Leave":
+            leave_request_id = self._validate_against_leave(
+                employee_id=employee_id,
+                day=day,
+                leave_request_id=data.leave_request_id,
+            )
 
         # Block duplicate pending requests for same employee/date.
         existing_regs = self._repo.list_regularizations(start=day, end=day)
         for reg, _emp, _att in existing_regs:
-            if reg.employee_id == employee_id and reg.status == "Pending":
+            if reg.employee_id != employee_id:
+                continue
+            if reg.status == "Pending":
                 raise ApiError(
                     "A pending regularization request already exists for this employee and date."
                 )
+            if data.request_type == "Attendance Against Leave" and leave_request_id is not None:
+                prior_type, _, _, _, _, prior_leave_id = decode_reason(reg.reason)
+                if (
+                    prior_type == "Attendance Against Leave"
+                    and prior_leave_id == leave_request_id
+                    and reg.status == "Approved"
+                ):
+                    raise ApiError(
+                        "An approved Attendance Against Leave request already exists "
+                        "for this employee, leave date and leave record."
+                    )
 
         first_in, last_out = self._punch_clock(employee_id, day)
+        requested_in = data.requested_in
+        requested_out = data.requested_out
+        if data.request_type == "Attendance Against Leave":
+            # Prefer live punches; OUT remains optional while the employee is still working.
+            requested_in = first_in.strftime("%I:%M %p").lstrip("0") if first_in else requested_in
+            requested_out = last_out.strftime("%I:%M %p").lstrip("0") if last_out else requested_out
 
         attendance = self._repo.ensure_attendance(
             employee_id=employee_id,
@@ -818,9 +892,10 @@ class AttendanceService:
         )
         packed = encode_reason(
             request_type=data.request_type,
-            requested_in=data.requested_in,
-            requested_out=data.requested_out,
+            requested_in=requested_in,
+            requested_out=requested_out,
             reason=data.reason,
+            leave_request_id=leave_request_id,
         )
         if data.attachment_name:
             suffix = f" [file:{data.attachment_name}]"
@@ -887,7 +962,7 @@ class AttendanceService:
         day = attendance.attendance_date if attendance is not None else date.today()
         require_day_writable(self._repo._db, day)
 
-        request_type, requested_in, requested_out, reason, _ = decode_reason(row.reason)
+        request_type, requested_in, requested_out, reason, _, leave_request_id = decode_reason(row.reason)
         remark = (data.remark if data else None) or None
         if not is_hr and not (remark and remark.strip()):
             raise HTTPException(status_code=400, detail="Manager comments are required.")
@@ -904,6 +979,7 @@ class AttendanceService:
                 requested_in=requested_in,
                 requested_out=requested_out,
                 reason=reason,
+                leave_request_id=leave_request_id,
             )
             if attendance is not None:
                 check_in = _combine_day_time(day, requested_in) or attendance.check_in_at
@@ -913,8 +989,34 @@ class AttendanceService:
                 attendance.check_in_at = check_in
                 attendance.check_out_at = check_out
                 if check_in is not None and check_out is not None:
-                    minutes = max(0, int((check_out - check_in).total_seconds() // 60))
+                    # Prefer session-based net minutes (same policy as daily boards).
+                    pairs: list[tuple[datetime, str]] = [
+                        (check_in, "IN"),
+                        (check_out, "OUT"),
+                    ]
+                    shifts = self._cached_shifts()
+                    assignment = self._repo.employee_shifts_for_date(day).get(row.employee_id)
+                    effective = self._effective_shift(resolve_shift(assignment, shifts))
+                    visits = (
+                        self._repo.official_visits_between(day, day)
+                        .get(day, {})
+                        .get(row.employee_id, [])
+                    )
+                    break_start, break_end = self._break_clock()
+                    minutes = net_worked_minutes(
+                        pairs,
+                        day,
+                        visits,
+                        shift_start=effective.start_time,
+                        shift_end=effective.end_time,
+                        break_start=break_start,
+                        break_end=break_end,
+                    )
                     attendance.worked_hours = (Decimal(minutes) / Decimal(60)).quantize(Decimal("0.01"))
+                else:
+                    shifts = self._cached_shifts()
+                    assignment = self._repo.employee_shifts_for_date(day).get(row.employee_id)
+                    effective = self._effective_shift(resolve_shift(assignment, shifts))
                 if row.requested_status in (
                     "Present",
                     "Absent",
@@ -927,9 +1029,6 @@ class AttendanceService:
                     attendance.status = row.requested_status
                 # Apply half-day threshold from shift/org rules when approval keeps Present.
                 if attendance.status == "Present" and attendance.worked_hours is not None:
-                    shifts = self._cached_shifts()
-                    assignment = self._repo.employee_shifts_for_date(day).get(row.employee_id)
-                    effective = self._effective_shift(resolve_shift(assignment, shifts))
                     if (
                         effective.half_day_hours is not None
                         and float(attendance.worked_hours) > 0
@@ -948,6 +1047,14 @@ class AttendanceService:
                         attendance=attendance,
                         regularization_id=int(row.id),
                     )
+                if request_type == "Attendance Against Leave" and leave_request_id is not None:
+                    self._cancel_leave_after_against_attendance(
+                        actor_id=actor.id,
+                        employee_id=row.employee_id,
+                        leave_request_id=leave_request_id,
+                        day=day,
+                        regularization_id=int(row.id),
+                    )
                 self._repo.save_attendance(attendance)
                 attendance_cache.invalidate("attendance:")
         else:
@@ -958,6 +1065,7 @@ class AttendanceService:
                 requested_out=requested_out,
                 reason=reason,
                 rejection_reason=remark,
+                leave_request_id=leave_request_id,
             )
 
         row.approver_user_id = actor.id
@@ -992,6 +1100,106 @@ class AttendanceService:
         if employee is None:
             raise HTTPException(status_code=404, detail="Employee not found.")
         return self._regularization_row(saved, employee, attendance)
+
+    def _validate_against_leave(
+        self,
+        *,
+        employee_id: int,
+        day: date,
+        leave_request_id: int | None,
+    ) -> int:
+        """Require an approved leave covering the day and at least one valid IN punch."""
+        if leave_request_id is None:
+            raise ApiError("Leave request is required for Attendance Against Leave.")
+        cover = self._repo.approved_leave_for_date(day).get(employee_id)
+        if cover is None or cover.leave_request_id != leave_request_id:
+            raise ApiError("Attendance Against Leave applies only to an approved leave date.")
+        first_in, _last_out = self._punch_clock(employee_id, day)
+        if first_in is None:
+            raise ApiError(
+                "A valid attendance IN punch is required before requesting Attendance Against Leave."
+            )
+        return leave_request_id
+
+    def _cancel_leave_after_against_attendance(
+        self,
+        *,
+        actor_id: int,
+        employee_id: int,
+        leave_request_id: int,
+        day: date,
+        regularization_id: int,
+    ) -> None:
+        """Cancel approved leave and restore balance only after manager/HR approval."""
+        from sqlalchemy import select
+
+        from trishul_api.modules.hr.leave.comp_off_ops import restore as restore_comp_off
+        from trishul_api.modules.hr.leave.mine_repository import _financial_year
+
+        leave = self._repo._db.get(LeaveRequest, leave_request_id)
+        if leave is None or not leave.is_active or leave.employee_id != employee_id:
+            raise ApiError("The linked leave request was not found.")
+        if leave.status != "Approved":
+            return
+        if day < leave.from_date or day > leave.to_date:
+            raise ApiError("The linked leave request does not cover this attendance date.")
+
+        leave_type = self._repo._db.get(LeaveType, leave.leave_type_id)
+        previous = leave.status
+        leave.updated_by_user_id = actor_id
+        if leave_type is not None and leave_type.code == "CO":
+            restore_comp_off(
+                self._repo._db,
+                employee_id=employee_id,
+                leave_type_id=leave.leave_type_id,
+                leave_request_id=leave.id,
+                user_id=actor_id,
+            )
+        else:
+            year = _financial_year(leave.from_date)
+            balance = self._repo._db.scalars(
+                select(LeaveBalance).where(
+                    LeaveBalance.employee_id == employee_id,
+                    LeaveBalance.leave_type_id == leave.leave_type_id,
+                    LeaveBalance.leave_year == year,
+                    LeaveBalance.is_active == True,  # noqa: E712
+                )
+            ).first()
+            if balance is None:
+                raise ApiError("No leave balance row exists to restore for this approved request.")
+            removed = min(balance.availed or Decimal("0.0"), leave.days)
+            balance.availed = (balance.availed or Decimal("0.0")) - removed
+            balance.closing = (balance.closing or Decimal("0.0")) + removed
+            balance.updated_by_user_id = actor_id
+        leave.status = "Cancelled"
+        from trishul_api.db.models import ApprovalRequest
+
+        now = datetime.utcnow()
+        pending_steps = self._repo._db.scalars(
+            select(ApprovalRequest).where(
+                ApprovalRequest.document_type == "LEAVE_REQUEST",
+                ApprovalRequest.document_id == leave.id,
+                ApprovalRequest.status == "Pending",
+                ApprovalRequest.is_active == True,  # noqa: E712
+            )
+        ).all()
+        for step in pending_steps:
+            step.acted_at = now
+            step.updated_by_user_id = actor_id
+            step.status = "Cancelled"
+            step.remarks = f"Cancelled after Attendance Against Leave approval #{regularization_id}."
+        self._repo._db.add(
+            StatusHistory(
+                entity_type="hr.leave_request",
+                entity_id=leave.id,
+                from_status=previous,
+                to_status="Cancelled",
+                changed_by_user_id=actor_id,
+                changed_at=now,
+                remarks=f"Cancelled after Attendance Against Leave approval #{regularization_id}.",
+            )
+        )
+        self._repo._db.flush()
 
     def _credit_holiday_work_comp_off(
         self,
@@ -1101,7 +1309,7 @@ class AttendanceService:
         for reg, employee, attendance in self._repo.list_regularizations(start=start, end=end):
             if reg.status != "Approved" or attendance is None:
                 continue
-            _, requested_in, requested_out, _, _ = decode_reason(reg.reason)
+            _, requested_in, requested_out, _, _, _ = decode_reason(reg.reason)
             clocks[(employee.id, attendance.attendance_date)] = (
                 _combine_day_time(attendance.attendance_date, requested_in),
                 _combine_day_time(attendance.attendance_date, requested_out),
@@ -1196,7 +1404,9 @@ class AttendanceService:
         *,
         designation: str = "—",
     ) -> RegularizationRowOut:
-        request_type, requested_in, requested_out, reason, rejection = decode_reason(reg.reason)
+        request_type, requested_in, requested_out, reason, rejection, leave_request_id = decode_reason(
+            reg.reason
+        )
         attachment = None
         if "[file:" in (reg.reason or ""):
             try:
@@ -1241,8 +1451,10 @@ class AttendanceService:
             reason=reason,
             submitted_on=reg.created_at,
             status=reg.status,  # type: ignore[arg-type]
+            decided_on=None if reg.status == "Pending" else reg.updated_at,
             rejection_reason=rejection,
             attachment_name=attachment,
+            leave_request_id=leave_request_id,
         )
 
     @staticmethod
@@ -1383,6 +1595,8 @@ class AttendanceService:
         punches: list[PunchSource],
         include_punches: bool,
         history: list[AttendanceHistoryOut],
+        include_session: bool = True,
+        pending_leave: LeaveCover | None = None,
     ) -> DailyAttendanceRowOut:
         name = " ".join(part for part in (employee.first_name, employee.last_name) if part).strip()
         if not name:
@@ -1398,7 +1612,34 @@ class AttendanceService:
         status, remarks, _ = self._apply_resolved(employee.id, day, status, remarks)
         if status == "Present":
             first_in_late = False
-        session = self._session_board(employee.id, day, shift, punches)
+        # Pending leave never overrides attendance status; surface it in remarks only.
+        if leave is None and pending_leave is not None:
+            remarks = _merge_remarks(remarks, _pending_leave_remark(pending_leave))
+        if include_session:
+            session = self._session_board(employee.id, day, shift, punches)
+            board_hours = session["working_hours"] or working_hours
+            board_detail = session["working_hours_detail"]
+            current_punch = session["current_punch"]
+            current_since = session["current_punch_since"]
+            required = session["required_hours"]
+            shortfall = session["shortfall"]
+            elapsed = session["elapsed_hours"]
+            break_hours = session["break_hours"]
+            excess = session["excess_hours"]
+            open_in = session["open_in_at"]
+            closed_mins = session["closed_worked_minutes"]
+        else:
+            board_hours = working_hours
+            board_detail = None
+            current_punch = None
+            current_since = None
+            required = None
+            shortfall = None
+            elapsed = None
+            break_hours = None
+            excess = None
+            open_in = None
+            closed_mins = 0
         return DailyAttendanceRowOut(
             id=employee.id,
             employee_id=employee.id,
@@ -1412,20 +1653,70 @@ class AttendanceService:
             first_in=first_in,
             last_out=last_out,
             first_in_late=first_in_late,
-            working_hours=session["working_hours"] or working_hours,
-            working_hours_detail=session["working_hours_detail"],
-            current_punch=session["current_punch"],
-            current_punch_since=session["current_punch_since"],
-            required_hours=session["required_hours"],
-            shortfall=session["shortfall"],
-            open_in_at=session["open_in_at"],
-            closed_worked_minutes=session["closed_worked_minutes"],
+            working_hours=board_hours,
+            working_hours_detail=board_detail,
+            current_punch=current_punch,
+            current_punch_since=current_since,
+            required_hours=required,
+            shortfall=shortfall,
+            elapsed_hours=elapsed,
+            break_hours=break_hours,
+            excess_hours=excess,
+            open_in_at=open_in,
+            closed_worked_minutes=closed_mins,
             status=status,
             remarks=remarks,
             late_arrival_minutes=getattr(self, "_day_variance", (None, None))[0],
             early_exit_minutes=getattr(self, "_day_variance", (None, None))[1],
             punches=[self._punch_out(p) for p in punches] if include_punches else [],
             history=history,
+            leave_request_id=None if leave is None else leave.leave_request_id,
+            leave_type_code=None if leave is None else (leave.leave_type_code or None),
+            leave_type_name=None if leave is None else (leave.leave_type_name or None),
+            pending_leave_type_code=(
+                None if pending_leave is None else (pending_leave.leave_type_code or None)
+            ),
+            pending_leave_type_name=(
+                None if pending_leave is None else (pending_leave.leave_type_name or None)
+            ),
+        )
+
+    def _enrich_row_session(
+        self,
+        row: DailyAttendanceRowOut,
+        *,
+        day: date,
+        shift: ShiftAssignment,
+        punches: list[PunchSource],
+        include_punches: bool,
+    ) -> DailyAttendanceRowOut:
+        """Attach live session board + punches without re-running status evaluation."""
+        session = self._session_board(row.employee_id, day, shift, punches)
+        return row.model_copy(
+            update={
+                "working_hours": session["working_hours"] or row.working_hours,
+                "working_hours_detail": session["working_hours_detail"],
+                "current_punch": session["current_punch"],
+                "current_punch_since": session["current_punch_since"],
+                "required_hours": session["required_hours"],
+                "shortfall": session["shortfall"],
+                "elapsed_hours": session["elapsed_hours"],
+                "break_hours": session["break_hours"],
+                "excess_hours": session["excess_hours"],
+                "open_in_at": session["open_in_at"],
+                "closed_worked_minutes": session["closed_worked_minutes"],
+                "punches": [self._punch_out(p) for p in punches] if include_punches else [],
+            }
+        )
+
+    def _break_clock(self) -> tuple[time, time]:
+        """Configured unpaid break. Org rules override the company default; never a per-employee constant."""
+        if getattr(self, "_repo", None) is None:
+            return LUNCH_START, LUNCH_END
+        rules = self._org_rules()
+        return (
+            _parse_clock(rules.get("breakStart"), LUNCH_START),
+            _parse_clock(rules.get("breakEnd"), LUNCH_END),
         )
 
     def _org_rules(self) -> dict[str, Any]:
@@ -1610,20 +1901,31 @@ class AttendanceService:
             return None, None, False, None, "Holiday", holiday.name
         if is_off and not punches:
             return None, None, False, None, "Off Day", "Weekly off"
-        if leave is not None and not punches:
-            note = "Half-day leave" if leave.is_half_day else "Approved leave"
+        # A half-day leave does not cover the working half. With no punches that half
+        # stays Absent / In Progress, and the leave is only a remark.
+        if leave is not None and not punches and not leave.is_half_day:
+            note = _leave_remark(leave, half=False)
             return None, None, False, None, "On Leave", note
         if leave is not None and punches and leave.is_half_day:
-            if punch_status in ("Present", "Late", "Missing Punch", "In Progress"):
-                return first_in, last_out, first_in_late, working_hours, punch_status, "Half-day leave"
-            return first_in, last_out, first_in_late, working_hours, "On Leave", "Half-day leave"
+            if punch_status in ("Present", "Late", "Half Day", "Missing Punch", "In Progress"):
+                return first_in, last_out, first_in_late, working_hours, punch_status, _leave_remark(leave, half=True)
+            return first_in, last_out, first_in_late, working_hours, "On Leave", _leave_remark(leave, half=True)
         if leave is not None and punches:
-            return first_in, last_out, first_in_late, working_hours, "On Leave", "Approved leave"
+            return first_in, last_out, first_in_late, working_hours, "On Leave", _leave_remark(leave)
         if holiday is not None and punches:
             # Keep the calendar as Holiday. Punch times prove work for Holiday Work / Comp Off.
             return first_in, last_out, first_in_late, working_hours, "Holiday", holiday.name
         if is_off and punches:
             return first_in, last_out, first_in_late, working_hours, punch_status, "Worked on weekly off"
+        if leave is not None and leave.is_half_day and not punches:
+            return (
+                first_in,
+                last_out,
+                first_in_late,
+                working_hours,
+                punch_status,
+                _merge_remarks(punch_remarks, _leave_remark(leave, half=True)),
+            )
 
         return first_in, last_out, first_in_late, working_hours, punch_status, punch_remarks
 
@@ -1689,14 +1991,20 @@ class AttendanceService:
 
         typed = [(p.punched_at, (p.punch_type or "").upper()) for p in ordered]
         closed_pairs, open_in = punch_sessions(typed)
-        # Display / live board: sum closed sessions + live open IN (breaks OUT→IN excluded).
         now = ist_now()
-        display_minutes, _parts, _ = session_worked_minutes(typed, now=now if open_in else None)
-        # Payroll / short-hours still use net (lunch deducted) over closed pairs only.
-        worked_minutes = net_worked_minutes(
-            typed, day, visits, shift_start=shift.start_time, shift_end=shift.end_time
+        break_start, break_end = self._break_clock()
+        account = account_for_day(
+            typed,
+            day,
+            visits,
+            shift_start=shift.start_time,
+            shift_end=shift.end_time,
+            break_start=break_start,
+            break_end=break_end,
+            now=now if open_in else None,
         )
-        working_hours = self._format_hours(display_minutes if display_minutes else worked_minutes)
+        worked_minutes = account.net_minutes
+        working_hours = self._format_hours(worked_minutes)
 
         if not ins and outs:
             remember(None, early_minutes(last_out))
@@ -1730,7 +2038,6 @@ class AttendanceService:
             if day <= now.date() and now < shift_ended:
                 status: AttendanceDisplayStatus = arrival.attendance_status  # type: ignore[assignment]
                 remarks = arrival.remarks or "Punched in. Shift in progress."
-                working_hours = self._format_hours(display_minutes)
             else:
                 status = "Missing Punch"
                 remarks = "Missing OUT punch."
@@ -1757,15 +2064,25 @@ class AttendanceService:
         ):
             end_label = shift.end_time.strftime("%I:%M %p").lstrip("0")
             remarks = f"{remarks} Left before {end_label}.".strip()
-        half = shift.half_day_hours
-        if (
-            not remarks.strip()
-            and half is not None
-            and worked_minutes > 0
-            and (worked_minutes / 60.0) <= float(half)
-        ):
-            remarks = f"Worked at or below half-day threshold ({half}h)."
-        status = arrival.attendance_status  # type: ignore[assignment]
+        if open_in is not None and day <= now.date() and now < shift_ended:
+            # Still inside the shift with an open IN. Hours are not final.
+            status = arrival.attendance_status  # type: ignore[assignment]
+            remarks = arrival.remarks or "Punched in. Shift in progress."
+        elif open_in is not None:
+            # Closed work plus an unmatched IN, or the shift is over. Not Absent.
+            status = "Missing Punch"
+            remarks = "Missing OUT punch."
+        else:
+            gross = shift_gross_minutes(shift.start_time, shift.end_time)
+            status = classify_completed_day(  # type: ignore[assignment]
+                worked_minutes,
+                required_minutes=account.required_minutes,
+                half_cutoff_minutes=gross // 2,
+            )
+            if status == "Half Day":
+                remarks = f"{remarks} Half day — net hours are above half the shift and below the required net.".strip()
+            elif status == "Absent":
+                remarks = f"{remarks} Absent — net hours are at or below half the shift.".strip()
         remember(late_minutes, None if open_in is not None else early_minutes(last_out))
         return (
             first_in,
@@ -1815,7 +2132,7 @@ class AttendanceService:
             leaves = leaves_by_day.get(cursor, {})
             for employee_id in employee_ids:
                 employee = employees.get(employee_id)
-                if employee is None:
+                if employee is None or outside_employment(employee, cursor):
                     continue
                 shift = resolve_shift(day_assignments.get(employee_id), shifts)
                 first_in, last_out, _, working_hours, status, _ = self._evaluate(
@@ -1890,15 +2207,22 @@ class AttendanceService:
         typed = [(p.punched_at, (p.punch_type or "").upper()) for p in sorted(scoped, key=lambda p: p.punched_at)]
         now = ist_now()
         closed_pairs, open_in = punch_sessions(typed)
-        closed_minutes = sum(_clock_minutes(start, end) for start, end in closed_pairs)
-        total, parts, _ = session_worked_minutes(typed, now=now if open_in is not None else None)
+        break_start, break_end = self._break_clock()
+        account = account_for_day(
+            typed,
+            day,
+            self._official_visits(employee_id, day),
+            shift_start=effective.start_time,
+            shift_end=effective.end_time,
+            break_start=break_start,
+            break_end=break_end,
+            now=now if open_in is not None else None,
+        )
+        parts = account.session_parts
         detail = " + ".join(self._format_hours(part) or "0h 00m" for part in parts) if len(parts) > 1 else None
-        required = shift_gross_minutes(effective.start_time, effective.end_time)
-        required_label = self._format_hours(required) or "0h 00m"
-        shortfall = None
-        if typed and required > total:
-            # Mid-day and end-of-day: show how far they still are from the shift requirement.
-            shortfall = self._format_hours(required - total)
+        required_label = self._format_hours(account.required_minutes) or "0h 00m"
+        shortfall = self._format_hours(account.shortfall_minutes) if typed and account.shortfall_minutes else None
+        excess = self._format_hours(account.excess_minutes) if typed and account.excess_minutes else None
         if open_in is not None:
             current_punch: str | None = "IN"
             current_since = open_in
@@ -1909,19 +2233,22 @@ class AttendanceService:
             current_punch = None
             current_since = None
         return {
-            "working_hours": self._format_hours(total),
+            "working_hours": self._format_hours(account.net_minutes),
+            "elapsed_hours": self._format_hours(account.elapsed_minutes) if typed else None,
+            "break_hours": self._format_hours(account.break_minutes) if typed else None,
+            "excess_hours": excess if typed else None,
             "working_hours_detail": detail,
             "current_punch": current_punch,
             "current_punch_since": current_since,
             "required_hours": required_label if typed else None,
             "shortfall": shortfall if typed else None,
             "open_in_at": open_in,
-            "closed_worked_minutes": closed_minutes,
+            "closed_worked_minutes": account.closed_net_minutes,
         }
 
     @staticmethod
     def _summary(rows: Iterable[DailyAttendanceRowOut]) -> AttendanceSummaryOut:
-        present = late = missing = absent = leave = off_day = holiday = 0
+        present = late = half_day = missing = absent = leave = off_day = holiday = 0
         total = 0
         for row in rows:
             total += 1
@@ -1930,6 +2257,8 @@ class AttendanceService:
                 present += 1
             elif row.status == "Late":
                 late += 1
+            elif row.status == "Half Day":
+                half_day += 1
             elif row.status == "Missing Punch":
                 missing += 1
             elif row.status == "Absent":
@@ -1944,6 +2273,7 @@ class AttendanceService:
             total=total,
             present=present + late + missing,
             late=late,
+            half_day=half_day,
             missing_punch=missing,
             absent=absent,
             on_leave=leave,
@@ -2087,7 +2417,7 @@ class AttendanceService:
         """Persist one computed day into hr.attendance (for LOP / resolve)."""
         employees = {e.id: e for e in self._cached_employees()}
         employee = employees.get(employee_id)
-        if employee is None:
+        if employee is None or outside_employment(employee, day):
             return False
         shifts = self._cached_shifts()
         assignment = self._repo.employee_shifts_for_date(day).get(employee_id)
@@ -2471,6 +2801,9 @@ class AttendanceService:
         # Batch month window once (same pattern as muster / history) — avoid per-day N+1.
         start_dt, end_dt = self._attendance_bounds(start, end)
         punches = self._repo.punches_between(start_dt, end_dt, employee_ids={employee.id})
+        # Scope grace + visits to this employee only — never load company-wide punches for ESS.
+        self._grace_punches = (start_dt, end_dt, punches)
+        self._visits_by_day = self._repo.official_visits_between(start, end)
         punches_by_day: dict[date, list[PunchSource]] = defaultdict(list)
         for punch in punches:
             # Defense in depth: ESS month view must never mix another employee's punches into a day.
@@ -2479,6 +2812,7 @@ class AttendanceService:
             punches_by_day[punch.punched_at.date()].append(punch)
         holidays_by_day = self._repo.holidays_between(start, end)
         leaves_by_day = self._repo.approved_leave_covering_range(start, end)
+        pending_leaves_by_day = self._repo.pending_leave_covering_range(start, end)
         overlapping = [
             row
             for row in self._repo.employee_shifts_overlapping(start, end)
@@ -2487,73 +2821,100 @@ class AttendanceService:
         reasons = self._regularization_reasons(start, end, employee_id=employee.id)
 
         items: list[MineAttendanceDayOut] = []
-        present = late = absent = on_leave = off_day = holiday = missing = 0
+        present = late = half_day = absent = on_leave = off_day = holiday = missing = 0
         day = start
-        while day <= end:
-            day_assignments = _assignments_for_day(overlapping, day)
-            shift = resolve_shift(day_assignments.get(employee.id), shifts)
-            day_punches = punches_by_day.get(day, []) + punches_by_day.get(day + timedelta(days=1), [])
-            first_in, last_out, first_in_late, working_hours, status, remarks = self._evaluate(
-                day=day,
-                employee=employee,
-                shift=shift,
-                holidays=holidays_by_day.get(day, []),
-                leave=leaves_by_day.get(day, {}).get(employee.id),
-                punches=day_punches,
-            )
-            status, remarks, resolved = self._apply_resolved(employee.id, day, status, remarks)
-            if status == "Present":
-                first_in_late = False
-            session = self._session_board(employee.id, day, shift, day_punches)
-            # Same KPI rules as Daily: Present only when actually present; open awaiting-punch is not Present.
-            if status == "Present" or (status == "In Progress" and first_in is not None):
-                present += 1
-            elif status == "Late":
-                late += 1
-            elif status == "Absent":
-                absent += 1
-            elif status == "On Leave":
-                on_leave += 1
-            elif status == "Off Day":
-                off_day += 1
-            elif status == "Holiday":
-                holiday += 1
-            elif status == "Missing Punch":
-                missing += 1
-            open_in = session["open_in_at"]
-            current_since = session["current_punch_since"]
-            effective = self._effective_shift(shift)
-            scoped_punches = self._punches_with_approval(employee.id, day, day_punches)
-            scoped_punches = punches_for_shift_day(
-                scoped_punches, day, effective.start_time, effective.end_time
-            )
-            items.append(
-                MineAttendanceDayOut(
-                    date=day,
-                    status=status,
-                    first_in=first_in.strftime("%H:%M") if first_in else None,
-                    last_out=last_out.strftime("%H:%M") if last_out else None,
-                    first_in_late=first_in_late,
-                    working_hours=session["working_hours"] or working_hours,
-                    working_hours_detail=session["working_hours_detail"],
-                    current_punch=session["current_punch"],
-                    current_punch_since=current_since.strftime("%H:%M") if current_since else None,
-                    required_hours=session["required_hours"],
-                    shortfall=session["shortfall"],
-                    open_in_at=open_in.isoformat(timespec="seconds") if open_in else None,
-                    closed_worked_minutes=int(session["closed_worked_minutes"] or 0),
-                    late_arrival_minutes=getattr(self, "_day_variance", (None, None))[0],
-                    early_exit_minutes=getattr(self, "_day_variance", (None, None))[1],
-                    shift=_shift_label(shift),
-                    remarks=_merge_remarks(remarks, reasons.get((employee.id, day))),
-                    resolved=resolved,
-                    punches=[
-                        self._punch_out(p)
-                        for p in sorted(scoped_punches, key=lambda punch: punch.punched_at)
-                    ],
+        try:
+            while day <= end:
+                if outside_employment(employee, day):
+                    day += timedelta(days=1)
+                    continue
+                day_assignments = _assignments_for_day(overlapping, day)
+                shift = resolve_shift(day_assignments.get(employee.id), shifts)
+                day_punches = punches_by_day.get(day, []) + punches_by_day.get(day + timedelta(days=1), [])
+                leave_cover = leaves_by_day.get(day, {}).get(employee.id)
+                pending_cover = pending_leaves_by_day.get(day, {}).get(employee.id)
+                first_in, last_out, first_in_late, working_hours, status, remarks = self._evaluate(
+                    day=day,
+                    employee=employee,
+                    shift=shift,
+                    holidays=holidays_by_day.get(day, []),
+                    leave=leave_cover,
+                    punches=day_punches,
                 )
-            )
-            day += timedelta(days=1)
+                status, remarks, resolved = self._apply_resolved(employee.id, day, status, remarks)
+                if status == "Present":
+                    first_in_late = False
+                if leave_cover is None and pending_cover is not None:
+                    remarks = _merge_remarks(remarks, _pending_leave_remark(pending_cover))
+                session = self._session_board(employee.id, day, shift, day_punches)
+                # Same KPI rules as Daily: Present only when actually present; open awaiting-punch is not Present.
+                if status == "Present" or (status == "In Progress" and first_in is not None):
+                    present += 1
+                elif status == "Late":
+                    late += 1
+                elif status == "Half Day":
+                    half_day += 1
+                elif status == "Absent":
+                    absent += 1
+                elif status == "On Leave":
+                    on_leave += 1
+                elif status == "Off Day":
+                    off_day += 1
+                elif status == "Holiday":
+                    holiday += 1
+                elif status == "Missing Punch":
+                    missing += 1
+                open_in = session["open_in_at"]
+                current_since = session["current_punch_since"]
+                effective = self._effective_shift(shift)
+                scoped_punches = self._punches_with_approval(employee.id, day, day_punches)
+                scoped_punches = punches_for_shift_day(
+                    scoped_punches, day, effective.start_time, effective.end_time
+                )
+                items.append(
+                    MineAttendanceDayOut(
+                        date=day,
+                        status=status,
+                        first_in=first_in.strftime("%H:%M") if first_in else None,
+                        last_out=last_out.strftime("%H:%M") if last_out else None,
+                        first_in_late=first_in_late,
+                        working_hours=session["working_hours"] or working_hours,
+                        working_hours_detail=session["working_hours_detail"],
+                        current_punch=session["current_punch"],
+                        current_punch_since=current_since.strftime("%H:%M") if current_since else None,
+                        required_hours=session["required_hours"],
+                        shortfall=session["shortfall"],
+                        elapsed_hours=session["elapsed_hours"],
+                        break_hours=session["break_hours"],
+                        excess_hours=session["excess_hours"],
+                        open_in_at=open_in.isoformat(timespec="seconds") if open_in else None,
+                        closed_worked_minutes=int(session["closed_worked_minutes"] or 0),
+                        late_arrival_minutes=getattr(self, "_day_variance", (None, None))[0],
+                        early_exit_minutes=getattr(self, "_day_variance", (None, None))[1],
+                        shift=_shift_label(shift),
+                        remarks=_merge_remarks(remarks, reasons.get((employee.id, day))),
+                        resolved=resolved,
+                        punches=[
+                            self._punch_out(p)
+                            for p in sorted(scoped_punches, key=lambda punch: punch.punched_at)
+                        ],
+                        leave_request_id=None if leave_cover is None else leave_cover.leave_request_id,
+                        leave_type_code=None if leave_cover is None else (leave_cover.leave_type_code or None),
+                        leave_type_name=None if leave_cover is None else (leave_cover.leave_type_name or None),
+                        pending_leave_type_code=(
+                            None if pending_cover is None else (pending_cover.leave_type_code or None)
+                        ),
+                        pending_leave_type_name=(
+                            None if pending_cover is None else (pending_cover.leave_type_name or None)
+                        ),
+                    )
+                )
+                day += timedelta(days=1)
+        finally:
+            self._visits_by_day = None
+            self._grace_punches = None
+            self._grace_month = None
+
         name = " ".join(part for part in (employee.first_name, employee.last_name) if part).strip() or employee.employee_code
         from trishul_api.modules.hr.attendance.finalization_ops import is_month_finalized
 
@@ -2571,6 +2932,7 @@ class AttendanceService:
             summary=MineAttendanceSummaryOut(
                 present=present,
                 late=late,
+                half_day=half_day,
                 absent=absent,
                 on_leave=on_leave,
                 off_day=off_day,
@@ -2593,7 +2955,7 @@ class AttendanceService:
         ):
             if reg.status == "Rejected" or attendance is None:
                 continue
-            _kind, _requested_in, _requested_out, reason, _rejection = decode_reason(reg.reason)
+            _kind, _requested_in, _requested_out, reason, _rejection, _leave_id = decode_reason(reg.reason)
             text = (reason or "").strip()
             if not text:
                 continue
@@ -2675,7 +3037,7 @@ def _persist_status(
     """
     if status in ("Missing Punch", "In Progress"):
         return None
-    if leave is not None and leave.is_half_day and status in ("Present", "Late", "On Leave"):
+    if leave is not None and leave.is_half_day and status in ("Present", "Late", "Half Day", "On Leave"):
         return "Half day"
     base = _PERSIST_STATUS.get(status, "Absent")
     if (
@@ -2777,6 +3139,20 @@ def _with_punch_context(
     return f"{text} {context}"
 
 
+def _leave_remark(leave: LeaveCover, *, half: bool = False) -> str:
+    code = (leave.leave_type_code or "").strip()
+    if half:
+        return f"Half-day leave ({code} - Approved)" if code else "Half-day leave"
+    return f"Approved leave ({code} - Approved)" if code else "Approved leave"
+
+
+def _pending_leave_remark(leave: LeaveCover) -> str:
+    code = (leave.leave_type_code or "").strip()
+    if code:
+        return f"Pending leave ({code}) — not approved; attendance follows punch rules."
+    return "Pending leave — not approved; attendance follows punch rules."
+
+
 def _merge_remarks(remarks: str, request_reason: str | None) -> str:
     """Append the regularization reason stored on the request. Same text My Attendance uses."""
     extra = (request_reason or "").strip()
@@ -2829,6 +3205,8 @@ def _status_to_muster_code(status: AttendanceDisplayStatus) -> MusterDayCode:
         return "P"
     if status == "Late":
         return "L"
+    if status == "Half Day":
+        return "HD"
     if status == "Missing Punch":
         # Muster legend has no MP cell; treat as Present (employee was on site).
         return "P"
@@ -2839,6 +3217,32 @@ def _status_to_muster_code(status: AttendanceDisplayStatus) -> MusterDayCode:
     if status == "Holiday":
         return "H"
     return "OFF"
+
+
+def _parse_clock(value: object, fallback: time) -> time:
+    if not isinstance(value, str) or not value.strip():
+        return fallback
+    raw = value.strip()
+    for pattern in ("%H:%M", "%H:%M:%S"):
+        try:
+            return datetime.strptime(raw, pattern).time()
+        except ValueError:
+            continue
+    return fallback
+
+
+def outside_employment(employee: EmployeeDaySource, day: date) -> bool:
+    """True when the calendar day is before joining or after exit.
+
+    Those days are not attendance. Callers leave them blank instead of Absent.
+    """
+    joined = employee.date_of_joining
+    exited = employee.date_of_exit
+    if joined is not None and day < joined:
+        return True
+    if exited is not None and day > exited:
+        return True
+    return False
 
 
 def _assignments_for_day(overlapping: list[EmployeeShift], day: date) -> dict[int, EmployeeShift]:

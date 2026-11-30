@@ -70,13 +70,15 @@ import {
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @if (loading()) {
-      <mat-progress-bar mode="indeterminate" />
-    }
     @if (error()) {
       <p class="error">{{ error() }}</p>
     }
     <section class="panel">
+      <div class="progress">
+        @if (loading()) {
+          <mat-progress-bar mode="indeterminate" />
+        }
+      </div>
       <div class="panel-head">
         <div>
           <h2>{{ ownLogs() ? 'My Punch Logs' : 'Punches' }}</h2>
@@ -291,6 +293,16 @@ import {
     }
   `,
   styleUrl: './face-attendance.shared.scss',
+  styles: `
+    .progress {
+      height: 4px;
+      margin: -0.9rem -0.9rem 0.75rem;
+    }
+    .progress mat-progress-bar {
+      --mdc-linear-progress-active-indicator-color: #0754b8;
+      --mat-progress-bar-active-indicator-color: #0754b8;
+    }
+  `,
 })
 export class FaPunchesPage implements OnInit {
   private readonly api = inject(FaceAttendanceApi);

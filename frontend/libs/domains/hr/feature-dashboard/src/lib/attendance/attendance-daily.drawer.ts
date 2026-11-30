@@ -42,6 +42,7 @@ export class AttendanceDailyDrawer {
   /** Case 3: no request, so the existing request form fills this drawer. */
   readonly showRequestForm = input(false);
   readonly closed = output<void>();
+  readonly resubmit = output<void>();
   readonly regularize = output<DailyAttendanceRow>();
   readonly submitted = output<void>();
   readonly shiftOpen = output<DailyAttendanceRow>();
@@ -73,6 +74,7 @@ export class AttendanceDailyDrawer {
   protected readonly severities: Partial<Record<string, StatusSeverity>> = {
     Present: 'success',
     Late: 'warn',
+    'Half Day': 'warn',
     'In Progress': 'info',
     'Missing Punch': 'warn',
     Absent: 'danger',

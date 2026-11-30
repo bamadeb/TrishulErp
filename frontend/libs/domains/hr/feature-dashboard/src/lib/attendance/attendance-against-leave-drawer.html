@@ -1,0 +1,103 @@
+<div class="drawer-root">
+  <button type="button" class="backdrop" aria-label="Close" (click)="close()"></button>
+  <aside class="drawer" role="dialog" aria-labelledby="against-leave-title">
+    <header class="drawer-head">
+      <div>
+        <h2 id="against-leave-title">Request Attendance Against Leave</h2>
+        @if (employeeName()) {
+          <p class="who">{{ employeeCode() }} · {{ employeeName() }}</p>
+        }
+      </div>
+      <button mat-icon-button type="button" aria-label="Close" (click)="close()">
+        <mat-icon>close</mat-icon>
+      </button>
+    </header>
+
+    <div class="drawer-body">
+      <p class="banner" role="status">
+        You have an approved leave for this date, but attendance punches are available. You can request
+        to regularize your attendance for this day.
+      </p>
+
+      @if (formError()) {
+        <p class="form-error">{{ formError() }}</p>
+      }
+      @if (loading()) {
+        <p class="loading">Loading attendance for the selected month…</p>
+      }
+
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="date-field">
+        <mat-label>Date *</mat-label>
+        <input
+          matInput
+          [matDatepicker]="picker"
+          [matDatepickerFilter]="eligibleDate"
+          [ngModel]="selectedDate()"
+          (ngModelChange)="onDatePicked($event)"
+          [disabled]="submitting()"
+          required
+        />
+        <mat-datepicker-toggle matIconSuffix [for]="picker" [disabled]="submitting()" />
+        <mat-datepicker #picker (opened)="onPickerOpened()" />
+      </mat-form-field>
+      <p class="hint">Only approved leave dates with a valid IN punch can be selected.</p>
+
+      <div class="field">
+        <span>Leave Type</span>
+        <span class="leave-pill">{{ leaveLabel() }}</span>
+      </div>
+
+      <div class="punches">
+        <div class="punch-line">
+          <span>
+            @if (selectedDay()?.firstIn; as firstIn) {
+              <strong class="in">IN</strong> {{ firstIn }}
+            } @else {
+              <span class="muted">No IN</span>
+            }
+            <span class="sep">·</span>
+            @if (selectedDay()?.lastOut; as lastOut) {
+              <strong class="out">OUT</strong> {{ lastOut }}
+            } @else {
+              <span class="muted">OUT pending (optional)</span>
+            }
+          </span>
+          <span class="hours">Total Hours: {{ totalHours() }}</span>
+        </div>
+      </div>
+
+      <label class="field">
+        <span>Reason for Request *</span>
+        <textarea
+          rows="4"
+          maxlength="250"
+          [value]="reason()"
+          (input)="onReasonInput($event)"
+          [disabled]="submitting()"
+          placeholder="Explain why you worked on this leave day"
+        ></textarea>
+        <span class="counter">{{ reasonCount() }}/250</span>
+      </label>
+
+      <p class="policy" role="note">
+        On approval, your attendance will be updated as Present and the leave will be cancelled (with
+        leave balance restored as per policy).
+      </p>
+    </div>
+
+    <footer class="drawer-foot">
+      <button mat-stroked-button type="button" (click)="close()" [disabled]="submitting()">Cancel</button>
+      <button
+        mat-flat-button
+        color="primary"
+        type="button"
+        class="submit-btn"
+        (click)="submit()"
+        [disabled]="!canSubmit()"
+      >
+        <mat-icon>send</mat-icon>
+        {{ submitting() ? 'Submitting…' : 'Submit Request' }}
+      </button>
+    </footer>
+  </aside>
+</div>

@@ -119,6 +119,10 @@
   }
 }
 
+.progress {
+  height: 4px;
+}
+
 .toolbar {
   padding: 0.75rem 0.85rem;
   border-bottom: 1px solid #e8eef7;
@@ -202,7 +206,7 @@ table {
 
   th:nth-child(7),
   td:nth-child(7) {
-    width: 8.25rem;
+    width: 9.5rem;
   }
 
   th {
@@ -222,14 +226,26 @@ table {
 }
 
 .status-cell {
-  display: inline-flex;
-  gap: 0.35rem;
-  align-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  min-width: 0;
+
+  .status-main {
+    display: inline-flex;
+    gap: 0.35rem;
+    align-items: center;
+    min-width: 0;
+  }
 
   mat-icon {
+    flex: 0 0 16px;
     width: 16px;
     height: 16px;
     font-size: 16px;
+    line-height: 16px;
+    overflow: visible;
     color: #64748b;
   }
 }
@@ -420,9 +436,30 @@ table {
   font-weight: 500;
 }
 
+.leave-sub {
+  display: block;
+  margin-left: 1.35rem;
+  color: #64748b;
+  font-size: 0.7rem;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+
+  &.pending {
+    color: #b45309;
+  }
+}
+
+.status-link {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
 .action {
   display: inline-flex;
-  gap: 0.25rem;
+  gap: 0.35rem;
   align-items: center;
   border: 1px solid #d5e3f7;
   border-radius: 8px;
@@ -432,9 +469,22 @@ table {
   font: inherit;
   font-size: 0.75rem;
   font-weight: 600;
+  line-height: 1.25;
   cursor: pointer;
+  white-space: normal;
 
-  mat-icon { width: 16px; height: 16px; font-size: 16px; }
+  mat-icon {
+    flex: 0 0 16px;
+    width: 16px;
+    height: 16px;
+    font-size: 16px;
+    line-height: 16px;
+    overflow: visible;
+  }
+
+  span {
+    min-width: 0;
+  }
 
   &.muted {
     border-color: transparent;
@@ -447,6 +497,17 @@ table {
     border-color: #c7ddf9;
     background: #eef5ff;
     color: #0754b8;
+  }
+
+  &.against-leave {
+    border-color: #93c5fd;
+    background: #eff6ff;
+    color: #0754b8;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
   }
 }
 

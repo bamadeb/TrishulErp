@@ -14,6 +14,7 @@ import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatFormField } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
+import { MatProgressBar } from '@angular/material/progress-bar';
 import { MatOption, MatSelect } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { AuthStore } from '@trishul/core-auth';
@@ -24,6 +25,7 @@ import {
   RegularizationRow,
 } from '@trishul/hr-data-access';
 import { PageHeader } from '@trishul/shared-ui';
+import { regularizationViewLabel } from './attendance-regularize-drawer';
 import { Subject, catchError, finalize, of, switchMap } from 'rxjs';
 
 type StatusFilter = 'pending' | 'approved' | 'rejected' | 'all';
@@ -47,6 +49,7 @@ const EMPTY_KPI: RegularizationKpi = { total: 0, pending: 0, approved: 0, reject
     MatFormField,
     MatIcon,
     MatOption,
+    MatProgressBar,
     MatSelect,
     PageHeader,
   ],
@@ -195,6 +198,10 @@ export class AttendanceRegularizationApprovalsPage implements OnInit {
 
   protected clock(value: string | null | undefined): string {
     return formatTime(value) ?? 'Not Recorded';
+  }
+
+  protected viewLabel(status: string): string {
+    return regularizationViewLabel(status);
   }
 
   protected statusClass(status: string | null | undefined): string {

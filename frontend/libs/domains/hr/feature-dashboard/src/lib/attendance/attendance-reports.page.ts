@@ -14,6 +14,7 @@ import { MatFormField, MatPrefix } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
 import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
+import { MatProgressBar } from '@angular/material/progress-bar';
 import { MatOption, MatSelect } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { RouterLink } from '@angular/router';
@@ -190,6 +191,7 @@ const QUICK_LINKS = [
     MatMenuTrigger,
     MatOption,
     MatPrefix,
+    MatProgressBar,
     MatSelect,
     PageHeader,
     RouterLink,
@@ -667,7 +669,7 @@ function dayStyle(code: string, reg?: RegularizationRow['status']): number | und
   if (reg === 'Approved') return STYLE.regularized;
   if (reg === 'Rejected') return STYLE.ignored;
   if (code === 'A') return STYLE.deduction;
-  if (code === 'L') return STYLE.grace;
+  if (code === 'L' || code === 'HD') return STYLE.grace;
   if (code === 'OFF' || code === 'H') return STYLE.off;
   return undefined;
 }

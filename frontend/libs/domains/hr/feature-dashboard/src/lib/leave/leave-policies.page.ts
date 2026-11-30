@@ -10,10 +10,11 @@ import { MatFormField, MatHint, MatLabel, MatSuffix } from '@angular/material/fo
 import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
 import { MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
+import { MatProgressBar } from '@angular/material/progress-bar';
 import { MatOption, MatSelect } from '@angular/material/select';
 import { MatSlideToggle } from '@angular/material/slide-toggle';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { catchError, forkJoin, map, of } from 'rxjs';
+import { catchError, finalize, forkJoin, map, of } from 'rxjs';
 import { HasPermission, AuthStore } from '@trishul/core-auth';
 import {
   EmployeesApi,
@@ -39,7 +40,7 @@ type Frequency = 'None' | 'Monthly' | 'Yearly';
   imports: [
     FormsModule, HasPermission, MatButton, MatCheckbox, MatDatepicker, MatDatepickerInput, MatDatepickerToggle,
     MatFormField, MatHint, MatIcon, MatIconButton, MatInput, MatLabel, MatSuffix,
-    MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger, MatOption, MatSelect, MatSlideToggle, PageHeader, StatusBadge,
+    MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger, MatOption, MatProgressBar, MatSelect, MatSlideToggle, PageHeader, StatusBadge,
   ],
   providers: [provideNativeDateAdapter()],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -77,6 +78,7 @@ export class LeavePoliciesPage {
   protected readonly counts = signal<Record<number, number>>({});
   protected readonly types = signal<LeaveTypeItem[]>([]);
   protected readonly error = signal('');
+  protected readonly loading = signal(true);
   protected readonly editing = signal<LeavePolicyItem | null>(null);
   protected readonly form = signal<LeavePolicyWrite>(blankPolicy());
   protected readonly formVersion = signal(1);
@@ -95,7 +97,10 @@ export class LeavePoliciesPage {
 
   constructor() {
     this.reload();
-    this.api.types().subscribe({ next: (page) => this.types.set(page.items), error: () => undefined });
+    this.api.types().subscribe({
+      next: (page) => this.types.set(page.items.filter((row) => row.isActive)),
+      error: () => undefined,
+    });
     this.api.attendanceClasses().subscribe({
       next: (rows) => this.attendanceReady.set(rows.some((row) => row.configured)),
       error: () => this.attendanceReady.set(false),
@@ -165,9 +170,11 @@ export class LeavePoliciesPage {
         annualEntitlement: line.annualEntitlement,
         accrualFrequency: line.accrualFrequency,
         carryForward: line.carryForward,
+        carryForwardMax: line.carryForwardMax,
         maxAccumulation: line.maxAccumulation,
         encashmentEligible: line.encashmentEligible,
         calculationMethod: line.calculationMethod,
+        proRata: line.proRata,
         creditDays: line.creditDays,
         qualifyingDaysPerCredit: line.qualifyingDaysPerCredit,
         minimumQualifyingDays: line.minimumQualifyingDays,
@@ -281,7 +288,10 @@ export class LeavePoliciesPage {
         sentences.push(`Available after ${line.minimumServiceMonths} months of continuous employment from the joining date.`);
       }
     }
-    if (line.carryForward && line.maxAccumulation) sentences.push(`Carry forward up to ${line.maxAccumulation} days for adult employees.`);
+    if (line.carryForward && line.carryForwardMax) sentences.push(`Carry forward up to ${line.carryForwardMax} days into the next year.`);
+    if (line.carryForward && line.maxAccumulation) sentences.push(`Maximum accumulated balance ${line.maxAccumulation} days for adult employees.`);
+    if (line.calculationMethod === 'FIXED' && line.proRata === false) sentences.push('Full annual entitlement when eligible (no joining-year pro-rata).');
+    if (line.calculationMethod === 'FIXED' && line.proRata !== false) sentences.push('Pro-rata in the joining year.');
     if (line.adolescentMaxAccumulation) sentences.push(`Carry forward up to ${line.adolescentMaxAccumulation} days for employees under 18.`);
     if (line.excludeBoundaryHolidays) sentences.push('Holidays during or at either end of leave are not counted.');
     if (line.compensatoryBasis === 'STATUTORY_WEEKLY_REST') {
@@ -334,9 +344,11 @@ export class LeavePoliciesPage {
         annualEntitlement: line.annualEntitlement,
         accrualFrequency: line.accrualFrequency,
         carryForward: line.carryForward,
+        carryForwardMax: line.carryForwardMax,
         maxAccumulation: line.maxAccumulation,
         encashmentEligible: line.encashmentEligible,
         calculationMethod: line.calculationMethod,
+        proRata: line.proRata,
         creditDays: line.creditDays,
         qualifyingDaysPerCredit: line.qualifyingDaysPerCredit,
         minimumQualifyingDays: line.minimumQualifyingDays,
@@ -371,9 +383,11 @@ export class LeavePoliciesPage {
   }
 
   private reload(): void {
-    this.api.policies(this.statusFilter()).subscribe({
+    this.loading.set(true);
+    this.api.policies(this.statusFilter()).pipe(finalize(() => this.loading.set(false))).subscribe({
       next: (page) => {
         this.rows.set(page.items);
+        this.error.set('');
         if (page.items.length === 0) {
           this.counts.set({});
           return;
@@ -416,9 +430,11 @@ function blankLine(leaveTypeId: number): LeavePolicyLineWrite {
     annualEntitlement: '0',
     accrualFrequency: 'None',
     carryForward: false,
+    carryForwardMax: null,
     maxAccumulation: null,
     encashmentEligible: false,
     calculationMethod: 'FIXED',
+    proRata: true,
     creditDays: '1',
     qualifyingDaysPerCredit: 20,
     minimumQualifyingDays: 240,

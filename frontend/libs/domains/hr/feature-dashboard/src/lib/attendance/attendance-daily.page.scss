@@ -146,6 +146,10 @@
   overflow: hidden;
 }
 
+.progress {
+  height: 4px;
+}
+
 .tabs {
   display: flex;
   flex-wrap: wrap;
@@ -704,6 +708,14 @@ tbody tr.active {
     background: #fef2f2;
     color: #b91c1c;
   }
+}
+
+.status-link {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
 }
 
 .punch-title {

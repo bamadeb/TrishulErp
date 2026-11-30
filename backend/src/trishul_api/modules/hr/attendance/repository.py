@@ -26,6 +26,7 @@ from trishul_api.db.models import (
     EmployeeShift,
     Holiday,
     LeaveRequest,
+    LeaveType,
     Shift,
     WorkLocation,
 )
@@ -47,6 +48,8 @@ class EmployeeDaySource:
     branch_state_id: int | None
     reporting_manager_name: str | None
     employment_status: str = "Active"
+    date_of_joining: date | None = None
+    date_of_exit: date | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,6 +90,10 @@ class PunchSource:
 class LeaveCover:
     employee_id: int
     is_half_day: bool
+    leave_request_id: int
+    leave_type_code: str
+    leave_type_name: str
+    status: str = "Approved"
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,6 +138,8 @@ class AttendanceRepository:
                 emp_name,
                 Employee.status,
                 Employee.is_active,
+                Employee.date_of_joining,
+                Employee.date_of_exit,
             )
             .outerjoin(Department, Department.id == Employee.department_id)
             .outerjoin(Branch, Branch.id == Employee.branch_id)
@@ -167,6 +176,8 @@ class AttendanceRepository:
                 branch_state_id=row[8],
                 reporting_manager_name=row[9],
                 employment_status=_employment_status(row[10], row[11]),
+                date_of_joining=row[12],
+                date_of_exit=row[13],
             )
             for row in rows
         ]
@@ -306,16 +317,35 @@ class AttendanceRepository:
         return self.approved_leave_covering_range(day, day).get(day, {})
 
     def approved_leave_covering_range(self, start: date, end: date) -> dict[date, dict[int, LeaveCover]]:
-        """One query for all approved leave overlapping [start, end], indexed by each covered day."""
+        """Approved leave overlapping [start, end], indexed by each covered day."""
+        return self._leave_covering_range(start, end, statuses=("Approved",))
+
+    def pending_leave_covering_range(self, start: date, end: date) -> dict[date, dict[int, LeaveCover]]:
+        """Pending leave only — never treated as On Leave / balance deduction."""
+        return self._leave_covering_range(start, end, statuses=("Pending",))
+
+    def _leave_covering_range(
+        self,
+        start: date,
+        end: date,
+        *,
+        statuses: tuple[str, ...],
+    ) -> dict[date, dict[int, LeaveCover]]:
+        """One query for leave overlapping [start, end], indexed by each covered day."""
         rows = self._db.execute(
             select(
+                LeaveRequest.id,
                 LeaveRequest.employee_id,
                 LeaveRequest.is_half_day,
                 LeaveRequest.from_date,
                 LeaveRequest.to_date,
+                LeaveRequest.status,
+                LeaveType.code,
+                LeaveType.name,
             )
+            .join(LeaveType, LeaveType.id == LeaveRequest.leave_type_id)
             .where(LeaveRequest.is_active == True)  # noqa: E712
-            .where(LeaveRequest.status == "Approved")
+            .where(LeaveRequest.status.in_(statuses))
             .where(LeaveRequest.from_date <= end)
             .where(LeaveRequest.to_date >= start)
         ).all()
@@ -324,8 +354,15 @@ class AttendanceRepository:
         while cursor <= end:
             by_day[cursor] = {}
             cursor = date.fromordinal(cursor.toordinal() + 1)
-        for employee_id, is_half_day, from_date, to_date in rows:
-            cover = LeaveCover(employee_id=int(employee_id), is_half_day=bool(is_half_day))
+        for leave_id, employee_id, is_half_day, from_date, to_date, status, type_code, type_name in rows:
+            cover = LeaveCover(
+                employee_id=int(employee_id),
+                is_half_day=bool(is_half_day),
+                leave_request_id=int(leave_id),
+                leave_type_code=str(type_code or ""),
+                leave_type_name=str(type_name or ""),
+                status=str(status or "Approved"),
+            )
             day = max(start, from_date)
             last = min(end, to_date)
             while day <= last:
@@ -683,7 +720,7 @@ class AttendanceRepository:
             if reg.status != "Approved" or attendance is None:
                 continue
             day = attendance.attendance_date
-            _kind, requested_in, requested_out, _reason, _rejection = decode_reason(reg.reason)
+            _kind, requested_in, requested_out, _reason, _rejection, _leave_id = decode_reason(reg.reason)
             left = _clock(day, requested_out)
             back = _clock(day, requested_in)
             if left is None or back is None or back <= left:

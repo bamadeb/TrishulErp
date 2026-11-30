@@ -161,6 +161,138 @@ def shift_gross_minutes(start: time = OFFICE_START, end: time = OFFICE_END) -> i
     return _minutes(start_at, end_at)
 
 
+@dataclass(frozen=True)
+class TimeAccount:
+    """One employee's day, from the shared attendance clock.
+
+    ``elapsed_minutes`` is first counted punch to last. ``break_minutes`` is the
+    gap between sessions plus the configured break only where the employee stayed
+    punched in. ``net_minutes`` is elapsed work after that single break deduction.
+    """
+
+    elapsed_minutes: int
+    break_minutes: int
+    net_minutes: int
+    required_minutes: int
+    shortfall_minutes: int
+    excess_minutes: int
+    session_parts: tuple[int, ...]
+    open_in: datetime | None
+    closed_net_minutes: int
+
+
+def account_for_day(
+    punches: list[tuple[datetime, str]],
+    day: date,
+    visits: list[OfficialVisit] | None = None,
+    *,
+    shift_start: time = OFFICE_START,
+    shift_end: time = OFFICE_END,
+    break_start: time = LUNCH_START,
+    break_end: time = LUNCH_END,
+    now: datetime | None = None,
+) -> TimeAccount:
+    """Sessions, one configured break, and the shift's net requirement.
+
+    A punch OUT/IN that already covers the break is the break. The configured
+    break is deducted only for the part of that window the employee was still
+    punched in, and never a second time.
+    """
+    intervals, open_in = punch_sessions(punches)
+    if not intervals and open_in is None and len(punches) >= 2:
+        ordered = sorted(punches, key=lambda item: item[0])
+        intervals = [(ordered[0][0], ordered[-1][0])]
+    _, shift_ended = shift_bounds(day, shift_start, shift_end)
+    live_until: datetime | None = None
+    if open_in is not None and now is not None and now > open_in and now < shift_ended:
+        live_until = now
+    counted = list(intervals)
+    if live_until is not None and open_in is not None:
+        counted.append((open_in, live_until))
+
+    windows = _break_windows(day, shift_start, shift_end, break_start, break_end)
+    configured = _break_length(break_start, break_end)
+    session_parts: list[int] = []
+    session_sum = 0
+    lunch_overlap = 0
+    for start, end in counted:
+        part = _clock_minutes(start, end)
+        session_parts.append(part)
+        session_sum += part
+        for window_start, window_end in windows:
+            lunch_overlap += _overlap(start, end, window_start, window_end)
+    lunch_cut = min(configured, lunch_overlap) if windows else 0
+
+    if counted:
+        elapsed = _clock_minutes(counted[0][0], counted[-1][1])
+    else:
+        elapsed = 0
+    gap = max(0, elapsed - session_sum)
+    punch_net = max(0, session_sum - lunch_cut)
+
+    closed_parts = [_clock_minutes(start, end) for start, end in intervals]
+    closed_overlap = 0
+    for start, end in intervals:
+        for window_start, window_end in windows:
+            closed_overlap += _overlap(start, end, window_start, window_end)
+    closed_cut = min(configured, closed_overlap) if windows else 0
+    closed_net = max(0, sum(closed_parts) - closed_cut)
+
+    for visit in visits or []:
+        if visit.returned_at is None or visit.returned_at <= visit.departed_at:
+            continue
+        credit = _minutes(visit.departed_at, visit.returned_at)
+        for start, end in counted:
+            credit -= _overlap(visit.departed_at, visit.returned_at, start, end)
+        punch_net += max(0, credit)
+
+    required = expected_net_minutes(shift_start, shift_end, break_start, break_end)
+    net = max(0, punch_net)
+    return TimeAccount(
+        elapsed_minutes=elapsed,
+        break_minutes=gap + lunch_cut,
+        net_minutes=net,
+        required_minutes=required,
+        shortfall_minutes=max(0, required - net),
+        excess_minutes=max(0, net - required),
+        session_parts=tuple(session_parts),
+        open_in=open_in if live_until is not None else (open_in if not intervals else open_in),
+        closed_net_minutes=closed_net,
+    )
+
+
+def _break_windows(
+    day: date,
+    shift_start: time,
+    shift_end: time,
+    break_start: time,
+    break_end: time,
+) -> list[tuple[datetime, datetime]]:
+    """Configured break clipped to this shift, including the morning after a night shift."""
+    if _break_length(break_start, break_end) <= 0:
+        return []
+    start_at, end_at = shift_bounds(day, shift_start, shift_end)
+    windows: list[tuple[datetime, datetime]] = []
+    for base in (day, day + timedelta(days=1)):
+        begin = datetime.combine(base, break_start)
+        finish = datetime.combine(base, break_end)
+        if break_end <= break_start:
+            finish += timedelta(days=1)
+        if _overlap(start_at, end_at, begin, finish) > 0:
+            windows.append((begin, finish))
+    return windows
+
+
+def _break_length(break_start: time, break_end: time) -> int:
+    if break_end == break_start:
+        return 0
+    begin = datetime.combine(date(2000, 1, 1), break_start)
+    finish = datetime.combine(date(2000, 1, 1), break_end)
+    if break_end <= break_start:
+        finish += timedelta(days=1)
+    return _minutes(begin, finish)
+
+
 def net_worked_minutes(
     punches: list[tuple[datetime, str]],
     day: date,
@@ -168,25 +300,40 @@ def net_worked_minutes(
     *,
     shift_start: time = OFFICE_START,
     shift_end: time = OFFICE_END,
+    break_start: time = LUNCH_START,
+    break_end: time = LUNCH_END,
 ) -> int:
-    """IN/OUT time, plus official visits, minus lunch that falls inside a punch interval."""
-    intervals = punch_intervals(punches)
-    lunch_start = datetime.combine(day, LUNCH_START)
-    lunch_end = datetime.combine(day, LUNCH_END)
-    window_start, window_end = shift_bounds(day, shift_start, shift_end)
-    lunch_in_shift = _overlap(window_start, window_end, lunch_start, lunch_end) > 0
-    worked = 0
-    for start, end in intervals:
-        lunch_cut = _overlap(start, end, lunch_start, lunch_end) if lunch_in_shift else 0
-        worked += _minutes(start, end) - lunch_cut
-    for visit in visits or []:
-        if visit.returned_at is None or visit.returned_at <= visit.departed_at:
-            continue
-        credit = _minutes(visit.departed_at, visit.returned_at)
-        for start, end in intervals:
-            credit -= _overlap(visit.departed_at, visit.returned_at, start, end)
-        worked += max(0, credit)
-    return max(0, worked)
+    """Closed IN/OUT time plus official visits, after one configured break deduction."""
+    return account_for_day(
+        punches,
+        day,
+        visits,
+        shift_start=shift_start,
+        shift_end=shift_end,
+        break_start=break_start,
+        break_end=break_end,
+        now=None,
+    ).net_minutes
+
+
+def classify_completed_day(
+    net_minutes: int,
+    *,
+    required_minutes: int,
+    half_cutoff_minutes: int,
+) -> str:
+    """Full day, half day, or absent from net hours after one break deduction.
+
+    A completed day needs both an IN and an OUT. Callers keep an incomplete pair
+    as Missing Punch and do not pass it here.
+    ``required_minutes`` is the shift length minus one configured break.
+    ``half_cutoff_minutes`` is half the gross shift (4h on an 8h shift).
+    """
+    if net_minutes >= required_minutes:
+        return "Present"
+    if net_minutes > half_cutoff_minutes:
+        return "Half Day"
+    return "Absent"
 
 
 def grace_days_before(

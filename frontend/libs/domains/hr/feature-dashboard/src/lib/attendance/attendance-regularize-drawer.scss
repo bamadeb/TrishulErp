@@ -30,6 +30,15 @@
 
 .drawer-root { position: fixed; top: 3.5rem; right: 0; bottom: 0; left: 0; z-index: 5; }
 .backdrop { position: absolute; inset: 0; border: 0; background: rgba(15, 23, 42, 0.28); }
+.progress {
+  height: 4px;
+  margin: -0.65rem -0.9rem 0.65rem;
+}
+.progress mat-progress-bar {
+  --mdc-linear-progress-active-indicator-color: #0754b8;
+  --mat-progress-bar-active-indicator-color: #0754b8;
+}
+
 .drawer {
   position: absolute;
   top: 0;

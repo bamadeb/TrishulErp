@@ -1,7 +1,8 @@
 """Comp Off credits earned by authorized work on a non-working day.
 
-Each credit expires 90 days after it is credited. Leave approval consumes the
-earliest-expiring remainder first. Holiday Pay is not part of this workflow.
+Expiry comes from the employee's leave-policy Comp-Off line (calendar months).
+Leave approval consumes the earliest-expiring remainder first. Holiday Pay is not
+part of this workflow.
 """
 
 from __future__ import annotations
@@ -27,13 +28,18 @@ from trishul_api.db.models import (
     Holiday,
     LeaveBalance,
     LeaveBalanceTransaction,
+    LeavePolicy,
+    LeavePolicyAssignment,
+    LeavePolicyLine,
     LeaveType,
     Notification,
 )
 from trishul_api.modules.hr.attendance.repository import off_weekdays
+from trishul_api.modules.hr.leave.calculation import add_calendar_months
 from trishul_api.modules.hr.leave.holiday_ops import applies_to_branch
 
-EXPIRY_DAYS = 90
+# Fallback when the employee has no Comp-Off policy line configured.
+_DEFAULT_EXPIRY_MONTHS = 3
 _ZERO = Decimal("0.0")
 _HALF = Decimal("0.5")
 _ONE = Decimal("1.0")
@@ -228,7 +234,7 @@ def certify_holiday_work(
         work_date=work_date,
         day_kind=row.day_kind,
         credited_on=credited_on,
-        expires_on=credited_on + timedelta(days=EXPIRY_DAYS),
+        expires_on=_expires_on(db, employee_id, credited_on),
         days=days,
         consumed_days=_ZERO,
         expired_days=_ZERO,
@@ -289,7 +295,7 @@ def _certify_balance_only(
     if prior is not None:
         raise AlreadyExists("Comp Off was already credited for this Holiday Work approval.")
     credited_on = _today()
-    expires_on = credited_on + timedelta(days=EXPIRY_DAYS)
+    expires_on = _expires_on(db, employee_id, credited_on)
     note = (
         f"Worked {work_date.strftime('%d %b %Y')} ({_kind_label(kind)}), "
         f"{hours} hours. Expires {expires_on.strftime('%d %b %Y')}."
@@ -420,7 +426,7 @@ def adjust(
             work_date=credited_on,
             day_kind="ADJUSTMENT",
             credited_on=credited_on,
-            expires_on=credited_on + timedelta(days=EXPIRY_DAYS),
+            expires_on=_expires_on(db, employee.id, credited_on),
             days=_q(days),
             consumed_days=_ZERO,
             expired_days=_ZERO,
@@ -439,6 +445,8 @@ def adjust(
 
 def expire_due(db: Session, *, employee_id: int | None, as_of: date) -> int:
     """Lapse unused Comp Off whose expiry date has been reached. Returns the number of credits lapsed."""
+    if not _ledger_tables_ready(db):
+        return 0
     stmt = select(CompOffCredit).where(
         CompOffCredit.is_active == True,  # noqa: E712
         CompOffCredit.status == "Open",
@@ -457,7 +465,10 @@ def expire_due(db: Session, *, employee_id: int | None, as_of: date) -> int:
         credit.expired_days = _q((credit.expired_days or _ZERO) + left)
         credit.status = "Expired"
         credit.updated_at = _now()
-        note = f"Unused Comp Off lapsed on {credit.expires_on.isoformat()}, 90 days after {credit.credited_on.isoformat()}."
+        note = (
+            f"Unused Comp Off lapsed on {credit.expires_on.isoformat()}, "
+            f"after the policy expiry from {credit.credited_on.isoformat()}."
+        )
         _ledger(db, credit, "Expiry", left, None, note, None)
         _balance_txn(db, credit, "Expiry", left, note, None, source_id=credit.id)
         lapsed.setdefault(credit.employee_id, []).append(credit)
@@ -820,7 +831,72 @@ def _expiry_from_remarks(remarks: str | None, earned_on: date) -> date:
                 return datetime.strptime(match.group(1), "%d %b %Y").date()
             except ValueError:
                 pass
-    return earned_on + timedelta(days=EXPIRY_DAYS)
+    return add_calendar_months(earned_on, _DEFAULT_EXPIRY_MONTHS)
+
+
+def _expires_on(db: Session, employee_id: int, credited_on: date) -> date:
+    """Expiry date from the employee's Comp-Off policy line (calendar months)."""
+    months = _comp_off_expiry_months(db, employee_id, credited_on)
+    return add_calendar_months(credited_on, months)
+
+
+def _comp_off_expiry_months(db: Session, employee_id: int, on: date) -> int:
+    """Read Comp-Off expiry months from the employee's effective policy line."""
+    try:
+        with db.begin_nested():
+            employee = db.get(Employee, employee_id)
+            if employee is None:
+                return _DEFAULT_EXPIRY_MONTHS
+            leave_type = db.scalars(select(LeaveType).where(LeaveType.code == "CO")).first()
+            if leave_type is None:
+                return _DEFAULT_EXPIRY_MONTHS
+            policies = list(
+                db.scalars(
+                    select(LeavePolicy).where(
+                        LeavePolicy.is_active == True,  # noqa: E712
+                        LeavePolicy.effective_from <= on,
+                        or_(LeavePolicy.effective_to.is_(None), LeavePolicy.effective_to >= on),
+                    )
+                ).all()
+            )
+            assigned = set(
+                db.scalars(
+                    select(LeavePolicyAssignment.leave_policy_id).where(
+                        LeavePolicyAssignment.employee_id == employee_id,
+                        LeavePolicyAssignment.is_active == True,  # noqa: E712
+                        LeavePolicyAssignment.effective_from <= on,
+                        or_(LeavePolicyAssignment.effective_to.is_(None), LeavePolicyAssignment.effective_to >= on),
+                    )
+                ).all()
+            )
+            branch_state = db.scalar(select(Branch.state_id).where(Branch.id == employee.branch_id))
+            ranked = [
+                row
+                for row in policies
+                if row.id in assigned
+                or (
+                    (row.employee_type is None or row.employee_type == employee.employee_type)
+                    and (row.department_id is None or row.department_id == employee.department_id)
+                    and (row.branch_id is None or row.branch_id == employee.branch_id)
+                    and (row.state_id is None or row.state_id == branch_state)
+                )
+            ]
+            if not ranked:
+                return _DEFAULT_EXPIRY_MONTHS
+            policy = max(ranked, key=lambda row: (row.effective_from, row.id))
+            line = db.scalar(
+                select(LeavePolicyLine).where(
+                    LeavePolicyLine.leave_policy_id == policy.id,
+                    LeavePolicyLine.leave_type_id == leave_type.id,
+                    LeavePolicyLine.is_active == True,  # noqa: E712
+                )
+            )
+            if line is None or line.compensatory_expiry_months is None:
+                return _DEFAULT_EXPIRY_MONTHS
+            return int(line.compensatory_expiry_months)
+    except DBAPIError:
+        # Unit tests / environments without leave_policy tables fall back to 3 months.
+        return _DEFAULT_EXPIRY_MONTHS
 
 
 def _lock_open(db: Session, employee_id: int, on: date) -> list[CompOffCredit]:
