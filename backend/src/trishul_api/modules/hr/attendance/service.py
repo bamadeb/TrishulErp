@@ -160,6 +160,10 @@ _STATUSES: list[AttendanceDisplayStatus] = [
 class AttendanceService:
     def __init__(self, db: Session) -> None:
         self._repo = AttendanceRepository(db)
+        # Per request (the service is built per request): shift assignments by date, and punches
+        # loaded up front for a list, so building many rows doesn't query once per row.
+        self._shift_days: dict[date, dict[int, Any]] = {}
+        self._punch_preload: dict[int, list[PunchSource]] | None = None
 
     def list_daily(self, query: DailyAttendanceQuery) -> DailyAttendancePageOut:
         import logging
@@ -737,10 +741,22 @@ class AttendanceService:
         else:
             rows_raw = self._repo.list_regularizations(start=start, end=end)
         titles = self._repo.designation_names([employee.id for _, employee, _ in rows_raw])
-        items = [
-            self._regularization_row(reg, employee, attendance, designation=titles.get(employee.id, "—"))
-            for reg, employee, attendance in rows_raw
-        ]
+        # One punch query for every row instead of one per row; each row still sees only its own day.
+        # (A row without its attendance day is shown for today, as _regularization_row does.)
+        days = [attendance.attendance_date if attendance is not None else date.today() for _, _, attendance in rows_raw]
+        if days:
+            first_dt, last_dt = self._attendance_bounds(min(days), max(days))
+            preload: dict[int, list[PunchSource]] = {employee.id: [] for _, employee, _ in rows_raw}
+            for punch in self._repo.punches_between(first_dt, last_dt, employee_ids=list(preload)):
+                preload.setdefault(punch.employee_id, []).append(punch)
+            self._punch_preload = preload
+        try:
+            items = [
+                self._regularization_row(reg, employee, attendance, designation=titles.get(employee.id, "—"))
+                for reg, employee, attendance in rows_raw
+            ]
+        finally:
+            self._punch_preload = None
 
         filter_options = RegularizationFilterOptionsOut(
             departments=sorted({r.department for r in items if r.department and r.department != "—"}),
@@ -1241,11 +1257,17 @@ class AttendanceService:
     def _punch_clock(self, employee_id: int, day: date) -> tuple[datetime | None, datetime | None]:
         """First IN and last OUT for the shift day, matching My Attendance."""
         shifts = self._cached_shifts()
-        assignment = self._repo.employee_shifts_for_date(day).get(employee_id)
+        assignment = self._assignments_on(day).get(employee_id)
         shift = self._effective_shift(resolve_shift(assignment, shifts))
         start_dt, end_dt = self._attendance_bounds(day, day)
+        preloaded = self._punch_preload.get(employee_id) if self._punch_preload is not None else None
+        loaded = (
+            [p for p in preloaded if start_dt <= p.punched_at <= end_dt]
+            if preloaded is not None
+            else self._repo.punches_between(start_dt, end_dt, employee_ids=[employee_id])
+        )
         punches = punches_for_shift_day(
-            self._repo.punches_between(start_dt, end_dt, employee_ids=[employee_id]),
+            loaded,
             day,
             shift.start_time,
             shift.end_time,
@@ -1271,8 +1293,14 @@ class AttendanceService:
 
     def _shift_for(self, employee_id: int, day: date) -> ShiftAssignment:
         shifts = self._cached_shifts()
-        assignment = self._repo.employee_shifts_for_date(day).get(employee_id)
+        assignment = self._assignments_on(day).get(employee_id)
         return self._effective_shift(resolve_shift(assignment, shifts))
+
+    def _assignments_on(self, day: date) -> dict[int, Any]:
+        """Shift assignments in force on a day, loaded once per day per request."""
+        if day not in self._shift_days:
+            self._shift_days[day] = self._repo.employee_shifts_for_date(day)
+        return self._shift_days[day]
 
     def _system_status(
         self,
