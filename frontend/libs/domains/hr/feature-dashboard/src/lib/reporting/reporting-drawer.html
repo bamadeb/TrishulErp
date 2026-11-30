@@ -1,0 +1,313 @@
+<div class="drawer-root">
+  <button type="button" class="backdrop" aria-label="Close" (click)="requestClose()"></button>
+  <aside class="drawer" [class.wide]="mode() === 'mapping'" role="dialog" [attr.aria-label]="title()">
+    <header class="drawer-head">
+      <h2>{{ title() }}</h2>
+      <button mat-icon-button type="button" aria-label="Close" (click)="requestClose()"><mat-icon>close</mat-icon></button>
+    </header>
+
+    <div class="drawer-body">
+      @if (error()) { <p class="form-error">{{ error() }}</p> }
+      @if (loading()) { <p class="muted">Loading…</p> }
+
+      @if (mode() !== 'team' && person(); as employee) {
+        <section class="who-card">
+          <span class="avatar">{{ initials(employee.name) }}</span>
+          <span>
+            <strong>{{ shown(employee.name) }}</strong>
+            <small>{{ employee.code }} · {{ employee.designation }} · {{ employee.department }}</small>
+          </span>
+          <em [class.off]="employee.status !== 'Active'">{{ employee.status }}</em>
+        </section>
+
+        @if (mode() === 'tree') {
+        <section class="block">
+          <h3><mat-icon>account_tree</mat-icon> Primary Reporting Manager</h3>
+          <div class="current">
+            <span>Current Reporting Manager</span>
+            @if (currentManager(); as manager) {
+              <strong>{{ shown(manager.name) }}</strong>
+              <small>{{ manager.code }} · {{ manager.designation }}</small>
+            } @else {
+              <strong class="bad">Not Assigned</strong>
+            }
+          </div>
+          @if (canManagePeople()) {
+            <div class="manager-field">
+            <label>Change Reporting Manager
+              <input
+                type="search"
+                placeholder="Search by name, employee ID or designation"
+                [value]="managerQuery()"
+                (focus)="managerOpen.set(true)"
+                (input)="onManagerQuery($any($event.target).value)"
+              />
+            </label>
+            @if (managerOpen()) {
+              <ul class="choices">
+                @for (row of managerChoices(); track row.id) {
+                  <li>
+                    <button type="button" [class.on]="managerId() === row.id" (mousedown)="$event.preventDefault()" (click)="pickManager(row.id)">
+                      {{ shown(row.name) }} · {{ row.code }} · {{ row.designation }}
+                    </button>
+                  </li>
+                } @empty {
+                  <li class="muted">No employees match.</li>
+                }
+              </ul>
+            }
+            </div>
+            @if (managerId() !== employee.managerId) {
+              <label>Effective date
+                <input type="date" [value]="effective()" (input)="effective.set($any($event.target).value)" />
+              </label>
+              <label>Reason
+                <textarea rows="2" [value]="remarks()" (input)="remarks.set($any($event.target).value)"></textarea>
+              </label>
+            }
+          }
+        </section>
+        }
+
+        @if (mode() === 'tree') {
+          <section class="block">
+            <h3><mat-icon>account_tree</mat-icon> Reporting hierarchy</h3>
+            <ol class="path">
+              @for (row of path(); track row.id) { <li>{{ shown(row.name) }} · {{ row.code }}</li> }
+              @if (!path().length) { <li>No manager above</li> }
+              <li class="self">{{ shown(employee.name) }}</li>
+            </ol>
+            <p class="muted">Direct reports: {{ reports().length }}</p>
+          </section>
+        } @else {
+          <div class="split">
+            <section class="block">
+              <h3><mat-icon>account_tree</mat-icon> Primary Reporting Manager</h3>
+              <div class="manager-card">
+                @if (currentManager(); as manager) {
+                  <span class="avatar sm">{{ initials(manager.name) }}</span>
+                  <span>
+                    <strong>{{ shown(manager.name) }}</strong>
+                    <small>{{ manager.code }} · {{ manager.designation }}</small>
+                  </span>
+                  <em [class.off]="manager.status !== 'Active'">{{ manager.status === 'Active' ? 'Assigned' : manager.status }}</em>
+                } @else {
+                  <strong class="bad">Not Assigned</strong>
+                }
+              </div>
+              @if (canManagePeople()) {
+                <div class="manager-field">
+                <label>Change Reporting Manager
+                  <span class="search-wrap">
+                    <mat-icon>search</mat-icon>
+                    <input
+                      type="search"
+                      placeholder="Search by name, employee ID or designation"
+                      [value]="managerQuery()"
+                      (focus)="managerOpen.set(true)"
+                      (input)="onManagerQuery($any($event.target).value)"
+                    />
+                  </span>
+                </label>
+                @if (managerOpen()) {
+                  <ul class="choices">
+                    @for (row of managerChoices(); track row.id) {
+                      <li>
+                        <button type="button" [class.on]="managerId() === row.id" (mousedown)="$event.preventDefault()" (click)="pickManager(row.id)">
+                          {{ shown(row.name) }} · {{ row.code }} · {{ row.designation }}
+                        </button>
+                      </li>
+                    } @empty {
+                      <li class="muted">No employees match.</li>
+                    }
+                  </ul>
+                }
+                </div>
+                @if (managerId() !== employee.managerId) {
+                  <label>Effective date
+                    <input type="date" [value]="effective()" (input)="effective.set($any($event.target).value)" />
+                  </label>
+                  <label>Reason
+                    <textarea rows="2" [value]="remarks()" (input)="remarks.set($any($event.target).value)"></textarea>
+                  </label>
+                }
+              }
+            </section>
+
+            <section class="block">
+              <h3><mat-icon>groups</mat-icon> Team Assignments</h3>
+              @if (!seats().length && !pendingTeam()) {
+                <div class="empty-team">
+                  <strong>No team assigned</strong>
+                  <p>This employee is not currently a member of any team.</p>
+                </div>
+              } @else {
+                <table class="team-table">
+                  <thead>
+                    <tr><th>Team</th><th>Department</th><th>Team Lead</th><th></th></tr>
+                  </thead>
+                  <tbody>
+                    @for (seat of seats(); track seat.id) {
+                      <tr>
+                        <td><span class="team-name"><mat-icon>groups</mat-icon> {{ seat.name }}</span></td>
+                        <td><span class="type">{{ seat.teamType }}</span></td>
+                        <td>
+                          @if (leadOf(seat); as lead) {
+                            {{ shown(lead.name) }}<small>{{ lead.code }}</small>
+                          } @else { {{ seat.teamLeadName }} }
+                        </td>
+                        <td class="menu-cell">
+                          @if (canManageTeam()) {
+                            <button type="button" class="kebab" aria-label="Team actions" [matMenuTriggerFor]="teamMenu">
+                              <mat-icon>more_vert</mat-icon>
+                            </button>
+                            <mat-menu #teamMenu="matMenu">
+                              <button mat-menu-item type="button" (click)="dropTeam(seat.id)">Remove</button>
+                            </mat-menu>
+                          }
+                        </td>
+                      </tr>
+                    }
+                    @if (pendingTeam(); as team) {
+                      <tr>
+                        <td><span class="team-name"><mat-icon>groups</mat-icon> {{ team.name }}</span></td>
+                        <td><span class="type">{{ team.teamType }}</span></td>
+                        <td>{{ shown(team.teamLeadName) }}<small>Will be assigned on save</small></td>
+                        <td></td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              }
+              @if (canManageTeam()) {
+                <button mat-stroked-button type="button" class="assign-team" (click)="assignOpen.set(!assignOpen())">
+                  <mat-icon>add</mat-icon> Assign Existing Team
+                </button>
+                @if (assignOpen()) {
+                  <label>Team
+                    <select [value]="addTeamId() ?? ''" (change)="addTeamId.set(+$any($event.target).value || null); stageTeam()">
+                      <option value="">Choose a team</option>
+                      @for (team of storeTeams(); track team.id) {
+                        @if (team.status === 'Active') { <option [value]="team.id">{{ team.name }} · {{ team.teamType }}</option> }
+                      }
+                    </select>
+                  </label>
+                }
+              }
+            </section>
+          </div>
+
+          <div class="split">
+            <section class="block">
+              <div class="block-head">
+                <h3><mat-icon>account_tree</mat-icon> Reporting Hierarchy</h3>
+                <div class="view-switch">
+                  <button type="button" [class.on]="hierarchyView() === 'chart'" (click)="hierarchyView.set('chart')">Hierarchy View</button>
+                  <button type="button" [class.on]="hierarchyView() === 'list'" (click)="hierarchyView.set('list')">List View</button>
+                </div>
+              </div>
+              @if (hierarchyView() === 'chart') {
+                <ol class="chain">
+                  @for (row of previewPath(); track row.id; let i = $index; let last = $last) {
+                    @if (i > 0) { <li class="join" aria-hidden="true"></li> }
+                    <li [class.direct]="last">
+                      <span class="avatar sm">{{ initials(row.name) }}</span>
+                      <span>
+                        <strong>{{ shown(row.name) }}</strong>
+                        <small>{{ row.code }} · L{{ i + 1 }}</small>
+                      </span>
+                      @if (last) { <em class="tag">Direct Manager</em> }
+                    </li>
+                  }
+                  @if (previewPath().length) { <li class="join" aria-hidden="true"></li> }
+                  <li class="you">
+                    <span class="avatar sm">{{ initials(employee.name) }}</span>
+                    <span>
+                      <strong>{{ shown(employee.name) }}</strong>
+                      <small>{{ employee.code }} · Employee</small>
+                    </span>
+                    <em class="tag you-tag">You</em>
+                  </li>
+                </ol>
+              } @else {
+                <ol class="path">
+                  @for (row of previewPath(); track row.id; let i = $index) {
+                    <li>{{ shown(row.name) }} · {{ row.code }} · L{{ i + 1 }}</li>
+                  }
+                  <li class="self">{{ shown(employee.name) }} · {{ employee.code }}</li>
+                </ol>
+              }
+            </section>
+
+            <section class="block about">
+              <h3><mat-icon>info</mat-icon> About Reporting Hierarchy</h3>
+              <ul>
+                @for (line of aboutLines(); track line) { <li>{{ line }}</li> }
+              </ul>
+              <div class="counts">
+                <div><mat-icon>groups</mat-icon><span>Direct Reports</span><strong>{{ reports().length }}</strong></div>
+                <div><mat-icon>account_tree</mat-icon><span>Total Reports (including subordinates)</span><strong>{{ totalReports() }}</strong></div>
+              </div>
+            </section>
+          </div>
+        }
+      }
+
+      @if (mode() === 'team' && team(); as row) {
+        <section class="who-card">
+          <span class="avatar"><mat-icon>groups</mat-icon></span>
+          <span>
+            <strong>{{ row.name }}</strong>
+            <small>{{ row.teamType }} · {{ row.location }}</small>
+          </span>
+          <em [class.off]="row.status !== 'Active'">{{ row.status }}</em>
+        </section>
+        <section class="block">
+          <h3>Team lead</h3>
+          @if (canManageTeam()) {
+            <label>Team lead
+              <select [value]="leadId() ?? ''" (change)="leadId.set(+$any($event.target).value)">
+                @for (person of storePeople(); track person.id) {
+                  @if (person.status === 'Active') { <option [value]="person.id">{{ shown(person.name) }} · {{ person.code }}</option> }
+                }
+              </select>
+            </label>
+          } @else {
+            <p>{{ leadName(leadId()) }}</p>
+          }
+        </section>
+        <section class="block">
+          <h3>Members</h3>
+          <ul class="teams">
+            @for (id of memberIds(); track id) {
+              <li>
+                <span><strong>{{ leadName(id) }}</strong></span>
+                @if (canManageTeam()) { <button type="button" (click)="dropMember(id)">Remove</button> }
+              </li>
+            } @empty { <li><span>No members besides the team lead.</span></li> }
+          </ul>
+          @if (canManageTeam()) {
+            <label>Add member
+              <select (change)="addMemberFrom($event)">
+                <option value="">Choose an employee</option>
+                @for (person of memberChoices(); track person.id) {
+                  <option [value]="person.id">{{ shown(person.name) }} · {{ person.code }}</option>
+                }
+              </select>
+            </label>
+          }
+        </section>
+      }
+    </div>
+
+    <footer class="drawer-actions">
+      <button mat-button type="button" (click)="requestClose()">Cancel</button>
+      @if ((mode() === 'team' && canManageTeam()) || (mode() !== 'team' && (canManagePeople() || canManageTeam()))) {
+        <button mat-flat-button color="primary" type="button" [disabled]="saving() || !dirty()" (click)="save()">
+          <mat-icon>check</mat-icon>
+          {{ saving() ? 'Saving…' : saveLabel() }}
+        </button>
+      }
+    </footer>
+  </aside>
+</div>

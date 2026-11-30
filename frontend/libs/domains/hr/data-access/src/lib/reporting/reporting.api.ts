@@ -109,11 +109,18 @@ export class ReportingApi {
 
   /** Replaces the team's member list. The lead is not a member. */
   setTeamMembers(teamId: number, rowVersion: string, memberIds: number[]): Observable<ReportingTeamRecord> {
-    return this.http.patch<ReportingTeamRecord>(
-      `${this.config.rootUrl}/core/teams/${teamId}`,
-      { memberEmployeeIds: memberIds },
-      { context: withoutErrorToast(withRowVersion(rowVersion)) },
-    );
+    return this.updateTeam(teamId, rowVersion, { memberEmployeeIds: memberIds });
+  }
+
+  /** Updates the lead and/or the full member list through the existing teams API. */
+  updateTeam(
+    teamId: number,
+    rowVersion: string,
+    body: { memberEmployeeIds?: number[]; teamLeadEmployeeId?: number },
+  ): Observable<ReportingTeamRecord> {
+    return this.http.patch<ReportingTeamRecord>(`${this.config.rootUrl}/core/teams/${teamId}`, body, {
+      context: withoutErrorToast(withRowVersion(rowVersion)),
+    });
   }
 
   /** Clears the live manager and keeps the closed assignment in history. */

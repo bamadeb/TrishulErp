@@ -1,14 +1,11 @@
 import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
-import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, NgZone, OnDestroy, computed, effect, inject, signal, viewChild } from '@angular/core';
-import { MatButton, MatIconButton } from '@angular/material/button';
-import { RouterLink } from '@angular/router';
-import { HasPermission } from '@trishul/core-auth';
+import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, NgZone, OnDestroy, computed, effect, inject, output, signal, viewChild } from '@angular/core';
+import { MatIconButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatIcon } from '@angular/material/icon';
 import { ReportingApi, ReportingPerson, ReportingTeam } from '@trishul/hr-data-access';
 import { ReportingAssignDialog } from './reporting-assign.dialog';
-import { ReportingDetail } from './reporting-detail';
 import { ReportingRemoveDialog } from './reporting-remove.dialog';
 import { ReportingDemoStore, WIDE_SPAN, laterThanToday } from './reporting.store';
 
@@ -52,18 +49,16 @@ interface TreeCriteria {
   imports: [
     DecimalPipe,
     NgTemplateOutlet,
-    RouterLink,
-    HasPermission,
-    MatButton,
     MatIconButton,
     MatIcon,
-    ReportingDetail,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './reporting-tree.html',
   styleUrl: './reporting-tree.scss',
 })
 export class ReportingTree implements AfterViewInit, OnDestroy {
+  readonly inspectPerson = output<number>();
+  readonly inspectTeam = output<number>();
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly zone = inject(NgZone);
   private readonly dialog = inject(MatDialog);
@@ -272,6 +267,7 @@ export class ReportingTree implements AfterViewInit, OnDestroy {
       });
     }
     queueMicrotask(() => this.focusCard(id));
+    this.inspectPerson.emit(id);
   }
 
   protected closePanel(): void {
@@ -332,7 +328,8 @@ export class ReportingTree implements AfterViewInit, OnDestroy {
 
   protected pickTeam(team: ReportingTeam): void {
     this.selectedId.set(null);
-    this.selectedTeam.set(this.selectedTeam()?.id === team.id ? null : team);
+    this.selectedTeam.set(team);
+    this.inspectTeam.emit(team.id);
   }
 
   protected closeTeam(): void {

@@ -2,21 +2,39 @@
   title="Reporting Structure"
   subtitle="Employee reporting lines and the teams those people belong to."
 >
-  @if (tab() === 'mapping') {
-    <button mat-stroked-button type="button" (click)="assignBulk()">
-      <mat-icon>group_add</mat-icon>
-      Bulk Assign
-    </button>
-    <button mat-flat-button color="primary" type="button" (click)="assignOne()">
-      <mat-icon>person_add</mat-icon>
-      Assign Manager
-    </button>
-  }
-  <a mat-flat-button color="primary" routerLink="/admin/teams/new" *trishulHasPermission="'core.team.manage'">
+  <a mat-flat-button class="add-map" routerLink="/admin/teams/new" *trishulHasPermission="'core.team.manage'">
     <mat-icon>add</mat-icon>
     Add Team
   </a>
 </trishul-page-header>
+
+<section class="cards" aria-label="Assignment health">
+  @for (card of healthCards(); track card.id) {
+    <button
+      type="button"
+      class="stat"
+      [class.selected]="health() === card.id"
+      [attr.data-tone]="card.tone"
+      [attr.aria-pressed]="health() === card.id"
+      (click)="selectHealth(card.id)"
+    >
+      <span class="stat-icon"><mat-icon>{{ card.icon }}</mat-icon></span>
+      <span class="stat-copy">
+        <strong>{{ cardCount(card.count) }}</strong>
+        <span class="stat-label">{{ card.label }}</span>
+      </span>
+      <mat-icon class="chevron">chevron_right</mat-icon>
+    </button>
+  }
+</section>
+@if (loadError()) {
+  <p class="health-error">{{ loadError() }}</p>
+} @else if (health() !== 'all') {
+  <p class="health-banner">
+    <span>{{ healthLabel() }} · {{ resultCount() }}</span>
+    <button type="button" (click)="clearHealth()">Clear Filter</button>
+  </p>
+}
 
 <section class="table-card">
   <div class="toolbar">
@@ -33,7 +51,7 @@
     </div>
     <span class="spacer"></span>
     @if (tab() === 'mapping') {
-    <button mat-button type="button" (click)="exportRows()">
+    <button mat-button type="button" class="linkish" (click)="exportRows()">
       <mat-icon>download</mat-icon>
       Export
     </button>
@@ -41,14 +59,14 @@
   </div>
 
   @if (tab() === 'tree') {
-    <trishul-reporting-tree />
+    <trishul-reporting-tree (inspectPerson)="openDrawer('mapping', $event, null)" (inspectTeam)="openDrawer('team', null, $event)" />
   } @else if (tab() === 'teams') {
     <div class="table-scroll">
       <table>
         <thead>
           <tr>
             <th>Team</th>
-            <th>Type</th>
+            <th>Department</th>
             <th>Team lead</th>
             <th>Location</th>
             <th>Members</th>
@@ -57,18 +75,18 @@
           </tr>
         </thead>
         <tbody>
-          @for (team of teamRows(); track team.id) {
-            <tr>
+          @for (team of visibleTeams(); track team.id) {
+            <tr class="clickable" (click)="openDrawer('team', null, team.id)">
               <td class="name">{{ team.name }}</td>
               <td>{{ team.teamType }}</td>
               <td>{{ team.teamLeadName }}</td>
               <td>{{ team.location }}</td>
               <td>{{ team.memberCount }}</td>
               <td><trishul-status-badge [status]="team.status" [severities]="severities" /></td>
-              <td><a [routerLink]="['/admin/teams', team.id]">Edit team</a></td>
+              <td><button type="button" class="text-link" (click)="openDrawer('team', null, team.id)">View</button></td>
             </tr>
           } @empty {
-            <tr><td class="empty" colspan="7">No teams yet. Add a team to show it here and in Team Hierarchy.</td></tr>
+            <tr><td class="empty" colspan="7">{{ health() === 'lead' ? 'No teams are missing an active team lead.' : 'No teams yet. Add a team to show it here and in Team Hierarchy.' }}</td></tr>
           }
         </tbody>
       </table>
@@ -118,7 +136,19 @@
         <mat-option value="Inactive">Inactive</mat-option>
       </mat-select>
     </mat-form-field>
-    <button mat-button type="button" class="clear" (click)="clearFilters()">Clear</button>
+    <button mat-button type="button" class="linkish" (click)="clearFilters()">Clear</button>
+    <button mat-button type="button" class="linkish" (click)="exportRows()">
+      <mat-icon>download</mat-icon>
+      Export
+    </button>
+    <button mat-stroked-button type="button" class="bulk" (click)="assignBulk()">
+      <mat-icon>groups</mat-icon>
+      Bulk Update
+    </button>
+    <button mat-flat-button type="button" class="add-map" (click)="assignOne()">
+      <mat-icon>add</mat-icon>
+      Add Mapping
+    </button>
   </form>
 
   <div class="table-scroll">
@@ -146,9 +176,9 @@
           <tr><td class="empty" colspan="10">Loading employees…</td></tr>
         }
         @for (row of pagedRows(); track row.id) {
-          <tr>
+          <tr class="clickable" (click)="openDrawer('mapping', row.id, null)">
             @if (tab() === 'mapping') {
-              <td class="check">
+              <td class="check" (click)="$event.stopPropagation()">
                 <mat-checkbox [checked]="isSelected(row.id)" (change)="toggle(row.id, $event.checked)" [attr.aria-label]="'Select ' + row.name" />
               </td>
             }
@@ -156,19 +186,27 @@
             <td class="name">{{ row.name }}</td>
             <td>{{ row.designation }}</td>
             <td>{{ row.department }}</td>
-            <td [class.muted]="!managerOf(row.managerId)">
+            <td>
               @if (managerOf(row.managerId); as manager) {
-                <span class="who">{{ manager.name }}</span>
-                <small>{{ manager.code }}</small>
-              } @else { Unassigned }
+                @if (manager.status === 'Active') {
+                  <span class="who">{{ manager.name }}</span>
+                  <small>{{ manager.code }}</small>
+                } @else {
+                  <span class="pill bad"><mat-icon>warning</mat-icon> Not Assigned</span>
+                }
+              } @else {
+                <span class="pill bad"><mat-icon>warning</mat-icon> Not Assigned</span>
+              }
             </td>
             <td>
-              @if (teamSeats(row.id).length) {
-                @for (seat of teamSeats(row.id); track seat.teamId) {
-                  <span class="team">{{ seat.name }}</span>
-                  @if (seat.lead) { <em class="lead">Team Lead</em> }
-                }
-              } @else { <span class="muted">Unassigned</span> }
+              @if (teamSeats(row.id).length > 1) {
+                <span class="teams-more"><mat-icon>groups</mat-icon> {{ teamSeats(row.id).length }} Teams · View</span>
+              } @else if (teamSeats(row.id).length === 1) {
+                <span class="team">{{ teamSeats(row.id)[0].name }}</span>
+                @if (teamSeats(row.id)[0].lead) { <em class="lead">Team Lead</em> }
+              } @else {
+                <span class="pill bad"><mat-icon>warning</mat-icon> Unassigned</span>
+              }
             </td>
             <td><span class="level" [class.bad]="reportingLevel(row) === 'Invalid'">{{ reportingLevel(row) }}</span></td>
             <td><trishul-status-badge [status]="row.status" [severities]="severities" /></td>
@@ -220,3 +258,12 @@
   }
   }
 </section>
+@if (drawer(); as panel) {
+  <trishul-reporting-drawer
+    [mode]="panel.mode"
+    [personId]="panel.personId"
+    [teamId]="panel.teamId"
+    (closed)="closeDrawer()"
+    (saved)="onDrawerSaved()"
+  />
+}
