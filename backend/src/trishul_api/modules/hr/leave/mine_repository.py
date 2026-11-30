@@ -124,15 +124,22 @@ class LeaveMineRepository:
         start, end = _year_bounds(financial_year)
         latest = self._latest_balances(employee.id, financial_year)
         pending = self._pending_days(employee.id, start, end)
-        types = self._db.execute(
-            select(LeaveType).where(LeaveType.is_active == True).order_by(LeaveType.code)  # noqa: E712
-        ).scalars().all()
+        # Apply Leave must only offer types on the employee's effective policy.
+        # Inactive / legacy types and orphan balance rows are excluded.
         rules = self._configured_lines(employee)
+        type_ids = list(rules.keys())
+        types = (
+            self._db.execute(
+                select(LeaveType)
+                .where(LeaveType.id.in_(type_ids), LeaveType.is_active == True)  # noqa: E712
+                .order_by(LeaveType.code)
+            ).scalars().all()
+            if type_ids
+            else []
+        )
         items = []
         for leave_type in types:
             row = latest.get(leave_type.id)
-            if row is None and leave_type.id not in rules:
-                continue
             rule = rules.get(leave_type.id)
             credited = row.accrued if row else _ZERO
             availed = row.availed if row else _ZERO

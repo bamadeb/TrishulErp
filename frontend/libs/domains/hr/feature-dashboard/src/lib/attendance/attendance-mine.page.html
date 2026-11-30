@@ -100,11 +100,18 @@
               <td>{{ row.date }}</td>
               <td>
                 <span class="status-cell">
-                  <mat-icon>{{ statusIcon(attendanceStatusLabel(row)) }}</mat-icon>
-                  @if (attendanceStatusLabel(row) === '—') {
-                    <span class="muted">—</span>
-                  } @else {
-                    <trishul-status-badge [status]="attendanceStatusLabel(row)" [severities]="severities" />
+                  <span class="status-main">
+                    <mat-icon aria-hidden="true">{{ statusIcon(attendanceStatusLabel(row)) }}</mat-icon>
+                    @if (attendanceStatusLabel(row) === '—') {
+                      <span class="muted">—</span>
+                    } @else {
+                      <trishul-status-badge [status]="attendanceStatusLabel(row)" [severities]="severities" />
+                    }
+                  </span>
+                  @if (row.status === 'On Leave' && row.leaveTypeCode) {
+                    <small class="leave-sub">({{ row.leaveTypeCode }} - Approved)</small>
+                  } @else if (row.pendingLeaveTypeCode) {
+                    <small class="leave-sub pending">({{ row.pendingLeaveTypeCode }} - Pending)</small>
                   }
                 </span>
               </td>
@@ -168,13 +175,19 @@
               </td>
               <td>
                 @if (requestStatus(row); as reqStatus) {
-                  <trishul-status-badge [status]="reqStatus" [severities]="severities" />
+                  <button
+                    type="button"
+                    class="action view"
+                    (click)="$event.stopPropagation(); openRequestDetails(row)"
+                  >
+                    {{ viewLabel(reqStatus) }}
+                  </button>
                 } @else {
                   @switch (dayAction(row)) {
                     @case ('request') {
                       <button type="button" class="action request" (click)="$event.stopPropagation(); openRegularize(row)">
                         <mat-icon>edit_calendar</mat-icon>
-                        Request
+                        Request Regularization
                       </button>
                     }
                     @case ('compOff') {
@@ -183,12 +196,38 @@
                         Request Comp Off
                       </button>
                     }
+                    @case ('againstLeave') {
+                      <button
+                        type="button"
+                        class="action against-leave"
+                        title="Request Attendance Against Leave"
+                        (click)="$event.stopPropagation(); openAgainstLeave(row)"
+                      >
+                        <mat-icon aria-hidden="true">event_available</mat-icon>
+                        <span>Against Leave</span>
+                      </button>
+                    }
+                    @case ('againstLeaveDisabled') {
+                      <button
+                        type="button"
+                        class="action against-leave"
+                        disabled
+                        title="Valid IN punch required"
+                      >
+                        <mat-icon aria-hidden="true">event_busy</mat-icon>
+                        <span>Against Leave</span>
+                      </button>
+                    }
+                    @case ('regularized') {
+                      <trishul-status-badge status="Regularized" [severities]="severities" />
+                    }
                     @case ('unavailable') {
                       <span class="action muted"><mat-icon>block</mat-icon> Not Available</span>
                     }
                     @case ('resolved') {
                       <trishul-status-badge status="Resolved" [severities]="severities" />
                     }
+                    @case ('none') {}
                     @default {
                       <span class="action muted"><mat-icon>remove_circle_outline</mat-icon> Not Applicable</span>
                     }
@@ -214,9 +253,10 @@
   <trishul-attendance-daily-drawer
     [row]="detailAttendance()!"
     [selectedDate]="detailDate()"
-    [request]="null"
+    [request]="detailRequest()"
     [showRequestForm]="false"
     (closed)="detailDay.set(null)"
+    (resubmit)="requestAgain()"
   />
 }
 </div>
@@ -259,7 +299,19 @@
   <trishul-attendance-regularize-drawer
     [initialDate]="drawerDate()"
     [mode]="drawerMode()"
+    [monthSeed]="regularizeSeed()"
     (closed)="closeDrawer()"
     (submitted)="onRegularized()"
+  />
+}
+
+@if (againstLeaveDay(); as againstDay) {
+  <trishul-attendance-against-leave-drawer
+    [day]="againstDay"
+    [employeeId]="employeeId()"
+    [employeeCode]="employeeCode()"
+    [employeeName]="employeeName()"
+    (closed)="closeAgainstLeave()"
+    (submitted)="onAgainstLeaveSubmitted()"
   />
 }

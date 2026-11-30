@@ -1,9 +1,10 @@
 """Configure TTPL Leave Policy on TrishulDev only.
 
-Idempotent: upserts AL/CL/CO types and settings, TTPL policy + lines, national holidays,
-and EMP0015 confirmation / assignment / balances. Never deletes leave_request,
-leave_balance_transaction, or audit history. Obsolete types and policies are deactivated
-(is_active=0) only. Credits/adjustments use source_type ``ttpl.leave.config``.
+Idempotent: upserts AL/CL/CO types and settings, TTPL policy + lines, and national holidays.
+Then assigns the TTPL policy and initialises leave accounts for every eligible employee
+currently in core.employee (joining/confirmation/status driven — no hardcoded ids or counts).
+Never deletes leave_request, leave_balance_transaction, or audit history. Obsolete types
+and policies are deactivated (is_active=0) only.
 
     uv run --no-sync python scripts/configure_ttpl_leave_policy.py
 """
@@ -83,19 +84,21 @@ def _require_dev(db: Session) -> None:
 
 
 def _configure(db: Session) -> dict[str, Any]:
+    from trishul_api.modules.hr.leave.employee_leave_init import sync_all_eligible_employees
+
     types = _ensure_leave_types(db)
     _deactivate_obsolete_types(db)
     policy = _ensure_policy(db)
     _deactivate_other_policies(db, policy.id)
     lines = _ensure_policy_lines(db, policy, types)
     holiday_counts = _ensure_holidays(db)
-    jyoti = _configure_jyoti(db, policy, types)
+    employee_sync = sync_all_eligible_employees(db)
     return {
         "types": types,
         "policy": policy,
         "lines": lines,
         "holiday_counts": holiday_counts,
-        "jyoti": jyoti,
+        "employee_sync": employee_sync,
     }
 
 
@@ -198,7 +201,7 @@ def _ensure_policy(db: Session) -> LeavePolicy:
         row = LeavePolicy(
             name=POLICY_NAME,
             employee_type="Permanent",
-            year_basis="CALENDAR",
+            year_basis="FINANCIAL",
             assignment_mode="AUTOMATIC",
             applies_during_probation=False,
             negative_balance_allowed=False,
@@ -211,7 +214,7 @@ def _ensure_policy(db: Session) -> LeavePolicy:
         print(f"policy created {POLICY_NAME}", flush=True)
     else:
         row.employee_type = "Permanent"
-        row.year_basis = "CALENDAR"
+        row.year_basis = "FINANCIAL"
         row.assignment_mode = "AUTOMATIC"
         row.applies_during_probation = False
         row.negative_balance_allowed = False
@@ -243,7 +246,9 @@ def _ensure_policy_lines(
             "calculation_method": "FIXED",
             "benefit_class": "COMPANY",
             "carry_forward": True,
+            "carry_forward_max": Decimal("15.0"),
             "max_accumulation": Decimal("30.0"),
+            "pro_rata": False,
             "encashment_eligible": False,
             "exclude_boundary_holidays": False,
             "max_backdate_days": 0,
@@ -257,7 +262,9 @@ def _ensure_policy_lines(
             "calculation_method": "FIXED",
             "benefit_class": "COMPANY",
             "carry_forward": False,
+            "carry_forward_max": None,
             "max_accumulation": None,
+            "pro_rata": True,
             "encashment_eligible": False,
             "exclude_boundary_holidays": True,
             "max_backdate_days": 1,
@@ -271,7 +278,9 @@ def _ensure_policy_lines(
             "calculation_method": "FIXED",
             "benefit_class": "COMPANY",
             "carry_forward": False,
+            "carry_forward_max": None,
             "max_accumulation": None,
+            "pro_rata": False,
             "encashment_eligible": False,
             "exclude_boundary_holidays": False,
             "max_backdate_days": 0,
@@ -303,7 +312,9 @@ def _ensure_policy_lines(
                 annual_entitlement=spec["annual_entitlement"],
                 accrual_frequency=spec["accrual_frequency"],
                 carry_forward=spec["carry_forward"],
+                carry_forward_max=spec["carry_forward_max"],
                 max_accumulation=spec["max_accumulation"],
+                pro_rata=spec["pro_rata"],
                 encashment_eligible=spec["encashment_eligible"],
                 calculation_method=spec["calculation_method"],
                 benefit_class=spec["benefit_class"],
@@ -322,7 +333,9 @@ def _ensure_policy_lines(
             line.annual_entitlement = spec["annual_entitlement"]
             line.accrual_frequency = spec["accrual_frequency"]
             line.carry_forward = spec["carry_forward"]
+            line.carry_forward_max = spec["carry_forward_max"]
             line.max_accumulation = spec["max_accumulation"]
+            line.pro_rata = spec["pro_rata"]
             line.encashment_eligible = spec["encashment_eligible"]
             line.calculation_method = spec["calculation_method"]
             line.benefit_class = spec["benefit_class"]
@@ -891,8 +904,9 @@ def _print_report(db: Session, report: dict[str, Any]) -> None:
     lines = db.execute(
         text(
             """
-            SELECT t.code, l.annual_entitlement, l.accrual_frequency, l.carry_forward, l.max_accumulation,
-                   l.calculation_method, l.benefit_class, l.compensatory_basis, l.compensatory_expiry_months,
+            SELECT t.code, l.annual_entitlement, l.accrual_frequency, l.carry_forward, l.carry_forward_max,
+                   l.max_accumulation, l.pro_rata, l.encashment_eligible, l.calculation_method,
+                   l.benefit_class, l.compensatory_basis, l.compensatory_expiry_months,
                    l.exclude_boundary_holidays, l.max_backdate_days, l.backdate_requires_authorization,
                    l.is_active
             FROM hr.leave_policy_line l
@@ -910,15 +924,32 @@ def _print_report(db: Session, report: dict[str, Any]) -> None:
     print("--- active holiday counts (2026+) ---", flush=True)
     print(" ", report["holiday_counts"], flush=True)
 
-    jyoti = report["jyoti"]
-    print("--- EMP0015 Jyoti ---", flush=True)
-    print(" ", jyoti["profile"], flush=True)
-    print("  confirmation", jyoti["confirmed"], flush=True)
-    print("  assignment", jyoti["assignment"], flush=True)
-    print("  balances", jyoti["balances"], flush=True)
-    print("--- assumptions ---", flush=True)
-    for item in jyoti["assumptions"]:
-        print(" ", item, flush=True)
+    sync = report.get("employee_sync") or {}
+    print("--- employees (core.employee) ---", flush=True)
+    print(
+        f"  total_active={sync.get('employee_total')} synced={sync.get('synced')} skipped={sync.get('skipped')}",
+        flush=True,
+    )
+    for row in sync.get("results") or []:
+        print(" ", row, flush=True)
+
+    print("--- assignment / balance counts ---", flush=True)
+    print(
+        " ",
+        db.execute(
+            text(
+                """
+                SELECT
+                  (SELECT COUNT(*) FROM core.employee WHERE is_active = 1 AND status = N'Active') AS employees,
+                  (SELECT COUNT(*) FROM hr.leave_policy_assignment WHERE is_active = 1) AS assignments,
+                  (SELECT COUNT(*) FROM hr.leave_balance b
+                     JOIN hr.leave_type t ON t.id = b.leave_type_id
+                    WHERE b.is_active = 1 AND t.code IN (N'AL', N'CL', N'CO')) AS active_al_cl_co_balances
+                """
+            )
+        ).one(),
+        flush=True,
+    )
     print("done", flush=True)
 
 

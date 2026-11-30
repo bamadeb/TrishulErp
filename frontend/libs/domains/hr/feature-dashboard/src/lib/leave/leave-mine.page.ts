@@ -73,16 +73,16 @@ export class LeaveMinePage {
     Expiring: 'warn',
     Expired: 'danger',
   };
-  protected readonly years = [2026, 2025];
-  protected readonly year = signal(2026);
+  protected readonly years = yearChoices();
+  protected readonly year = signal(currentFinancialYear());
   protected readonly tab = signal(0);
   protected readonly kpi = signal<Kpi>('');
   protected readonly focusUpcoming = signal(false);
   protected readonly type = signal('');
   protected readonly status = signal<MineLeaveStatus | ''>('');
   protected readonly search = signal('');
-  protected readonly periodFrom = signal<Date | null>(new Date(2026, 3, 1));
-  protected readonly periodTo = signal<Date | null>(new Date(2027, 2, 31));
+  protected readonly periodFrom = signal<Date | null>(fyStart(currentFinancialYear()));
+  protected readonly periodTo = signal<Date | null>(fyEnd(currentFinancialYear()));
   protected readonly page = signal(0);
   protected readonly pageSize = signal(5);
   protected readonly calendar = signal(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
@@ -459,6 +459,27 @@ function mapCompOff(row: MineCompOff): CompOffView {
       status: line.status,
     })),
   };
+}
+
+function currentFinancialYear(): number {
+  const now = new Date();
+  return now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
+}
+
+function yearChoices(): { id: number; label: string }[] {
+  const start = currentFinancialYear();
+  return [0, 1].map((offset) => {
+    const year = start - offset;
+    return { id: year, label: `FY ${year} – ${year + 1}` };
+  });
+}
+
+function fyStart(year: number): Date {
+  return new Date(year, 3, 1);
+}
+
+function fyEnd(year: number): Date {
+  return new Date(year + 1, 2, 31);
 }
 
 function problemDetail(error: unknown, fallback: string): string {

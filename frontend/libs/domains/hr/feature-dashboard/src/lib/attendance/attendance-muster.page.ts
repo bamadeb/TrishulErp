@@ -319,6 +319,8 @@ export class AttendanceMusterPage implements OnInit {
         return 'mark present';
       case 'L':
         return 'mark late';
+      case 'HD':
+        return 'mark late';
       case 'A':
         return 'mark absent';
       case 'PL':

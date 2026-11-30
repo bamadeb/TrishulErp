@@ -669,7 +669,7 @@ function dayStyle(code: string, reg?: RegularizationRow['status']): number | und
   if (reg === 'Approved') return STYLE.regularized;
   if (reg === 'Rejected') return STYLE.ignored;
   if (code === 'A') return STYLE.deduction;
-  if (code === 'L') return STYLE.grace;
+  if (code === 'L' || code === 'HD') return STYLE.grace;
   if (code === 'OFF' || code === 'H') return STYLE.off;
   return undefined;
 }

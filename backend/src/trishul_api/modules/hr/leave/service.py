@@ -163,8 +163,13 @@ class LeaveService:
         if data.state_id is not None and not self._repo.state_exists(data.state_id):
             raise NotFound("State")
         for line in data.lines:
-            if self._repo.leave_type(line.leave_type_id) is None:
+            leave_type = self._repo.leave_type(line.leave_type_id)
+            if leave_type is None:
                 raise NotFound("Leave type")
+            if not leave_type.is_active:
+                raise AlreadyExists(
+                    f"Leave type '{leave_type.code}' is inactive. Activate it before adding it to a policy."
+                )
 
     def _save_lines(self, policy_id: int, actor: CurrentUser, data: LeavePolicyWrite) -> None:
         existing = {leave_type.id: line for line, leave_type in self._repo.lines(policy_id, active_only=False)}
@@ -182,9 +187,11 @@ class LeaveService:
                         annual_entitlement=line.annual_entitlement,
                         accrual_frequency=line.accrual_frequency,
                         carry_forward=line.carry_forward,
+                        carry_forward_max=line.carry_forward_max,
                         max_accumulation=line.max_accumulation,
                         encashment_eligible=line.encashment_eligible,
                         calculation_method=line.calculation_method,
+                        pro_rata=line.pro_rata,
                         credit_days=line.credit_days,
                         qualifying_days_per_credit=line.qualifying_days_per_credit,
                         minimum_qualifying_days=line.minimum_qualifying_days,
@@ -205,9 +212,11 @@ class LeaveService:
             stored.annual_entitlement = line.annual_entitlement
             stored.accrual_frequency = line.accrual_frequency
             stored.carry_forward = line.carry_forward
+            stored.carry_forward_max = line.carry_forward_max
             stored.max_accumulation = line.max_accumulation
             stored.encashment_eligible = line.encashment_eligible
             stored.calculation_method = line.calculation_method
+            stored.pro_rata = line.pro_rata
             stored.credit_days = line.credit_days
             stored.qualifying_days_per_credit = line.qualifying_days_per_credit
             stored.minimum_qualifying_days = line.minimum_qualifying_days
@@ -234,9 +243,11 @@ class LeaveService:
                 annual_entitlement=line.annual_entitlement,
                 accrual_frequency=line.accrual_frequency,  # type: ignore[arg-type]
                 carry_forward=line.carry_forward,
+                carry_forward_max=line.carry_forward_max,
                 max_accumulation=line.max_accumulation,
                 encashment_eligible=line.encashment_eligible,
                 calculation_method=line.calculation_method,  # type: ignore[arg-type]
+                pro_rata=bool(getattr(line, "pro_rata", True)),
                 credit_days=line.credit_days,
                 qualifying_days_per_credit=line.qualifying_days_per_credit,
                 minimum_qualifying_days=line.minimum_qualifying_days,

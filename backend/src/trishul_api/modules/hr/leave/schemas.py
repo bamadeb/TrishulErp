@@ -74,9 +74,11 @@ class LeavePolicyLineWrite(InputModel):
     annual_entitlement: Decimal = Field(ge=0, max_digits=6, decimal_places=1)
     accrual_frequency: AccrualFrequency = "None"
     carry_forward: bool = False
+    carry_forward_max: Decimal | None = Field(None, ge=0, max_digits=6, decimal_places=1)
     max_accumulation: Decimal | None = Field(None, ge=0, max_digits=6, decimal_places=1)
     encashment_eligible: bool = False
     calculation_method: CalculationMethod = "FIXED"
+    pro_rata: bool = True
     credit_days: Decimal | None = Field(None, gt=0, max_digits=6, decimal_places=1)
     qualifying_days_per_credit: int | None = Field(None, gt=0, le=366)
     minimum_qualifying_days: int | None = Field(None, ge=0, le=366)
@@ -135,9 +137,11 @@ class LeavePolicyLineItem(ApiModel):
     annual_entitlement: Decimal
     accrual_frequency: AccrualFrequency
     carry_forward: bool
+    carry_forward_max: Decimal | None
     max_accumulation: Decimal | None
     encashment_eligible: bool
     calculation_method: CalculationMethod
+    pro_rata: bool
     credit_days: Decimal | None
     qualifying_days_per_credit: int | None
     minimum_qualifying_days: int | None
@@ -273,5 +277,10 @@ def _validate_line(line: LeavePolicyLineWrite) -> None:
         raise ValueError("An eligibility entitlement needs a cap greater than zero.")
     if line.compensatory_basis == "STATUTORY_WEEKLY_REST" and line.compensatory_expiry_months is None:
         raise ValueError("Statutory weekly rest needs an expiry counted in calendar months.")
-    if line.carry_forward and line.max_accumulation is None and line.adolescent_max_accumulation is None:
+    if (
+        line.carry_forward
+        and line.carry_forward_max is None
+        and line.max_accumulation is None
+        and line.adolescent_max_accumulation is None
+    ):
         raise ValueError("Carry forward needs a maximum.")

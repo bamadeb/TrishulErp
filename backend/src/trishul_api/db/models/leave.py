@@ -74,9 +74,12 @@ class LeavePolicyLine(Base):
     annual_entitlement: Mapped[Decimal] = mapped_column(sa.Numeric(6, 1))
     accrual_frequency: Mapped[str] = mapped_column(sa.NVARCHAR(20))
     carry_forward: Mapped[bool] = mapped_column(sa.Boolean(), server_default=sa.FetchedValue())
+    carry_forward_max: Mapped[Decimal | None] = mapped_column(sa.Numeric(6, 1))
     max_accumulation: Mapped[Decimal | None] = mapped_column(sa.Numeric(6, 1))
     encashment_eligible: Mapped[bool] = mapped_column(sa.Boolean(), server_default=sa.FetchedValue())
     calculation_method: Mapped[str] = mapped_column(sa.NVARCHAR(20), default="FIXED", server_default=sa.FetchedValue())
+    # When false, FIXED annual entitlement is credited in full (no joining-year pro-rata).
+    pro_rata: Mapped[bool] = mapped_column(sa.Boolean(), default=True, server_default=sa.FetchedValue())
     credit_days: Mapped[Decimal | None] = mapped_column(sa.Numeric(6, 1))
     qualifying_days_per_credit: Mapped[int | None] = mapped_column(sa.SmallInteger())
     minimum_qualifying_days: Mapped[int | None] = mapped_column(sa.SmallInteger())

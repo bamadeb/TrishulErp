@@ -142,6 +142,7 @@
                 @for (frequency of frequencies; track frequency) { <mat-option [value]="frequency">{{ frequency }}</mat-option> }
               </mat-select>
             </mat-form-field>
+            <mat-slide-toggle [ngModel]="line.proRata !== false" (ngModelChange)="patchLine(selected(), { proRata: $event })" name="proRata">Pro-rata in joining year</mat-slide-toggle>
           }
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>Compensatory basis</mat-label>
@@ -167,7 +168,8 @@
         </div>
         @if (line.carryForward) {
           <div class="grid">
-            <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Adult carry-forward limit</mat-label><input matInput [ngModel]="line.maxAccumulation" (ngModelChange)="patchLine(selected(), { maxAccumulation: $event || null })" name="adult" /></mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Max carry forward (per year)</mat-label><input matInput [ngModel]="line.carryForwardMax" (ngModelChange)="patchLine(selected(), { carryForwardMax: $event || null })" name="cfMax" /></mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Max accumulated balance</mat-label><input matInput [ngModel]="line.maxAccumulation" (ngModelChange)="patchLine(selected(), { maxAccumulation: $event || null })" name="adult" /></mat-form-field>
             <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Under-18 carry-forward limit</mat-label><input matInput [ngModel]="line.adolescentMaxAccumulation" (ngModelChange)="patchLine(selected(), { adolescentMaxAccumulation: $event || null })" name="young" /></mat-form-field>
           </div>
         }

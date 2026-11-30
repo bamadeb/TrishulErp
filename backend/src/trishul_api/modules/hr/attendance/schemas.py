@@ -21,6 +21,7 @@ shift start/end), so these are sent with +05:30. Sent as UTC, the browser showed
 AttendanceDisplayStatus = Literal[
     "Present",
     "Late",
+    "Half Day",
     "In Progress",
     "Missing Punch",
     "Absent",
@@ -95,7 +96,13 @@ class DailyAttendanceRowOut(ApiModel):
     current_punch: Literal["IN", "OUT"] | None = None
     current_punch_since: IndiaDateTime | None = None
     required_hours: str | None = None
+    """Shift length after one configured break."""
     shortfall: str | None = None
+    elapsed_hours: str | None = None
+    """First counted punch to the last, including gaps."""
+    break_hours: str | None = None
+    """Actual gaps, plus the configured break only while still punched in."""
+    excess_hours: str | None = None
     open_in_at: IndiaDateTime | None = None
     """Unmatched IN clock (Asia/Kolkata) for live FE ticking; null when checked out."""
     closed_worked_minutes: int = 0
@@ -106,12 +113,20 @@ class DailyAttendanceRowOut(ApiModel):
     early_exit_minutes: int | None = None
     punches: list[AttendancePunchOut] = Field(default_factory=list)
     history: list[AttendanceHistoryOut] = Field(default_factory=list)
+    leave_request_id: int | None = None
+    leave_type_code: str | None = None
+    leave_type_name: str | None = None
+    """Approved leave only — drives On Leave status / Against Leave."""
+    pending_leave_type_code: str | None = None
+    pending_leave_type_name: str | None = None
+    """Pending leave is informational only; never treated as approved coverage."""
 
 
 class AttendanceSummaryOut(ApiModel):
     total: int
     present: int
     late: int
+    half_day: int = 0
     missing_punch: int
     absent: int
     on_leave: int
@@ -138,7 +153,7 @@ class DailyAttendancePageOut(ApiModel):
     page_size: int
 
 
-MusterDayCode = Literal["P", "L", "A", "PL", "WFH", "OFF", "H"]
+MusterDayCode = Literal["P", "L", "HD", "A", "PL", "WFH", "OFF", "H"]
 EmploymentStatusFilter = Literal["Active", "Inactive"]
 
 
@@ -285,6 +300,7 @@ RegularizationRequestType = Literal[
     "WFH Correction",
     "Late Arrival",
     "Holiday Work",
+    "Attendance Against Leave",
 ]
 RegularizationStatus = Literal["Pending", "Approved", "Rejected"]
 RegularizationTab = Literal["pending", "approved", "rejected", "all"]
@@ -322,8 +338,11 @@ class RegularizationRowOut(ApiModel):
     reason: str
     submitted_on: UtcDateTime
     status: RegularizationStatus
+    decided_on: UtcDateTime | None = None
+    """When a pending request was approved or rejected. Empty while it is still pending."""
     rejection_reason: str | None = None
     attachment_name: str | None = None
+    leave_request_id: int | None = None
 
 
 class RegularizationKpiOut(ApiModel):
@@ -361,6 +380,8 @@ class RegularizationCreateIn(InputModel):
     requested_out: str | None = Field(None, alias="requestedOut", max_length=20)
     reason: str = Field(..., min_length=1, max_length=250)
     attachment_name: str | None = Field(None, alias="attachmentName", max_length=120)
+    leave_request_id: int | None = Field(None, alias="leaveRequestId", gt=0)
+    """Required when requestType is Attendance Against Leave."""
 
 
 class RegularizationDecisionIn(InputModel):
@@ -778,6 +799,9 @@ class MineAttendanceDayOut(ApiModel):
     current_punch_since: str | None = None
     required_hours: str | None = None
     shortfall: str | None = None
+    elapsed_hours: str | None = None
+    break_hours: str | None = None
+    excess_hours: str | None = None
     open_in_at: str | None = None
     """Unmatched IN clock for live FE ticking; null when checked out."""
     closed_worked_minutes: int = 0
@@ -789,11 +813,17 @@ class MineAttendanceDayOut(ApiModel):
     """True when an HR exception resolution marked the day Present / On duty."""
     punches: list[AttendancePunchOut] = Field(default_factory=list)
     """Accepted punches for the day — powers the Attendance Details drawer from My Attendance."""
+    leave_request_id: int | None = None
+    leave_type_code: str | None = None
+    leave_type_name: str | None = None
+    pending_leave_type_code: str | None = None
+    pending_leave_type_name: str | None = None
 
 
 class MineAttendanceSummaryOut(ApiModel):
     present: int
     late: int
+    half_day: int = 0
     absent: int
     on_leave: int
     off_day: int

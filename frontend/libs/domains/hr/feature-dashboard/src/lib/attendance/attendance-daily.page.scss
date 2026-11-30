@@ -710,6 +710,14 @@ tbody tr.active {
   }
 }
 
+.status-link {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+}
+
 .punch-title {
   margin: 0;
   padding: 0.75rem 0.95rem 0;

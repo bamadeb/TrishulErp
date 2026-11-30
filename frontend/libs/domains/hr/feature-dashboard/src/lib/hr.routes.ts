@@ -13,6 +13,7 @@ import { AttendanceDashboardPage } from './attendance/attendance-dashboard.page'
 import { AttendanceExceptionsPage } from './attendance/attendance-exceptions.page';
 import { AttendanceFinalizationPage } from './attendance/attendance-finalization.page';
 import { AttendanceHolidayWorkPage } from './attendance/attendance-holiday-work.page';
+import { AttendanceCalendarPage } from './attendance/attendance-calendar.page';
 import { AttendanceMinePage } from './attendance/attendance-mine.page';
 
 import { AttendanceMyRegularizationPage } from './attendance/attendance-my-regularization.page';
@@ -96,6 +97,12 @@ export const hrRoutes: Route[] = [
         title: 'My Attendance',
         canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS, 'hr.attendance.mark')],
         component: AttendanceMinePage,
+      },
+      {
+        path: 'calendar',
+        title: 'My Attendance Calendar',
+        canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS, 'hr.attendance.mark')],
+        component: AttendanceCalendarPage,
       },
       {
         path: 'punch-logs',

@@ -13,6 +13,7 @@ export const ATTENDANCE_FINALIZE_PERMISSION = 'hr.attendance.finalize';
 export type AttendanceStatus =
   | 'Present'
   | 'Late'
+  | 'Half Day'
   | 'In Progress'
   | 'Missing Punch'
   | 'Absent'
@@ -70,6 +71,9 @@ export interface DailyAttendanceRow {
   currentPunchSince?: string | null;
   requiredHours?: string | null;
   shortfall?: string | null;
+  elapsedHours?: string | null;
+  breakHours?: string | null;
+  excessHours?: string | null;
   openInAt?: string | null;
   closedWorkedMinutes?: number;
   status: AttendanceStatus;
@@ -78,12 +82,18 @@ export interface DailyAttendanceRow {
   earlyExitMinutes: number | null;
   punches: AttendancePunch[];
   history: AttendanceHistoryItem[];
+  leaveRequestId?: number | null;
+  leaveTypeCode?: string | null;
+  leaveTypeName?: string | null;
+  pendingLeaveTypeCode?: string | null;
+  pendingLeaveTypeName?: string | null;
 }
 
 export interface AttendanceSummary {
   total: number;
   present: number;
   late: number;
+  halfDay?: number;
   missingPunch: number;
   absent: number;
   onLeave: number;
@@ -375,7 +385,7 @@ export class AttendanceApi {
   }
 }
 
-export type MusterDayCode = 'P' | 'L' | 'A' | 'PL' | 'WFH' | 'OFF' | 'H';
+export type MusterDayCode = 'P' | 'L' | 'HD' | 'A' | 'PL' | 'WFH' | 'OFF' | 'H';
 export type EmploymentStatus = 'Active' | 'Inactive';
 
 export interface MusterDayColumn {
@@ -514,7 +524,8 @@ export type RegularizationRequestType =
   | 'Early Exit'
   | 'WFH Correction'
   | 'Late Arrival'
-  | 'Holiday Work';
+  | 'Holiday Work'
+  | 'Attendance Against Leave';
 
 export type RegularizationStatus = 'Pending' | 'Approved' | 'Rejected';
 export type RegularizationTab = 'pending' | 'approved' | 'rejected' | 'all';
@@ -540,8 +551,10 @@ export interface RegularizationRow {
   reason: string;
   submittedOn: string;
   status: RegularizationStatus;
+  decidedOn?: string | null;
   rejectionReason: string | null;
   attachmentName: string | null;
+  leaveRequestId?: number | null;
 }
 
 export interface RegularizationKpi {
@@ -593,6 +606,7 @@ export interface RegularizationCreate {
   requestedOut?: string | null;
   reason: string;
   attachmentName?: string | null;
+  leaveRequestId?: number | null;
 }
 
 export type WeekdayCode = 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN';
@@ -991,6 +1005,9 @@ export interface MineAttendanceDay {
   currentPunchSince?: string | null;
   requiredHours?: string | null;
   shortfall?: string | null;
+  elapsedHours?: string | null;
+  breakHours?: string | null;
+  excessHours?: string | null;
   /** Unmatched IN instant for live session ticking. */
   openInAt?: string | null;
   closedWorkedMinutes?: number;
@@ -1002,11 +1019,17 @@ export interface MineAttendanceDay {
   resolved?: boolean;
   /** Accepted punches for the Attendance Details drawer. */
   punches?: AttendancePunch[];
+  leaveRequestId?: number | null;
+  leaveTypeCode?: string | null;
+  leaveTypeName?: string | null;
+  pendingLeaveTypeCode?: string | null;
+  pendingLeaveTypeName?: string | null;
 }
 
 export interface MineAttendanceSummary {
   present: number;
   late: number;
+  halfDay?: number;
   absent: number;
   onLeave: number;
   offDay: number;

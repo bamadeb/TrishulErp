@@ -353,7 +353,8 @@
                 <th class="punch-col">Current Punch</th>
                 <th class="req-col">Required Hours</th>
                 <th class="short-col">Shortfall</th>
-                <th class="status-col">Status</th>
+                <th class="status-col">Attendance Status</th>
+                <th class="reg-col">Regularization</th>
                 <th class="mins">Late Arrival</th>
                 <th class="mins">Early Exit</th>
                 <th class="actions-col">Actions</th>
@@ -468,6 +469,19 @@
                       {{ row.status }}
                     </span>
                   </td>
+                  <td class="reg-col">
+                    @if (regFor(row.employeeId, row.dateIso); as request) {
+                      <button type="button" class="status-link" (click)="openRequest(row)">
+                        {{ viewLabel(request.status) }}
+                      </button>
+                    } @else if (canOfferRegularization(row)) {
+                      <button type="button" class="status-link" (click)="regularize(row)">
+                        Request Regularization
+                      </button>
+                    } @else {
+                      <span class="muted">—</span>
+                    }
+                  </td>
                   <td class="mins">{{ minuteLabel(row.lateArrivalMinutes) }}</td>
                   <td class="mins">{{ earlyExitLabel(row.earlyExitMinutes) }}</td>
                   <td class="actions">
@@ -539,9 +553,10 @@
     <trishul-attendance-daily-drawer
       [row]="row"
       [selectedDate]="rowDate(row)"
-      [request]="null"
+      [request]="detailRequest()"
       [showRequestForm]="false"
       (closed)="closeDetails()"
+      (resubmit)="resubmitRequest()"
       (regularize)="regularize($event)"
       (submitted)="onDrawerSubmitted()"
       (shiftOpen)="openShift($event)"
@@ -560,6 +575,18 @@
   />
 }
 
+@if (againstLeaveDay(); as againstDay) {
+  <trishul-attendance-against-leave-drawer
+    [day]="againstDay"
+    [employeeId]="againstLeaveRow()!.employeeId"
+    [employeeCode]="againstLeaveRow()!.employeeCode"
+    [employeeName]="againstLeaveRow()!.employeeName"
+    [onBehalf]="true"
+    (closed)="closeAgainstLeave()"
+    (submitted)="onAgainstLeaveSubmitted()"
+  />
+}
+
 <mat-menu #rowMenu="matMenu">
   <button mat-menu-item type="button" (click)="menuView()">
     <mat-icon>visibility</mat-icon>
@@ -569,4 +596,29 @@
     <mat-icon>edit_calendar</mat-icon>
     Regularize
   </button>
+  @if (menuRow(); as menu) {
+    @if (againstLeaveAction(menu); as againstAction) {
+      @if (againstAction === 'againstLeave') {
+        <button mat-menu-item type="button" (click)="menuAgainstLeave()">
+          <mat-icon>event_available</mat-icon>
+          Request Attendance Against Leave
+        </button>
+      } @else if (againstAction === 'againstLeaveDisabled') {
+        <button mat-menu-item type="button" disabled>
+          <mat-icon>event_busy</mat-icon>
+          Request Attendance Against Leave
+        </button>
+      } @else if (againstAction === 'pending') {
+        <button mat-menu-item type="button" disabled>
+          <mat-icon>hourglass_empty</mat-icon>
+          Against Leave · Pending
+        </button>
+      } @else if (againstAction === 'regularized') {
+        <button mat-menu-item type="button" disabled>
+          <mat-icon>check_circle</mat-icon>
+          Against Leave · Regularized
+        </button>
+      }
+    }
+  }
 </mat-menu>

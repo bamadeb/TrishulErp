@@ -3,6 +3,7 @@
 export type AttendanceStatus =
   | 'Present'
   | 'Late'
+  | 'Half Day'
   | 'In Progress'
   | 'Missing Punch'
   | 'Absent'
@@ -58,6 +59,9 @@ export interface DailyAttendanceRow {
   currentPunchSince: string | null;
   requiredHours: string | null;
   shortfall: string | null;
+  elapsedHours?: string | null;
+  breakHours?: string | null;
+  excessHours?: string | null;
   openInAt: string | null;
   closedWorkedMinutes: number;
   status: AttendanceStatus;
@@ -67,6 +71,11 @@ export interface DailyAttendanceRow {
   avatarTone: string;
   punches: AttendancePunch[];
   history: AttendanceHistoryItem[];
+  leaveRequestId?: number | null;
+  leaveTypeCode?: string | null;
+  leaveTypeName?: string | null;
+  pendingLeaveTypeCode?: string | null;
+  pendingLeaveTypeName?: string | null;
 }
 
 export interface AttendanceKpi {
@@ -151,7 +160,7 @@ export const ATTENDANCE_STATUSES: AttendanceStatus[] = [
 ];
 
 /** Monthly Muster matrix day codes. */
-export type MusterDayCode = 'P' | 'L' | 'A' | 'PL' | 'WFH' | 'OFF' | 'H';
+export type MusterDayCode = 'P' | 'L' | 'HD' | 'A' | 'PL' | 'WFH' | 'OFF' | 'H';
 
 export interface MusterDayColumn {
   day: number;

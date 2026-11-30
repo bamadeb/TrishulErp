@@ -59,9 +59,11 @@ export interface LeavePolicyLine {
   annualEntitlement: string;
   accrualFrequency: 'None' | 'Monthly' | 'Yearly';
   carryForward: boolean;
+  carryForwardMax: string | null;
   maxAccumulation: string | null;
   encashmentEligible: boolean;
   calculationMethod: LeaveCalculationMethod;
+  proRata: boolean;
   creditDays: string | null;
   qualifyingDaysPerCredit: number | null;
   minimumQualifyingDays: number | null;
@@ -166,9 +168,11 @@ export interface LeavePolicyLineWrite {
   annualEntitlement: string;
   accrualFrequency: 'None' | 'Monthly' | 'Yearly';
   carryForward: boolean;
+  carryForwardMax?: string | null;
   maxAccumulation?: string | null;
   encashmentEligible: boolean;
   calculationMethod?: LeaveCalculationMethod;
+  proRata?: boolean;
   creditDays?: string | null;
   qualifyingDaysPerCredit?: number | null;
   minimumQualifyingDays?: number | null;

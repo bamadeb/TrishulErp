@@ -421,12 +421,17 @@ def _line_preview(
             )
         return EntitlementPreviewLine(code=code, credited=line.annual_entitlement)
     start, end = _policy_window(policy, year)
-    credited = pro_rata_annual(
-        line.annual_entitlement,
-        joining=employee.date_of_joining,
-        year_start=start,
-        year_end=end,
-    )
+    if getattr(line, "pro_rata", True):
+        credited = pro_rata_annual(
+            line.annual_entitlement,
+            joining=employee.date_of_joining,
+            year_start=start,
+            year_end=end,
+        )
+    else:
+        credited = line.annual_entitlement
+        if employee.date_of_joining is not None and employee.date_of_joining > end:
+            credited = _ZERO
     return EntitlementPreviewLine(code=code, credited=credited)
 
 
@@ -578,11 +583,11 @@ def _balance_row(
                 LeaveBalance.is_active == True,  # noqa: E712
             )
         ).first()
-        leave_type = db.get(LeaveType, leave_type_id)
+        # Carry-forward caps live on the policy line (not leave_type).
         opening = opening_carry(
             prior.closing if prior is not None else _ZERO,
             carry_forward=True,
-            carry_forward_max=None if leave_type is None else leave_type.carry_forward_max,
+            carry_forward_max=getattr(line, "carry_forward_max", None),
             max_accumulation=line.max_accumulation,
         )
     balance = LeaveBalance(

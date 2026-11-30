@@ -25,6 +25,7 @@ import {
   RegularizationRow,
 } from '@trishul/hr-data-access';
 import { PageHeader } from '@trishul/shared-ui';
+import { regularizationViewLabel } from './attendance-regularize-drawer';
 import { Subject, catchError, finalize, of, switchMap } from 'rxjs';
 
 type StatusFilter = 'pending' | 'approved' | 'rejected' | 'all';
@@ -197,6 +198,10 @@ export class AttendanceRegularizationApprovalsPage implements OnInit {
 
   protected clock(value: string | null | undefined): string {
     return formatTime(value) ?? 'Not Recorded';
+  }
+
+  protected viewLabel(status: string): string {
+    return regularizationViewLabel(status);
   }
 
   protected statusClass(status: string | null | undefined): string {

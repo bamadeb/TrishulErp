@@ -33,6 +33,7 @@ import {
   DailyAttendanceRow as ApiDailyAttendanceRow,
   FaceAttendanceApi,
   FacePunch,
+  MineAttendanceDay,
   RegularizationRow,
 } from '@trishul/hr-data-access';
 import { PageHeader, StatusSeverity } from '@trishul/shared-ui';
@@ -49,9 +50,10 @@ import {
   switchMap,
   tap,
 } from 'rxjs';
+import { AttendanceAgainstLeaveDrawer } from './attendance-against-leave-drawer';
 import { AttendanceDailyDrawer } from './attendance-daily.drawer';
 import { AttendanceShiftDrawer } from './attendance-shift.drawer';
-import { AttendanceRegularizeDrawer } from './attendance-regularize-drawer';
+import { AttendanceRegularizeDrawer, regularizationViewLabel } from './attendance-regularize-drawer';
 import {
   AttendanceKpi,
   AttendancePunch,
@@ -65,6 +67,7 @@ import { displaySessionWorkingHours, displayWorkingHours, formatWorkedMinutes } 
 const STATUS_ICON: Record<AttendanceStatus, string> = {
   Present: 'check_circle',
   Late: 'schedule',
+  'Half Day': 'schedule',
   'In Progress': 'more_time',
   'Missing Punch': 'fingerprint',
   Absent: 'cancel',
@@ -126,6 +129,7 @@ const DAY_PAGE_SIZE = 1000;
     MatSelect,
     MatTooltip,
     PageHeader,
+    AttendanceAgainstLeaveDrawer,
     AttendanceDailyDrawer,
     AttendanceShiftDrawer,
     AttendanceRegularizeDrawer,
@@ -150,6 +154,7 @@ export class AttendanceDailyPage implements OnInit {
   protected readonly severities: Partial<Record<string, StatusSeverity>> = {
     Present: 'success',
     Late: 'warn',
+    'Half Day': 'warn',
     'In Progress': 'info',
     'Missing Punch': 'warn',
     Absent: 'danger',
@@ -195,6 +200,7 @@ export class AttendanceDailyPage implements OnInit {
     employeeName: string;
   } | null>(null);
   protected readonly menuRow = signal<DailyAttendanceRow | null>(null);
+  protected readonly againstLeaveRow = signal<DailyAttendanceRow | null>(null);
 
   protected readonly dateLabel = computed(
     () => `${formatDisplayDate(toIsoDate(this.rangeStart()))} – ${formatDisplayDate(toIsoDate(this.rangeEnd()))}`,
@@ -311,16 +317,7 @@ export class AttendanceDailyPage implements OnInit {
   }
 
   protected shortfallFor(row: DailyAttendanceRow): string | null {
-    this.clockTick();
-    const required = parseHoursLabel(row.requiredHours);
-    if (required == null) return row.shortfall;
-    const worked = parseHoursLabel(this.hoursFor(row));
-    if (worked == null) return row.shortfall;
-    const short = required - worked;
-    if (short <= 0) return null;
-    const hours = Math.floor(short / 60);
-    const mins = short % 60;
-    return `${hours}h ${String(mins).padStart(2, '0')}m`;
+    return row.shortfall ?? null;
   }
 
   protected punchSinceLabel(row: DailyAttendanceRow): string {
@@ -479,13 +476,36 @@ export class AttendanceDailyPage implements OnInit {
     this.selectedIds.set(next);
   }
 
+  protected readonly detailRequest = signal<RegularizationRow | null>(null);
+
   protected openDetails(row: DailyAttendanceRow): void {
     this.shiftFocus.set(null);
+    this.detailRequest.set(null);
+    this.selected.set(row);
+  }
+
+  /** Regularization status opens that request. Attendance status stays on the row. */
+  protected viewLabel(status: string): string {
+    return regularizationViewLabel(status);
+  }
+
+  protected canOfferRegularization(row: DailyAttendanceRow): boolean {
+    const hasIn = !!row.firstIn;
+    const hasOut = !!row.lastOut;
+    if (row.status === 'Absent') return !hasIn && !hasOut;
+    if (row.status === 'Missing Punch') return hasIn !== hasOut;
+    return false;
+  }
+
+  protected openRequest(row: DailyAttendanceRow): void {
+    this.shiftFocus.set(null);
+    this.detailRequest.set(this.regFor(row.employeeId, row.dateIso));
     this.selected.set(row);
   }
 
   protected closeDetails(): void {
     this.selected.set(null);
+    this.detailRequest.set(null);
   }
 
   protected openShift(row: { shift: string; employeeId: number; employeeName: string }): void {
@@ -694,10 +714,16 @@ export class AttendanceDailyPage implements OnInit {
     return employees;
   });
 
+  protected resubmitRequest(): void {
+    const row = this.selected();
+    this.closeDetails();
+    if (row) this.regularize(row);
+  }
+
   protected regularize(row?: DailyAttendanceRow | null): void {
     const target = this.resolveRegularizeEmployee(row);
     if (target && this.regFor(target.employeeId, target.dateIso)) {
-      this.openDetails(target);
+      this.openRequest(target);
       return;
     }
     this.regEmployeeId.set(target?.employeeId ?? null);
@@ -726,6 +752,73 @@ export class AttendanceDailyPage implements OnInit {
 
   protected menuRegularize(): void {
     this.regularize(this.menuRow());
+  }
+
+  protected againstLeaveAction(
+    row: DailyAttendanceRow,
+  ): 'againstLeave' | 'againstLeaveDisabled' | 'pending' | 'regularized' | null {
+    if (row.status !== 'On Leave' || !row.leaveRequestId) return null;
+    const existing = this.regFor(row.employeeId, row.dateIso);
+    if (existing?.status === 'Pending') return 'pending';
+    if (existing?.status === 'Approved' && existing.requestType === 'Attendance Against Leave') {
+      return 'regularized';
+    }
+    // Rejected Against Leave can be resubmitted; other approved regs still block this date.
+    if (existing?.status === 'Approved') return null;
+    return this.hasValidInPunch(row) ? 'againstLeave' : 'againstLeaveDisabled';
+  }
+
+  protected canOpenAgainstLeave(row: DailyAttendanceRow | null): boolean {
+    return !!row && this.againstLeaveAction(row) === 'againstLeave';
+  }
+
+  protected menuAgainstLeave(): void {
+    const row = this.menuRow();
+    if (!this.canOpenAgainstLeave(row) || !row) return;
+    this.againstLeaveRow.set(row);
+  }
+
+  protected closeAgainstLeave(): void {
+    this.againstLeaveRow.set(null);
+  }
+
+  protected onAgainstLeaveSubmitted(): void {
+    this.againstLeaveRow.set(null);
+    this.reload$.next();
+  }
+
+  protected againstLeaveDay(): MineAttendanceDay | null {
+    const row = this.againstLeaveRow();
+    if (!row || row.status !== 'On Leave') return null;
+    return {
+      date: row.dateIso ?? toIsoDate(this.rangeEnd()),
+      status: 'On Leave',
+      firstIn: row.firstIn,
+      lastOut: row.lastOut,
+      firstInLate: row.firstInLate,
+      workingHours: row.workingHours,
+      workingHoursDetail: row.workingHoursDetail,
+      currentPunch: row.currentPunch,
+      currentPunchSince: row.currentPunchSince,
+      requiredHours: row.requiredHours,
+      shortfall: row.shortfall,
+      openInAt: row.openInAt,
+      closedWorkedMinutes: row.closedWorkedMinutes,
+      shift: row.shift,
+      remarks: row.remarks,
+      punches: row.punches,
+      leaveRequestId: row.leaveRequestId,
+      leaveTypeCode: row.leaveTypeCode,
+      leaveTypeName: row.leaveTypeName,
+      pendingLeaveTypeCode: row.pendingLeaveTypeCode,
+      pendingLeaveTypeName: row.pendingLeaveTypeName,
+    };
+  }
+
+  private hasValidInPunch(row: DailyAttendanceRow): boolean {
+    if (row.firstIn) return true;
+    if (row.currentPunch === 'IN') return true;
+    return (row.punches ?? []).some((punch) => punch.kind === 'IN');
   }
 
   /** Approved request wins when an employee has more than one request on this date. */
@@ -986,12 +1079,15 @@ function normalizeRow(row: ApiDailyAttendanceRow, dateIso: string): DailyAttenda
     firstIn: formatTime(row.firstIn),
     lastOut: formatTime(row.lastOut),
     firstInLate: row.firstInLate,
-    workingHours: row.workingHours ?? derived.workingHours,
-    workingHoursDetail: row.workingHoursDetail ?? derived.workingHoursDetail,
+    workingHours: row.workingHours,
+    workingHoursDetail: row.workingHoursDetail ?? null,
     currentPunch,
     currentPunchSince,
-    requiredHours: row.requiredHours ?? '8h 00m',
+    requiredHours: row.requiredHours ?? null,
     shortfall: row.shortfall ?? null,
+    elapsedHours: row.elapsedHours ?? null,
+    breakHours: row.breakHours ?? null,
+    excessHours: row.excessHours ?? null,
     openInAt,
     closedWorkedMinutes,
     status: row.status,
@@ -1007,6 +1103,11 @@ function normalizeRow(row: ApiDailyAttendanceRow, dateIso: string): DailyAttenda
       lastOut: formatTime(item.lastOut),
       workingHours: item.workingHours,
     })),
+    leaveRequestId: row.leaveRequestId ?? null,
+    leaveTypeCode: row.leaveTypeCode ?? null,
+    leaveTypeName: row.leaveTypeName ?? null,
+    pendingLeaveTypeCode: row.pendingLeaveTypeCode ?? null,
+    pendingLeaveTypeName: row.pendingLeaveTypeName ?? null,
   };
 }
 

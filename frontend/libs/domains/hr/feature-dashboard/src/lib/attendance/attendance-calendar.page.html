@@ -1,0 +1,188 @@
+<nav class="crumbs" aria-label="Breadcrumb">
+  <span>Home</span>
+  <mat-icon>chevron_right</mat-icon>
+  <span>My ESS</span>
+  <mat-icon>chevron_right</mat-icon>
+  <strong>My Attendance Calendar</strong>
+</nav>
+
+<trishul-page-header
+  title="My Attendance Calendar"
+  [subtitle]="employeeName() ? employeeName() + ' · ' + monthLabel() : 'View your monthly attendance, leave and work status.'"
+>
+  <div class="filters">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-select [ngModel]="monthIndex()" (ngModelChange)="onMonth($event)" aria-label="Month">
+        @for (label of months; track label; let i = $index) {
+          <mat-option [value]="i">{{ label }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-select [ngModel]="year()" (ngModelChange)="onYear($event)" aria-label="Year">
+        @for (y of years; track y) {
+          <mat-option [value]="y">{{ y }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <button mat-icon-button type="button" aria-label="Refresh" (click)="reload()">
+      <mat-icon>refresh</mat-icon>
+    </button>
+  </div>
+</trishul-page-header>
+
+<section class="kpis" aria-label="Monthly attendance summary">
+  <article class="kpi present"><mat-icon>event_available</mat-icon><div><span>Present</span><strong>{{ summary().present }}</strong></div></article>
+  <article class="kpi late"><mat-icon>schedule</mat-icon><div><span>Late</span><strong>{{ summary().late }}</strong></div></article>
+  <article class="kpi absent"><mat-icon>cancel</mat-icon><div><span>Absent</span><strong>{{ summary().absent }}</strong></div></article>
+  <article class="kpi leave"><mat-icon>event_busy</mat-icon><div><span>On Leave</span><strong>{{ summary().onLeave }}</strong></div></article>
+  <article class="kpi reg"><mat-icon>edit_calendar</mat-icon><div><span>Regularization</span><strong>{{ regularizationCount() }}</strong></div></article>
+  <article class="kpi off"><mat-icon>beach_access</mat-icon><div><span>Off / Holiday</span><strong>{{ offHolidayCount() }}</strong></div></article>
+</section>
+
+<section class="card">
+  <div class="load-bar">
+    @if (loading()) {
+      <mat-progress-bar mode="indeterminate" />
+    }
+  </div>
+
+  @if (error()) {
+    <div class="state error">
+      <p>{{ error() }}</p>
+      <button mat-stroked-button type="button" (click)="reload()">Try again</button>
+    </div>
+  } @else if (!items().length && loading()) {
+    <div class="state">Loading your calendar…</div>
+  } @else {
+    <div class="layout">
+      <div class="cal">
+        <div class="cal-week">@for (day of weekdays; track day) { <span>{{ day }}</span> }</div>
+        <div class="cal-grid">
+          @for (cell of calendarCells(); track cell.iso) {
+            <button
+              type="button"
+              class="cal-day"
+              [ngClass]="cell.tone"
+              [class.outside]="cell.outside"
+              [class.today]="cell.today"
+              [class.selected]="selectedIso() === cell.iso"
+              [disabled]="cell.outside"
+              (click)="selectDay(cell)"
+            >
+              <span class="num">{{ cell.day }}</span>
+              @if (cell.mark) {
+                <small>{{ cell.mark }}</small>
+              }
+              @if (cell.pending) {
+                <i class="pending-mark" title="Pending regularization"></i>
+              }
+            </button>
+          }
+        </div>
+        <ul class="cal-legend">
+          <li><i class="present"></i>P – Present</li>
+          <li><i class="late"></i>L – Late</li>
+          <li><i class="half-day"></i>HD – Half Day</li>
+          <li><i class="absent"></i>A – Absent</li>
+          <li><i class="leave"></i>CL – On Leave</li>
+          <li><i class="holiday"></i>H – Holiday</li>
+          <li><i class="off"></i>WO – Weekly Off</li>
+          <li><i class="in-progress"></i>M – Missing Punch</li>
+          <li><i class="in-progress"></i>IN – In Progress</li>
+          <li><i class="reg"></i>R – Pending regularization</li>
+        </ul>
+      </div>
+
+      <aside class="day-card">
+        @if (selectedDay(); as day) {
+          <header>
+            <strong>{{ day.date | date: 'dd MMM y' }}</strong>
+            <trishul-status-badge [status]="day.status" [severities]="severities" />
+          </header>
+          <dl>
+            <div><dt>Shift</dt><dd>{{ shiftName(day.shift) }}</dd></div>
+            <div><dt>Shift timing</dt><dd>{{ shiftTiming(day.shift) }}</dd></div>
+            <div><dt>Punch In</dt><dd>{{ day.firstIn || '—' }}</dd></div>
+            <div><dt>Punch Out</dt><dd>{{ day.lastOut || '—' }}</dd></div>
+            <div><dt>Elapsed</dt><dd>{{ day.elapsedHours || '—' }}</dd></div>
+            <div><dt>Break</dt><dd>{{ day.breakHours || '—' }}</dd></div>
+            <div><dt>Working Hours</dt><dd>{{ day.workingHours || '—' }}</dd></div>
+            <div><dt>Required</dt><dd>{{ day.requiredHours || '—' }}</dd></div>
+            <div><dt>Shortfall</dt><dd>{{ day.shortfall || '—' }}</dd></div>
+            <div><dt>Excess</dt><dd>{{ day.excessHours || '—' }}</dd></div>
+            @if (day.leaveTypeName || day.leaveTypeCode) {
+              <div><dt>Leave Type</dt><dd>{{ day.leaveTypeName || day.leaveTypeCode }}</dd></div>
+              <div><dt>Leave Status</dt><dd>Approved</dd></div>
+            } @else if (day.pendingLeaveTypeName || day.pendingLeaveTypeCode) {
+              <div><dt>Leave Type</dt><dd>{{ day.pendingLeaveTypeName || day.pendingLeaveTypeCode }}</dd></div>
+              <div><dt>Leave Status</dt><dd>Pending</dd></div>
+            }
+            @if (selectedRequest(); as request) {
+              <div>
+                <dt>Regularization</dt>
+                <dd>
+                  <button type="button" class="status-link" (click)="viewRequest()">
+                    {{ viewLabel(request.status) }}
+                  </button>
+                </dd>
+              </div>
+            }
+            <div><dt>Remarks</dt><dd>{{ day.remarks || '—' }}</dd></div>
+          </dl>
+          <div class="day-actions">
+            @if (day.status === 'On Leave' && (day.firstIn || day.lastOut)) {
+              <p class="note">
+                You have an approved leave for this date, but attendance punches are available. You can request
+                to regularize your attendance for this day.
+              </p>
+            }
+            @if (selectedRequest(); as request) {
+              <button mat-stroked-button type="button" class="view-btn" (click)="viewRequest()">
+                {{ viewLabel(request.status) }}
+              </button>
+            } @else if (canRequest()) {
+              <button mat-flat-button type="button" class="request-btn" (click)="requestRegularization()">
+                <mat-icon>edit_calendar</mat-icon>
+                Request Regularization
+              </button>
+            }
+          </div>
+        } @else {
+          <p class="empty">Select a date to see that day's attendance.</p>
+        }
+      </aside>
+    </div>
+  }
+</section>
+
+@for (key of drawerKeys(); track key) {
+  <trishul-attendance-regularize-drawer
+    [initialDate]="drawerDate()"
+    [mode]="drawerMode()"
+    [monthSeed]="regularizeSeed()"
+    (closed)="closeDrawer()"
+    (submitted)="onSubmitted()"
+  />
+}
+
+@if (viewRequestOpen() && viewRequestRow(); as viewRow) {
+  <trishul-attendance-daily-drawer
+    [row]="viewRow"
+    [selectedDate]="viewRequestDate()"
+    [request]="selectedRequest()"
+    (resubmit)="requestAgain()"
+    (closed)="closeViewRequest()"
+  />
+}
+
+@if (againstLeaveDay(); as againstDay) {
+  <trishul-attendance-against-leave-drawer
+    [day]="againstDay"
+    [employeeId]="employeeId()"
+    [employeeCode]="employeeCode()"
+    [employeeName]="employeeName()"
+    (closed)="closeAgainstLeave()"
+    (submitted)="onSubmitted()"
+  />
+}

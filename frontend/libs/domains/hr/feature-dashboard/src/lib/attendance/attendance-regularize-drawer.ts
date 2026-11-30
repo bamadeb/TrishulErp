@@ -13,6 +13,7 @@ import { FormsModule } from '@angular/forms';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
+import { MatProgressBar } from '@angular/material/progress-bar';
 import { MatOption, MatSelect } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import {
@@ -52,6 +53,19 @@ const REQUEST_TYPES: { value: RegularizationRequestType; label: string }[] = [
 type DrawerStep = 1 | 2 | 3;
 export type RegularizeDrawerMode = 'regularize' | 'compOff';
 
+/** Month already loaded by My Attendance. The drawer paints this immediately. */
+export interface RegularizeMonthSeed {
+  year: number;
+  /** 1–12 */
+  month: number;
+  employeeId: number;
+  employeeCode: string;
+  employeeName: string;
+  canRegularize: boolean;
+  items: MineAttendanceDay[];
+  regularizations: RegularizationRow[];
+}
+
 /** Employee already loaded on Daily Attendance. The drawer does not fetch a second employee list. */
 export interface RegularizeEmployeeChoice {
   employeeId: number;
@@ -79,6 +93,7 @@ interface CalendarCell {
     MatFormField,
     MatIcon,
     MatIconButton,
+    MatProgressBar,
     MatLabel,
     MatOption,
     MatSelect,
@@ -95,6 +110,8 @@ export class AttendanceRegularizeDrawer implements OnInit {
 
   /** YYYY-MM-DD to preselect after that month's attendance loads. */
   readonly initialDate = input<string | null>(null);
+  /** Attendance already on screen for this month. Avoids a second mine() wait. */
+  readonly monthSeed = input<RegularizeMonthSeed | null>(null);
   /** Regular punch correction, or Comp Off for a worked holiday / weekly off. */
   readonly mode = input<RegularizeDrawerMode>('regularize');
   /** Daily Attendance: pick an employee, then load that person's punches into this same drawer. */
@@ -134,6 +151,7 @@ export class AttendanceRegularizeDrawer implements OnInit {
   protected readonly severities: Partial<Record<string, StatusSeverity>> = {
     Present: 'success',
     Late: 'warn',
+    'Half Day': 'warn',
     'In Progress': 'info',
     'Missing Punch': 'warn',
     Absent: 'danger',
@@ -198,6 +216,7 @@ export class AttendanceRegularizeDrawer implements OnInit {
     }
     const preset = this.forEmployeeId();
     if (preset) this.chosenEmployeeId.set(preset);
+    if (this.useLoadedMonth()) return;
     if (!this.onBehalf() || preset) this.load();
   }
 
@@ -231,10 +250,10 @@ export class AttendanceRegularizeDrawer implements OnInit {
     const row = this.dayByIso().get(iso);
     if (!row || !this.canPick(row)) return;
     this.selectedIso.set(iso);
-    this.requestType.set(this.isCompOff() ? 'Holiday Work' : defaultRequestType(row.status));
-    const window = shiftWindow(row.shift);
-    this.requestedIn.set(toTimeValue(row.firstIn) ?? window.start);
-    this.requestedOut.set(toTimeValue(row.lastOut) ?? window.end);
+    this.requestType.set(this.isCompOff() ? 'Holiday Work' : defaultRequestType(row));
+    const clocks = requestedClocks(row);
+    this.requestedIn.set(clocks.in);
+    this.requestedOut.set(clocks.out);
     this.formError.set('');
   }
 
@@ -252,7 +271,9 @@ export class AttendanceRegularizeDrawer implements OnInit {
       this.formError.set(
         this.isCompOff()
           ? 'Punch-in, punch-out and a reason for working are required.'
-          : 'Request type, punch-in time and a reason are required.',
+          : this.needsBothPunches()
+            ? 'Enter the missing punch-in, punch-out and a reason.'
+            : 'Request type, punch-in time and a reason are required.',
       );
       return;
     }
@@ -331,6 +352,31 @@ export class AttendanceRegularizeDrawer implements OnInit {
       });
   }
 
+  /** Paint the month the parent already loaded. A different month still calls the API. */
+  private useLoadedMonth(): boolean {
+    const seed = this.monthSeed();
+    if (!seed || this.onBehalf() || seed.employeeId <= 0) return false;
+    if (seed.year !== this.year() || seed.month !== this.monthIndex() + 1) return false;
+    this.employeeId.set(seed.employeeId);
+    this.employeeName.set(seed.employeeName);
+    this.employeeCode.set(seed.employeeCode);
+    this.canRegularize.set(seed.canRegularize);
+    this.items.set(seed.items);
+    this.regularizations.set(seed.regularizations);
+    this.loading.set(false);
+    if (!seed.canRegularize) {
+      this.formError.set(
+        this.isCompOff()
+          ? 'This month is finalized. New Comp Off requests are locked.'
+          : 'This month is finalized. New regularization requests are locked.',
+      );
+    }
+    const iso = this.pendingIso;
+    this.pendingIso = null;
+    if (iso) this.selectDate(iso);
+    return true;
+  }
+
   private load(): void {
     if (this.onBehalf() && !this.chosenEmployeeId()) return;
     this.loading.set(true);
@@ -368,23 +414,41 @@ export class AttendanceRegularizeDrawer implements OnInit {
   private canPick(row: MineAttendanceDay): boolean {
     if (!this.canRegularize()) return false;
     if (row.resolved) return false;
-    if (this.regByDate().has(row.date.slice(0, 10))) return false;
+    if (hasOpenRequest(this.regByDate(), row.date.slice(0, 10))) return false;
     if (this.isCompOff()) {
       return (row.status === 'Holiday' || row.status === 'Off Day') && !!row.firstIn && !!row.lastOut;
     }
-    if (row.status === 'In Progress' || row.status === 'Holiday' || row.status === 'Off Day' || row.status === 'On Leave') {
+    if (
+      row.status === 'Present' ||
+      row.status === 'In Progress' ||
+      row.status === 'Holiday' ||
+      row.status === 'Off Day' ||
+      row.status === 'On Leave'
+    ) {
       return false;
     }
-    return row.status === 'Present' || row.status === 'Late' || row.status === 'Missing Punch' || row.status === 'Absent';
+    return row.status === 'Late' || row.status === 'Half Day' || row.status === 'Missing Punch' || row.status === 'Absent';
+  }
+
+  protected needsBothPunches(): boolean {
+    const status = this.selectedDay()?.status;
+    return status === 'Absent' || status === 'Missing Punch';
   }
 
   private detailsValid(): boolean {
     if (!this.requestedIn() || this.reason().trim().length === 0 || this.reason().trim().length > 250) {
       return false;
     }
-    if (this.isCompOff() && !this.requestedOut()) return false;
+    if ((this.isCompOff() || this.needsBothPunches()) && !this.requestedOut()) return false;
     return true;
   }
+}
+
+export function regularizationViewLabel(status: string): string {
+  if (status === 'Pending') return 'View Request';
+  if (status === 'Approved' || status === 'Regularized') return 'View Details';
+  if (status === 'Rejected') return 'Rejection Details';
+  return status;
 }
 
 function buildMonth(
@@ -412,10 +476,10 @@ function buildMonth(
       canRegularize &&
       !!row &&
       !row.resolved &&
-      !requests.has(iso) &&
+      !hasOpenRequest(requests, iso) &&
       (mode === 'compOff'
         ? (row.status === 'Holiday' || row.status === 'Off Day') && !!row.firstIn && !!row.lastOut
-        : tone === 'present' || tone === 'exception');
+        : tone === 'exception');
     cells.push({
       iso,
       day,
@@ -428,16 +492,32 @@ function buildMonth(
 
 function toneFor(status: AttendanceStatus): string {
   if (status === 'Present') return 'present';
-  if (status === 'Late' || status === 'Missing Punch' || status === 'Absent') return 'exception';
+  if (status === 'Late' || status === 'Half Day' || status === 'Missing Punch' || status === 'Absent') return 'exception';
   if (status === 'In Progress') return 'progress';
   if (status === 'Holiday' || status === 'Off Day' || status === 'On Leave') return 'off';
   return 'plain';
 }
 
-function defaultRequestType(status: AttendanceStatus): RegularizationRequestType {
-  if (status === 'Late') return 'Late Arrival';
-  if (status === 'Absent' || status === 'Missing Punch') return 'Missed Punch';
+function hasOpenRequest(requests: Map<string, RegularizationRow>, iso: string): boolean {
+  const status = requests.get(iso)?.status;
+  return status === 'Pending' || status === 'Approved';
+}
+
+function defaultRequestType(row: MineAttendanceDay): RegularizationRequestType {
+  if (row.status === 'Absent' || row.status === 'Missing Punch') return 'Missed Punch';
+  if ((row.earlyExitMinutes ?? 0) > 0 && !row.firstInLate && row.status !== 'Late') return 'Early Exit';
+  if (row.status === 'Late' || row.firstInLate) return 'Late Arrival';
   return 'Wrong Attendance';
+}
+
+function requestedClocks(row: MineAttendanceDay): { in: string; out: string } {
+  const recordedIn = toTimeValue(row.firstIn);
+  const recordedOut = toTimeValue(row.lastOut);
+  const window = shiftWindow(row.shift);
+  if (!recordedIn && !recordedOut) return { in: '', out: '' };
+  if (recordedIn && !recordedOut) return { in: recordedIn, out: '' };
+  if (!recordedIn && recordedOut) return { in: '', out: recordedOut };
+  return { in: recordedIn ?? window.start, out: recordedOut ?? window.end };
 }
 
 function shiftWindow(shift: string): { start: string; end: string } {

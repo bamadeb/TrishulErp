@@ -5,7 +5,9 @@ from datetime import date, datetime, time
 from trishul_api.modules.hr.attendance.policy import (
     NET_MINUTES,
     OfficialVisit,
+    account_for_day,
     classify_arrival,
+    classify_completed_day,
     expected_net_minutes,
     grace_days_before,
     leaves_early,
@@ -169,6 +171,72 @@ def test_overnight_out_punch_stays_on_the_shift_that_started_the_previous_evenin
 def test_early_exit_grace_is_measured_from_the_shift_end() -> None:
     assert leaves_early(at(17, 20), DAY, shift_end=time(17, 30), early_grace_minutes=15) is False
     assert leaves_early(at(17, 0), DAY, shift_end=time(17, 30), early_grace_minutes=15) is True
+
+
+def test_padmalochan_13_nov_break_is_not_deducted_twice() -> None:
+    """IN 09:00 OUT 12:00 IN 14:30 OUT 17:50. The 2h 30m gap is the break."""
+    day = date(2026, 11, 13)
+    typed = [
+        (datetime(2026, 11, 13, 9, 0), "IN"),
+        (datetime(2026, 11, 13, 12, 0), "OUT"),
+        (datetime(2026, 11, 13, 14, 30), "IN"),
+        (datetime(2026, 11, 13, 17, 50), "OUT"),
+    ]
+    account = account_for_day(typed, day)
+    assert account.elapsed_minutes == 8 * 60 + 50
+    assert account.break_minutes == 2 * 60 + 30
+    assert account.net_minutes == 6 * 60 + 20
+    assert account.required_minutes == 7 * 60 + 30
+    assert account.shortfall_minutes == 1 * 60 + 10
+    assert account.excess_minutes == 0
+    assert net_worked_minutes(typed, day) == account.net_minutes
+
+
+def test_configured_break_is_deducted_once_when_still_punched_in() -> None:
+    typed = [(at(9, 30), "IN"), (at(17, 30), "OUT")]
+    account = account_for_day(typed, DAY)
+    assert account.elapsed_minutes == 8 * 60
+    assert account.break_minutes == 30
+    assert account.net_minutes == 7 * 60 + 30
+    assert account.shortfall_minutes == 0
+
+
+def test_evening_shift_does_not_use_the_general_shift_requirement() -> None:
+    typed = [
+        (at(14, 0), "IN"),
+        (at(18, 0), "OUT"),
+        (at(18, 30), "IN"),
+        (at(22, 0), "OUT"),
+    ]
+    account = account_for_day(typed, DAY, shift_start=time(14, 0), shift_end=time(22, 0))
+    assert account.net_minutes == 7 * 60 + 30
+    assert account.break_minutes == 30
+    assert account.required_minutes == 8 * 60
+    assert account.shortfall_minutes == 30
+
+
+def test_overnight_shift_hours_follow_that_shift() -> None:
+    start = time(22, 0)
+    end = time(6, 0)
+    typed = [(at(22, 0), "IN"), (at(6, 0, date(2026, 11, 26)), "OUT")]
+    account = account_for_day(typed, DAY, shift_start=start, shift_end=end)
+    assert account.elapsed_minutes == 8 * 60
+    assert account.break_minutes == 0
+    assert account.net_minutes == 8 * 60
+    assert account.required_minutes == 8 * 60
+    assert account.excess_minutes == 0
+
+
+def test_completed_day_bands_follow_required_net_and_half_the_shift() -> None:
+    """8h shift, 30-minute lunch: required net 7h 30m, half cutoff 4h."""
+    required = expected_net_minutes()
+    half = shift_gross_minutes() // 2
+    assert required == 7 * 60 + 30
+    assert half == 4 * 60
+    assert classify_completed_day(4 * 60, required_minutes=required, half_cutoff_minutes=half) == "Absent"
+    assert classify_completed_day(4 * 60 + 1, required_minutes=required, half_cutoff_minutes=half) == "Half Day"
+    assert classify_completed_day(required - 1, required_minutes=required, half_cutoff_minutes=half) == "Half Day"
+    assert classify_completed_day(required, required_minutes=required, half_cutoff_minutes=half) == "Present"
 
 
 def test_rejected_and_pending_punches_are_not_attendance() -> None:

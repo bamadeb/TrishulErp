@@ -667,6 +667,12 @@ export const navItems: NavItem[] = [
         permissions: [...EMPLOYEE_VIEW_PERMISSIONS, 'hr.attendance.mark'],
       },
       {
+        label: 'My Attendance Calendar',
+        icon: 'calendar_month',
+        route: '/hr/attendance/calendar',
+        permissions: [...EMPLOYEE_VIEW_PERMISSIONS, 'hr.attendance.mark'],
+      },
+      {
         label: 'My Punch Logs',
         icon: 'fingerprint',
         route: '/hr/attendance/punch-logs',

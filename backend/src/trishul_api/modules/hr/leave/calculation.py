@@ -76,7 +76,13 @@ def rule_summary(line: object) -> list[str]:
                 f"Available after {line.minimum_service_months} months of continuous employment from the joining date."
             )
     if method == "FIXED" and benefit == "COMPANY" and getattr(line, "accrual_frequency", None) == "Yearly":
-        sentences.append(f"Annual entitlement: {line.annual_entitlement} days (pro-rata in the joining year).")
+        if getattr(line, "pro_rata", True):
+            sentences.append(f"Annual entitlement: {line.annual_entitlement} days (pro-rata in the joining year).")
+        else:
+            sentences.append(f"Annual entitlement: {line.annual_entitlement} days (full entitlement when eligible).")
+    carry_max = getattr(line, "carry_forward_max", None)
+    if line.carry_forward and carry_max is not None:
+        sentences.append(f"Maximum {carry_max} days may be carried forward into the next year.")
     if line.carry_forward and line.max_accumulation is not None:
         sentences.append(f"Maximum accumulated balance {line.max_accumulation} days for adult employees.")
     if line.adolescent_max_accumulation is not None:
