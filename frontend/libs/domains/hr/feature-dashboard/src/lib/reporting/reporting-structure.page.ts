@@ -11,15 +11,17 @@ import { MatInput } from '@angular/material/input';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { PageHeader, StatusBadge, StatusSeverity } from '@trishul/shared-ui';
-import { ReportingApi, ReportingPerson } from '@trishul/hr-data-access';
+import { ReportingApi, ReportingPerson, ReportingTeam } from '@trishul/hr-data-access';
 import { EMPTY, catchError, concatMap, from, last } from 'rxjs';
 import { ReportingAssignDialog } from './reporting-assign.dialog';
 import { ReportingTeamAssignDialog } from './reporting-team-assign.dialog';
 import { ReportingDemoStore } from './reporting.store';
+import { ReportingDrawer, ReportingDrawerMode } from './reporting-drawer';
 import { ReportingTree } from './reporting-tree';
 
 type ListTab = 'tree' | 'mapping' | 'teams';
 type SortKey = 'name' | 'manager' | 'team' | 'level' | 'status';
+type HealthFilter = 'all' | 'manager' | 'team' | 'lead' | 'issues';
 
 interface TeamSeat {
   teamId: number;
@@ -51,6 +53,7 @@ const STATUS_SEVERITY: Record<string, StatusSeverity> = {
     MatSelect,
     MatOption,
     ReportingTree,
+    ReportingDrawer,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './reporting-structure.page.html',
@@ -72,14 +75,17 @@ export class ReportingStructurePage {
   protected readonly location = signal('All');
   protected readonly status = signal<'All' | 'Active' | 'Inactive'>('All');
   protected readonly teamFilter = signal<number | 'none' | 'All'>('All');
+  protected readonly health = signal<HealthFilter>('all');
   protected readonly page = signal(0);
   protected readonly pageSize = signal(10);
   protected readonly sortKey = signal<SortKey>('name');
   protected readonly sortDir = signal<1 | -1>(1);
   protected readonly selected = signal<number[]>([]);
+  protected readonly drawer = signal<{ mode: ReportingDrawerMode; personId: number | null; teamId: number | null } | null>(null);
 
   protected readonly people = this.store.people;
   protected readonly loading = this.store.loading;
+  protected readonly loadError = this.store.error;
   protected readonly departments = computed(() => unique(this.people().map((person) => person.department)));
   protected readonly designations = computed(() => unique(this.people().map((person) => person.designation)));
   protected readonly locations = computed(() => unique(this.people().map((person) => person.location)));
@@ -99,6 +105,7 @@ export class ReportingStructurePage {
       this.location();
       this.status();
       this.teamFilter();
+      this.health();
       this.page.set(0);
     });
     this.reload();
@@ -121,18 +128,21 @@ export class ReportingStructurePage {
     return map;
   });
 
-  protected readonly cards = computed(() => {
-    const rows = this.people();
-    const assigned = rows.filter((person) => person.managerId !== null).length;
-    const managers = rows.filter((person) => this.directReports(person.id) > 0).length;
-    const unassigned = rows.filter((person) => person.managerId === null && this.directReports(person.id) === 0).length;
+  protected readonly healthCards = computed(() => {
+    const people = this.people();
     return [
-      { label: 'Total Employees', count: rows.length, icon: 'groups', tone: 'blue' },
-      { label: 'Assigned', count: assigned, icon: 'how_to_reg', tone: 'green' },
-      { label: 'Unassigned', count: unassigned, icon: 'person_off', tone: 'orange' },
-      { label: 'Levels', count: unique(rows.map((person) => person.level)).length, icon: 'account_tree', tone: 'violet' },
-      { label: 'Active Managers', count: managers, icon: 'supervisor_account', tone: 'cyan' },
+      { id: 'all' as const, label: 'Total Employees', count: people.length, icon: 'groups', tone: 'blue' },
+      { id: 'manager' as const, label: 'Missing Manager', count: people.filter((person) => !this.activeManager(person)).length, icon: 'person_off', tone: 'rose' },
+      { id: 'team' as const, label: 'Missing Team', count: people.filter((person) => this.teamSeats(person.id).length === 0).length, icon: 'groups', tone: 'amber' },
+      { id: 'lead' as const, label: 'Team Lead Missing', count: this.teamRows().filter((team) => !this.leadIsActive(team)).length, icon: 'supervisor_account', tone: 'cyan' },
+      { id: 'issues' as const, label: 'Mapping Issues', count: people.filter((person) => this.hasMappingIssue(person)).length, icon: 'link_off', tone: 'violet' },
     ];
+  });
+
+  protected readonly visibleTeams = computed(() => {
+    const rows = this.health() === 'lead' ? this.teamRows().filter((team) => !this.leadIsActive(team)) : this.teamRows();
+    if (this.health() !== 'lead') return rows;
+    return rows.filter((team) => this.teamMatchesFilters(team));
   });
 
   protected readonly employeeRows = computed(() => this.applyFilters(this.people()));
@@ -166,6 +176,53 @@ export class ReportingStructurePage {
     const rows = this.pagedRows();
     return rows.length > 0 && rows.every((row) => this.selected().includes(row.id));
   });
+
+  protected cardCount(count: number): string {
+    return this.loading() && !this.people().length ? '…' : String(count);
+  }
+
+  protected healthLabel(): string {
+    return this.healthCards().find((card) => card.id === this.health())?.label ?? 'Employees';
+  }
+
+  protected resultCount(): string {
+    if (this.health() === 'lead' && this.tab() === 'teams') {
+      const count = this.visibleTeams().length;
+      return `${count} team${count === 1 ? '' : 's'}`;
+    }
+    const count = this.orderedRows().length;
+    return `${count} employee${count === 1 ? '' : 's'}`;
+  }
+
+  protected selectHealth(id: HealthFilter): void {
+    this.health.set(id);
+    this.tab.set(id === 'lead' ? 'teams' : 'mapping');
+  }
+
+  protected clearHealth(): void {
+    this.selectHealth('all');
+  }
+
+  /** A primary manager counts only when that employee is present and Active. */
+  protected activeManager(person: ReportingPerson): boolean {
+    const manager = this.managerOf(person.managerId);
+    return !!manager && manager.status === 'Active';
+  }
+
+  /** A team lead counts only when that employee is present and Active. */
+  protected leadIsActive(team: ReportingTeam): boolean {
+    const lead = this.managerOf(team.teamLeadEmployeeId);
+    return !!lead && lead.status === 'Active';
+  }
+
+  /** Incomplete assignment or a reporting chain that does not resolve. */
+  protected hasMappingIssue(person: ReportingPerson): boolean {
+    if (!this.activeManager(person) || this.teamSeats(person.id).length === 0 || this.reportingLevel(person) === 'Invalid') return true;
+    return this.teamSeats(person.id).some((seat) => {
+      const team = this.teamRows().find((row) => row.id === seat.teamId);
+      return !team || !this.leadIsActive(team);
+    });
+  }
 
   protected managerOf(id: number | null): ReportingPerson | null {
     if (id === null) return null;
@@ -250,17 +307,25 @@ export class ReportingStructurePage {
     this.location.set('All');
     this.status.set('All');
     this.teamFilter.set('All');
+    this.health.set('all');
   }
 
   protected editManager(row: ReportingPerson): void {
-    this.dialog
-      .open(ReportingAssignDialog, { data: { employeeId: row.id }, width: '34rem', panelClass: 'reporting-assign-dialog' })
-      .afterClosed()
-      .subscribe((saved) => {
-        if (!saved) return;
-        this.reload();
-        this.snackBar.open('Reporting manager updated. Team membership was not changed.', 'Close', { duration: 2500 });
-      });
+    this.openDrawer('mapping', row.id, null);
+  }
+
+  protected openDrawer(mode: ReportingDrawerMode, personId: number | null, teamId: number | null): void {
+    this.drawer.set({ mode, personId, teamId });
+  }
+
+  protected closeDrawer(): void {
+    this.drawer.set(null);
+  }
+
+  protected onDrawerSaved(): void {
+    this.drawer.set(null);
+    this.reload();
+    this.snackBar.open('Mapping saved.', 'Close', { duration: 2500 });
   }
 
   protected assignTeam(employeeIds: readonly number[]): void {
@@ -285,16 +350,7 @@ export class ReportingStructurePage {
       this.snackBar.open('Select one employee to assign a manager.', 'Close', { duration: 2500 });
       return;
     }
-    const employeeId = this.selected()[0];
-    this.dialog
-      .open(ReportingAssignDialog, { data: { employeeId }, width: '34rem', panelClass: 'reporting-assign-dialog' })
-      .afterClosed()
-      .subscribe((saved) => {
-        if (!saved) return;
-        this.selected.set([]);
-        this.reload();
-        this.snackBar.open('Reporting manager assigned.', 'Close', { duration: 2500 });
-      });
+    this.openDrawer('mapping', this.selected()[0], null);
   }
 
   private reload(): void {
@@ -354,10 +410,33 @@ export class ReportingStructurePage {
       const seats = this.teamSeats(row.id);
       if (this.teamFilter() === 'none' && seats.length > 0) return false;
       if (typeof this.teamFilter() === 'number' && !seats.some((seat) => seat.teamId === this.teamFilter())) return false;
+      if (this.health() === 'manager' && this.activeManager(row)) return false;
+      if (this.health() === 'team' && seats.length > 0) return false;
+      if (this.health() === 'lead' && !this.onTeamWithoutLead(row.id)) return false;
+      if (this.health() === 'issues' && !this.hasMappingIssue(row)) return false;
       if (!term) return true;
       const manager = this.managerOf(row.managerId);
       return `${row.code} ${row.name} ${manager?.name ?? ''} ${manager?.code ?? ''}`.toLowerCase().includes(term);
     });
+  }
+
+  private onTeamWithoutLead(employeeId: number): boolean {
+    return this.teamRows().some(
+      (team) => !this.leadIsActive(team) && (team.teamLeadEmployeeId === employeeId || team.memberIds.includes(employeeId)),
+    );
+  }
+
+  private teamMatchesFilters(team: ReportingTeam): boolean {
+    if (this.location() !== 'All' && team.location !== this.location()) return false;
+    if (this.teamFilter() === 'none') return false;
+    if (typeof this.teamFilter() === 'number' && team.id !== this.teamFilter()) return false;
+    const lead = this.managerOf(team.teamLeadEmployeeId);
+    if (this.department() !== 'All' && lead?.department !== this.department()) return false;
+    if (this.designation() !== 'All' && lead?.designation !== this.designation()) return false;
+    if (this.status() !== 'All' && (lead?.status ?? 'Inactive') !== this.status()) return false;
+    const term = this.search().trim().toLowerCase();
+    if (!term) return true;
+    return `${team.name} ${team.teamType} ${team.teamLeadName} ${lead?.code ?? ''}`.toLowerCase().includes(term);
   }
 
   private sortValue(row: ReportingPerson, key: SortKey): string {

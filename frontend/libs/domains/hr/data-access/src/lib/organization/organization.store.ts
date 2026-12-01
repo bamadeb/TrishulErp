@@ -32,6 +32,10 @@ interface OrganizationState {
   total: number;
   counts: OrgCounts;
   loading: boolean;
+  listError: string | null;
+  countsLoading: boolean;
+  countsReady: boolean;
+  countsError: string | null;
 }
 
 const emptyCounts: OrgCounts = {
@@ -50,6 +54,10 @@ const initialState: OrganizationState = {
   total: 0,
   counts: emptyCounts,
   loading: false,
+  listError: null,
+  countsLoading: false,
+  countsReady: false,
+  countsError: null,
 };
 
 function emptySnapshot(tab: OrgTabId): OrgSnapshot {
@@ -103,15 +111,26 @@ export const OrganizationStore = signalStore(
   withState(initialState),
   withMethods((store, api = inject(OrganizationApi)) => {
     const loadCounts = (): void => {
+      patchState(store, { countsLoading: true, countsError: null });
       api
         .counts()
-        .pipe(catchError(() => EMPTY))
-        .subscribe((counts) => patchState(store, { counts }));
+        .pipe(
+          catchError(() => {
+            patchState(store, {
+              countsLoading: false,
+              countsError: 'Organization totals could not be loaded.',
+            });
+            return EMPTY;
+          }),
+        )
+        .subscribe((counts) =>
+          patchState(store, { counts, countsLoading: false, countsReady: true, countsError: null }),
+        );
     };
 
     const load = rxMethod<{ tab: OrgTabId; query: OrgQuery }>(
       pipe(
-        tap(() => patchState(store, { loading: true })),
+        tap(() => patchState(store, { loading: true, listError: null })),
         switchMap(({ tab, query }) =>
           loadTab(api, tab, query).pipe(
             tap((loaded) =>
@@ -119,6 +138,7 @@ export const OrganizationStore = signalStore(
                 snapshot: loaded.snapshot,
                 total: loaded.total,
                 loading: false,
+                listError: null,
               }),
             ),
             catchError(() => {
@@ -126,6 +146,7 @@ export const OrganizationStore = signalStore(
                 loading: false,
                 total: 0,
                 snapshot: emptySnapshot(tab),
+                listError: 'This list could not be loaded.',
               });
               return EMPTY;
             }),
@@ -140,10 +161,10 @@ export const OrganizationStore = signalStore(
         load({ tab: store.snapshot().tab, query });
         loadCounts();
       },
-      selectTab(tab: OrgTabId): void {
+      selectTab(tab: OrgTabId, change: Partial<OrgQuery> = {}): void {
         if (tab === store.snapshot().tab) return;
-        const query: OrgQuery = { ...store.query(), page: 1, search: '' };
-        patchState(store, { snapshot: emptySnapshot(tab), query, total: 0 });
+        const query: OrgQuery = { ...store.query(), page: 1, search: '', ...change };
+        patchState(store, { snapshot: emptySnapshot(tab), query, total: 0, listError: null });
         load({ tab, query });
       },
       /** Filter changes go back to page 1. A page change does not. */

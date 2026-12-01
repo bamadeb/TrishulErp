@@ -37,6 +37,7 @@ interface OrgTab {
 }
 
 interface OrgCard {
+  id: OrgTabId;
   label: string;
   icon: string;
   tone: 'violet' | 'green' | 'orange' | 'blue';
@@ -135,10 +136,10 @@ export class OrganizationPage {
   protected readonly cards = computed((): OrgCard[] => {
     const counts = this.store.counts();
     return [
-      { label: 'Total Departments', icon: 'domain', tone: 'violet', count: counts.departments },
-      { label: 'Total Designations', icon: 'groups', tone: 'green', count: counts.designations },
-      { label: 'Total Grades', icon: 'layers', tone: 'orange', count: counts.grades },
-      { label: 'Total Locations', icon: 'location_on', tone: 'blue', count: counts.locations },
+      { id: 'departments', label: 'Total Departments', icon: 'domain', tone: 'violet', count: counts.departments },
+      { id: 'designations', label: 'Total Designations', icon: 'groups', tone: 'green', count: counts.designations },
+      { id: 'grades', label: 'Total Grades', icon: 'layers', tone: 'orange', count: counts.grades },
+      { id: 'locations', label: 'Total Locations', icon: 'location_on', tone: 'blue', count: counts.locations },
     ];
   });
 
@@ -176,6 +177,22 @@ export class OrganizationPage {
     if (id === this.tab()) return;
     this.search.set('');
     this.store.selectTab(id);
+  }
+
+  /** Opens that category's existing tab and shows every record. A second click clears its filters. */
+  protected cardCount(card: OrgCard): string {
+    if (this.store.countsLoading() && !this.store.countsReady()) return '…';
+    if (this.store.countsError() && !this.store.countsReady()) return '—';
+    return String(card.count);
+  }
+
+  protected selectCard(id: OrgTabId): void {
+    this.search.set('');
+    if (id === this.tab()) {
+      this.store.updateQuery({ search: '', status: 'all' });
+      return;
+    }
+    this.store.selectTab(id, { search: '', status: 'all' });
   }
 
   protected onSearch(value: string): void {
