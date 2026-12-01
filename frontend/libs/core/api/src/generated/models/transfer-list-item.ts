@@ -13,6 +13,10 @@ export interface TransferListItem {
   fromLocationName: string;
   id: number;
   lineCount: number;
+
+  /**
+   * Dispatched (in transit to another branch), Received or Cancelled.
+   */
   status: string;
   toBranchName: string;
   toLocationId: number;

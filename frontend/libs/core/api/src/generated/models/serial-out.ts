@@ -13,6 +13,6 @@ export interface SerialOut {
   locationName: (string | null);
   lotNo: (string | null);
   serialNo: string;
-  status: 'In stock' | 'Reserved' | 'Issued' | 'Sold' | 'Returned' | 'Scrapped';
+  status: 'In stock' | 'Reserved' | 'Issued' | 'Sold' | 'Returned' | 'Scrapped' | 'In transit' | 'Missing';
   stockLotId: (number | null);
 }

@@ -9,14 +9,23 @@ Who sees what:
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
-from sqlalchemy import ColumnElement, case, or_, select, true
+from sqlalchemy import ColumnElement, case, func, or_, select, true
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from trishul_api.auth import CurrentUser, RequestScope
 from trishul_api.common.errors import ApiError, Forbidden, NotFound
 from trishul_api.common.numbering import next_document_no
-from trishul_api.db.models import Bin, Branch, Item, Location, NumberSeries
+from trishul_api.db.models import (
+    Bin,
+    Branch,
+    Item,
+    Location,
+    LotBalance,
+    NumberSeries,
+    StockReservation,
+    SystemSetting,
+)
 
 ITEM_VIEW = "inv.item.view"
 ITEM_MANAGE = "inv.item.manage"
@@ -25,6 +34,8 @@ STOCK_VIEW = "inv.stock.view"
 GRN_MANAGE = "inv.grn.manage"
 TRANSFER_MANAGE = "inv.transfer.manage"
 STOCK_ADJUST = "inv.stock.adjust"
+#: Approve or reject waiting adjustments; the holder's own adjustments post at once.
+ADJUSTMENT_APPROVE = "inv.adjustment.approve"
 RESERVATION_MANAGE = "inv.reservation.manage"
 STOCK_ISSUE = "inv.stock.issue"
 DEFECTIVE_MANAGE = "inv.defective.manage"
@@ -34,12 +45,12 @@ SALES_PICKERS = ("sal.quotation.manage", "sal.order.manage", "sal.delivery.manag
 #: Any inventory permission: enough to read the masters the inventory screens pick from.
 ANY_INVENTORY = (
     ITEM_VIEW, ITEM_MANAGE, LOCATION_MANAGE, STOCK_VIEW, GRN_MANAGE, TRANSFER_MANAGE, STOCK_ADJUST,
-    RESERVATION_MANAGE, STOCK_ISSUE, DEFECTIVE_MANAGE, *SALES_PICKERS,
+    RESERVATION_MANAGE, STOCK_ISSUE, DEFECTIVE_MANAGE, ADJUSTMENT_APPROVE, *SALES_PICKERS,
 )  # fmt: skip
 #: Who may see what items cost us (standard / last purchase cost, stock value). Others, e.g. service engineers
 #: who only look items up, get these fields empty.
 COST_VIEWERS = (
-    ITEM_MANAGE, STOCK_VIEW, GRN_MANAGE, TRANSFER_MANAGE, STOCK_ADJUST,
+    ITEM_MANAGE, STOCK_VIEW, GRN_MANAGE, TRANSFER_MANAGE, STOCK_ADJUST, ADJUSTMENT_APPROVE,
     "pur.po.manage", "pur.invoice.manage", "pur.credit_note.manage",
 )  # fmt: skip
 #: Screens that work with stock (pick a location, see what is there; deliveries pick a batch).
@@ -219,3 +230,71 @@ def age_text(start: date, end: date | None = None) -> str:
         f"{n} {unit}{'' if n == 1 else 's'}" for n, unit in ((years, "year"), (months, "month"), (days, "day")) if n
     ]
     return " ".join(parts) or "0 days"
+
+
+def stock_held(db: Session, item_id: int) -> tuple[Decimal, Decimal]:
+    """(on hand, reserved) of an item across every location, whoever may see them. While either is above zero
+    the item can't be deactivated, change type away from Stock, or switch serial tracking."""
+    on_hand = db.scalar(select(func.coalesce(func.sum(LotBalance.qty_on_hand), 0)).where(LotBalance.item_id == item_id))
+    reserved = db.scalar(
+        select(func.coalesce(func.sum(StockReservation.quantity - StockReservation.qty_consumed), 0)).where(
+            StockReservation.item_id == item_id, StockReservation.status == "Active"
+        )
+    )
+    return Decimal(on_hand or 0), Decimal(reserved or 0)
+
+
+def held_text(on_hand: Decimal, reserved: Decimal) -> str:
+    """'5 on hand and 2 reserved'."""
+    parts = []
+    if on_hand > 0:
+        parts.append(f"{on_hand.normalize():f} on hand")
+    if reserved > 0:
+        parts.append(f"{reserved.normalize():f} reserved")
+    return " and ".join(parts)
+
+
+ADJUSTMENT_LIMIT_KEY = "INV_ADJUSTMENT_APPROVAL_LIMIT"
+_ADJUSTMENT_LIMIT_TEXT = (
+    "A stock adjustment worth no more than this (rupees) posts without approval; 0 = all need approval"
+)
+
+
+def _adjustment_limit_row(db: Session) -> SystemSetting | None:
+    return db.scalars(
+        select(SystemSetting)
+        .where(
+            SystemSetting.setting_key == ADJUSTMENT_LIMIT_KEY,
+            SystemSetting.company_id.is_(None),
+            SystemSetting.is_active,
+        )
+        .limit(1)
+    ).first()
+
+
+def adjustment_approval_limit(db: Session) -> Decimal:
+    """Rupees: an adjustment worth no more than this posts without approval. 0 (the default) = every adjustment
+    by a user without inv.adjustment.approve waits for approval."""
+    row = _adjustment_limit_row(db)
+    try:
+        return max(ZERO, Decimal(row.setting_value)) if row is not None and row.setting_value else ZERO
+    except ArithmeticError:
+        return ZERO
+
+
+def set_adjustment_approval_limit(db: Session, value: Decimal, user_id: int) -> Decimal:
+    row = _adjustment_limit_row(db)
+    if row is None:
+        row = SystemSetting(
+            company_id=None,
+            setting_key=ADJUSTMENT_LIMIT_KEY,
+            data_type="Number",
+            description=_ADJUSTMENT_LIMIT_TEXT,
+            created_by_user_id=user_id,
+        )
+        db.add(row)
+    row.setting_value = f"{value.normalize():f}"
+    row.updated_by_user_id = user_id
+    row.updated_at = now()
+    db.commit()
+    return value

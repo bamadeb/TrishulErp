@@ -26,6 +26,7 @@ export interface ListAdjustments$Params {
   locationId?: (number | null);
   fromDate?: (string | null);
   toDate?: (string | null);
+  status?: ('Pending approval' | 'Posted' | 'Rejected' | null);
 }
 
 export function listAdjustments(http: HttpClient, rootUrl: string, params?: ListAdjustments$Params, context?: HttpContext): Observable<StrictHttpResponse<PageAdjustmentListItem>> {
@@ -39,6 +40,7 @@ export function listAdjustments(http: HttpClient, rootUrl: string, params?: List
     rb.query('locationId', params.locationId, {});
     rb.query('fromDate', params.fromDate, {});
     rb.query('toDate', params.toDate, {});
+    rb.query('status', params.status, {});
   }
 
   return http.request(

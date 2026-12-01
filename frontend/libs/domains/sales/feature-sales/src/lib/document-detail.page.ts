@@ -33,6 +33,7 @@ import { n0, openFieldsDialog } from '@trishul/inventory-data-access';
 import {
   SAL_ALLOCATION_MANAGE,
   SAL_ALLOCATION_REVERSE,
+  SAL_CREDIT_NOTE_MANAGE,
   SAL_DELIVERY_MANAGE,
   SAL_INVOICE_CANCEL,
   SAL_INVOICE_MANAGE,
@@ -279,6 +280,14 @@ import { SalesDocKind } from './documents.page';
                 routerLink="/sales/receipts/new"
                 [queryParams]="{ customerId: i.customerId }"
                 ><mat-icon>payments</mat-icon>Record receipt</a
+              >
+            }
+            @if (i.state !== 'Cancelled' && can.credit) {
+              <a
+                mat-stroked-button
+                routerLink="/sales/credit-notes/new"
+                [queryParams]="{ invoiceId: i.id }"
+                ><mat-icon>assignment_return</mat-icon>Credit note / return</a
               >
             }
             @if (i.state !== 'Cancelled' && can.cancelInvoice) {
@@ -667,6 +676,7 @@ export class SalesDocumentDetailPage {
     receive: this.auth.hasPermission(SAL_RECEIPT_MANAGE),
     allocate: this.auth.hasPermission(SAL_ALLOCATION_MANAGE),
     reverse: this.auth.hasPermission(SAL_ALLOCATION_REVERSE),
+    credit: this.auth.hasPermission(SAL_CREDIT_NOTE_MANAGE),
   };
   protected readonly deliveryStatus = DELIVERY_STATUS;
   protected readonly invoiceState = INVOICE_STATE;

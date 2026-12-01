@@ -211,6 +211,7 @@ class Grn(Base):
     grn_type: Mapped[GrnGrnType] = mapped_column(sa.NVARCHAR(30), server_default=sa.FetchedValue())
     expected_arrival_date: Mapped[dt.date | None] = mapped_column(sa.Date())
     remarks: Mapped[str | None] = mapped_column(sa.NVARCHAR(300))
+    other_charges: Mapped[Decimal] = mapped_column(sa.Numeric(18, 2), server_default=sa.FetchedValue())
 
     __mapper_args__ = {"version_id_col": row_version, "version_id_generator": False}
 

@@ -18,6 +18,8 @@ export const SAL_RECEIPT_MANAGE = 'sal.receipt.manage';
 export const SAL_ALLOCATION_MANAGE = 'sal.allocation.manage';
 export const SAL_ALLOCATION_REVERSE = 'sal.allocation.reverse';
 export const SAL_CREDIT_OVERRIDE = 'sal.credit.override';
+/** Credit notes to customers: sales returns (goods back into stock), price adjustments, discounts. */
+export const SAL_CREDIT_NOTE_MANAGE = 'sal.credit_note.manage';
 /** Engineers' parts requests: see them all, quote or reject them (backend: modules/service/parts). */
 export const SVC_PART_REQUEST_REVIEW = 'svc.part_request.review';
 
@@ -29,6 +31,7 @@ export const SAL_ACCOUNT_PERMISSIONS = [
   SAL_INVOICE_CANCEL,
   SAL_RECEIPT_MANAGE,
   SAL_ALLOCATION_MANAGE,
+  SAL_CREDIT_NOTE_MANAGE,
 ] as const;
 export const SAL_QUOTATION_PERMISSIONS = [
   SAL_QUOTATION_VIEW,

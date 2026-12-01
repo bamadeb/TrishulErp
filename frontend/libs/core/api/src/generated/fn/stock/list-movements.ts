@@ -24,6 +24,17 @@ export interface ListMovements$Params {
   locationId?: (number | null);
   fromDate?: (string | null);
   toDate?: (string | null);
+
+/**
+ * One movement type (GET /inv/movement-types).
+ */
+  movementCode?: (string | null);
+  direction?: ('In' | 'Out' | null);
+
+/**
+ * Items of this category and its subcategories.
+ */
+  categoryId?: (number | null);
 }
 
 export function listMovements(http: HttpClient, rootUrl: string, params?: ListMovements$Params, context?: HttpContext): Observable<StrictHttpResponse<PageMovementRow>> {
@@ -39,6 +50,9 @@ export function listMovements(http: HttpClient, rootUrl: string, params?: ListMo
     rb.query('locationId', params.locationId, {});
     rb.query('fromDate', params.fromDate, {});
     rb.query('toDate', params.toDate, {});
+    rb.query('movementCode', params.movementCode, {});
+    rb.query('direction', params.direction, {});
+    rb.query('categoryId', params.categoryId, {});
   }
 
   return http.request(

@@ -4,6 +4,7 @@ import {
   SAL_ACCOUNT_PERMISSIONS,
   SAL_ALLOCATION_MANAGE,
   SAL_ALLOCATION_REVERSE,
+  SAL_CREDIT_NOTE_MANAGE,
   SAL_DELIVERY_MANAGE,
   SAL_DELIVERY_PERMISSIONS,
   SAL_INVOICE_CREATE_PERMISSIONS,
@@ -16,6 +17,8 @@ import {
   SVC_PART_REQUEST_REVIEW,
 } from '@trishul/sales-data-access';
 import { SalesAllocationsPage } from './allocations.page';
+import { CreditNoteFormPage } from './credit-note-form.page';
+import { CreditNoteDetailPage, CreditNotesPage } from './credit-notes.page';
 import { CustomerAccountPage } from './customer-detail.page';
 import { CustomerAccountsPage } from './customers.page';
 import { DeliveryFormPage } from './delivery-form.page';
@@ -158,6 +161,24 @@ export const salesRoutes: Route[] = [
     canActivate: [ACCOUNTS],
     component: SalesDocumentDetailPage,
     data: { kind: 'invoice' },
+  },
+  {
+    path: 'credit-notes',
+    title: 'Credit notes',
+    canActivate: [ACCOUNTS],
+    component: CreditNotesPage,
+  },
+  {
+    path: 'credit-notes/new',
+    title: 'New credit note',
+    canActivate: [permissionGuard(SAL_CREDIT_NOTE_MANAGE)],
+    component: CreditNoteFormPage,
+  },
+  {
+    path: 'credit-notes/:creditNoteId',
+    title: 'Credit note',
+    canActivate: [ACCOUNTS],
+    component: CreditNoteDetailPage,
   },
   {
     path: 'receipts',

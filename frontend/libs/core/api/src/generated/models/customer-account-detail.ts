@@ -17,6 +17,11 @@ export interface CustomerAccountDetail {
    * Empty: no limit.
    */
   creditLimit: (string | null);
+
+  /**
+   * Posted credit notes (returns, price adjustments, discounts).
+   */
+  credited: string;
   customerType: string;
   email: (string | null);
   gstin: (string | null);

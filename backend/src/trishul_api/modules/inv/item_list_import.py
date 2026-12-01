@@ -56,7 +56,7 @@ from trishul_api.db.models import (
 )
 from trishul_api.db.models.item_import import ItemImportDuplicateMode, ItemImportLineAction
 from trishul_api.modules.core.documents import storage
-from trishul_api.modules.inv.common import default_company, now
+from trishul_api.modules.inv.common import default_company, held_text, now, stock_held
 from trishul_api.modules.inv.item_list_import_schemas import (
     ItemImportBatch,
     ItemImportFieldChange,
@@ -524,10 +524,10 @@ def _match_existing(
         if not overwrite:
             p.skip(f"Already exists: item {item.item_code} is in the item master.")
             continue
-        _plan_update(p, item, m)
+        _plan_update(db, p, item, m)
 
 
-def _plan_update(p: Planned, item: Item, m: Masters) -> None:
+def _plan_update(db: Session, p: Planned, item: Item, m: Masters) -> None:
     if item.principal_id != p.fields["principal_id"]:
         p.error(f"Item {item.item_code} belongs to another brand; an import cannot change an item's brand.")
         return
@@ -543,6 +543,12 @@ def _plan_update(p: Planned, item: Item, m: Masters) -> None:
         old, new = getattr(item, column), p.fields[column]
         if _same(old, new):
             continue
+        if column == "is_active" and new is False:
+            held = held_text(*stock_held(db, item.id))
+            if held:
+                p.fields[column] = old  # applying writes every given column, so keep the current value
+                p.messages.append(f"Stays active: the item has {held}.")
+                continue
         p.changes.append({"field": label, "from": _show(column, old, m), "to": _show(column, new, m)})
     locked = {
         "uom_id": "UOM",

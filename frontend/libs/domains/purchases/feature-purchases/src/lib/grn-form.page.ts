@@ -90,6 +90,9 @@ function grnLine() {
     pending: new FormControl<number | null>(null),
     /** Serialized items: one serial number per stock unit accepted. */
     serialNumbers: new FormControl<string[]>([], { nonNullable: true }),
+    /** Batch-tracked items: the manufacturer's batch (required) and its expiry (yyyy-mm-dd). */
+    batchNo: new FormControl<string | null>(null, Validators.maxLength(40)),
+    expiryDate: new FormControl<string | null>(null),
   });
 }
 type GrnLineForm = ReturnType<typeof grnLine>;
@@ -211,6 +214,21 @@ type GrnLineForm = ReturnType<typeof grnLine>;
             <mat-label>LR no</mat-label>
             <input matInput formControlName="lrNo" />
           </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Freight / other charges (₹)</mat-label>
+            <input
+              matInput
+              type="number"
+              min="0"
+              step="0.01"
+              formControlName="otherCharges"
+            />
+            <mat-hint>{{
+              form.controls.purchaseOrderId.value
+                ? "Blank: the order's share. Added to the batch cost"
+                : 'Spread over the lines into the batch cost'
+            }}</mat-hint>
+          </mat-form-field>
           <mat-form-field appearance="outline" class="wide">
             <mat-label>Remarks</mat-label>
             <input matInput formControlName="remarks" />
@@ -311,6 +329,26 @@ type GrnLineForm = ReturnType<typeof grnLine>;
                   <input matInput formControlName="rejectionReason" />
                 </mat-form-field>
               }
+              @if (line.controls.item.value?.isBatchTracked) {
+                <div class="line-note batch-fields">
+                  <mat-form-field
+                    appearance="outline"
+                    subscriptSizing="dynamic"
+                  >
+                    <mat-label>Batch no</mat-label>
+                    <input matInput formControlName="batchNo" />
+                    <mat-error>Required for this item.</mat-error>
+                  </mat-form-field>
+                  <mat-form-field
+                    appearance="outline"
+                    subscriptSizing="dynamic"
+                  >
+                    <mat-label>Expiry date</mat-label>
+                    <input matInput type="date" formControlName="expiryDate" />
+                    <mat-hint>Stock goes out earliest expiry first</mat-hint>
+                  </mat-form-field>
+                </div>
+              }
               @if (line.controls.item.value?.isSerialized) {
                 <trishul-serial-field
                   class="line-note"
@@ -379,6 +417,8 @@ export class GrnFormPage {
     vehicleNo: new FormControl<string | null>(null, Validators.maxLength(20)),
     lrNo: new FormControl<string | null>(null, Validators.maxLength(40)),
     remarks: new FormControl<string | null>(null, Validators.maxLength(300)),
+    /** Empty on an order receipt: the server takes the order's share of its other charges. */
+    otherCharges: new FormControl<number | null>(null, Validators.min(0)),
   });
   protected readonly lines = signal<GrnLineForm[]>([this.watched(grnLine())]);
   protected readonly locationId = toSignal(
@@ -432,6 +472,16 @@ export class GrnFormPage {
       line.controls.binId.setValue(this.receivingBin());
     }
     line.valueChanges.subscribe(() => this.changes.update((n) => n + 1));
+    // A batch-tracked item needs its batch number.
+    line.controls.item.valueChanges.subscribe((item) => {
+      const batch = line.controls.batchNo;
+      batch.setValidators(
+        item?.isBatchTracked
+          ? [Validators.required, Validators.maxLength(40)]
+          : Validators.maxLength(40),
+      );
+      batch.updateValueAndValidity({ emitEvent: false });
+    });
     return line;
   }
 
@@ -490,6 +540,8 @@ export class GrnFormPage {
             pending: num(l.qtyPending),
           });
           line.controls.item.disable();
+          if ((items[i] as unknown as ItemListItem).isBatchTracked)
+            line.controls.batchNo.addValidators(Validators.required);
           line.controls.quantity.addValidators(
             Validators.max(num(l.qtyPending) ?? 0),
           );
@@ -565,6 +617,8 @@ export class GrnFormPage {
         rejectionReason: x.rejectionReason?.trim() || null,
         serialNumbers: x.serialNumbers.length ? x.serialNumbers : null,
         purchaseOrderLineId: x.purchaseOrderLineId,
+        batchNo: x.batchNo?.trim() || null,
+        expiryDate: x.expiryDate || null,
       };
     });
     confirmAction(this.dialog, {
@@ -590,6 +644,7 @@ export class GrnFormPage {
                 vehicleNo: v.vehicleNo?.trim() || null,
                 lrNo: v.lrNo?.trim() || null,
                 remarks: v.remarks?.trim() || null,
+                otherCharges: v.otherCharges ?? null,
                 lines,
               },
             })

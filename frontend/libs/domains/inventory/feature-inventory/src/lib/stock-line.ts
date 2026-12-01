@@ -26,6 +26,9 @@ export class StockLine {
     direction: new FormControl<'add' | 'remove'>('remove', {
       nonNullable: true,
     }),
+    /** Adjustments adding a new batch of a batch-tracked item: its batch number and expiry (yyyy-mm-dd). */
+    batchNo: new FormControl<string | null>(null, Validators.maxLength(40)),
+    expiryDate: new FormControl<string | null>(null),
   });
   /** Stock of the item at the source location, one row per batch and rack, oldest GRN first. */
   readonly batches: WritableSignal<StockRow[]> = signal([]);
@@ -91,5 +94,8 @@ export function batchLabel(row: StockRow): string {
     month: 'short',
     year: 'numeric',
   });
-  return `${row.grnNo} · ${date} (${row.ageDays} days)${row.binCode ? ' · ' + row.binCode : ''} · ${n0(row.qtyOnHand)} left`;
+  const batch = row.batchNo
+    ? ` · batch ${row.batchNo}${row.expiryDate ? ' exp ' + new Date(row.expiryDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : ''}`
+    : '';
+  return `${row.grnNo} · ${date} (${row.ageDays} days)${batch}${row.binCode ? ' · ' + row.binCode : ''} · ${n0(row.qtyOnHand)} left`;
 }

@@ -21,7 +21,7 @@ export interface CustomerStatementEntry {
   description: string;
   documentId: number;
   documentNo: string;
-  entryType: 'Sales order' | 'Delivery' | 'Invoice' | 'Receipt';
+  entryType: 'Sales order' | 'Delivery' | 'Invoice' | 'Receipt' | 'Credit note';
 
   /**
    * Value of an order, for information.

@@ -461,6 +461,7 @@ export class CustomerAccountPage {
       Delivery: '/sales/deliveries',
       Invoice: '/sales/invoices',
       Receipt: '/sales/receipts',
+      'Credit note': '/sales/credit-notes',
     };
     return [base[type], id];
   }

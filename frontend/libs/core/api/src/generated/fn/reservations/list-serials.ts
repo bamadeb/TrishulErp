@@ -24,7 +24,7 @@ export interface ListSerials$Params {
   search?: (string | null);
   itemId?: (number | null);
   locationId?: (number | null);
-  status?: ('In stock' | 'Reserved' | 'Issued' | 'Sold' | 'Returned' | 'Scrapped' | null);
+  status?: ('In stock' | 'Reserved' | 'Issued' | 'Sold' | 'Returned' | 'Scrapped' | 'In transit' | 'Missing' | null);
 }
 
 export function listSerials(http: HttpClient, rootUrl: string, params?: ListSerials$Params, context?: HttpContext): Observable<StrictHttpResponse<PageSerialOut>> {

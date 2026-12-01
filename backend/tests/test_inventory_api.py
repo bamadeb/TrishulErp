@@ -41,6 +41,7 @@ TABLES = [
     "core.app_user",
     "core.employee",  # names of who moved stock
     "core.audit_log",
+    "core.system_setting",  # the adjustment approval limit
     "inv.bin",
     "inv.storage_rack",
     "inv.item_barcode",
@@ -108,6 +109,7 @@ ALL_PERMISSIONS = {
     "inv.grn.manage",
     "inv.transfer.manage",
     "inv.stock.adjust",
+    "inv.adjustment.approve",  # adjustments post at once (test_adjustment_approval.py covers waiting)
     "pur.grn.manage",
 }
 API = "/api/v1/inv"
@@ -156,6 +158,7 @@ def db() -> Engine:
         series = {"document_type": document_type, "prefix": prefix, "next_number": 1, "padding": 4}
         insert_row(engine, "core.number_series", company_id=COMPANY, **series)
     movements = {"GRN": "In", "OPENING": "In", "TRANSFER_OUT": "Out", "TRANSFER_IN": "In"}
+    movements |= {"TRANSFER_RETURN": "In"}
     movements |= {"ADJUST_IN": "In", "ADJUST_OUT": "Out", "BIN_OUT": "Out", "BIN_IN": "In"}
     for code, direction in movements.items():
         insert_row(engine, "inv.movement_type", code=code, name=code.title(), direction=direction)
@@ -167,13 +170,18 @@ def db() -> Engine:
     return engine
 
 
-def make_client(settings: Settings, db: Engine, permissions: set[str] = ALL_PERMISSIONS) -> TestClient:
+def make_client(
+    settings: Settings,
+    db: Engine,
+    permissions: set[str] = ALL_PERMISSIONS,
+    branch_ids: frozenset[int] = frozenset({WAREHOUSE, BRANCH}),
+) -> TestClient:
     app = create_app(settings, engine=db)
     api = app.state.api_v1
     actor = make_user(
         id=ACTOR_ID,
         permissions=frozenset(permissions),
-        branch_ids=frozenset({WAREHOUSE, BRANCH}),
+        branch_ids=branch_ids,
         principal_ids=None,
         default_branch_id=WAREHOUSE,
     )
@@ -202,6 +210,13 @@ def ok(response: Any, status: int = 200) -> Any:
 def grn(client: TestClient, *lines: dict[str, Any], grn_date: date, location: int = WH_MAIN) -> dict[str, Any]:
     body = {"locationId": location, "supplierId": SUPPLIER, "grnDate": grn_date.isoformat(), "lines": list(lines)}
     result: dict[str, Any] = ok(client.post(f"{PUR}/grns", json=body), 201)
+    return result
+
+
+def receive_all(client: TestClient, transfer: dict[str, Any]) -> dict[str, Any]:
+    """The receiving branch records that every line of a transfer in transit arrived in full."""
+    lines = [{"lineId": li["id"], "qtyReceived": li["quantity"]} for li in transfer["lines"]]
+    result: dict[str, Any] = ok(client.post(f"{API}/transfers/{transfer['id']}/receive", json={"lines": lines}))
     return result
 
 
@@ -341,8 +356,19 @@ def test_transfer_keeps_the_original_grn_date_and_moves_the_oldest_first(client:
         "toLocationId": BR_MAIN,
         "lines": [{"itemId": FILTER_ITEM, "quantity": "7", "toBinId": RACK_B1}],
     }
-    transfer = ok(client.post(f"{API}/transfers", json=body), 201)
-    assert transfer["transferNo"] == "ST/0001" and transfer["fromBranchName"] == "Bhubaneswar"
+    sent = ok(client.post(f"{API}/transfers", json=body), 201)
+    assert sent["transferNo"] == "ST/0001" and sent["fromBranchName"] == "Bhubaneswar"
+    # To another branch: in transit until received there.
+    assert (sent["status"], sent["lines"][0]["qtyReceived"], sent["canReceive"]) == ("Dispatched", None, True)
+    assert [(b["grnDate"], d(b["quantity"])) for b in sent["batches"]] == [
+        (days_ago(200).isoformat(), 5),
+        (days_ago(10).isoformat(), 2),
+    ]
+    assert batches(db, BR_MAIN) == []
+    assert [(b[1], b[2]) for b in batches(db, WH_MAIN)] == [(days_ago(10), 3)]
+
+    transfer = receive_all(client, sent)
+    assert transfer["status"] == "Received" and transfer["receivedBy"] == "store.keeper"
     assert [(b["grnDate"], d(b["quantity"]), b["binCode"]) for b in transfer["batches"]] == [
         (days_ago(200).isoformat(), 5, "B1"),
         (days_ago(10).isoformat(), 2, "B1"),
@@ -478,7 +504,7 @@ def test_ageing_by_item_and_branch_follows_the_users_branches(client: TestClient
 def test_movements_record_every_change_with_its_batch(client: TestClient) -> None:
     grn(client, line(quantity="2"), grn_date=days_ago(3))
     body = {"fromLocationId": WH_MAIN, "toLocationId": BR_MAIN, "lines": [{"itemId": FILTER_ITEM, "quantity": "2"}]}
-    ok(client.post(f"{API}/transfers", json=body), 201)
+    receive_all(client, ok(client.post(f"{API}/transfers", json=body), 201))
     moves = ok(client.get(f"{API}/movements", params={"itemId": FILTER_ITEM}))["items"]
     assert [(m["movementCode"], d(m["quantity"]), m["grnDate"]) for m in moves] == [
         ("TRANSFER_IN", 2, days_ago(3).isoformat()),

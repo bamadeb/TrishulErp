@@ -9,6 +9,19 @@ export interface TransferDetail {
    * GRN batches moved; each keeps its original GRN date.
    */
   batches: Array<BatchMoved>;
+
+  /**
+   * In transit, and the user may manage transfers at the source.
+   */
+  canCancel: boolean;
+
+  /**
+   * In transit, and the user may receive at the destination.
+   */
+  canReceive: boolean;
+  cancelReason: (string | null);
+  cancelledAt: (string | null);
+  cancelledBy: (string | null);
   createdAt: string;
   createdBy: (string | null);
 
@@ -16,13 +29,21 @@ export interface TransferDetail {
    * Set when stock leaves for another branch.
    */
   deliveryChallanNo: (string | null);
+  dispatchedAt: (string | null);
   fromBranchName: string;
   fromLocationId: number;
   fromLocationName: string;
   id: number;
   lineCount: number;
   lines: Array<TransferLineOut>;
+  receiptRemarks: (string | null);
+  receivedAt: (string | null);
+  receivedBy: (string | null);
   remarks: (string | null);
+
+  /**
+   * Dispatched (in transit to another branch), Received or Cancelled.
+   */
   status: string;
   toBranchName: string;
   toLocationId: number;

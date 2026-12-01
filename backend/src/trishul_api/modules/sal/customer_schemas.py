@@ -42,6 +42,7 @@ class CustomerAccountDetail(CustomerAccount):
     opening_balance_date: dt.date | None
     invoiced: Decimal
     received: Decimal
+    credited: Decimal = Field(description="Posted credit notes (returns, price adjustments, discounts).")
     unallocated: Decimal = Field(description="Receipts not yet set against an invoice (advances).")
     overdue: Decimal = Field(description="Outstanding on invoices past their due date.")
     available_credit: Decimal | None
@@ -136,7 +137,7 @@ class CustomerStatementQuery(ApiModel):
     to_date: dt.date | None = None
 
 
-CustomerStatementEntryType = Literal["Sales order", "Delivery", "Invoice", "Receipt"]
+CustomerStatementEntryType = Literal["Sales order", "Delivery", "Invoice", "Receipt", "Credit note"]
 
 
 class CustomerStatementEntry(ApiModel):

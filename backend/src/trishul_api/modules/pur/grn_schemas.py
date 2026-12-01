@@ -29,6 +29,11 @@ class GrnLineIn(InputModel):
     serial_numbers: list[str] | None = Field(
         None, max_length=500, description="Serialized items: one serial number per stock unit accepted."
     )
+    batch_no: str | None = Field(
+        None, max_length=40, description="Manufacturer's batch / lot number; required for batch-tracked items."
+    )
+    mfg_date: dt.date | None = None
+    expiry_date: dt.date | None = Field(None, description="Batch-tracked items: stock goes out earliest expiry first.")
 
 
 class GrnCreate(InputModel):
@@ -41,6 +46,14 @@ class GrnCreate(InputModel):
     vehicle_no: str | None = Field(None, max_length=20)
     lr_no: str | None = Field(None, max_length=40)
     remarks: str | None = Field(None, max_length=300)
+    other_charges: Decimal | None = Field(
+        None,
+        ge=0,
+        max_digits=18,
+        decimal_places=2,
+        description="Freight, packing, loading on this receipt, spread over the accepted lines by value into the "
+        "batch cost (landed cost). Leave out on an order receipt to take the order's share of its other charges.",
+    )
     lines: list[GrnLineIn] = Field(min_length=1, max_length=200)
 
 
@@ -76,13 +89,16 @@ class GrnLineOut(ApiModel):
     qty_accepted: Decimal
     qty_rejected: Decimal
     qty_invoiced: Decimal
-    unit_cost: Decimal = Field(description="Per stock unit.")
+    unit_cost: Decimal = Field(description="Per stock unit, as billed by the supplier.")
+    landed_unit_cost: Decimal | None = Field(description="Per stock unit with its share of the other charges.")
     value: Decimal
     bin_code: str | None
     rejection_reason: str | None
     purchase_order_line_id: int | None
     stock_lot_id: int | None
     lot_no: str | None
+    batch_no: str | None
+    expiry_date: dt.date | None
     qty_remaining: Decimal = Field(description="Of this GRN batch still in stock, wherever it is now.")
 
 
@@ -92,6 +108,7 @@ class GrnDetail(GrnListItem):
     lr_no: str | None
     remarks: str | None
     created_by: str | None
+    other_charges: Decimal = Field(description="Spread over the lines into the batch cost.")
     lines: list[GrnLineOut]
 
 

@@ -2,6 +2,14 @@ import { Route } from '@angular/router';
 import { permissionGuard } from '@trishul/core-auth';
 import { AdjustmentFormPage } from './adjustment-form.page';
 import { AgeingPage } from './ageing.page';
+import { ExpiryPage } from './expiry.page';
+import { MovementsPage } from './movements.page';
+import {
+  InventoryReportsPage,
+  ItemSalesReportPage,
+  PurchasesReportPage,
+} from './reports.page';
+import { StockSummaryPage } from './stock-summary.page';
 import { BinMovesPage } from './bin-moves.page';
 import { BinStockPage } from './bin-stock.page';
 import { DocumentDetailPage } from './document-detail.page';
@@ -46,6 +54,7 @@ import { ItemStatusPage } from './item-status.page';
 import { StockPage } from './stock.page';
 import { TransferFormPage } from './transfer-form.page';
 import { TransferChallanPage } from './transfer-challan.page';
+import { TransferReceivePage } from './transfer-receive.page';
 import { ReservationsPage } from './reservations.page';
 import { StockIssuesPage } from './stock-issues.page';
 import { StockIssueFormPage } from './stock-issue-form.page';
@@ -177,6 +186,50 @@ export const inventoryRoutes: Route[] = [
     component: AgeingPage,
   },
   {
+    path: 'reports',
+    title: 'Inventory reports',
+    canActivate: [permissionGuard(...INV_ANY_PERMISSIONS)],
+    component: InventoryReportsPage,
+  },
+  {
+    path: 'reports/item-sales',
+    title: 'Item sales',
+    canActivate: [permissionGuard(INV_STOCK_VIEW)],
+    component: ItemSalesReportPage,
+  },
+  {
+    path: 'reports/purchases',
+    title: 'Purchases (GRN valuation)',
+    canActivate: [permissionGuard(INV_STOCK_VIEW)],
+    component: PurchasesReportPage,
+  },
+  {
+    path: 'stock-summary',
+    title: 'Stock summary',
+    canActivate: [permissionGuard(INV_STOCK_VIEW)],
+    component: StockSummaryPage,
+    data: { mode: 'summary' },
+  },
+  {
+    path: 'valuation',
+    title: 'Stock valuation',
+    canActivate: [permissionGuard(INV_STOCK_VIEW)],
+    component: StockSummaryPage,
+    data: { mode: 'valuation' },
+  },
+  {
+    path: 'movements',
+    title: 'Movement register',
+    canActivate: [permissionGuard(INV_STOCK_VIEW)],
+    component: MovementsPage,
+  },
+  {
+    path: 'expiry',
+    title: 'Expiry report',
+    canActivate: [permissionGuard(...INV_STOCK_USER_PERMISSIONS)],
+    component: ExpiryPage,
+  },
+  {
     path: 'opening-stock',
     title: 'Opening stock',
     canActivate: [permissionGuard(...INV_GRN_VIEW_PERMISSIONS)],
@@ -201,6 +254,12 @@ export const inventoryRoutes: Route[] = [
     canActivate: [permissionGuard(...INV_TRANSFER_VIEW_PERMISSIONS)],
     component: DocumentDetailPage,
     data: { kind: 'transfer' },
+  },
+  {
+    path: 'transfers/:documentId/receive',
+    title: 'Receive transfer',
+    canActivate: [permissionGuard(INV_TRANSFER_MANAGE)],
+    component: TransferReceivePage,
   },
   {
     path: 'transfers/:documentId/challan',

@@ -5,11 +5,11 @@ buckets are counted with date comparisons (grn_date >= today - 30, ...), so the 
 SQL Server and in the SQLite tests. Values use each batch's actual GRN cost.
 """
 
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import ColumnElement, Select, and_, case, func, or_, select
+from sqlalchemy import ColumnElement, Select, and_, case, false, func, or_, select, true
 from sqlalchemy.orm import Session
 
 from trishul_api.auth import CurrentUser, RequestScope
@@ -38,12 +38,19 @@ from trishul_api.modules.inv.stock_schemas import (
     AgeingRow,
     MovementQuery,
     MovementRow,
+    MovementTypeOut,
     StockFilter,
     StockQuery,
     StockRow,
+    StockSummaryQuery,
+    StockSummaryReport,
+    StockSummaryRow,
+    SummaryAmounts,
 )
 
 _NO_RACK = "No rack"
+#: Movements between locations and racks: in the summary they are neither received nor issued.
+_RELOCATIONS = ("TRANSFER_IN", "TRANSFER_OUT", "TRANSFER_RETURN", "BIN_IN", "BIN_OUT")
 
 
 def bucket_of(age_days: int) -> str:
@@ -102,6 +109,7 @@ class StockService:
                     Item.description.contains(term, autoescape=True),
                     StockLot.grn_no.contains(term, autoescape=True),
                     StockLot.lot_no.contains(term, autoescape=True),
+                    StockLot.batch_no.contains(term, autoescape=True),
                 )
             )
         return statement
@@ -131,13 +139,21 @@ class StockService:
             LotBalance.qty_on_hand,
             StockLot.unit_cost,
             (LotBalance.qty_on_hand * StockLot.unit_cost).label("value"),
+            StockLot.batch_no,
+            StockLot.expiry_date,
             maintain_column_froms=True,
         )
+        if query.expiring_within_days is not None:
+            statement = statement.where(
+                StockLot.expiry_date.is_not(None),
+                StockLot.expiry_date <= today() + timedelta(days=query.expiring_within_days),
+            )
         statement = order_by_sort(
             statement,
             query.sort,
             {
                 "grnDate": StockLot.grn_date,
+                "expiryDate": StockLot.expiry_date,
                 "itemCode": Item.item_code,
                 "locationCode": Location.code,
                 "binCode": Bin.code,
@@ -348,12 +364,21 @@ class StockService:
             statement = statement.where(StockMove.move_at >= query.from_date)
         if query.to_date is not None:
             statement = statement.where(StockMove.move_at < query.to_date + timedelta(days=1))
+        if query.movement_code:
+            statement = statement.where(MovementType.code == query.movement_code)
+        if query.direction == "In":
+            statement = statement.where(StockMove.quantity > 0)
+        elif query.direction == "Out":
+            statement = statement.where(StockMove.quantity < 0)
+        if query.category_id is not None:
+            statement = statement.where(Item.category_id.in_(self._category_and_children(query.category_id)))
         if query.search:
             term = query.search.strip()
             statement = statement.where(
                 or_(
                     StockMove.reference.contains(term, autoescape=True),
                     Item.item_code.contains(term, autoescape=True),
+                    Item.description.contains(term, autoescape=True),
                     StockLot.grn_no.contains(term, autoescape=True),
                 )
             )
@@ -367,6 +392,105 @@ class StockService:
             total=total,
             page=query.page,
             page_size=query.page_size,
+        )
+
+    def movement_types(self) -> list[MovementTypeOut]:
+        rows = self._db.execute(
+            select(MovementType.code, MovementType.name, MovementType.direction).order_by(MovementType.name)
+        ).mappings()
+        return [MovementTypeOut.model_validate(row) for row in rows]
+
+    # ------------------------------------------------------------------ stock summary and valuation
+
+    def summary(self, scope: RequestScope, query: StockSummaryQuery) -> StockSummaryReport:
+        """From the stock ledger: each move counts at its batch's cost. Opening = moves before from_date; in / out
+        = receipts and issues in the period; transfers = moves between locations and racks (they net to nil
+        across the company, except stock in transit); closing = everything up to the end of to_date. Without a
+        from_date it is a valuation as on to_date (opening nil, everything in the columns that follow)."""
+        to_date = query.to_date or today()
+        end = datetime.combine(to_date + timedelta(days=1), time.min)
+        start = datetime.combine(query.from_date, time.min) if query.from_date is not None else None
+        qty = StockMove.quantity
+        value = func.coalesce(StockMove.value, 0)
+        before: ColumnElement[bool] = StockMove.move_at < start if start is not None else false()
+        within: ColumnElement[bool] = StockMove.move_at >= start if start is not None else true()
+        moved = MovementType.code.in_(_RELOCATIONS)
+
+        def total(condition: ColumnElement[bool], amount: Any) -> Any:
+            return func.coalesce(func.sum(case((condition, amount), else_=0)), 0)
+
+        amounts = {
+            "opening_qty": total(before, qty),
+            "opening_value": total(before, value),
+            "in_qty": total(and_(within, ~moved, qty > 0), qty),
+            "in_value": total(and_(within, ~moved, qty > 0), value),
+            "out_qty": total(and_(within, ~moved, qty < 0), -qty),
+            "out_value": total(and_(within, ~moved, qty < 0), -value),
+            "transfer_qty": total(and_(within, moved), qty),
+            "transfer_value": total(and_(within, moved), value),
+            "closing_qty": func.coalesce(func.sum(qty), 0),
+            "closing_value": func.coalesce(func.sum(value), 0),
+        }
+        keys: list[Any] = [
+            Item.id.label("item_id"),
+            Item.item_code,
+            Item.description.label("item_description"),
+            Uom.code.label("uom_code"),
+            ItemCategory.name.label("category_name"),
+        ]
+        if query.group_by == "location":
+            keys += [Branch.name.label("branch_name"), Location.id.label("location_id"),
+                     Location.name.label("location_name")]  # fmt: skip
+        statement = (
+            select(*keys, *(column.label(name) for name, column in amounts.items()))
+            .select_from(StockMove)
+            .join(MovementType, MovementType.id == StockMove.movement_type_id)
+            .join(Item, Item.id == StockMove.item_id)
+            .join(Uom, Uom.id == Item.uom_id)
+            .outerjoin(ItemCategory, ItemCategory.id == Item.category_id)
+            .join(Location, Location.id == StockMove.location_id)
+            .join(Branch, Branch.id == Location.branch_id)
+            .where(StockMove.move_at < end, visible_location(self._actor), visible_item(self._actor, scope))
+            .group_by(*[k.element if hasattr(k, "element") else k for k in keys])
+        )
+        if query.branch_id is not None:
+            statement = statement.where(Location.branch_id == query.branch_id)
+        if query.location_id is not None:
+            statement = statement.where(StockMove.location_id == query.location_id)
+        if query.category_id is not None:
+            statement = statement.where(Item.category_id.in_(self._category_and_children(query.category_id)))
+        if query.search:
+            term = query.search.strip()
+            statement = statement.where(
+                or_(Item.item_code.contains(term, autoescape=True), Item.description.contains(term, autoescape=True))
+            )
+        activity = or_(amounts["in_qty"] != 0, amounts["out_qty"] != 0, amounts["transfer_qty"] != 0)
+        if query.with_activity_only and start is not None:
+            statement = statement.having(activity)
+        else:
+            statement = statement.having(
+                or_(activity, amounts["opening_qty"] != 0, amounts["closing_qty"] != 0, amounts["closing_value"] != 0)
+            )
+        rows_query = statement.subquery()
+        count = self._db.scalar(select(func.count()).select_from(rows_query)) or 0
+        sums = (
+            self._db.execute(select(*(func.coalesce(func.sum(rows_query.c[name]), 0).label(name) for name in amounts)))
+            .mappings()
+            .one()
+        )
+        order = [Item.item_code] + ([Branch.name, Location.name] if query.group_by == "location" else [])
+        page = self._db.execute(
+            statement.order_by(*order).offset((query.page - 1) * query.page_size).limit(query.page_size)
+        ).mappings()
+        return StockSummaryReport(
+            from_date=query.from_date,
+            to_date=to_date,
+            group_by=query.group_by,
+            rows=[StockSummaryRow.model_validate(row) for row in page],
+            total=count,
+            page=query.page,
+            page_size=query.page_size,
+            totals=SummaryAmounts.model_validate(dict(sums)),
         )
 
     # ------------------------------------------------------------------ helpers

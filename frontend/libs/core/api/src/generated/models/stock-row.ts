@@ -7,6 +7,11 @@
  */
 export interface StockRow {
   ageDays: number;
+
+  /**
+   * Manufacturer's batch (batch-tracked items).
+   */
+  batchNo: (string | null);
   binCode: (string | null);
   binId: (number | null);
   branchCode: string;
@@ -14,6 +19,7 @@ export interface StockRow {
   branchName: string;
   branchType: 'Head office' | 'Warehouse' | 'Branch' | 'Service point';
   bucket: string;
+  expiryDate: (string | null);
   grnDate: string;
   grnNo: string;
   itemCode: string;

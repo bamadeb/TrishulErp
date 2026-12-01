@@ -288,7 +288,7 @@ def parse_items(table: Table, items: list[str]) -> None:
             raise SqlError(f"unsupported item in {table.key}: {item[:80]}")
 
 
-STATEMENT = re.compile(r"\b(CREATE\s+TABLE|ALTER\s+TABLE)\s+\[(\w+)\]\.\[(\w+)\]", re.I)
+STATEMENT = re.compile(r"\b(CREATE\s+TABLE|ALTER\s+TABLE|DROP\s+TABLE)\s+\[(\w+)\]\.\[(\w+)\]", re.I)
 
 
 def table_comment(batch: str, start: int) -> str | None:
@@ -324,6 +324,8 @@ def apply_sql(tables: dict[str, Table], sql: str, source: str) -> None:
                     table = Table(schema, name, doc=table_comment(batch, original.start()) if original else None)
                     parse_items(table, split_top_level(body))
                     tables[key] = table
+                elif kind == "DROP TABLE":
+                    tables.pop(key, None)
                 else:
                     apply_alter(tables[key], statement)
             except (SqlError, KeyError, ValueError) as exc:

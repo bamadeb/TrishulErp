@@ -4,10 +4,21 @@
 export interface GrnLineIn {
 
   /**
+   * Manufacturer's batch / lot number; required for batch-tracked items.
+   */
+  batchNo?: (string | null);
+
+  /**
    * Rack the stock is put away in.
    */
   binId?: (number | null);
+
+  /**
+   * Batch-tracked items: stock goes out earliest expiry first.
+   */
+  expiryDate?: (string | null);
   itemId: number;
+  mfgDate?: (string | null);
 
   /**
    * The order line this receives against.

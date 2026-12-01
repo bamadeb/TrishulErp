@@ -35,6 +35,11 @@ export interface ListStock$Params {
  * Rack.
  */
   binId?: (number | null);
+
+/**
+ * Expiry report: batches with an expiry date up to this many days from today (expired ones too).
+ */
+  expiringWithinDays?: (number | null);
 }
 
 export function listStock(http: HttpClient, rootUrl: string, params?: ListStock$Params, context?: HttpContext): Observable<StrictHttpResponse<PageStockRow>> {
@@ -49,6 +54,7 @@ export function listStock(http: HttpClient, rootUrl: string, params?: ListStock$
     rb.query('branchId', params.branchId, {});
     rb.query('locationId', params.locationId, {});
     rb.query('binId', params.binId, {});
+    rb.query('expiringWithinDays', params.expiringWithinDays, {});
   }
 
   return http.request(
