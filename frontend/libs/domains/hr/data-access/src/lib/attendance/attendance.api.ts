@@ -830,9 +830,15 @@ export interface FinalizationSummary {
   withExceptionsPct: number;
   pendingRegularization: number;
   pendingRegularizationPct: number;
+  present: number;
+  absent: number;
+  leave: number;
+  halfDay: number;
+  departmentsCovered: number;
   isFinalized: boolean;
   finalizedAt: string | null;
   finalizedByUserId: number | null;
+  finalizedByName: string;
 }
 
 export interface FinalizationChecklistItem {

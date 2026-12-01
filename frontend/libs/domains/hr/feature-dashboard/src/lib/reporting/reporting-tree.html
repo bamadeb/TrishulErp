@@ -1,4 +1,4 @@
-<div class="board">
+<div class="board" [class.can-drag]="dragEnabled()">
   <aside class="filters">
     <header>
       <h2>Filters</h2>
@@ -52,13 +52,23 @@
           <mat-icon>groups</mat-icon> Team Hierarchy
         </button>
       </div>
+      <label class="drag-toggle">
+        <input type="checkbox" [checked]="dragEnabled()" (change)="dragEnabled.set($any($event.target).checked)" />
+        Drag &amp; Drop Enabled
+      </label>
+      @if (dragging()) {
+        <span class="drop-hint">{{ hover()?.label || 'Drop here to reassign' }}</span>
+      }
       <span class="actions">
+        <button type="button" class="pool-toggle" (click)="poolOpen.set(!poolOpen())">Unassigned ({{ view().unassigned.length }})</button>
         <button mat-icon-button type="button" title="Expand all" aria-label="Expand all" (click)="expandAll()"><mat-icon>unfold_more</mat-icon></button>
         <button mat-icon-button type="button" title="Collapse all" aria-label="Collapse all" (click)="collapseAll()"><mat-icon>unfold_less</mat-icon></button>
         <button mat-icon-button type="button" title="Zoom out" aria-label="Zoom out" (click)="zoomBy(-0.1)"><mat-icon>remove</mat-icon></button>
         <span class="zoom">{{ zoom() * 100 | number:'1.0-0' }}%</span>
         <button mat-icon-button type="button" title="Zoom in" aria-label="Zoom in" (click)="zoomBy(0.1)"><mat-icon>add</mat-icon></button>
-        <button mat-icon-button type="button" title="Fit" aria-label="Fit" (click)="fit()"><mat-icon>center_focus_strong</mat-icon></button>
+        <button mat-icon-button type="button" title="Reset zoom" aria-label="Reset zoom" (click)="resetZoom()"><mat-icon>restart_alt</mat-icon></button>
+        <button mat-icon-button type="button" title="Fit to screen" aria-label="Fit to screen" (click)="fit()"><mat-icon>fit_screen</mat-icon></button>
+        <button mat-icon-button type="button" title="Fullscreen" aria-label="Fullscreen" (click)="toggleFullscreen()"><mat-icon>fullscreen</mat-icon></button>
         <button mat-icon-button type="button" title="Refresh" aria-label="Refresh" (click)="refresh()"><mat-icon>refresh</mat-icon></button>
       </span>
     </div>
@@ -73,7 +83,8 @@
 }
 
 <div class="workspace">
-  <div class="canvas" #canvas>
+  <div class="canvas" #canvas (pointerdown)="startPan($event)">
+    <div class="sizer" [style.width.px]="scaled().w" [style.height.px]="scaled().h">
     <div class="stage" #stage [style.transform]="'scale(' + zoom() + ')'" [style.--card.px]="cardWidth()">
       @if (board().w > 0) {
         <svg class="wires" aria-hidden="true" [attr.width]="board().w" [attr.height]="board().h" [attr.viewBox]="'0 0 ' + board().w + ' ' + board().h">
@@ -87,7 +98,7 @@
       } @else if (view().roots.length) {
         <ul class="tree">
           @for (node of view().roots; track node.key) {
-            <ng-container [ngTemplateOutlet]="branch" [ngTemplateOutletContext]="{ $implicit: node, parentId: null }" />
+            <ng-container [ngTemplateOutlet]="branch" [ngTemplateOutletContext]="{ $implicit: node, parentId: null, teamId: null }" />
           }
         </ul>
       } @else {
@@ -96,42 +107,48 @@
         }
       }
     </div>
+    </div>
   </div>
 
 </div>
-
-@if (view().unassigned.length) {
-  <section class="unassigned">
-    <button type="button" class="fold" (click)="unassignedOpen.set(!unassignedOpen())">
-      <mat-icon>{{ unassignedOpen() ? 'expand_more' : 'chevron_right' }}</mat-icon>
-      Unassigned ({{ view().unassigned.length }})
-    </button>
-    @if (unassignedOpen()) {
-      @if (view().unassigned.length > 40 && !search().trim()) {
-        <p class="muted">Search by employee ID or name to list these {{ view().unassigned.length }} employees.</p>
-      } @else {
+  @if (poolOpen()) {
+  <aside class="pool" data-drop="pool" data-key="pool" [class.drop-ok]="dropState('pool') === 'ok'" [class.drop-bad]="dropState('pool') === 'bad'">
+    <header>
+      <h2><mat-icon>groups</mat-icon> Unassigned ({{ view().unassigned.length }})</h2>
+      <button type="button" class="clear" (click)="poolOpen.set(false)" aria-label="Close unassigned employees">Close</button>
+    </header>
+    <label>
+      <input type="search" placeholder="Search unassigned employees" [value]="unassignedQuery()" (input)="unassignedQuery.set($any($event.target).value)" />
+    </label>
+    @if (!view().unassigned.length) {
+      <p class="muted">All employees are assigned.</p>
+    } @else if (visibleUnassigned().length > 40 && !unassignedQuery().trim()) {
+      <p class="muted">Search by employee ID or name to list these {{ view().unassigned.length }} employees.</p>
+    } @else {
       <ul>
-        @for (person of view().unassigned; track person.id) {
-          <li [class.hit]="hit(person)" [class.picked]="selectedId() === person.id">
-            <button type="button" class="who" (click)="pick(person.id)">
+        @for (person of visibleUnassigned(); track person.id) {
+          <li [class.hit]="hit(person)" [class.dragging]="dragging()?.employeeId === person.id" (pointerdown)="armDrag($event, person, null)">
+            @if (dragEnabled()) {
+              <span class="grip" aria-hidden="true"><mat-icon>drag_indicator</mat-icon></span>
+            }
+            <button type="button" class="who" (click)="openPerson($event, person.id)">
               <span class="avatar sm">{{ initials(person.name) }}</span>
               <span>
                 <strong>{{ shown(person.name) }}</strong>
-                <small>{{ person.code }} · {{ subtitle(person) }}</small>
+                <small>{{ person.code }} · {{ person.designation }}</small>
+                <small>{{ person.department }} · {{ person.status }}</small>
               </span>
             </button>
-            <button type="button" class="assign" (click)="$event.stopPropagation(); assign(person)">Assign Manager</button>
           </li>
         }
       </ul>
-      }
     }
-  </section>
-}
-  </div>
+  </aside>
+  }
+</div>
 </div>
 
-<ng-template #branch let-node let-parentId="parentId" let-parentKind="parentKind">
+<ng-template #branch let-node let-parentId="parentId" let-parentKind="parentKind" let-teamId="teamId">
   <li class="branch">
     <div class="node">
       @if (node.kind === 'team') {
@@ -142,6 +159,12 @@
           [class.inactive]="node.team.status !== 'Active'"
           [class.hit]="teamHit(node.team)"
           [class.picked]="selectedTeam()?.id === node.team.id"
+          [class.drop-ok]="dropState(node.key) === 'ok'"
+          [class.drop-bad]="dropState(node.key) === 'bad'"
+          data-drop="team"
+          [attr.data-key]="node.key"
+          [attr.data-team]="node.team.id"
+          (pointerdown)="$event.stopPropagation()"
         >
           <button type="button" class="face" (click)="pickTeam(node.team)">
             <span class="head">
@@ -175,10 +198,23 @@
           [class.root]="parentId == null && node.direct > 0"
           [class.hit]="hit(node.person)"
           [class.picked]="selectedId() === node.person.id"
+          [class.depth-1]="node.depth === 1"
+          [class.depth-2]="node.depth === 2"
+          [class.depth-3]="node.depth > 2"
           [class.wide]="node.direct >= wideSpan"
           [class.later]="later(node.person)"
+          [class.dragging]="dragging()?.employeeId === node.person.id"
+          [class.drop-ok]="dropState(node.key) === 'ok'"
+          [class.drop-bad]="dropState(node.key) === 'bad'"
+          data-drop="person"
+          [attr.data-key]="node.key"
+          [attr.data-team]="teamId"
+          (pointerdown)="armDrag($event, node.person, teamId)"
         >
-          <button type="button" class="face" [attr.title]="cardTitle(node)" (click)="pick(node.person.id)">
+          @if (dragEnabled()) {
+            <span class="grip" aria-hidden="true"><mat-icon>drag_indicator</mat-icon></span>
+          }
+          <button type="button" class="face" [attr.title]="cardTitle(node)" (click)="openPerson($event, node.person.id)">
             <span class="head">
               <span class="avatar">{{ initials(node.person.name) }}</span>
               <span class="id">
@@ -191,13 +227,19 @@
               <span class="code">{{ node.person.code }}</span>
               <span class="dept">{{ node.person.department }}</span>
               @if (node.direct > 0) {
-                <span class="count"><mat-icon>groups</mat-icon>{{ node.direct }}</span>
+                <span class="count">{{ node.direct }} Direct</span>
+              }
+              @if (teamSeat(node.person.id); as seat) {
+                <span class="count">{{ seat.memberCount }} Team</span>
               }
               <span class="state" [class.off]="node.person.status !== 'Active'">{{ node.person.status }}</span>
             </span>
           </button>
+          <button type="button" class="more" aria-label="Employee actions" [matMenuTriggerFor]="cardMenu" (pointerdown)="$event.stopPropagation()" (click)="$event.stopPropagation(); menuPerson.set(node.person)">
+            <mat-icon>more_vert</mat-icon>
+          </button>
           @if (node.children.length) {
-            <button type="button" class="chevron" [class.open]="opened(node)" [attr.aria-label]="opened(node) ? 'Collapse team' : 'Expand team'" (click)="toggle($event, node.key)">
+            <button type="button" class="chevron" [class.open]="opened(node)" [attr.aria-label]="opened(node) ? 'Collapse team' : 'Expand team'" (pointerdown)="$event.stopPropagation()" (click)="toggle($event, node.key)">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
             </button>
           }
@@ -207,12 +249,15 @@
     @if (opened(node) && (node.children.length || (node.kind === 'team' && node.linked.length))) {
       <ul>
         @for (child of node.children; track child.key) {
-          <ng-container [ngTemplateOutlet]="branch" [ngTemplateOutletContext]="{ $implicit: child, parentId: node.key, parentKind: node.kind }" />
+          <ng-container [ngTemplateOutlet]="branch" [ngTemplateOutletContext]="{ $implicit: child, parentId: node.key, parentKind: node.kind, teamId: node.kind === 'team' ? node.team.id : teamId }" />
         }
         @if (node.kind === 'team') {
           @for (person of node.linked; track person.id) {
-            <li class="branch">
-              <button type="button" class="member-ref" (click)="pick(person.id)">
+            <li class="branch member-card" data-drop="person" [attr.data-key]="'m-' + node.team.id + '-' + person.id" [attr.data-person]="person.id" [attr.data-team]="node.team.id" [class.dragging]="dragging()?.employeeId === person.id" [class.drop-ok]="dropState('m-' + node.team.id + '-' + person.id) === 'ok'" [class.drop-bad]="dropState('m-' + node.team.id + '-' + person.id) === 'bad'" (pointerdown)="armDrag($event, person, node.team.id)">
+              @if (dragEnabled()) {
+                <span class="grip" aria-hidden="true"><mat-icon>drag_indicator</mat-icon></span>
+              }
+              <button type="button" class="member-ref" (click)="openPerson($event, person.id)">
                 <strong>{{ shown(person.name) }}</strong>
                 <small>{{ reportsTo(person) }}</small>
               </button>
@@ -221,5 +266,18 @@
         }
       </ul>
     }
-  </li>
+    </li>
 </ng-template>
+
+<mat-menu #cardMenu="matMenu">
+  @if (menuPerson(); as person) {
+    <button mat-menu-item type="button" (click)="pick(person.id)"><mat-icon>visibility</mat-icon> View Profile</button>
+    @if (canManagePeople()) {
+      <button mat-menu-item type="button" (click)="assign(person)"><mat-icon>account_tree</mat-icon> Change Reporting Manager</button>
+    }
+    @if (canManageTeam()) {
+      <button mat-menu-item type="button" (click)="pick(person.id)"><mat-icon>groups</mat-icon> Move to Another Team</button>
+      <button mat-menu-item type="button" (click)="removeFromTeam(person)"><mat-icon>person_remove</mat-icon> Remove from Team</button>
+    }
+  }
+</mat-menu>

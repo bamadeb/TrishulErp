@@ -572,6 +572,7 @@ class AttendanceRepository:
         check_out: datetime | None,
         actor_id: int | None,
     ) -> Attendance:
+        self._require_writable(day)
         existing = self.get_attendance(employee_id, day)
         if existing is not None:
             return existing
@@ -606,6 +607,7 @@ class AttendanceRepository:
         return row
 
     def save_attendance(self, row: Attendance) -> Attendance:
+        self._require_writable(row.attendance_date)
         self._db.add(row)
         self._db.commit()
         self._db.refresh(row)
@@ -625,6 +627,7 @@ class AttendanceRepository:
         actor_id: int | None,
     ) -> bool:
         """Insert or update a computed day. Skips rows already regularized. Does not commit."""
+        self._require_writable(day)
         existing = self.get_attendance(employee_id, day)
         if existing is not None:
             if existing.is_regularized:
@@ -656,6 +659,11 @@ class AttendanceRepository:
         )
         self._db.add(row)
         return True
+
+    def _require_writable(self, day: date) -> None:
+        from trishul_api.modules.hr.attendance.finalization_ops import require_day_writable
+
+        require_day_writable(self._db, day)
 
     def flush(self) -> None:
         self._db.flush()

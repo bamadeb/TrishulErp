@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from trishul_api.auth import CurrentUser
 from trishul_api.common.errors import ApiError, Conflict
-from trishul_api.db.models import AppUser, Department, Employee, Notification, SystemSetting
+from trishul_api.db.models import AppUser, AuditLog, Branch, Department, Employee, Notification, SystemSetting
 from trishul_api.modules.hr.attendance.schemas import (
     AttendanceExceptionsQuery,
     FinalizationAssigneeOut,
@@ -102,6 +102,23 @@ class FinalizationService:
         lock = self._load_lock(year, month)
         is_finalized = lock is not None
         finalized_count = total if is_finalized else 0
+        present, absent, leave, half_day = _day_totals(employees)
+        finalized_by_name = ""
+        if lock and lock.get("finalizedByName"):
+            finalized_by_name = str(lock["finalizedByName"])
+        elif lock and lock.get("finalizedByUserId"):
+            person = self._db.get(AppUser, int(lock["finalizedByUserId"]))
+            finalized_by_name = person.display_name if person is not None else ""
+        department_groups = (
+            groups
+            if query.group_by == "department"
+            else self._group_rows(
+                employees,
+                pending_exception_ids,
+                pending_reg_ids,
+                group_by="department",
+            )
+        )
 
         summary = FinalizationSummaryOut(
             year=year,
@@ -114,27 +131,23 @@ class FinalizationService:
             with_exceptions_pct=_pct(with_exceptions, total),
             pending_regularization=pending_reg,
             pending_regularization_pct=_pct(pending_reg, total),
+            present=present,
+            absent=absent,
+            leave=leave,
+            half_day=half_day,
+            departments_covered=len(department_groups),
             is_finalized=is_finalized,
             finalized_at=_parse_dt(lock.get("finalizedAt")) if lock else None,
             finalized_by_user_id=int(lock["finalizedByUserId"]) if lock and lock.get("finalizedByUserId") else None,
+            finalized_by_name=finalized_by_name,
         )
+        contacts = self._contacts()
         checklist = self._checklist(
             employees=employees,
             pending_exception_ids=pending_exception_ids,
             pending_reg_ids=pending_reg_ids,
-            groups=groups,
+            groups=department_groups,
             end=end,
-        )
-        contacts = self._contacts()
-        department_groups = (
-            groups
-            if query.group_by == "department"
-            else self._group_rows(
-                employees,
-                pending_exception_ids,
-                pending_reg_ids,
-                group_by="department",
-            )
         )
         checklist = self._attach_followups(
             checklist,
@@ -175,7 +188,7 @@ class FinalizationService:
         page = self.overview(FinalizationQuery(year=year, month=month, group_by="department"))
         label = page.summary.month_label
         if page.is_finalized:
-            raise ApiError(f"Attendance for {label} is already finalized.")
+            raise ApiError(f"Attendance for {label} is already locked.")
         if page.summary.total_employees == 0:
             raise ApiError("There are no active employees to finalize for this month.")
         incomplete = [item.label for item in page.checklist if not item.done]
@@ -189,6 +202,9 @@ class FinalizationService:
             "month": month,
             "finalizedAt": datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
             "finalizedByUserId": actor.id,
+            "finalizedByName": actor.display_name,
+            "attendanceMonth": f"{year:04d}-{month:02d}",
+            "organizationId": self._organization_id(actor),
             "employeeCount": page.summary.total_employees,
             "attendanceReady": page.summary.attendance_ready,
             "withExceptions": page.summary.with_exceptions,
@@ -210,8 +226,8 @@ class FinalizationService:
             employee_count=page.summary.total_employees,
             persisted_days=persisted,
             message=(
-                f"Attendance for {label} is finalized and locked "
-                f"({persisted} day record(s) saved for payroll)."
+                f"Attendance for {label} is locked. "
+                f"{persisted} day record(s) are saved for payroll."
             ),
         )
 
@@ -362,13 +378,18 @@ class FinalizationService:
         through = min(end, today)
         processed = True
         detail_processed = "All active employees are included in the monthly muster."
-        if through >= date(through.year, through.month, 1) and employees:
-            # A working day in the past with zero attendance codes beyond OFF/H for everyone
-            # still counts as processed because muster always emits a code per day.
-            detail_processed = f"Muster covers {len(employees)} active employee(s) through {through.isoformat()}."
-        elif not employees:
+        unclassified = sum(1 for row in employees for code in row.days if code not in _DAY_CODES)
+        if not employees:
             processed = False
             detail_processed = "No active employees found for this month."
+        elif unclassified:
+            processed = False
+            detail_processed = (
+                f"{unclassified} day record(s) are not classified as Present, Absent, Half Day, Leave, "
+                "or a recognised off day."
+            )
+        elif through >= date(through.year, through.month, 1):
+            detail_processed = f"Muster covers {len(employees)} active employee(s) through {through.isoformat()}."
 
         exceptions_done = len(pending_exception_ids) == 0
         regs_done = len(pending_reg_ids) == 0
@@ -430,6 +451,8 @@ class FinalizationService:
         ]
 
     def save_followup(self, actor: CurrentUser, body: FinalizationFollowupWrite) -> FinalizationChecklistItemOut:
+        if self._load_lock(body.year, body.month) is not None:
+            raise ApiError("Attendance for this month is locked and cannot be changed.")
         if body.checklist_id not in _CHECKLIST_IDS:
             raise ApiError("Unknown checklist item.")
         if body.owner_user_id is not None:
@@ -851,6 +874,11 @@ class FinalizationService:
             return {}
         return data if isinstance(data, dict) else {}
 
+    def _organization_id(self, actor: CurrentUser) -> int | None:
+        if actor.default_branch_id is None:
+            return None
+        return self._db.scalar(select(Branch.company_id).where(Branch.id == actor.default_branch_id))
+
     def _setting_key(self, year: int, month: int) -> str:
         return f"{_SETTING_PREFIX}{year:04d}-{month:02d}"
 
@@ -879,9 +907,12 @@ class FinalizationService:
                 SystemSetting.company_id.is_(None),
             )
         )
+        if row is not None and self._load_lock(year, month) is not None:
+            raise ApiError(f"Attendance for {year}-{month:02d} is already locked.")
         if row is None:
-            self._db.execute(
-                SystemSetting.__table__.insert().values(
+            inserted = self._db.execute(
+                SystemSetting.__table__.insert()
+                .values(
                     company_id=None,
                     setting_key=key,
                     setting_value=body,
@@ -890,7 +921,9 @@ class FinalizationService:
                     created_by_user_id=actor.id,
                     is_active=True,
                 )
+                .returning(SystemSetting.id)
             )
+            self._audit_lock(actor, int(inserted.scalar_one()), year, month, payload, "Insert")
             return
         updated = self._db.execute(
             SystemSetting.__table__.update()
@@ -905,6 +938,57 @@ class FinalizationService:
         )
         if updated.rowcount != 1:
             raise Conflict()
+        self._audit_lock(actor, int(row.id), year, month, payload, "Update")
+
+    def _audit_lock(
+        self,
+        actor: CurrentUser,
+        setting_id: int,
+        year: int,
+        month: int,
+        payload: dict[str, Any],
+        action: str,
+    ) -> None:
+        self._db.add(
+            AuditLog(
+                entity_type="hr.attendance.finalization",
+                entity_id=setting_id,
+                action=action,  # type: ignore[arg-type]
+                old_values=None,
+                new_values=json.dumps(
+                    {
+                        "action": "Finalize & Lock Attendance",
+                        "month": f"{year:04d}-{month:02d}",
+                        "finalizedAt": payload.get("finalizedAt"),
+                        "finalizedByUserId": actor.id,
+                        "organizationId": payload.get("organizationId"),
+                    },
+                    separators=(",", ":"),
+                ),
+                changed_by_user_id=actor.id,
+                changed_at=datetime.now(UTC).replace(tzinfo=None),
+                source="API",
+                ip_address=None,
+            )
+        )
+
+
+_DAY_CODES = frozenset({"P", "L", "HD", "A", "PL", "WFH", "OFF", "H"})
+
+
+def _day_totals(employees: list[MusterEmployeeRowOut]) -> tuple[int, int, int, int]:
+    present = absent = leave = half_day = 0
+    for row in employees:
+        for code in row.days:
+            if code in ("P", "L"):
+                present += 1
+            elif code == "A":
+                absent += 1
+            elif code == "PL":
+                leave += 1
+            elif code == "HD":
+                half_day += 1
+    return present, absent, leave, half_day
 
 
 def load_finalization_lock(db: Session, year: int, month: int) -> dict[str, Any] | None:
