@@ -1,0 +1,52 @@
+import { Route } from '@angular/router';
+import { ACC_USER_PERMISSIONS } from '@trishul/accounts-data-access';
+import { permissionGuard } from '@trishul/core-auth';
+import { BankAccountsPage } from './bank-accounts.page';
+import { ChartOfAccountsPage } from './chart-of-accounts.page';
+import { CostCentresPage } from './cost-centres.page';
+import { FiscalYearsPage } from './fiscal-years.page';
+import { GstRegistrationsPage } from './gst-registrations.page';
+import { PostingSetupPage } from './posting-setup.page';
+
+const ACC_USERS = permissionGuard(...ACC_USER_PERMISSIONS);
+
+/** Lazy-loaded under /accounts. */
+export const accountsRoutes: Route[] = [
+  { path: '', pathMatch: 'full', redirectTo: 'setup/fiscal-years' },
+  {
+    path: 'setup/fiscal-years',
+    title: 'Financial years',
+    canActivate: [ACC_USERS],
+    component: FiscalYearsPage,
+  },
+  {
+    path: 'chart',
+    title: 'Chart of accounts',
+    canActivate: [ACC_USERS],
+    component: ChartOfAccountsPage,
+  },
+  {
+    path: 'setup/gst',
+    title: 'GST registrations',
+    canActivate: [ACC_USERS],
+    component: GstRegistrationsPage,
+  },
+  {
+    path: 'setup/posting',
+    title: 'Posting set-up',
+    canActivate: [ACC_USERS],
+    component: PostingSetupPage,
+  },
+  {
+    path: 'setup/cost-centres',
+    title: 'Cost centres',
+    canActivate: [ACC_USERS],
+    component: CostCentresPage,
+  },
+  {
+    path: 'setup/bank-accounts',
+    title: 'Bank and cash accounts',
+    canActivate: [ACC_USERS],
+    component: BankAccountsPage,
+  },
+];

@@ -1,0 +1,110 @@
+# Hand-written until the model generator is re-run. Keep these columns in step with
+# migration 0059_acc_foundations.
+
+"""Accounting set-up per company: the ledger used for each posting role, each GST component and each item category."""
+
+import datetime as dt
+from typing import Literal, get_args
+
+import sqlalchemy as sa
+from sqlalchemy.dialects import mssql
+from sqlalchemy.orm import Mapped, declared_attr, mapped_column
+
+from trishul_api.db.models.base import Audited, Base
+
+_SCHEMA = {"schema": "acc"}
+
+# The ledger a company uses for each kind of posting. Same list as CK_acc_company_account_account_role.
+AccountRole = Literal[
+    "DEBTORS",
+    "CREDITORS",
+    "SALES",
+    "SERVICE_INCOME",
+    "OTHER_CHARGES_INCOME",
+    "PURCHASES",
+    "FREIGHT_INWARD",
+    "STOCK",
+    "GRNI",
+    "COGS",
+    "STOCK_ADJUSTMENT",
+    "ROUND_OFF",
+    "DISCOUNT",
+    "CUSTOMER_ADVANCE",
+    "SUPPLIER_ADVANCE",
+    "BANK_CHARGES",
+    "TDS_PAYABLE",
+    "TDS_RECEIVABLE",
+    "RETAINED_EARNINGS",
+    "OPENING_DIFFERENCE",
+]
+ACCOUNT_ROLES: tuple[str, ...] = get_args(AccountRole)
+
+TaxAccountComponent = Literal["CGST", "SGST", "IGST", "Cess"]
+TaxAccountDirection = Literal["Output", "Input", "Reverse charge"]
+
+
+class _Standard:
+    """created/updated/is_active/row_version, as on every Trishul table."""
+
+    created_at: Mapped[dt.datetime] = mapped_column(mssql.DATETIME2(0), server_default=sa.FetchedValue())
+    created_by_user_id: Mapped[int | None] = mapped_column(sa.BigInteger())
+    updated_at: Mapped[dt.datetime | None] = mapped_column(mssql.DATETIME2(0))
+    updated_by_user_id: Mapped[int | None] = mapped_column(sa.BigInteger())
+    is_active: Mapped[bool] = mapped_column(sa.Boolean(), server_default=sa.FetchedValue())
+    row_version: Mapped[bytes] = mapped_column(
+        mssql.ROWVERSION(), server_default=sa.FetchedValue(), server_onupdate=sa.FetchedValue()
+    )
+
+    @declared_attr.directive
+    def __mapper_args__(cls) -> dict[str, object]:
+        return {"version_id_col": cls.__table__.c.row_version, "version_id_generator": False}  # type: ignore[attr-defined]
+
+
+class CompanyAccount(Audited, _Standard, Base):
+    """The ledger a company posts to for one posting role (debtors, sales, GRNI ...)."""
+
+    __tablename__ = "company_account"
+    __table_args__ = _SCHEMA
+
+    id: Mapped[int] = mapped_column(sa.BigInteger(), primary_key=True)
+    company_id: Mapped[int] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.company.id"), doc="Company")
+    account_role: Mapped[AccountRole] = mapped_column(sa.NVARCHAR(30), doc="Posting role")
+    gl_account_id: Mapped[int] = mapped_column(sa.BigInteger(), sa.ForeignKey("acc.gl_account.id"), doc="Ledger")
+
+
+class TaxAccount(Audited, _Standard, Base):
+    """The ledger a company posts one GST component to, for output tax, input credit or reverse charge."""
+
+    __tablename__ = "tax_account"
+    __table_args__ = _SCHEMA
+
+    id: Mapped[int] = mapped_column(sa.BigInteger(), primary_key=True)
+    company_id: Mapped[int] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.company.id"), doc="Company")
+    tax_component: Mapped[TaxAccountComponent] = mapped_column(sa.NVARCHAR(10), doc="GST component")
+    direction: Mapped[TaxAccountDirection] = mapped_column(sa.NVARCHAR(20), doc="Output, input or reverse charge")
+    gl_account_id: Mapped[int] = mapped_column(sa.BigInteger(), sa.ForeignKey("acc.gl_account.id"), doc="Ledger")
+
+
+class ItemCategoryAccount(Audited, _Standard, Base):
+    """Optional ledgers for one item category in one company; an empty one falls back to the company default."""
+
+    __tablename__ = "item_category_account"
+    __table_args__ = _SCHEMA
+
+    id: Mapped[int] = mapped_column(sa.BigInteger(), primary_key=True)
+    company_id: Mapped[int] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.company.id"), doc="Company")
+    item_category_id: Mapped[int] = mapped_column(
+        sa.BigInteger(), sa.ForeignKey("core.item_category.id"), doc="Item category"
+    )
+    sales_gl_account_id: Mapped[int | None] = mapped_column(
+        sa.BigInteger(), sa.ForeignKey("acc.gl_account.id"), doc="Sales ledger"
+    )
+    purchase_gl_account_id: Mapped[int | None] = mapped_column(
+        sa.BigInteger(), sa.ForeignKey("acc.gl_account.id"), doc="Purchase ledger"
+    )
+    stock_gl_account_id: Mapped[int | None] = mapped_column(
+        sa.BigInteger(), sa.ForeignKey("acc.gl_account.id"), doc="Stock ledger"
+    )
+    cogs_gl_account_id: Mapped[int | None] = mapped_column(
+        sa.BigInteger(), sa.ForeignKey("acc.gl_account.id"), doc="Cost of goods sold ledger"
+    )

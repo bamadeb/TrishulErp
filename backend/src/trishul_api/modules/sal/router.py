@@ -15,6 +15,8 @@ from trishul_api.modules.sal.account_schemas import (
     CustomerAllocationOut,
     CustomerAllocationQuery,
     CustomerAllocationReverse,
+    ReceiptAccountOption,
+    ReceiptAccountQuery,
     ReceiptCreate,
     ReceiptDetail,
     ReceiptListItem,
@@ -629,6 +631,17 @@ def create_customer_credit_note(
 
 
 # ---------------------------------------------------------------- receipts
+
+
+@router.get(
+    "/receipt-accounts",
+    summary="Bank and cash accounts a receipt of this branch can go into",
+    dependencies=[CAN_RECEIVE],
+)
+def list_receipt_accounts(
+    query: Annotated[ReceiptAccountQuery, Query()], accounts: Accounts
+) -> list[ReceiptAccountOption]:
+    return accounts.receipt_accounts(query.branch_id)
 
 
 @router.get("/receipts", summary="Customer receipts and order advances", dependencies=[CAN_SEE_MONEY])

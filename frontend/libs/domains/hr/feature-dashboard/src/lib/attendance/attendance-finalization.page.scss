@@ -49,7 +49,12 @@
 .followup.completed { color: #047857; background: #d1fae5; }
 .followup.overdue { color: #b91c1c; background: #fee2e2; }
 
-.remind-all { width: 100%; margin-bottom: 0.55rem; }
+.side-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  margin-top: 0.75rem;
+}
 
 .follow-panel {
   display: grid;
@@ -263,8 +268,8 @@
 }
 
 .overall.locked {
-  background: #e2e8f0;
-  color: #334155;
+  background: #dcfce7;
+  color: #166534;
 }
 
 .layout {
@@ -823,9 +828,14 @@ tbody tr:hover {
   .fail { color: #b91c1c; }
 }
 
-.remind-all {
+.remind-all,
+.finalize {
   width: 100%;
+  height: 42px;
   border-radius: 10px !important;
+}
+
+.remind-all {
   color: #1d4ed8 !important;
   border-color: #bfdbfe !important;
   background: #fff !important;
@@ -834,6 +844,27 @@ tbody tr:hover {
 .finalize[disabled] {
   background: #e2e8f0 !important;
   color: #64748b !important;
+}
+
+.locked-flag {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 10px;
+  background: #dcfce7;
+  color: #166534;
+  font-size: 0.78rem;
+
+  span { display: grid; }
+  strong { font-weight: 700; }
+  small { color: #166534; }
+
+  mat-icon {
+    width: 16px;
+    height: 16px;
+    font-size: 16px;
+  }
 }
 
 @media (max-width: 1100px) {

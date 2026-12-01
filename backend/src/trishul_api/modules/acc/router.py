@@ -1,0 +1,536 @@
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Path, Query, Response
+
+from trishul_api.auth import CurrentUserDep, DbSession, require_permission
+from trishul_api.common.concurrency import if_match_row_version
+from trishul_api.common.errors import CONCURRENCY_RESPONSES, NOT_FOUND_RESPONSE
+from trishul_api.modules.acc.bank_schemas import (
+    BankAccountCreate,
+    BankAccountItem,
+    BankAccountQuery,
+    BankAccountUpdate,
+    BranchCashResult,
+)
+from trishul_api.modules.acc.bank_service import BankService
+from trishul_api.modules.acc.coa_schemas import (
+    AccountGroupCreate,
+    AccountGroupItem,
+    AccountGroupQuery,
+    AccountGroupUpdate,
+    LedgerCreate,
+    LedgerItem,
+    LedgerQuery,
+    LedgerUpdate,
+    TemplateResult,
+)
+from trishul_api.modules.acc.coa_service import ChartService
+from trishul_api.modules.acc.common import ACC_USERS, COA_MANAGE, PERIOD_LOCK, SETUP_MANAGE
+from trishul_api.modules.acc.fiscal_schemas import (
+    AccCompany,
+    FiscalYearCreate,
+    FiscalYearDetail,
+    FiscalYearListItem,
+    FiscalYearQuery,
+)
+from trishul_api.modules.acc.fiscal_service import FiscalYearService
+from trishul_api.modules.acc.gst_schemas import (
+    GstBranchItem,
+    GstBranchLink,
+    GstBranchQuery,
+    GstinCreate,
+    GstinItem,
+    GstinQuery,
+    GstinUpdate,
+)
+from trishul_api.modules.acc.gst_service import GstService
+from trishul_api.modules.acc.setup_schemas import (
+    CategoryLedgerSet,
+    CostCentreBranchResult,
+    CostCentreCreate,
+    CostCentreItem,
+    CostCentreOptions,
+    CostCentreQuery,
+    CostCentreUpdate,
+    PostingRoleSet,
+    PostingSetup,
+    PostingSetupQuery,
+    TaxLedgerSet,
+)
+from trishul_api.modules.acc.setup_service import SetupService
+
+router = APIRouter(prefix="/acc", tags=["accounting-setup"])
+
+CAN_VIEW = Depends(require_permission(*ACC_USERS))
+CAN_SETUP = Depends(require_permission(SETUP_MANAGE))
+CAN_LOCK = Depends(require_permission(PERIOD_LOCK))
+CAN_COA = Depends(require_permission(COA_MANAGE))
+
+YearId = Annotated[int, Path(alias="yearId", gt=0)]
+PeriodId = Annotated[int, Path(alias="periodId", gt=0)]
+
+
+def get_fiscal_service(db: DbSession, actor: CurrentUserDep) -> FiscalYearService:
+    return FiscalYearService(db, actor)
+
+
+FiscalYears = Annotated[FiscalYearService, Depends(get_fiscal_service)]
+
+
+def get_chart_service(db: DbSession, actor: CurrentUserDep) -> ChartService:
+    return ChartService(db, actor)
+
+
+Chart = Annotated[ChartService, Depends(get_chart_service)]
+
+
+def get_gst_service(db: DbSession, actor: CurrentUserDep) -> GstService:
+    return GstService(db, actor)
+
+
+Gst = Annotated[GstService, Depends(get_gst_service)]
+GstinId = Annotated[int, Path(alias="gstinId", gt=0)]
+
+
+def get_setup_service(db: DbSession, actor: CurrentUserDep) -> SetupService:
+    return SetupService(db, actor)
+
+
+Setup = Annotated[SetupService, Depends(get_setup_service)]
+CostCentreId = Annotated[int, Path(alias="costCentreId", gt=0)]
+
+
+def get_bank_service(db: DbSession, actor: CurrentUserDep) -> BankService:
+    return BankService(db, actor)
+
+
+Banks = Annotated[BankService, Depends(get_bank_service)]
+BankAccountId = Annotated[int, Path(alias="bankAccountId", gt=0)]
+CompanyId = Annotated[int, Path(alias="companyId", gt=0)]
+GroupId = Annotated[int, Path(alias="groupId", gt=0)]
+LedgerId = Annotated[int, Path(alias="ledgerId", gt=0)]
+
+
+@router.get("/companies", summary="Companies the user may do accounting for", dependencies=[CAN_VIEW])
+def list_acc_companies(years: FiscalYears) -> list[AccCompany]:
+    return years.companies()
+
+
+@router.get("/fiscal-years", summary="Financial years, newest first per company", dependencies=[CAN_VIEW])
+def list_fiscal_years(query: Annotated[FiscalYearQuery, Query()], years: FiscalYears) -> list[FiscalYearListItem]:
+    return years.list(query)
+
+
+@router.get(
+    "/fiscal-years/{yearId}",
+    summary="One financial year with its months",
+    dependencies=[CAN_VIEW],
+    responses=NOT_FOUND_RESPONSE,
+)
+def get_fiscal_year(year_id: YearId, years: FiscalYears) -> FiscalYearDetail:
+    return years.get(year_id)
+
+
+@router.post(
+    "/fiscal-years",
+    summary="Add a financial year (its twelve months are created with it)",
+    status_code=201,
+    dependencies=[CAN_SETUP],
+    responses=NOT_FOUND_RESPONSE,
+)
+def create_fiscal_year(data: FiscalYearCreate, years: FiscalYears, response: Response) -> FiscalYearDetail:
+    created = years.create(data)
+    response.headers["Location"] = f"fiscal-years/{created.id}"
+    return created
+
+
+@router.post(
+    "/fiscal-years/{yearId}/periods/{periodId}/lock",
+    summary="Lock a month: nothing can be posted dated in it",
+    dependencies=[CAN_LOCK],
+    responses=NOT_FOUND_RESPONSE,
+)
+def lock_period(year_id: YearId, period_id: PeriodId, years: FiscalYears) -> FiscalYearDetail:
+    return years.lock(year_id, period_id)
+
+
+@router.post(
+    "/fiscal-years/{yearId}/periods/{periodId}/unlock",
+    summary="Unlock a month of a year that is not closed",
+    dependencies=[CAN_LOCK],
+    responses=NOT_FOUND_RESPONSE,
+)
+def unlock_period(year_id: YearId, period_id: PeriodId, years: FiscalYears) -> FiscalYearDetail:
+    return years.unlock(year_id, period_id)
+
+
+# ---------------------------------------------------------------------- chart of accounts
+@router.get("/account-groups", summary="A company's account groups (standard + its own)", dependencies=[CAN_VIEW])
+def list_account_groups(query: Annotated[AccountGroupQuery, Query()], chart: Chart) -> list[AccountGroupItem]:
+    return chart.groups(query.company_id)
+
+
+@router.post(
+    "/account-groups",
+    summary="Add a company group under a standard (or the company's) group",
+    status_code=201,
+    dependencies=[CAN_COA],
+    responses=NOT_FOUND_RESPONSE,
+)
+def create_account_group(data: AccountGroupCreate, chart: Chart) -> AccountGroupItem:
+    return chart.create_group(data)
+
+
+@router.patch(
+    "/account-groups/{groupId}",
+    summary="Rename a company group (standard groups are fixed)",
+    dependencies=[CAN_COA],
+    responses={**NOT_FOUND_RESPONSE, **CONCURRENCY_RESPONSES},
+)
+def update_account_group(
+    group_id: GroupId,
+    data: AccountGroupUpdate,
+    chart: Chart,
+    row_version: Annotated[bytes, Depends(if_match_row_version)],
+) -> AccountGroupItem:
+    return chart.update_group(group_id, row_version, data)
+
+
+@router.get("/ledgers", summary="A company's ledgers, by code", dependencies=[CAN_VIEW])
+def list_ledgers(query: Annotated[LedgerQuery, Query()], chart: Chart) -> list[LedgerItem]:
+    return chart.ledgers(query)
+
+
+@router.get("/ledgers/{ledgerId}", summary="One ledger", dependencies=[CAN_VIEW], responses=NOT_FOUND_RESPONSE)
+def get_ledger(ledger_id: LedgerId, chart: Chart) -> LedgerItem:
+    return chart.get_ledger(ledger_id)
+
+
+@router.post("/ledgers", summary="Add a ledger", status_code=201, dependencies=[CAN_COA], responses=NOT_FOUND_RESPONSE)
+def create_ledger(data: LedgerCreate, chart: Chart, response: Response) -> LedgerItem:
+    created = chart.create_ledger(data)
+    response.headers["Location"] = f"ledgers/{created.id}"
+    return created
+
+
+@router.patch(
+    "/ledgers/{ledgerId}",
+    summary="Change a ledger's code, name, group, type or manual-entry setting",
+    dependencies=[CAN_COA],
+    responses={**NOT_FOUND_RESPONSE, **CONCURRENCY_RESPONSES},
+)
+def update_ledger(
+    ledger_id: LedgerId,
+    data: LedgerUpdate,
+    chart: Chart,
+    row_version: Annotated[bytes, Depends(if_match_row_version)],
+) -> LedgerItem:
+    return chart.update_ledger(ledger_id, row_version, data)
+
+
+@router.post(
+    "/ledgers/{ledgerId}/deactivate",
+    summary="Deactivate a ledger that no posting role, GST ledger or bank account uses",
+    dependencies=[CAN_COA],
+    responses=NOT_FOUND_RESPONSE,
+)
+def deactivate_ledger(ledger_id: LedgerId, chart: Chart) -> LedgerItem:
+    return chart.deactivate_ledger(ledger_id)
+
+
+@router.post(
+    "/ledgers/{ledgerId}/activate",
+    summary="Activate a ledger again",
+    dependencies=[CAN_COA],
+    responses=NOT_FOUND_RESPONSE,
+)
+def activate_ledger(ledger_id: LedgerId, chart: Chart) -> LedgerItem:
+    return chart.activate_ledger(ledger_id)
+
+
+@router.post(
+    "/companies/{companyId}/chart-from-template",
+    summary="Add the standard ledgers a company is missing and fill empty posting roles and GST ledgers",
+    dependencies=[CAN_COA],
+    responses=NOT_FOUND_RESPONSE,
+)
+def apply_chart_template(company_id: CompanyId, chart: Chart) -> TemplateResult:
+    return chart.apply_template(company_id)
+
+
+# ---------------------------------------------------------------------- GST registrations
+@router.get("/gstins", summary="A company's GST registrations", dependencies=[CAN_VIEW])
+def list_gstins(query: Annotated[GstinQuery, Query()], gst: Gst) -> list[GstinItem]:
+    return gst.registrations(query.company_id)
+
+
+@router.get("/gstins/{gstinId}", summary="One GST registration", dependencies=[CAN_VIEW], responses=NOT_FOUND_RESPONSE)
+def get_gstin(gstin_id: GstinId, gst: Gst) -> GstinItem:
+    return gst.get(gstin_id)
+
+
+@router.post(
+    "/gstins",
+    summary="Register a GSTIN for a company (one active per state)",
+    status_code=201,
+    dependencies=[CAN_SETUP],
+    responses=NOT_FOUND_RESPONSE,
+)
+def create_gstin(data: GstinCreate, gst: Gst, response: Response) -> GstinItem:
+    created = gst.create(data)
+    response.headers["Location"] = f"gstins/{created.id}"
+    return created
+
+
+@router.patch(
+    "/gstins/{gstinId}",
+    summary="Change a GST registration's names, type or dates (not the number)",
+    dependencies=[CAN_SETUP],
+    responses={**NOT_FOUND_RESPONSE, **CONCURRENCY_RESPONSES},
+)
+def update_gstin(
+    gstin_id: GstinId,
+    data: GstinUpdate,
+    gst: Gst,
+    row_version: Annotated[bytes, Depends(if_match_row_version)],
+) -> GstinItem:
+    return gst.update(gstin_id, row_version, data)
+
+
+@router.post(
+    "/gstins/{gstinId}/deactivate",
+    summary="Deactivate a GSTIN no branch invoices under",
+    dependencies=[CAN_SETUP],
+    responses=NOT_FOUND_RESPONSE,
+)
+def deactivate_gstin(gstin_id: GstinId, gst: Gst) -> GstinItem:
+    return gst.deactivate(gstin_id)
+
+
+@router.post(
+    "/gstins/{gstinId}/activate",
+    summary="Activate a GSTIN again",
+    dependencies=[CAN_SETUP],
+    responses=NOT_FOUND_RESPONSE,
+)
+def activate_gstin(gstin_id: GstinId, gst: Gst) -> GstinItem:
+    return gst.activate(gstin_id)
+
+
+@router.get("/gst-branches", summary="A company's branches and the GSTIN each invoices under", dependencies=[CAN_VIEW])
+def list_gst_branches(query: Annotated[GstBranchQuery, Query()], gst: Gst) -> list[GstBranchItem]:
+    return gst.branches(query.company_id)
+
+
+@router.post(
+    "/gstins/{gstinId}/link-branches",
+    summary="Make branches (same company and state) invoice under this GSTIN",
+    dependencies=[CAN_SETUP],
+    responses=NOT_FOUND_RESPONSE,
+)
+def link_gstin_branches(gstin_id: GstinId, data: GstBranchLink, gst: Gst) -> list[GstBranchItem]:
+    return gst.link_branches(gstin_id, data)
+
+
+@router.post(
+    "/gstins/{gstinId}/unlink-branches",
+    summary="Take branches off this GSTIN (they then have no GSTIN set)",
+    dependencies=[CAN_SETUP],
+    responses=NOT_FOUND_RESPONSE,
+)
+def unlink_gstin_branches(gstin_id: GstinId, data: GstBranchLink, gst: Gst) -> list[GstBranchItem]:
+    return gst.unlink_branches(gstin_id, data)
+
+
+# ---------------------------------------------------------------------- posting set-up
+@router.get(
+    "/posting-setup",
+    summary="A company's default ledgers per posting role, GST ledgers and item category ledgers",
+    dependencies=[CAN_VIEW],
+)
+def get_posting_setup(query: Annotated[PostingSetupQuery, Query()], setup: Setup) -> PostingSetup:
+    return setup.posting_setup(query.company_id)
+
+
+@router.post(
+    "/companies/{companyId}/set-posting-ledger",
+    summary="Set the ledger a company uses for one posting role",
+    dependencies=[CAN_SETUP],
+    responses=NOT_FOUND_RESPONSE,
+)
+def set_posting_ledger(company_id: CompanyId, data: PostingRoleSet, setup: Setup) -> PostingSetup:
+    return setup.set_role(company_id, data)
+
+
+@router.post(
+    "/companies/{companyId}/set-tax-ledger",
+    summary="Set (or, for Cess, clear) the ledger for a GST component and direction",
+    dependencies=[CAN_SETUP],
+    responses=NOT_FOUND_RESPONSE,
+)
+def set_tax_ledger(company_id: CompanyId, data: TaxLedgerSet, setup: Setup) -> PostingSetup:
+    return setup.set_tax_ledger(company_id, data)
+
+
+@router.post(
+    "/companies/{companyId}/set-category-ledgers",
+    summary="Set an item category's own sales / purchase / stock / COGS ledgers (empty = company default)",
+    dependencies=[CAN_SETUP],
+    responses=NOT_FOUND_RESPONSE,
+)
+def set_category_ledgers(company_id: CompanyId, data: CategoryLedgerSet, setup: Setup) -> PostingSetup:
+    return setup.set_category_ledgers(company_id, data)
+
+
+# ---------------------------------------------------------------------- cost centres
+@router.get("/cost-centres", summary="A company's cost centres", dependencies=[CAN_VIEW])
+def list_cost_centres(query: Annotated[CostCentreQuery, Query()], setup: Setup) -> list[CostCentreItem]:
+    return setup.cost_centres(query.company_id, query.include_inactive)
+
+
+@router.get(
+    "/cost-centre-options",
+    summary="Branches and brands a cost centre can be tied to",
+    dependencies=[CAN_VIEW],
+)
+def get_cost_centre_options(query: Annotated[PostingSetupQuery, Query()], setup: Setup) -> CostCentreOptions:
+    return setup.cost_centre_options(query.company_id)
+
+
+@router.get(
+    "/cost-centres/{costCentreId}", summary="One cost centre", dependencies=[CAN_VIEW], responses=NOT_FOUND_RESPONSE
+)
+def get_cost_centre(cost_centre_id: CostCentreId, setup: Setup) -> CostCentreItem:
+    return setup.get_cost_centre(cost_centre_id)
+
+
+@router.post(
+    "/cost-centres",
+    summary="Add a cost centre",
+    status_code=201,
+    dependencies=[CAN_SETUP],
+    responses=NOT_FOUND_RESPONSE,
+)
+def create_cost_centre(data: CostCentreCreate, setup: Setup, response: Response) -> CostCentreItem:
+    created = setup.create_cost_centre(data)
+    response.headers["Location"] = f"cost-centres/{created.id}"
+    return created
+
+
+@router.patch(
+    "/cost-centres/{costCentreId}",
+    summary="Change a cost centre's name, type, branch or brand",
+    dependencies=[CAN_SETUP],
+    responses={**NOT_FOUND_RESPONSE, **CONCURRENCY_RESPONSES},
+)
+def update_cost_centre(
+    cost_centre_id: CostCentreId,
+    data: CostCentreUpdate,
+    setup: Setup,
+    row_version: Annotated[bytes, Depends(if_match_row_version)],
+) -> CostCentreItem:
+    return setup.update_cost_centre(cost_centre_id, row_version, data)
+
+
+@router.post(
+    "/cost-centres/{costCentreId}/deactivate",
+    summary="Deactivate a cost centre",
+    dependencies=[CAN_SETUP],
+    responses=NOT_FOUND_RESPONSE,
+)
+def deactivate_cost_centre(cost_centre_id: CostCentreId, setup: Setup) -> CostCentreItem:
+    return setup.set_cost_centre_active(cost_centre_id, False)
+
+
+@router.post(
+    "/cost-centres/{costCentreId}/activate",
+    summary="Activate a cost centre again",
+    dependencies=[CAN_SETUP],
+    responses=NOT_FOUND_RESPONSE,
+)
+def activate_cost_centre(cost_centre_id: CostCentreId, setup: Setup) -> CostCentreItem:
+    return setup.set_cost_centre_active(cost_centre_id, True)
+
+
+@router.post(
+    "/companies/{companyId}/cost-centres-from-branches",
+    summary="Add one cost centre per active branch that has none",
+    dependencies=[CAN_SETUP],
+    responses=NOT_FOUND_RESPONSE,
+)
+def create_branch_cost_centres(company_id: CompanyId, setup: Setup) -> CostCentreBranchResult:
+    return setup.cost_centres_from_branches(company_id)
+
+
+# ---------------------------------------------------------------------- bank and cash accounts
+@router.get("/bank-accounts", summary="A company's bank and cash accounts (numbers masked)", dependencies=[CAN_VIEW])
+def list_bank_accounts(query: Annotated[BankAccountQuery, Query()], banks: Banks) -> list[BankAccountItem]:
+    return banks.accounts(query.company_id, query.include_inactive)
+
+
+@router.get(
+    "/bank-accounts/{bankAccountId}",
+    summary="One bank or cash account (full number for set-up users)",
+    dependencies=[CAN_VIEW],
+    responses=NOT_FOUND_RESPONSE,
+)
+def get_bank_account(bank_account_id: BankAccountId, banks: Banks) -> BankAccountItem:
+    return banks.get(bank_account_id)
+
+
+@router.post(
+    "/bank-accounts",
+    summary="Add a bank or cash account (with its own ledger unless one is picked)",
+    status_code=201,
+    dependencies=[CAN_SETUP],
+    responses=NOT_FOUND_RESPONSE,
+)
+def create_bank_account(data: BankAccountCreate, banks: Banks, response: Response) -> BankAccountItem:
+    created = banks.create(data)
+    response.headers["Location"] = f"bank-accounts/{created.id}"
+    return created
+
+
+@router.patch(
+    "/bank-accounts/{bankAccountId}",
+    summary="Change a bank account's bank details or branch",
+    dependencies=[CAN_SETUP],
+    responses={**NOT_FOUND_RESPONSE, **CONCURRENCY_RESPONSES},
+)
+def update_bank_account(
+    bank_account_id: BankAccountId,
+    data: BankAccountUpdate,
+    banks: Banks,
+    row_version: Annotated[bytes, Depends(if_match_row_version)],
+) -> BankAccountItem:
+    return banks.update(bank_account_id, row_version, data)
+
+
+@router.post(
+    "/bank-accounts/{bankAccountId}/deactivate",
+    summary="Deactivate a bank or cash account (its ledger stays)",
+    dependencies=[CAN_SETUP],
+    responses=NOT_FOUND_RESPONSE,
+)
+def deactivate_bank_account(bank_account_id: BankAccountId, banks: Banks) -> BankAccountItem:
+    return banks.set_active(bank_account_id, False)
+
+
+@router.post(
+    "/bank-accounts/{bankAccountId}/activate",
+    summary="Activate a bank or cash account again",
+    dependencies=[CAN_SETUP],
+    responses=NOT_FOUND_RESPONSE,
+)
+def activate_bank_account(bank_account_id: BankAccountId, banks: Banks) -> BankAccountItem:
+    return banks.set_active(bank_account_id, True)
+
+
+@router.post(
+    "/companies/{companyId}/branch-cash-accounts",
+    summary="Add a cash account (and Cash ledger) for every branch that has none",
+    dependencies=[CAN_SETUP],
+    responses=NOT_FOUND_RESPONSE,
+)
+def create_branch_cash_accounts(company_id: CompanyId, banks: Banks) -> BranchCashResult:
+    return banks.branch_cash_accounts(company_id)

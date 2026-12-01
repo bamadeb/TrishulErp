@@ -96,7 +96,12 @@ export const appRoutes: Route[] = [
         loadChildren: () =>
           import('@trishul/sales-feature').then((m) => m.salesRoutes),
       },
-      // Phase 1+: presales, accounts, integration, reports.
+      {
+        path: 'accounts',
+        loadChildren: () =>
+          import('@trishul/accounts-feature').then((m) => m.accountsRoutes),
+      },
+      // Phase 1+: presales, integration, reports.
       { path: 'forbidden', title: 'Access denied', component: ForbiddenPage },
       { path: '**', title: 'Not found', component: NotFoundPage },
     ],

@@ -429,6 +429,7 @@ from trishul_api.db.models.generated.acc import (
     EWayBill,
     CashReconciliationStatus,
     CashReconciliation,
+    GstinRegistrationRegistrationType,
 )
 from trishul_api.db.models.generated.int_ import (
     ExternalSystemAuthType,
@@ -527,6 +528,7 @@ __all__ = [
     "CandidateStage",
     "CashReconciliation",
     "CashReconciliationStatus",
+    "GstinRegistrationRegistrationType",
     "ChecklistTemplate",
     "ChecklistTemplateItem",
     "ChecklistTemplateItemResponseType",

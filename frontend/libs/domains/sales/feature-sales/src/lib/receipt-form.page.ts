@@ -38,9 +38,11 @@ import {
   ApiClient,
   OpenSalesInvoice,
   OrderListItem,
+  ReceiptAccountOption,
   createReceipt,
   getCustomerAccount,
   getCustomerOpenItems,
+  listReceiptAccounts,
   listSalesOrders,
 } from '@trishul/core-api';
 import { AuthStore } from '@trishul/core-auth';
@@ -165,6 +167,24 @@ const OPEN_ORDER = [
                 <mat-option [value]="m.value">{{ m.label }}</mat-option>
               }
             </mat-select>
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Deposited to</mat-label>
+            <mat-select formControlName="bankAccountId">
+              <mat-option [value]="null">Not set</mat-option>
+              @for (a of depositAccounts(); track a.id) {
+                <mat-option [value]="a.id">{{ a.label }}</mat-option>
+              }
+            </mat-select>
+            <mat-hint>{{
+              depositAccounts().length
+                ? 'Our account the money went into'
+                : 'No ' +
+                  (form.controls.paymentMode.value === 'Cash'
+                    ? 'cash'
+                    : 'bank') +
+                  ' account set up (Accounts > Bank and cash accounts)'
+            }}</mat-hint>
           </mat-form-field>
           <mat-form-field appearance="outline">
             <mat-label>Amount (₹)</mat-label>
@@ -332,13 +352,43 @@ export class ReceiptFormPage {
     referenceNo: new FormControl<string | null>(null, Validators.maxLength(40)),
     bankName: new FormControl<string | null>(null, Validators.maxLength(100)),
     chequeDate: new FormControl<Date | null>(null),
+    bankAccountId: new FormControl<number | null>(null),
     remarks: new FormControl<string | null>(null, Validators.maxLength(300)),
+  });
+
+  /** The branch's company accounts; cash ones for a cash receipt, bank ones otherwise. */
+  private readonly receiptAccounts = signal<ReceiptAccountOption[]>([]);
+  private readonly mode = toSignal(
+    this.form.controls.paymentMode.valueChanges,
+    {
+      initialValue: this.form.controls.paymentMode.value,
+    },
+  );
+  protected readonly depositAccounts = computed(() => {
+    const cash = this.mode() === 'Cash';
+    return this.receiptAccounts().filter((a) => a.isCash === cash);
   });
 
   constructor() {
     this.form.controls.customer.valueChanges.subscribe((c) =>
       this.loadCustomer(c?.id ?? null),
     );
+    this.form.controls.branchId.valueChanges.subscribe((b) =>
+      this.loadAccounts(b),
+    );
+    this.loadAccounts(this.form.controls.branchId.value);
+    // Keep the picked account valid for the mode; pick it when there is only one choice.
+    effect(() => {
+      const choices = this.depositAccounts();
+      untracked(() => {
+        const picked = this.form.controls.bankAccountId.value;
+        if (!choices.some((a) => a.id === picked)) {
+          this.form.controls.bankAccountId.setValue(
+            choices.length === 1 ? choices[0].id : null,
+          );
+        }
+      });
+    });
     effect(() => {
       const customer = Number(this.customerId());
       const order = Number(this.orderId());
@@ -353,6 +403,15 @@ export class ReceiptFormPage {
             .subscribe((c) => this.form.controls.customer.setValue(c));
       });
     });
+  }
+
+  private loadAccounts(branchId: number | null): void {
+    this.receiptAccounts.set([]);
+    if (!branchId) return;
+    this.api
+      .call(listReceiptAccounts, { branchId })
+      .pipe(catchError(() => of([] as ReceiptAccountOption[])))
+      .subscribe((list) => this.receiptAccounts.set(list));
   }
 
   private loadCustomer(customerId: number | null): void {
@@ -435,6 +494,7 @@ export class ReceiptFormPage {
           referenceNo: v.referenceNo?.trim() || null,
           bankName: v.bankName?.trim() || null,
           chequeDate: v.chequeDate ? isoDate(v.chequeDate) : null,
+          bankAccountId: v.bankAccountId ?? null,
           remarks: v.remarks?.trim() || null,
           allocations,
         },

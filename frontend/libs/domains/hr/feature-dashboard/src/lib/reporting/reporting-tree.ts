@@ -1,13 +1,40 @@
 import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, NgZone, OnDestroy, computed, effect, inject, output, signal, viewChild } from '@angular/core';
 import { MatIconButton } from '@angular/material/button';
+import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatIcon } from '@angular/material/icon';
+import { AuthStore } from '@trishul/core-auth';
 import { ReportingApi, ReportingPerson, ReportingTeam } from '@trishul/hr-data-access';
+import { confirmAction } from '@trishul/shared-ui';
+import { switchMap } from 'rxjs';
 import { ReportingAssignDialog } from './reporting-assign.dialog';
+import { ReportingMoveDialog, ReportingMoveResult } from './reporting-move.dialog';
 import { ReportingRemoveDialog } from './reporting-remove.dialog';
-import { ReportingDemoStore, WIDE_SPAN, laterThanToday } from './reporting.store';
+import { ReportingDemoStore, WIDE_SPAN, laterThanToday, reportsThrough } from './reporting.store';
+
+interface DragCard {
+  employeeId: number;
+  teamId: number | null;
+}
+
+interface MoveAction {
+  kind: 'manager' | 'team' | 'unteam';
+  employeeId: number;
+  managerId?: number;
+  fromTeamId?: number | null;
+  toTeamId?: number;
+  teamId?: number;
+}
+
+interface DropHover {
+  key: string;
+  ok: boolean;
+  label: string;
+  action: MoveAction | null;
+}
 
 interface PersonNode {
   kind: 'person';
@@ -51,6 +78,9 @@ interface TreeCriteria {
     NgTemplateOutlet,
     MatIconButton,
     MatIcon,
+    MatMenu,
+    MatMenuItem,
+    MatMenuTrigger,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './reporting-tree.html',
@@ -64,6 +94,7 @@ export class ReportingTree implements AfterViewInit, OnDestroy {
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
   private readonly reporting = inject(ReportingApi);
+  private readonly auth = inject(AuthStore);
   private readonly store = inject(ReportingDemoStore);
   private readonly canvas = viewChild<ElementRef<HTMLElement>>('canvas');
   private readonly stage = viewChild<ElementRef<HTMLElement>>('stage');
@@ -86,13 +117,35 @@ export class ReportingTree implements AfterViewInit, OnDestroy {
   protected readonly status = signal<'All' | 'Active' | 'Inactive'>('All');
   protected readonly collapsed = signal<ReadonlySet<string>>(new Set());
   protected readonly zoom = signal(1);
+  protected readonly poolOpen = signal(false);
+  private userZoom = false;
   protected readonly selectedId = signal<number | null>(null);
   protected readonly teamRoot = signal<number | null>(null);
   protected readonly cardWidth = signal(200);
   protected readonly wideSpan = WIDE_SPAN;
   protected readonly unassignedOpen = signal(true);
+  protected readonly unassignedQuery = signal('');
+  protected readonly dragEnabled = signal(false);
+  protected readonly dragging = signal<DragCard | null>(null);
+  protected readonly hover = signal<DropHover | null>(null);
+  protected readonly menuPerson = signal<ReportingPerson | null>(null);
+  private suppressClick = false;
+  private preview: HTMLElement | null = null;
+  private pointerMove: ((event: PointerEvent) => void) | null = null;
+  private pointerUp: ((event: PointerEvent) => void) | null = null;
+  protected canManagePeople(): boolean {
+    return this.auth.hasAnyPermission(['core.employee.manage', 'hr.organization.manage']);
+  }
+
+  protected canManageTeam(): boolean {
+    return this.auth.hasPermission('core.team.manage');
+  }
   protected readonly links = signal<readonly string[]>([]);
   protected readonly board = signal({ w: 0, h: 0 });
+  protected readonly scaled = computed(() => ({
+    w: Math.max(1, Math.round((this.board().w || 1) * this.zoom())),
+    h: Math.max(1, Math.round((this.board().h || 1) * this.zoom())),
+  }));
 
   protected readonly departments = computed(() => choices(this.people().map((person) => person.department)));
   protected readonly locations = computed(() =>
@@ -191,14 +244,20 @@ export class ReportingTree implements AfterViewInit, OnDestroy {
     const canvas = this.canvas()?.nativeElement;
     const stage = this.stage()?.nativeElement;
     this.resize = new ResizeObserver(() => this.zone.run(() => this.draw()));
-    if (canvas) this.resize.observe(canvas);
+    if (canvas) {
+      this.resize.observe(canvas);
+      canvas.addEventListener('wheel', this.onWheel, { passive: false });
+    }
     if (stage) this.resize.observe(stage);
     this.draw();
   }
 
   ngOnDestroy(): void {
+    this.canvas()?.nativeElement.removeEventListener('wheel', this.onWheel);
     this.resize?.disconnect();
     this.resize = null;
+    this.releasePointer();
+    this.hidePreview();
   }
 
   protected shown(name: string): string {
@@ -299,12 +358,61 @@ export class ReportingTree implements AfterViewInit, OnDestroy {
   }
 
   protected zoomBy(delta: number): void {
+    this.userZoom = true;
     this.zoom.update((value) => clamp(Math.round((value + delta) * 10) / 10));
   }
 
-  protected fit(): void {
+  protected resetZoom(): void {
+    this.userZoom = true;
     this.zoom.set(1);
-    requestAnimationFrame(() => this.zone.run(() => this.draw()));
+  }
+
+  protected fit(): void {
+    this.userZoom = false;
+    const next = this.fitScale();
+    if (next != null) this.zoom.set(next);
+  }
+
+  protected toggleFullscreen(): void {
+    const element = this.host.nativeElement;
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void element.requestFullscreen();
+  }
+
+  protected startPan(event: PointerEvent): void {
+    if (event.button !== 0 || this.dragging()) return;
+    const target = event.target;
+    if (target instanceof Element && target.closest('.card, .member-card, .who, button, a, input, select, textarea')) return;
+    const canvas = this.canvas()?.nativeElement;
+    if (!canvas) return;
+    const originX = event.clientX;
+    const originY = event.clientY;
+    const left = canvas.scrollLeft;
+    const top = canvas.scrollTop;
+    const move = (ev: PointerEvent): void => {
+      canvas.scrollLeft = left - (ev.clientX - originX);
+      canvas.scrollTop = top - (ev.clientY - originY);
+    };
+    const up = (): void => {
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', up);
+    };
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', up);
+  }
+
+  private readonly onWheel = (event: WheelEvent): void => {
+    event.preventDefault();
+    this.zone.run(() => this.zoomBy(event.deltaY > 0 ? -0.1 : 0.1));
+  };
+
+  private fitScale(): number | null {
+    const canvas = this.canvas()?.nativeElement;
+    const stage = this.stage()?.nativeElement;
+    if (!canvas || !stage || stage.scrollWidth < 40 || canvas.clientWidth < 80) return null;
+    const width = (canvas.clientWidth - 24) / stage.scrollWidth;
+    const height = (canvas.clientHeight - 24) / Math.max(stage.scrollHeight, 1);
+    return clamp(Math.min(1, width, height));
   }
 
   protected showTeam(id: number): void {
@@ -455,6 +563,310 @@ export class ReportingTree implements AfterViewInit, OnDestroy {
     return buildReportingForest(this.people());
   }
 
+  protected visibleUnassigned(): ReportingPerson[] {
+    const term = this.unassignedQuery().trim().toLowerCase();
+    const rows = this.view().unassigned;
+    if (!term) return rows;
+    return rows.filter((person) => `${person.code} ${person.name} ${person.designation} ${person.department}`.toLowerCase().includes(term));
+  }
+
+  protected teamSeat(personId: number): ReportingTeam | null {
+    return this.orgTeams().find((team) => team.status === 'Active' && (team.teamLeadEmployeeId === personId || team.memberIds.includes(personId))) ?? null;
+  }
+
+  protected dropState(key: string): 'ok' | 'bad' | null {
+    const hover = this.hover();
+    if (!this.dragging() || !hover || hover.key !== key) return null;
+    return hover.ok ? 'ok' : 'bad';
+  }
+
+  protected armDrag(event: PointerEvent, person: ReportingPerson, teamId: number | null): void {
+    if (!this.dragEnabled() || event.button !== 0) return;
+    const target = event.target;
+    if (target instanceof Element && target.closest('.more, .chevron, input, select, textarea')) return;
+    const startX = event.clientX;
+    const startY = event.clientY;
+    this.releasePointer();
+    const move = (ev: PointerEvent): void => {
+      if (!this.dragging()) {
+        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 6) return;
+        this.suppressClick = true;
+        this.zone.run(() => this.dragging.set({ employeeId: person.id, teamId }));
+        this.showPreview(person, ev.clientX, ev.clientY);
+      }
+      ev.preventDefault();
+      this.movePreview(ev.clientX, ev.clientY);
+      const next = this.dropAt(ev.clientX, ev.clientY);
+      const prev = this.hover();
+      if (prev?.key === next?.key && prev?.ok === next?.ok && prev?.label === next?.label) return;
+      this.zone.run(() => this.hover.set(next));
+    };
+    const up = (ev: PointerEvent): void => {
+      this.releasePointer();
+      if (!this.dragging()) return;
+      const hit = this.dropAt(ev.clientX, ev.clientY);
+      this.zone.run(() => {
+        this.hover.set(null);
+        this.dragging.set(null);
+        this.hidePreview();
+        if (!hit?.action) {
+          if (hit && !hit.ok && hit.key) this.snackBar.open(hit.label, 'Close', { duration: 3500 });
+          return;
+        }
+        this.confirmMove(hit.action);
+      });
+    };
+    this.pointerMove = move;
+    this.pointerUp = up;
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', up);
+    document.addEventListener('pointercancel', up);
+  }
+
+  protected openPerson(event: Event, id: number): void {
+    if (this.suppressClick) {
+      this.suppressClick = false;
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    this.pick(id);
+  }
+
+  private releasePointer(): void {
+    if (this.pointerMove) document.removeEventListener('pointermove', this.pointerMove);
+    if (this.pointerUp) {
+      document.removeEventListener('pointerup', this.pointerUp);
+      document.removeEventListener('pointercancel', this.pointerUp);
+    }
+    this.pointerMove = null;
+    this.pointerUp = null;
+  }
+
+  private showPreview(person: ReportingPerson, x: number, y: number): void {
+    this.hidePreview();
+    const preview = document.createElement('div');
+    preview.textContent = this.shown(person.name);
+    preview.style.cssText = 'position:fixed;z-index:80;pointer-events:none;padding:6px 10px;background:#1d4ed8;color:#fff;border-radius:8px;font:600 12px Inter,sans-serif;box-shadow:0 8px 20px rgb(15 23 42 / 20%);';
+    document.body.appendChild(preview);
+    this.preview = preview;
+    this.movePreview(x, y);
+  }
+
+  private movePreview(x: number, y: number): void {
+    if (!this.preview) return;
+    this.preview.style.left = `${x + 14}px`;
+    this.preview.style.top = `${y + 14}px`;
+  }
+
+  private hidePreview(): void {
+    this.preview?.remove();
+    this.preview = null;
+  }
+
+  private dropAt(x: number, y: number): DropHover | null {
+    const drag = this.dragging();
+    if (!drag) return null;
+    const point = document.elementFromPoint(x, y);
+    const node = point instanceof Element ? point.closest<HTMLElement>('[data-drop]') : null;
+    if (!node || !this.host.nativeElement.contains(node)) {
+      return { key: '', ok: false, label: 'Drop here to reassign', action: null };
+    }
+    const key = node.dataset['key'] ?? '';
+    const kind = node.dataset['drop'];
+    if (kind === 'pool') return this.assessPool(drag, key);
+    if (kind === 'team') return this.assessTeam(drag, Number(node.dataset['team']), key);
+    const personId = Number(node.dataset['person']);
+    const contextTeam = node.dataset['team'] ? Number(node.dataset['team']) : null;
+    if (this.kind() === 'team' && contextTeam) return this.assessTeam(drag, contextTeam, key);
+    return this.assessManager(drag, personId, key);
+  }
+
+  private assessManager(drag: DragCard, managerId: number, key: string): DropHover {
+    const employee = this.people().find((row) => row.id === drag.employeeId);
+    const manager = this.people().find((row) => row.id === managerId);
+    const bad = (label: string): DropHover => ({ key, ok: false, label, action: null });
+    if (!employee || !manager) return bad('That destination is not available.');
+    if (!this.canManagePeople()) return bad('You do not have permission to change reporting managers.');
+    if (employee.id === manager.id) return bad('An employee cannot report to themselves.');
+    if (manager.status !== 'Active') return bad('Inactive employees cannot be reporting managers.');
+    if (employee.managerId === manager.id) return bad('This employee already reports to that manager.');
+    if (reportsThrough(this.people(), manager.id, employee.id)) return bad('That move would create a circular reporting line.');
+    return {
+      key,
+      ok: true,
+      label: `Drop here to report to ${this.shown(manager.name)}`,
+      action: { kind: 'manager', employeeId: employee.id, managerId: manager.id },
+    };
+  }
+
+  private assessTeam(drag: DragCard, teamId: number, key: string): DropHover {
+    const employee = this.people().find((row) => row.id === drag.employeeId);
+    const team = this.orgTeams().find((row) => row.id === teamId);
+    const bad = (label: string): DropHover => ({ key, ok: false, label, action: null });
+    if (!employee || !team) return bad('That team is not available.');
+    if (!this.canManageTeam()) return bad('You do not have permission to change team assignments.');
+    if (team.status !== 'Active') return bad('Inactive teams cannot take new members.');
+    if (team.teamLeadEmployeeId === employee.id) return bad('This employee already leads that team.');
+    if (team.memberIds.includes(employee.id)) return bad('This employee is already on that team.');
+    const active = this.orgTeams().filter((row) => row.status === 'Active');
+    const memberships = active.filter((row) => row.memberIds.includes(employee.id));
+    const draggedFrom = drag.teamId == null ? null : active.find((row) => row.id === drag.teamId) ?? null;
+    if (draggedFrom?.teamLeadEmployeeId === employee.id) return bad('Change the team lead before moving this employee.');
+    if (active.some((row) => row.teamLeadEmployeeId === employee.id && row.teamType === team.teamType)) {
+      return bad(`This employee already leads a ${team.teamType} team.`);
+    }
+    const draggedMembership = draggedFrom && memberships.some((row) => row.id === draggedFrom.id) ? draggedFrom : null;
+    const sameType = memberships.find((row) => row.teamType === team.teamType);
+    const from = draggedMembership ?? sameType ?? null;
+    if (memberships.some((row) => row.teamType === team.teamType && row.id !== from?.id)) {
+      return bad(`Remove the current ${team.teamType} team before assigning another.`);
+    }
+    return {
+      key,
+      ok: true,
+      label: `Drop here to join ${team.name}`,
+      action: { kind: 'team', employeeId: employee.id, fromTeamId: from?.id ?? null, toTeamId: team.id },
+    };
+  }
+
+  private assessPool(drag: DragCard, key: string): DropHover {
+    const employee = this.people().find((row) => row.id === drag.employeeId);
+    const bad = (label: string): DropHover => ({ key, ok: false, label, action: null });
+    if (!employee) return bad('That employee is not available.');
+    if (!this.canManageTeam()) return bad('You do not have permission to change team assignments.');
+    const dragged = drag.teamId == null ? null : this.orgTeams().find((row) => row.id === drag.teamId) ?? null;
+    if (dragged?.teamLeadEmployeeId === employee.id) return bad('Change the team lead before removing them.');
+    const team = dragged && dragged.memberIds.includes(employee.id)
+      ? dragged
+      : this.orgTeams().find((row) => row.status === 'Active' && row.memberIds.includes(employee.id)) ?? null;
+    if (!team) return bad('This employee has no team assignment to remove.');
+    return {
+      key,
+      ok: true,
+      label: `Drop here to remove from ${team.name}`,
+      action: { kind: 'unteam', employeeId: employee.id, teamId: team.id },
+    };
+  }
+
+  private confirmMove(action: MoveAction): void {
+    const employee = this.people().find((row) => row.id === action.employeeId);
+    if (!employee) return;
+    const manager = employee.managerId == null ? null : this.people().find((row) => row.id === employee.managerId) ?? null;
+    const nextManager = action.kind === 'manager' ? this.people().find((row) => row.id === action.managerId) ?? null : manager;
+    const fromTeam = action.kind === 'team'
+      ? this.orgTeams().find((row) => row.id === action.fromTeamId) ?? null
+      : action.kind === 'unteam'
+        ? this.orgTeams().find((row) => row.id === action.teamId) ?? null
+        : this.teamSeat(employee.id);
+    const toTeam = action.kind === 'team' ? this.orgTeams().find((row) => row.id === action.toTeamId) ?? null : action.kind === 'unteam' ? null : fromTeam;
+    this.dialog
+      .open(ReportingMoveDialog, {
+        width: '32rem',
+        data: {
+          title: action.kind === 'unteam' ? 'Remove from Team' : 'Confirm Reassignment',
+          employeeName: this.shown(employee.name),
+          employeeCode: employee.code,
+          previousManager: manager ? this.shown(manager.name) : 'Unassigned',
+          newManager: nextManager ? this.shown(nextManager.name) : 'Unassigned',
+          previousTeam: fromTeam?.name ?? 'None',
+          newTeam: action.kind === 'unteam' ? 'Unassigned' : toTeam?.name ?? 'Unchanged',
+          confirmText: action.kind === 'unteam' ? 'Confirm Removal' : 'Confirm Reassignment',
+        },
+      })
+      .afterClosed()
+      .subscribe((result: ReportingMoveResult | null) => {
+        if (!result) return;
+        if (action.kind === 'manager' && action.managerId != null) this.saveManager(employee, action.managerId, result);
+        else if (action.kind === 'team' && action.toTeamId != null) this.saveTeam(employee, action.fromTeamId ?? null, action.toTeamId);
+        else if (action.kind === 'unteam' && action.teamId != null) this.saveUnteam(employee, action.teamId);
+      });
+  }
+
+  private saveManager(employee: ReportingPerson, managerId: number, result: ReportingMoveResult): void {
+    this.reporting
+      .assign({ employeeId: employee.id, reportingManagerId: managerId, effectiveFrom: result.effectiveFrom, remarks: result.reason })
+      .subscribe({
+        next: () => {
+          this.refresh();
+          this.snackBar.open(`${this.shown(employee.name)} now reports to the selected manager.`, 'Close', { duration: 2500 });
+        },
+        error: (error: HttpErrorResponse) => this.snackBar.open(problemText(error), 'Close', { duration: 4000 }),
+      });
+  }
+
+  private saveTeam(employee: ReportingPerson, fromTeamId: number | null, toTeamId: number): void {
+    const add = (teamId: number) =>
+      this.reporting.team(teamId).pipe(
+        switchMap((record) => {
+          const members = record.members.map((row) => row.employeeId).filter((id) => id !== record.teamLeadEmployeeId);
+          if (!members.includes(employee.id)) members.push(employee.id);
+          return this.reporting.setTeamMembers(teamId, record.rowVersion, members);
+        }),
+      );
+    const remove = (teamId: number) =>
+      this.reporting.team(teamId).pipe(
+        switchMap((record) => {
+          const members = record.members.map((row) => row.employeeId).filter((id) => id !== employee.id && id !== record.teamLeadEmployeeId);
+          return this.reporting.setTeamMembers(teamId, record.rowVersion, members);
+        }),
+      );
+    const job = fromTeamId && fromTeamId !== toTeamId ? remove(fromTeamId).pipe(switchMap(() => add(toTeamId))) : add(toTeamId);
+    job.subscribe({
+      next: () => {
+        this.refresh();
+        this.snackBar.open(`${this.shown(employee.name)} was moved to the selected team.`, 'Close', { duration: 2500 });
+      },
+      error: (error: HttpErrorResponse) => this.snackBar.open(problemText(error), 'Close', { duration: 4000 }),
+    });
+  }
+
+  private saveUnteam(employee: ReportingPerson, teamId: number): void {
+    this.reporting.team(teamId).subscribe({
+      next: (record) => {
+        const members = record.members.map((row) => row.employeeId).filter((id) => id !== employee.id && id !== record.teamLeadEmployeeId);
+        this.reporting.setTeamMembers(teamId, record.rowVersion, members).subscribe({
+          next: () => {
+            this.refresh();
+            this.snackBar.open(`${this.shown(employee.name)} was removed from the team.`, 'Close', { duration: 2500 });
+          },
+          error: (error: HttpErrorResponse) => this.snackBar.open(problemText(error), 'Close', { duration: 4000 }),
+        });
+      },
+      error: (error: HttpErrorResponse) => this.snackBar.open(problemText(error), 'Close', { duration: 4000 }),
+    });
+  }
+
+  protected removeFromTeam(person: ReportingPerson): void {
+    const team = this.teamSeat(person.id);
+    if (!team || team.teamLeadEmployeeId === person.id) {
+      this.snackBar.open('Change the team lead from the team drawer before removing them.', 'Close', { duration: 3500 });
+      return;
+    }
+    const manager = person.managerId == null ? null : this.people().find((row) => row.id === person.managerId);
+    confirmAction(this.dialog, {
+      title: 'Remove from Team',
+      message: `${this.shown(person.name)} (${person.code}) will leave ${team.name}. Reporting manager stays ${manager ? this.shown(manager.name) : 'unassigned'}. The employee record is kept.`,
+      confirmText: 'Confirm Removal',
+      destructive: true,
+    }).subscribe((ok) => {
+      if (!ok) return;
+      this.reporting.team(team.id).subscribe({
+        next: (record) => {
+          const members = record.members.map((row) => row.employeeId).filter((id) => id !== person.id && id !== record.teamLeadEmployeeId);
+          this.reporting.setTeamMembers(team.id, record.rowVersion, members).subscribe({
+            next: () => {
+              this.refresh();
+              this.snackBar.open(`${this.shown(person.name)} was removed from ${team.name}.`, 'Close', { duration: 2500 });
+            },
+            error: () => this.snackBar.open('The team assignment could not be ended.', 'Close', { duration: 3500 }),
+          });
+        },
+        error: () => this.snackBar.open('The team could not be loaded.', 'Close', { duration: 3500 }),
+      });
+    });
+  }
+
   protected assign(person: ReportingPerson): void {
     this.dialog
       .open(ReportingAssignDialog, { data: { employeeId: person.id }, width: '34rem', panelClass: 'reporting-assign-dialog' })
@@ -572,9 +984,22 @@ export class ReportingTree implements AfterViewInit, OnDestroy {
     const h = stage.offsetHeight;
     const current = this.links();
     const size = this.board();
-    if (size.w === w && size.h === h && current.length === paths.length && current.every((path, index) => path === paths[index])) return;
+    if (size.w === w && size.h === h && current.length === paths.length && current.every((path, index) => path === paths[index])) {
+      if (!this.userZoom) this.queueFit();
+      return;
+    }
     this.board.set({ w, h });
     this.links.set(paths);
+    if (!this.userZoom) this.queueFit();
+  }
+
+  private queueFit(): void {
+    requestAnimationFrame(() => {
+      if (this.userZoom) return;
+      const next = this.fitScale();
+      if (next == null || Math.abs(next - this.zoom()) < 0.03) return;
+      this.zone.run(() => this.zoom.set(next));
+    });
   }
 }
 
@@ -639,16 +1064,8 @@ function uniquePeople(rows: readonly ReportingPerson[]): ReportingPerson[] {
 
 function cardWidthFor(roots: readonly TreeNode[], opened: (node: TreeNode) => boolean, available: number): number {
   const fits = (card: number) => forestWidth(roots, opened, card) <= available;
-  if (fits(200)) return 200;
-  if (!fits(148)) return 148;
-  let low = 148;
-  let high = 200;
-  while (high - low > 1) {
-    const mid = Math.round((low + high) / 2);
-    if (fits(mid)) low = mid;
-    else high = mid;
-  }
-  return low;
+  if (fits(220)) return 220;
+  return 200;
 }
 
 function forestWidth(roots: readonly TreeNode[], opened: (node: TreeNode) => boolean, card: number): number {
@@ -854,5 +1271,11 @@ function choices(values: string[]): string[] {
 }
 
 function clamp(value: number): number {
-  return Math.min(1.4, Math.max(0.5, value));
+  return Math.min(1.5, Math.max(0.35, Math.round(value * 100) / 100));
+}
+
+function problemText(error: HttpErrorResponse): string {
+  const problem = (error.error ?? {}) as { detail?: string; errors?: Record<string, string[]> };
+  const fields = Object.values(problem.errors ?? {}).flat();
+  return fields.join(' ') || problem.detail || 'The assignment could not be saved.';
 }

@@ -17,6 +17,7 @@ from trishul_api.common.rate_limit import install_rate_limits
 from trishul_api.common.security import install_security_headers
 from trishul_api.config import Settings, get_settings
 from trishul_api.db import create_db_engine
+from trishul_api.modules.acc.router import router as acc_router
 from trishul_api.modules.alerts.router import router as alerts_router
 from trishul_api.modules.core.brands.router import router as brands_router
 from trishul_api.modules.core.complaints.router import router as complaints_router
@@ -64,6 +65,7 @@ from trishul_api.secrets import SecretProvider, create_secret_provider
 # One router per module. A new module is added here and nowhere else.
 V1_ROUTERS: list[APIRouter] = [
     core_router,
+    acc_router,
     users_router,
     roles_router,
     teams_router,

@@ -592,9 +592,15 @@ class FinalizationSummaryOut(ApiModel):
     with_exceptions_pct: float
     pending_regularization: int
     pending_regularization_pct: float
+    present: int = 0
+    absent: int = 0
+    leave: int = 0
+    half_day: int = 0
+    departments_covered: int = 0
     is_finalized: bool
     finalized_at: UtcDateTime | None = None
     finalized_by_user_id: int | None = None
+    finalized_by_name: str = ""
 
 
 FollowupStatus = Literal["Pending", "In Progress", "Completed", "Overdue"]

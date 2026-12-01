@@ -13,7 +13,14 @@ import {
 import { FormsModule } from '@angular/forms';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatCheckbox } from '@angular/material/checkbox';
-import { MatDialog } from '@angular/material/dialog';
+import {
+  MAT_DIALOG_DATA,
+  MatDialog,
+  MatDialogActions,
+  MatDialogClose,
+  MatDialogContent,
+  MatDialogTitle,
+} from '@angular/material/dialog';
 import { provideNativeDateAdapter } from '@angular/material/core';
 import { MatDatepicker, MatDatepickerInput } from '@angular/material/datepicker';
 import { MatFormField, MatPrefix } from '@angular/material/form-field';
@@ -57,6 +64,56 @@ const MONTH_LABELS = [
   'Nov',
   'Dec',
 ] as const;
+
+interface FinalizeLockDialogData {
+  month: string;
+  employees: number;
+  present: number;
+  absent: number;
+  leave: number;
+  halfDay: number;
+  exceptions: number;
+  departments: number;
+}
+
+@Component({
+  selector: 'trishul-finalize-lock-dialog',
+  imports: [MatDialogTitle, MatDialogContent, MatDialogActions, MatDialogClose, MatButton, DecimalPipe],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <h2 mat-dialog-title>Finalize &amp; Lock Attendance</h2>
+    <mat-dialog-content>
+      <dl class="facts">
+        <div><dt>Attendance Month</dt><dd>{{ data.month }}</dd></div>
+        <div><dt>Total Employees</dt><dd>{{ data.employees | number }}</dd></div>
+        <div><dt>Total Present</dt><dd>{{ data.present | number }}</dd></div>
+        <div><dt>Total Absent</dt><dd>{{ data.absent | number }}</dd></div>
+        <div><dt>Total Leave</dt><dd>{{ data.leave | number }}</dd></div>
+        <div><dt>Total Half Day</dt><dd>{{ data.halfDay | number }}</dd></div>
+        <div><dt>Total Exceptions</dt><dd>{{ data.exceptions | number }}</dd></div>
+        <div><dt>Departments Covered</dt><dd>{{ data.departments | number }}</dd></div>
+      </dl>
+      <p>
+        Are you sure you want to finalize and lock attendance for the selected month? Once finalized,
+        attendance records will become read-only and cannot be modified through normal attendance operations.
+      </p>
+    </mat-dialog-content>
+    <mat-dialog-actions align="end">
+      <button mat-button type="button" [mat-dialog-close]="false">Cancel</button>
+      <button mat-flat-button color="primary" type="button" [mat-dialog-close]="true">Confirm &amp; Lock Attendance</button>
+    </mat-dialog-actions>
+  `,
+  styles: `
+    .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 0.35rem 1rem; margin: 0 0 0.8rem; }
+    .facts div { display: flex; justify-content: space-between; gap: 0.5rem; }
+    .facts dt { color: #64748b; }
+    .facts dd { margin: 0; font-weight: 700; }
+    p { margin: 0; line-height: 1.45; }
+  `,
+})
+class FinalizeLockDialog {
+  protected readonly data = inject<FinalizeLockDialogData>(MAT_DIALOG_DATA);
+}
 
 const EMPTY_KPI: FinalizationKpi = {
   totalEmployees: 0,
@@ -182,7 +239,7 @@ export class AttendanceFinalizationPage implements OnInit {
   );
 
   protected readonly overallStatus = computed(() => {
-    if (this.isFinalized()) return 'Finalized';
+    if (this.isFinalized()) return 'Finalized & Locked';
     if (this.checklist().length > 0 && this.checklist().every((item) => item.done)) return 'Ready';
     return 'In Progress';
   });
@@ -333,6 +390,7 @@ export class AttendanceFinalizationPage implements OnInit {
   }
 
   protected finalizeAttendance(): void {
+    if (this.locking()) return;
     if (!this.canLockAttendance) {
       this.snackBar.open('You do not have permission to finalize attendance.', 'OK', {
         duration: 3500,
@@ -340,7 +398,7 @@ export class AttendanceFinalizationPage implements OnInit {
       return;
     }
     if (this.isFinalized()) {
-      this.snackBar.open(`Attendance for ${this.monthLabel()} is already finalized.`, 'OK', {
+      this.snackBar.open(`Attendance for ${this.monthLabel()} is already locked.`, 'OK', {
         duration: 2800,
       });
       return;
@@ -358,29 +416,44 @@ export class AttendanceFinalizationPage implements OnInit {
       );
       return;
     }
-    confirmAction(this.dialog, {
-      title: 'Finalize & lock attendance?',
-      message: `Once finalized, attendance for ${this.monthLabel()} will be locked for payroll. This cannot be undone from this screen.`,
-      confirmText: 'Finalize & Lock',
-      destructive: true,
-    })
-      .pipe(filter(Boolean))
-      .subscribe(() => {
-        this.locking.set(true);
-        this.api.lockFinalization(this.year(), this.monthIndex() + 1).subscribe({
-          next: (result) => {
-            this.locking.set(false);
-            this.snackBar.open(result.message, 'OK', { duration: 3500 });
-            this.reload();
-          },
-          error: (err: unknown) => {
-            this.locking.set(false);
-            this.snackBar.open(problem(err, 'Could not finalize attendance.'), 'OK', {
-              duration: 4500,
-            });
-          },
-        });
+    const summary = this.summary();
+    this.locking.set(true);
+    this.dialog
+      .open<FinalizeLockDialog, FinalizeLockDialogData, boolean>(FinalizeLockDialog, {
+        data: {
+          month: this.monthLabel(),
+          employees: summary?.totalEmployees ?? 0,
+          present: summary?.present ?? 0,
+          absent: summary?.absent ?? 0,
+          leave: summary?.leave ?? 0,
+          halfDay: summary?.halfDay ?? 0,
+          exceptions: summary?.withExceptions ?? 0,
+          departments: summary?.departmentsCovered ?? 0,
+        },
+        width: '32rem',
+        autoFocus: 'dialog',
+      })
+      .afterClosed()
+      .subscribe((confirmed) => {
+      if (!confirmed) {
+        this.locking.set(false);
+        return;
+      }
+      this.api.lockFinalization(this.year(), this.monthIndex() + 1).subscribe({
+        next: (result) => {
+          this.locking.set(false);
+          this.snackBar.open(result.message, 'OK', { duration: 3500 });
+          this.reload();
+        },
+        error: (err: unknown) => {
+          this.locking.set(false);
+          this.snackBar.open(problem(err, 'Could not finalize attendance.'), 'OK', {
+            duration: 4500,
+          });
+          this.reload();
+        },
       });
+    });
   }
 
   protected followupClass(status: FollowupStatus): string {

@@ -1,0 +1,10 @@
+{
+  "name": "accounts-data-access",
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/domains/accounts/data-access/src",
+  "prefix": "trishul",
+  "projectType": "library",
+  "tags": ["scope:accounts", "type:data-access"],
+  "// targets": "to see all targets run: nx show project accounts-data-access --web",
+  "targets": {}
+}

@@ -22,6 +22,12 @@
     "noFallthroughCasesInSwitch": true,
     "noPropertyAccessFromIndexSignature": true,
     "paths": {
+      "@trishul/accounts-data-access": [
+        "./libs/domains/accounts/data-access/src/index.ts"
+      ],
+      "@trishul/accounts-feature": [
+        "./libs/domains/accounts/feature-accounts/src/index.ts"
+      ],
       "@trishul/core-auth": [
         "./libs/core/auth/src/index.ts"
       ],
