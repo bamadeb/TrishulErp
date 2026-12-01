@@ -1,3 +1,4 @@
+import { ACC_USER_PERMISSIONS } from '@trishul/accounts-data-access';
 import {
   ALERT_RULE_VIEW_PERMISSIONS,
   COMPLAINT_MANAGE_PERMISSIONS,
@@ -408,6 +409,48 @@ export const navItems: NavItem[] = [
         icon: 'account_balance_wallet',
         route: '/sales/customers',
         permissions: [...SAL_USER_PERMISSIONS],
+      },
+    ],
+  },
+  {
+    label: 'Accounts',
+    icon: 'account_balance',
+    children: [
+      {
+        label: 'Chart of accounts',
+        icon: 'account_tree',
+        route: '/accounts/chart',
+        permissions: [...ACC_USER_PERMISSIONS],
+      },
+      {
+        label: 'Financial years',
+        icon: 'calendar_month',
+        route: '/accounts/setup/fiscal-years',
+        permissions: [...ACC_USER_PERMISSIONS],
+      },
+      {
+        label: 'GST registrations',
+        icon: 'receipt_long',
+        route: '/accounts/setup/gst',
+        permissions: [...ACC_USER_PERMISSIONS],
+      },
+      {
+        label: 'Posting set-up',
+        icon: 'settings_suggest',
+        route: '/accounts/setup/posting',
+        permissions: [...ACC_USER_PERMISSIONS],
+      },
+      {
+        label: 'Cost centres',
+        icon: 'hub',
+        route: '/accounts/setup/cost-centres',
+        permissions: [...ACC_USER_PERMISSIONS],
+      },
+      {
+        label: 'Bank and cash accounts',
+        icon: 'account_balance_wallet',
+        route: '/accounts/setup/bank-accounts',
+        permissions: [...ACC_USER_PERMISSIONS],
       },
     ],
   },

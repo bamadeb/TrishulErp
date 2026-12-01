@@ -1,0 +1,10 @@
+{
+  "name": "accounts-feature-accounts",
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/domains/accounts/feature-accounts/src",
+  "prefix": "trishul",
+  "projectType": "library",
+  "tags": ["scope:accounts", "type:feature"],
+  "// targets": "to see all targets run: nx show project accounts-feature-accounts --web",
+  "targets": {}
+}

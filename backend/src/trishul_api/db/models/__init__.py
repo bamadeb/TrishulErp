@@ -8,6 +8,15 @@ the SQL (a migration) or scripts/model_options.toml and re-run the generator.
 """
 
 # Hand-written until the generator is re-run against the migrated DB (see trk.py).
+from trishul_api.db.models.accounting import (
+    ACCOUNT_ROLES,
+    AccountRole,
+    CompanyAccount,
+    ItemCategoryAccount,
+    TaxAccount,
+    TaxAccountComponent,
+    TaxAccountDirection,
+)
 from trishul_api.db.models.asc import ContractVisitDay
 from trishul_api.db.models.base import Audited, Base
 from trishul_api.db.models.biometric import (
@@ -81,6 +90,13 @@ from trishul_api.db.models.trk import (
 )
 
 __all__ = [
+    "ACCOUNT_ROLES",
+    "AccountRole",
+    "CompanyAccount",
+    "ItemCategoryAccount",
+    "TaxAccount",
+    "TaxAccountComponent",
+    "TaxAccountDirection",
     "AttendanceAudit",
     "AttendanceChallenge",
     "AttendancePolicy",

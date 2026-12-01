@@ -74,6 +74,7 @@ class Company(Base):
     state_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.state.id"), doc="State of registered office")
     logo_url: Mapped[str | None] = mapped_column(sa.NVARCHAR(500), doc="Logo for documents and app")
     fiscal_year_start_month: Mapped[int] = mapped_column(mssql.TINYINT(), server_default=sa.FetchedValue(), doc="4 = April")
+    accounting_start_date: Mapped[dt.date | None] = mapped_column(sa.Date(), doc="Documents from this date post to the ledger")
     created_at: Mapped[dt.datetime] = mapped_column(mssql.DATETIME2(0), server_default=sa.FetchedValue())
     created_by_user_id: Mapped[int | None] = mapped_column(sa.BigInteger())
     updated_at: Mapped[dt.datetime | None] = mapped_column(mssql.DATETIME2(0))

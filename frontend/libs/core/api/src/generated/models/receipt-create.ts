@@ -9,6 +9,11 @@ export interface ReceiptCreate {
    */
   allocations?: Array<CustomerAllocationIn>;
   amount: (number | string);
+
+  /**
+   * Our bank or cash account the money went into (Accounts > Bank and cash accounts).
+   */
+  bankAccountId?: (number | null);
   bankName?: (string | null);
   branchId: number;
   chequeDate?: (string | null);

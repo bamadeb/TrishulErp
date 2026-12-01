@@ -33,6 +33,7 @@ from trishul_api.common.paging import order_by_sort
 from trishul_api.common.schemas import Page
 from trishul_api.db.models import (
     AppUser,
+    BankAccount,
     Branch,
     Company,
     Customer,
@@ -54,6 +55,14 @@ from trishul_api.db.models import (
     State,
     Uom,
 )
+from trishul_api.modules.acc.sales_posting import (
+    check_receipt_account,
+    post_allocation,
+    post_receipt,
+    post_sales_invoice,
+    reverse_allocation,
+    reverse_sales_invoice,
+)
 from trishul_api.modules.inv.common import company_of_branch, now, rack_of, stock_location
 from trishul_api.modules.inv.ledger import Source, StockLedger
 from trishul_api.modules.pur.words import rupees_in_words
@@ -63,6 +72,7 @@ from trishul_api.modules.sal.account_schemas import (
     CustomerAllocationOut,
     CustomerAllocationQuery,
     CustomerAllocationReverse,
+    ReceiptAccountOption,
     ReceiptCreate,
     ReceiptDetail,
     ReceiptListItem,
@@ -342,6 +352,7 @@ class SalesAccountService:
             order = self._db.get(SalesOrder, order_id)
             assert order is not None
             refresh_status(self._db, order)
+        post_sales_invoice(self._db, invoice, self._actor.id)
         if data.adjust_advances and order_ids:
             self._adjust_advances(invoice, order_ids)
         self._commit("The invoice could not be saved; reload and try again.")
@@ -393,6 +404,12 @@ class SalesAccountService:
             )
             outstanding -= amount
         self._db.flush()
+        for allocation in self._db.scalars(
+            select(CustomerAllocation).where(
+                CustomerAllocation.sales_invoice_id == invoice.id, CustomerAllocation.is_active
+            )
+        ).all():
+            post_allocation(self._db, allocation, self._actor.id)
         self._refresh_invoice(invoice.id)
 
     def cancel_invoice(self, invoice_id: int, data: SalesInvoiceCancel) -> SalesInvoiceDetail:
@@ -401,11 +418,13 @@ class SalesAccountService:
         if invoice.status == "Cancelled":
             raise Conflict(f"Invoice {invoice.invoice_no} is already cancelled.")
         at = now()
+        undone: list[int] = []
         for allocation in self._db.scalars(
             select(CustomerAllocation).where(
                 CustomerAllocation.sales_invoice_id == invoice.id, CustomerAllocation.is_active
             )
         ).all():
+            undone.append(allocation.id)
             allocation.is_active = False
             allocation.reversed_at = at
             allocation.reversed_by_user_id = self._actor.id
@@ -439,6 +458,7 @@ class SalesAccountService:
         invoice.updated_at = at
         invoice.updated_by_user_id = self._actor.id
         self._db.flush()
+        reverse_sales_invoice(self._db, invoice, undone, date.today(), self._actor.id)
         for order_id in order_ids:
             order = self._db.get(SalesOrder, order_id)
             assert order is not None
@@ -650,6 +670,8 @@ class SalesAccountService:
                 raise err("salesOrderId", "That is not an open order of this customer.")
         elif data.sales_order_id is not None:
             raise err("salesOrderId", "Only an order advance is linked to an order.")
+        if data.bank_account_id is not None:
+            check_receipt_account(self._db, branch.company_id, data.bank_account_id, data.payment_mode)
         receipt = Receipt(
             receipt_no=next_document_no(
                 self._db, company_id=branch.company_id, document_type="CUSTOMER_RECEIPT", branch_id=branch.id
@@ -663,6 +685,7 @@ class SalesAccountService:
             reference_no=data.reference_no,
             bank_name=data.bank_name,
             cheque_date=data.cheque_date,
+            bank_account_id=data.bank_account_id,
             amount=data.amount,
             tds_deducted=ZERO,
             status="Posted",
@@ -674,6 +697,7 @@ class SalesAccountService:
         )
         self._db.add(receipt)
         self._db.flush()
+        post_receipt(self._db, receipt, self._actor.id)
         if order is not None:
             order.advance_received = order.advance_received + data.amount
             order.updated_at = now()
@@ -709,6 +733,29 @@ class SalesAccountService:
             .outerjoin(SalesOrder, SalesOrder.id == Receipt.sales_order_id)
             .where(self._branches(Receipt.branch_id))
         )
+
+    def receipt_accounts(self, branch_id: int) -> list[ReceiptAccountOption]:
+        """Bank and cash accounts of the branch's company a receipt can go into: the branch's own cash
+        account and every bank account (company-wide or of any branch)."""
+        branch = active_branch(self._db, self._actor, branch_id)
+        rows = self._db.scalars(
+            select(BankAccount)
+            .where(BankAccount.company_id == branch.company_id, BankAccount.is_active)
+            .order_by(BankAccount.bank_name, BankAccount.id)
+        ).all()
+        return [
+            ReceiptAccountOption(
+                id=a.id,
+                label=(a.account_name or "Cash")
+                if a.account_type == "Cash"
+                else f"{a.bank_name} {a.account_type}" + (f" ••••{a.account_number[-4:]}" if a.account_number else ""),
+                account_type=a.account_type,
+                branch_id=a.branch_id,
+                is_cash=a.account_type == "Cash",
+            )
+            for a in rows
+            if a.account_type != "Cash" or a.branch_id in (None, branch.id)
+        ]
 
     def receipts(self, query: ReceiptQuery) -> Page[ReceiptListItem]:
         statement = self._filtered(
@@ -818,6 +865,8 @@ class SalesAccountService:
             self._db.add(row)
             created.append(row)
         self._db.flush()
+        for row in created:
+            post_allocation(self._db, row, self._actor.id)
         for invoice_id in asked:
             self._refresh_invoice(invoice_id)
         return {row.id for row in created}
@@ -837,6 +886,7 @@ class SalesAccountService:
         row.updated_at = row.reversed_at
         row.updated_by_user_id = self._actor.id
         self._db.flush()
+        reverse_allocation(self._db, row.id, date.today(), self._actor.id)
         self._refresh_invoice(row.sales_invoice_id)
         self._commit("The allocation could not be reversed.")
         rows = self._allocation_rows(CustomerAllocationQuery(sales_invoice_id=row.sales_invoice_id, page_size=200))

@@ -97,6 +97,14 @@ export default [
               ],
             },
             {
+              sourceTag: 'scope:accounts',
+              onlyDependOnLibsWithTags: [
+                'scope:accounts',
+                'scope:shared',
+                'scope:core',
+              ],
+            },
+            {
               // Purchasing receives stock: it may use the inventory pickers and lookups.
               sourceTag: 'scope:purchases',
               onlyDependOnLibsWithTags: [
