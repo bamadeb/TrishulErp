@@ -23,6 +23,9 @@ export function sourceLink(
   if (type === 'VOUCHER') {
     return ['/accounts/vouchers'];
   }
+  if (type === 'CHEQUE_CHARGES') {
+    return ['/accounts/cheques'];
+  }
   const base = routes[type];
   return base ? [base, String(id)] : null;
 }
@@ -47,6 +50,7 @@ export function sourceName(type: string | null | undefined): string {
     'STOCK:STOCK_ADJUSTMENT': 'Stock: adjustment',
     'STOCK:STOCK_ISSUE': 'Stock: issue',
     VOUCHER: 'Voucher',
+    CHEQUE_CHARGES: 'Bounced cheque charges',
   };
   return names[type] ?? type;
 }

@@ -29,6 +29,7 @@ from trishul_api.db.models import (
     AppUser,
     BankAccount,
     Branch,
+    Cheque,
     CostCentre,
     Employee,
     FiscalYear,
@@ -36,6 +37,8 @@ from trishul_api.db.models import (
     Voucher,
     VoucherLine,
 )
+from trishul_api.modules.acc.cheque_register import VOUCHER as CHEQUE_VOUCHER
+from trishul_api.modules.acc.cheque_register import register_cheque
 from trishul_api.modules.acc.common import VOUCHER_APPROVE, now, require_company, visible_company_ids
 from trishul_api.modules.acc.posting import ZERO, Line, PostingError, PostingService, money, year_document_no
 from trishul_api.modules.acc.voucher_schemas import (
@@ -63,7 +66,7 @@ _SERIES = {
 _NOT_ON_LINES = {"Receivable", "Payable", "Bank", "Cash"}
 
 
-def _account_label(a: BankAccount) -> str:
+def account_label(a: BankAccount) -> str:
     if a.account_type == "Cash":
         return a.account_name or "Cash"
     tail = f" ••••{a.account_number[-4:]}" if a.account_number else ""
@@ -116,7 +119,7 @@ class VoucherService:
             approval_limit=APPROVAL_LIMIT,
             accounts=[
                 VoucherOptionAccount(
-                    id=a.id, label=_account_label(a), account_type=a.account_type, branch_id=a.branch_id
+                    id=a.id, label=account_label(a), account_type=a.account_type, branch_id=a.branch_id
                 )
                 for a in accounts
             ],
@@ -133,6 +136,8 @@ class VoucherService:
                 "vouchers start from its accounting start date (Accounts > Go live)."
             )
         account = self._account(company.id, data.bank_account_id, "bankAccountId")
+        if (data.payment_mode or "").lower() == "cheque" and not (data.reference_no or "").strip():
+            raise ApiError("Give the cheque number as the reference.", errors={"referenceNo": ["Required."]})
         to_account = None
         lines: list[VoucherLine] = []
         if data.voucher_type == "Contra":
@@ -240,21 +245,33 @@ class VoucherService:
 
     def cancel(self, voucher_id: int, data: VoucherCancel) -> VoucherDetail:
         voucher = self._require(voucher_id)
+        cheque = self._db.get(Cheque, voucher.cheque_id) if voucher.cheque_id else None
+        if cheque is not None and cheque.status == "Cleared":
+            raise Conflict(
+                f"Cheque {cheque.cheque_no} on this voucher has cleared; enter a new voucher to undo it instead."
+            )
+        self.withdraw(voucher, date.today(), f"Voucher {voucher.voucher_no} cancelled: {data.reason}")
+        voucher.cancel_reason = data.reason
+        if cheque is not None and cheque.status in ("In hand", "Deposited", "Issued"):
+            cheque.status = "Cancelled"
+            cheque.remarks = f"Voucher cancelled: {data.reason}"[:300]
+            cheque.updated_at, cheque.updated_by_user_id = now(), self._actor.id
+        self._db.commit()
+        return self.get(voucher.id)
+
+    def withdraw(self, voucher: Voucher, on: date, narration: str) -> None:
+        """Cancel without committing: a posted voucher's journal is reversed (dated `on`). Used by cancel and by a
+        bounced cheque (the cheque register commits)."""
         if voucher.status not in ("Posted", "Pending approval"):
             raise Conflict(f"Voucher {voucher.voucher_no} is {voucher.status.lower()}.")
         if voucher.status == "Posted" and voucher.journal_id is not None:
             PostingService(self._db, self._actor.id).reverse(
-                source_type=SOURCE,
-                source_id=voucher.id,
-                on=date.today(),
-                narration=f"Voucher {voucher.voucher_no} cancelled: {data.reason}",
+                source_type=SOURCE, source_id=voucher.id, on=on, narration=narration
             )
         voucher.status = "Cancelled"
         voucher.cancelled_by_user_id, voucher.cancelled_at = self._actor.id, now()
-        voucher.cancel_reason = data.reason
+        voucher.cancel_reason = narration[:300]
         self._touch(voucher)
-        self._db.commit()
-        return self.get(voucher.id)
 
     # ------------------------------------------------------------------ read
     def search(self, query: VoucherQuery) -> Page[VoucherListItem]:
@@ -390,6 +407,14 @@ class VoucherService:
         if journal is None:
             raise PostingError(f"Voucher {voucher.voucher_no} could not be posted (the company is not posting).")
         voucher.journal_id = journal.id
+        if (voucher.payment_mode or "").lower() == "cheque" and voucher.voucher_type != "Contra":
+            voucher.cheque_id = register_cheque(
+                self._db, company_id=voucher.company_id, branch_id=voucher.branch_id,
+                direction="Issued" if voucher.voucher_type == "Payment" else "Received", cheque_no=voucher.reference_no,
+                cheque_date=voucher.voucher_date, amount=money(voucher.amount) - money(voucher.tds_amount or ZERO),
+                bank_name=None, bank_account_id=voucher.bank_account_id, party_name=voucher.party_name,
+                source_type=CHEQUE_VOUCHER, source_id=voucher.id, user_id=self._actor.id,
+            ).id  # fmt: skip
 
     # ------------------------------------------------------------------ helpers
     def _require(self, voucher_id: int) -> Voucher:
@@ -480,8 +505,8 @@ class VoucherService:
             voucher_no=v.voucher_no,
             voucher_type=v.voucher_type,
             voucher_date=v.voucher_date,
-            account=_account_label(row["source"]),
-            to_account=_account_label(row["target"]) if row["target"] is not None else None,
+            account=account_label(row["source"]),
+            to_account=account_label(row["target"]) if row["target"] is not None else None,
             party_name=v.party_name,
             amount=v.amount,
             tds_amount=v.tds_amount,
