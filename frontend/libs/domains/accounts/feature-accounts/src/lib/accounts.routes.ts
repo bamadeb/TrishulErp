@@ -1,12 +1,15 @@
 import { Route } from '@angular/router';
 import { ACC_USER_PERMISSIONS } from '@trishul/accounts-data-access';
 import { permissionGuard } from '@trishul/core-auth';
+import { AccountLedgerPage } from './account-ledger.page';
 import { BankAccountsPage } from './bank-accounts.page';
 import { ChartOfAccountsPage } from './chart-of-accounts.page';
 import { CostCentresPage } from './cost-centres.page';
 import { FiscalYearsPage } from './fiscal-years.page';
 import { GstRegistrationsPage } from './gst-registrations.page';
+import { JournalsPage } from './journals.page';
 import { PostingSetupPage } from './posting-setup.page';
+import { TrialBalancePage } from './trial-balance.page';
 
 const ACC_USERS = permissionGuard(...ACC_USER_PERMISSIONS);
 
@@ -48,5 +51,23 @@ export const accountsRoutes: Route[] = [
     title: 'Bank and cash accounts',
     canActivate: [ACC_USERS],
     component: BankAccountsPage,
+  },
+  {
+    path: 'journals',
+    title: 'Journals',
+    canActivate: [ACC_USERS],
+    component: JournalsPage,
+  },
+  {
+    path: 'ledger',
+    title: 'Account ledger',
+    canActivate: [ACC_USERS],
+    component: AccountLedgerPage,
+  },
+  {
+    path: 'trial-balance',
+    title: 'Trial balance',
+    canActivate: [ACC_USERS],
+    component: TrialBalancePage,
   },
 ];

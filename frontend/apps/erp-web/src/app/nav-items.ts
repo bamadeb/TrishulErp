@@ -473,6 +473,24 @@ export const navItems: NavItem[] = [
     icon: 'account_balance',
     children: [
       {
+        label: 'Journals',
+        icon: 'receipt_long',
+        route: '/accounts/journals',
+        permissions: [...ACC_USER_PERMISSIONS],
+      },
+      {
+        label: 'Account ledger',
+        icon: 'menu_book',
+        route: '/accounts/ledger',
+        permissions: [...ACC_USER_PERMISSIONS],
+      },
+      {
+        label: 'Trial balance',
+        icon: 'balance',
+        route: '/accounts/trial-balance',
+        permissions: [...ACC_USER_PERMISSIONS],
+      },
+      {
         label: 'Chart of accounts',
         icon: 'account_tree',
         route: '/accounts/chart',

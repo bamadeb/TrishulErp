@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Path, Query, Response
 from trishul_api.auth import CurrentUserDep, DbSession, require_permission
 from trishul_api.common.concurrency import if_match_row_version
 from trishul_api.common.errors import CONCURRENCY_RESPONSES, NOT_FOUND_RESPONSE
+from trishul_api.common.schemas import Page
 from trishul_api.modules.acc.bank_schemas import (
     BankAccountCreate,
     BankAccountItem,
@@ -44,6 +45,16 @@ from trishul_api.modules.acc.gst_schemas import (
     GstinUpdate,
 )
 from trishul_api.modules.acc.gst_service import GstService
+from trishul_api.modules.acc.report_schemas import (
+    AccountLedger,
+    AccountLedgerQuery,
+    JournalDetail,
+    JournalListItem,
+    JournalQuery,
+    TrialBalance,
+    TrialBalanceQuery,
+)
+from trishul_api.modules.acc.report_service import ReportService
 from trishul_api.modules.acc.setup_schemas import (
     CategoryLedgerSet,
     CostCentreBranchResult,
@@ -106,6 +117,14 @@ def get_bank_service(db: DbSession, actor: CurrentUserDep) -> BankService:
 
 Banks = Annotated[BankService, Depends(get_bank_service)]
 BankAccountId = Annotated[int, Path(alias="bankAccountId", gt=0)]
+
+
+def get_report_service(db: DbSession, actor: CurrentUserDep) -> ReportService:
+    return ReportService(db, actor)
+
+
+Reports = Annotated[ReportService, Depends(get_report_service)]
+JournalId = Annotated[int, Path(alias="journalId", gt=0)]
 CompanyId = Annotated[int, Path(alias="companyId", gt=0)]
 GroupId = Annotated[int, Path(alias="groupId", gt=0)]
 LedgerId = Annotated[int, Path(alias="ledgerId", gt=0)]
@@ -534,3 +553,33 @@ def activate_bank_account(bank_account_id: BankAccountId, banks: Banks) -> BankA
 )
 def create_branch_cash_accounts(company_id: CompanyId, banks: Banks) -> BranchCashResult:
     return banks.branch_cash_accounts(company_id)
+
+
+# ---------------------------------------------------------------------- ledger screens
+@router.get("/journals", summary="A company's journals, newest first", dependencies=[CAN_VIEW])
+def list_journals(query: Annotated[JournalQuery, Query()], reports: Reports) -> Page[JournalListItem]:
+    return reports.journals(query)
+
+
+@router.get(
+    "/journals/{journalId}", summary="One journal with its lines", dependencies=[CAN_VIEW], responses=NOT_FOUND_RESPONSE
+)
+def get_journal(journal_id: JournalId, reports: Reports) -> JournalDetail:
+    return reports.journal(journal_id)
+
+
+@router.get(
+    "/account-ledger",
+    summary="One ledger's entries between two dates with opening, running and closing balance",
+    dependencies=[CAN_VIEW],
+    responses=NOT_FOUND_RESPONSE,
+)
+def get_account_ledger(query: Annotated[AccountLedgerQuery, Query()], reports: Reports) -> AccountLedger:
+    return reports.ledger(query)
+
+
+@router.get(
+    "/trial-balance", summary="Opening, period debit / credit and closing balance per ledger", dependencies=[CAN_VIEW]
+)
+def get_trial_balance(query: Annotated[TrialBalanceQuery, Query()], reports: Reports) -> TrialBalance:
+    return reports.trial_balance(query)

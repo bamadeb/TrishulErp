@@ -1267,3 +1267,11 @@ export type { ListReceiptAccounts$Params as ListReceiptAccounts$Params } from '.
 export { listReceiptAccounts as listReceiptAccounts } from './fn/sales/list-receipt-accounts';
 export type { ListPaymentAccounts$Params as ListPaymentAccounts$Params } from './fn/purchases/list-payment-accounts';
 export { listPaymentAccounts as listPaymentAccounts } from './fn/purchases/list-payment-accounts';
+export type { ListJournals$Params as ListJournals$Params } from './fn/accounting-setup/list-journals';
+export { listJournals as listJournals } from './fn/accounting-setup/list-journals';
+export type { GetJournal$Params as GetJournal$Params } from './fn/accounting-setup/get-journal';
+export { getJournal as getJournal } from './fn/accounting-setup/get-journal';
+export type { GetAccountLedger$Params as GetAccountLedger$Params } from './fn/accounting-setup/get-account-ledger';
+export { getAccountLedger as getAccountLedger } from './fn/accounting-setup/get-account-ledger';
+export type { GetTrialBalance$Params as GetTrialBalance$Params } from './fn/accounting-setup/get-trial-balance';
+export { getTrialBalance as getTrialBalance } from './fn/accounting-setup/get-trial-balance';
