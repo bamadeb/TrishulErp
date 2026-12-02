@@ -4870,6 +4870,299 @@
         }
       }
     },
+    "/acc/companies/{companyId}/accounting-status": {
+      "get": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Whether the company posts to the ledger, and the checklist for switching it on",
+        "operationId": "get_accounting_status",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "companyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Companyid"
+            }
+          },
+          {
+            "name": "startDate",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The start date being considered (default: today).",
+              "title": "Startdate"
+            },
+            "description": "The start date being considered (default: today)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountingStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acc/companies/{companyId}/start-accounting": {
+      "post": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Set the accounting start date (today or later) once nothing is missing",
+        "operationId": "start_accounting",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "companyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Companyid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountingStart"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountingStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acc/companies/{companyId}/stop-accounting": {
+      "post": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Clear the accounting start date (only while nothing has posted)",
+        "operationId": "stop_accounting",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "companyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Companyid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountingStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/core/users": {
       "get": {
         "tags": [
@@ -69607,6 +69900,80 @@
         ],
         "title": "AccountingPeriodOut"
       },
+      "AccountingStart": {
+        "properties": {
+          "startDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Startdate",
+            "description": "Documents dated on or after this post to the ledger; today or later."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "startDate"
+        ],
+        "title": "AccountingStart"
+      },
+      "AccountingStatus": {
+        "properties": {
+          "companyId": {
+            "type": "integer",
+            "title": "Companyid"
+          },
+          "companyCode": {
+            "type": "string",
+            "title": "Companycode"
+          },
+          "accountingStartDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accountingstartdate",
+            "description": "Posting from this date; empty = not switched on."
+          },
+          "journalCount": {
+            "type": "integer",
+            "title": "Journalcount",
+            "description": "Journals posted so far; once there are any, the date is fixed."
+          },
+          "startDateChecked": {
+            "type": "string",
+            "format": "date",
+            "title": "Startdatechecked"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/ReadinessCheck"
+            },
+            "type": "array",
+            "title": "Checks"
+          },
+          "canStart": {
+            "type": "boolean",
+            "title": "Canstart",
+            "description": "No check is missing."
+          }
+        },
+        "type": "object",
+        "required": [
+          "companyId",
+          "companyCode",
+          "accountingStartDate",
+          "journalCount",
+          "startDateChecked",
+          "checks",
+          "canStart"
+        ],
+        "title": "AccountingStatus"
+      },
       "AdjustDistanceInput": {
         "properties": {
           "newDistanceKm": {
@@ -118629,6 +118996,53 @@
         "additionalProperties": false,
         "type": "object",
         "title": "RackUpdate"
+      },
+      "ReadinessCheck": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "warning",
+              "missing"
+            ],
+            "title": "Status",
+            "description": "missing blocks going live; warning does not."
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "fixRoute": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fixroute",
+            "description": "Web screen where it is set up."
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "label",
+          "status",
+          "detail",
+          "fixRoute"
+        ],
+        "title": "ReadinessCheck"
       },
       "ReceiptAccountOption": {
         "properties": {

@@ -526,6 +526,12 @@ export const navItems: NavItem[] = [
         route: '/accounts/setup/bank-accounts',
         permissions: [...ACC_USER_PERMISSIONS],
       },
+      {
+        label: 'Go live',
+        icon: 'rocket_launch',
+        route: '/accounts/setup/go-live',
+        permissions: [...ACC_USER_PERMISSIONS],
+      },
     ],
   },
   {

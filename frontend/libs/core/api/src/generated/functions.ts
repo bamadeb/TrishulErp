@@ -1275,3 +1275,9 @@ export type { GetAccountLedger$Params as GetAccountLedger$Params } from './fn/ac
 export { getAccountLedger as getAccountLedger } from './fn/accounting-setup/get-account-ledger';
 export type { GetTrialBalance$Params as GetTrialBalance$Params } from './fn/accounting-setup/get-trial-balance';
 export { getTrialBalance as getTrialBalance } from './fn/accounting-setup/get-trial-balance';
+export type { GetAccountingStatus$Params as GetAccountingStatus$Params } from './fn/accounting-setup/get-accounting-status';
+export { getAccountingStatus as getAccountingStatus } from './fn/accounting-setup/get-accounting-status';
+export type { StartAccounting$Params as StartAccounting$Params } from './fn/accounting-setup/start-accounting';
+export { startAccounting as startAccounting } from './fn/accounting-setup/start-accounting';
+export type { StopAccounting$Params as StopAccounting$Params } from './fn/accounting-setup/stop-accounting';
+export { stopAccounting as stopAccounting } from './fn/accounting-setup/stop-accounting';

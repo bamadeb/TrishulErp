@@ -6,6 +6,7 @@ import { BankAccountsPage } from './bank-accounts.page';
 import { ChartOfAccountsPage } from './chart-of-accounts.page';
 import { CostCentresPage } from './cost-centres.page';
 import { FiscalYearsPage } from './fiscal-years.page';
+import { GoLivePage } from './go-live.page';
 import { GstRegistrationsPage } from './gst-registrations.page';
 import { JournalsPage } from './journals.page';
 import { PostingSetupPage } from './posting-setup.page';
@@ -69,5 +70,11 @@ export const accountsRoutes: Route[] = [
     title: 'Trial balance',
     canActivate: [ACC_USERS],
     component: TrialBalancePage,
+  },
+  {
+    path: 'setup/go-live',
+    title: 'Go live',
+    canActivate: [ACC_USERS],
+    component: GoLivePage,
   },
 ];

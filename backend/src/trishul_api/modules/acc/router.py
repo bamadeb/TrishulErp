@@ -35,6 +35,8 @@ from trishul_api.modules.acc.fiscal_schemas import (
     FiscalYearQuery,
 )
 from trishul_api.modules.acc.fiscal_service import FiscalYearService
+from trishul_api.modules.acc.golive_schemas import AccountingStart, AccountingStatus, ReadinessQuery
+from trishul_api.modules.acc.golive_service import GoLiveService
 from trishul_api.modules.acc.gst_schemas import (
     GstBranchItem,
     GstBranchLink,
@@ -125,6 +127,13 @@ def get_report_service(db: DbSession, actor: CurrentUserDep) -> ReportService:
 
 Reports = Annotated[ReportService, Depends(get_report_service)]
 JournalId = Annotated[int, Path(alias="journalId", gt=0)]
+
+
+def get_golive_service(db: DbSession, actor: CurrentUserDep) -> GoLiveService:
+    return GoLiveService(db, actor)
+
+
+GoLive = Annotated[GoLiveService, Depends(get_golive_service)]
 CompanyId = Annotated[int, Path(alias="companyId", gt=0)]
 GroupId = Annotated[int, Path(alias="groupId", gt=0)]
 LedgerId = Annotated[int, Path(alias="ledgerId", gt=0)]
@@ -583,3 +592,36 @@ def get_account_ledger(query: Annotated[AccountLedgerQuery, Query()], reports: R
 )
 def get_trial_balance(query: Annotated[TrialBalanceQuery, Query()], reports: Reports) -> TrialBalance:
     return reports.trial_balance(query)
+
+
+# ---------------------------------------------------------------------- going live
+@router.get(
+    "/companies/{companyId}/accounting-status",
+    summary="Whether the company posts to the ledger, and the checklist for switching it on",
+    dependencies=[CAN_VIEW],
+    responses=NOT_FOUND_RESPONSE,
+)
+def get_accounting_status(
+    company_id: CompanyId, query: Annotated[ReadinessQuery, Query()], golive: GoLive
+) -> AccountingStatus:
+    return golive.status(company_id, query.start_date)
+
+
+@router.post(
+    "/companies/{companyId}/start-accounting",
+    summary="Set the accounting start date (today or later) once nothing is missing",
+    dependencies=[CAN_SETUP],
+    responses=NOT_FOUND_RESPONSE,
+)
+def start_accounting(company_id: CompanyId, data: AccountingStart, golive: GoLive) -> AccountingStatus:
+    return golive.start(company_id, data)
+
+
+@router.post(
+    "/companies/{companyId}/stop-accounting",
+    summary="Clear the accounting start date (only while nothing has posted)",
+    dependencies=[CAN_SETUP],
+    responses=NOT_FOUND_RESPONSE,
+)
+def stop_accounting(company_id: CompanyId, golive: GoLive) -> AccountingStatus:
+    return golive.stop(company_id)
