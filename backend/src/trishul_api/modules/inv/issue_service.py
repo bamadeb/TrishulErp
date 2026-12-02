@@ -46,6 +46,7 @@ from trishul_api.db.models import (
     StockReservation,
     Uom,
 )
+from trishul_api.modules.acc.stock_posting import post_stock, reverse_stock
 from trishul_api.modules.inv.common import (
     ZERO,
     branch_document_no,
@@ -200,6 +201,8 @@ class IssueService:
                 row.serial_batch_id = serial_ids[0]
             if request is not None:
                 self._request_status(request, "Issued", at)
+        post_stock(self._db, company_id=company_id, document_type=DOCUMENT, document_id=issue.id,
+                   journal_date=issue.issue_date, reference=issue.issue_no, user_id=self._actor.id)  # fmt: skip
         self._commit()
         return self.get(issue.id)
 
@@ -263,6 +266,8 @@ class IssueService:
                 Source(f"{DOCUMENT}_CANCEL", issue.id, issue.issue_no, move.source_line_id),
                 [move.serial_batch_id] if move.serial_batch_id is not None else [],
             )  # fmt: skip
+        reverse_stock(self._db, company_id=company_of_branch(self._db, location.branch_id), document_type=DOCUMENT,
+                      document_id=issue.id, on=at.date(), user_id=self._actor.id)  # fmt: skip
         issue.status = "Cancelled"
         issue.cancelled_at = at
         issue.cancelled_by_user_id = self._actor.id

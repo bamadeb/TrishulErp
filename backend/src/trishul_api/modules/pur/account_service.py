@@ -30,6 +30,7 @@ from trishul_api.common.paging import order_by_sort
 from trishul_api.common.schemas import Page
 from trishul_api.db.models import (
     AppUser,
+    BankAccount,
     Bin,
     Branch,
     Company,
@@ -52,6 +53,12 @@ from trishul_api.db.models import (
     SupplierInvoiceLine,
     SupplierPayment,
 )
+from trishul_api.modules.acc.purchase_posting import (
+    check_payment_account,
+    post_credit_note,
+    post_supplier_invoice,
+    post_supplier_payment,
+)
 from trishul_api.modules.inv.common import company_of_branch, now, rack_of, stock_item, stock_location
 from trishul_api.modules.inv.ledger import Source, StockLedger
 from trishul_api.modules.pur.account_schemas import (
@@ -71,6 +78,7 @@ from trishul_api.modules.pur.account_schemas import (
     InvoiceListItem,
     InvoiceQuery,
     InvoiceState,
+    PaymentAccountOption,
     PaymentCreate,
     PaymentDetail,
     PaymentListItem,
@@ -259,6 +267,8 @@ class AccountService:
         for row in rows:
             row.supplier_invoice_id = invoice.id
             self._db.add(row)
+        self._db.flush()
+        post_supplier_invoice(self._db, invoice, self._actor.id)
         self._commit(f"Invoice {number} of {supplier.name} is already recorded.")
         return self.invoice(invoice.id)
 
@@ -425,6 +435,29 @@ class AccountService:
 
     # ================================================================ payments
 
+    def payment_accounts(self, branch_id: int) -> list[PaymentAccountOption]:
+        """Bank and cash accounts of the branch's company a payment can be made from: every bank account and the
+        branch's own cash account."""
+        branch = active_branch(self._db, self._actor, branch_id)
+        rows = self._db.scalars(
+            select(BankAccount)
+            .where(BankAccount.company_id == branch.company_id, BankAccount.is_active)
+            .order_by(BankAccount.bank_name, BankAccount.id)
+        ).all()
+        return [
+            PaymentAccountOption(
+                id=a.id,
+                label=(a.account_name or "Cash")
+                if a.account_type == "Cash"
+                else f"{a.bank_name} {a.account_type}" + (f" ••••{a.account_number[-4:]}" if a.account_number else ""),
+                account_type=a.account_type,
+                branch_id=a.branch_id,
+                is_cash=a.account_type == "Cash",
+            )
+            for a in rows
+            if a.account_type != "Cash" or a.branch_id in (None, branch.id)
+        ]
+
     def create_payment(self, data: PaymentCreate) -> PaymentDetail:
         supplier = active_supplier(self._db, data.supplier_id)
         branch = active_branch(self._db, self._actor, data.branch_id)
@@ -432,6 +465,8 @@ class AccountService:
             raise _err("paymentDate", "The payment date can't be in the future.")
         if data.payment_mode != "Cash" and not data.reference_no:
             raise _err("referenceNo", "Give the UTR, cheque or UPI reference.")
+        if data.bank_account_id is not None:
+            check_payment_account(self._db, branch.company_id, data.bank_account_id, data.payment_mode)
         payment = SupplierPayment(
             payment_no=next_document_no(
                 self._db, company_id=branch.company_id, document_type="SUPPLIER_PAYMENT", branch_id=branch.id
@@ -443,6 +478,7 @@ class AccountService:
             reference_no=data.reference_no,
             bank_name=data.bank_name,
             cheque_date=data.cheque_date,
+            bank_account_id=data.bank_account_id,
             amount=data.amount,
             status="Posted",
             remarks=data.remarks,
@@ -451,6 +487,7 @@ class AccountService:
         )
         self._db.add(payment)
         self._db.flush()
+        post_supplier_payment(self._db, payment, self._actor.id)
         if data.allocations:
             self._allocate(supplier.id, data.allocations, data.amount, payment_id=payment.id)
         self._commit("The payment could not be saved.")
@@ -642,6 +679,7 @@ class AccountService:
         note.cgst, note.sgst, note.igst = split.cgst, split.sgst, split.igst
         note.total = taxable + money(tax)
         self._db.flush()
+        post_credit_note(self._db, note, self._actor.id)
         if invoice is not None:
             outstanding = invoice.total - allocated_to_invoice(self._db, invoice.id)
             amount = min(note.total, outstanding)

@@ -8,13 +8,14 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from trishul_api.db import set_audit_context
-from trishul_api.db.models import CustomerAllocation, GlAccount, GlEntry, Journal, Receipt, SalesInvoice
+from trishul_api.db.models import CreditNote, CustomerAllocation, GlAccount, GlEntry, Journal, Receipt, SalesInvoice
 from trishul_api.modules.acc.coa_service import ChartService
 from trishul_api.modules.acc.fiscal_schemas import FiscalYearCreate
 from trishul_api.modules.acc.fiscal_service import FiscalYearService
 from trishul_api.modules.acc.posting import PostingError
 from trishul_api.modules.acc.sales_posting import (
     post_allocation,
+    post_customer_credit_note,
     post_receipt,
     post_sales_invoice,
     reverse_allocation,
@@ -51,6 +52,8 @@ TABLES = [
     "sal.sales_invoice_line",
     "sal.receipt",
     "sal.customer_allocation",
+    "sal.credit_note",
+    "sal.credit_note_line",
 ]
 TREAD, BRANCH, CUSTOMER, USER = 1, 10, 50, 5
 PARTS, SERVICE_CAT = 7, 8
@@ -259,3 +262,25 @@ def test_ordinary_receipt_allocation_posts_nothing(s: Session) -> None:
     allocation = s.get(CustomerAllocation, allocation_id)
     assert allocation is not None
     assert post_allocation(s, allocation, USER) is None
+
+
+def test_credit_note_takes_revenue_and_gst_back_off_the_customer(s: Session) -> None:
+    inv = invoice(s)
+    post_sales_invoice(s, inv, USER)
+    insert_row(s.get_bind(), "sal.credit_note", id=1, credit_note_no="HO/CN/1", principal_id=1,  # type: ignore[arg-type]
+               customer_id=CUSTOMER, sales_invoice_id=inv.id, note_date=date(2026, 5, 20), note_type="Sales return",
+               taxable_value=Decimal("1000.00"), tax_amount=Decimal("180.00"), total=Decimal("1180.00"),
+               status="Posted")  # fmt: skip
+    insert_row(s.get_bind(), "sal.credit_note_line", credit_note_id=1, item_id=PART_ITEM, quantity=1,  # type: ignore[arg-type]
+               unit_price=Decimal("1000"), tax_amount=Decimal("180.00"), line_total=Decimal("1180.00"))  # fmt: skip
+    note = s.get(CreditNote, 1)
+    assert note is not None
+    journal = post_customer_credit_note(s, note, USER)
+    assert journal is not None
+    assert entries(s, journal) == {
+        "4010": (Decimal("1000.00"), Decimal(0)),  # Sales reversed
+        "2210": (Decimal("90.00"), Decimal(0)),  # output CGST reversed (intra-state invoice)
+        "2220": (Decimal("90.00"), Decimal(0)),
+        "1310": (Decimal(0), Decimal("1180.00")),  # Trade Debtors
+    }
+    assert note.journal_id == journal.id

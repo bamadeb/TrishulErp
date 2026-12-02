@@ -16,6 +16,10 @@ from trishul_api.db.models.accounting import (
     TaxAccount,
     TaxAccountComponent,
     TaxAccountDirection,
+    Voucher,
+    VoucherLine,
+    VoucherStatus,
+    VoucherVoucherType,
 )
 from trishul_api.db.models.asc import ContractVisitDay
 from trishul_api.db.models.base import Audited, Base
@@ -97,6 +101,10 @@ __all__ = [
     "TaxAccount",
     "TaxAccountComponent",
     "TaxAccountDirection",
+    "Voucher",
+    "VoucherLine",
+    "VoucherStatus",
+    "VoucherVoucherType",
     "AttendanceAudit",
     "AttendanceChallenge",
     "AttendancePolicy",

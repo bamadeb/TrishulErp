@@ -4,6 +4,7 @@
 """Accounting set-up per company: the ledger used for each posting role, each GST component and each item category."""
 
 import datetime as dt
+from decimal import Decimal
 from typing import Literal, get_args
 
 import sqlalchemy as sa
@@ -108,3 +109,61 @@ class ItemCategoryAccount(Audited, _Standard, Base):
     cogs_gl_account_id: Mapped[int | None] = mapped_column(
         sa.BigInteger(), sa.ForeignKey("acc.gl_account.id"), doc="Cost of goods sold ledger"
     )
+
+
+VoucherVoucherType = Literal["Payment", "Receipt", "Contra"]
+VoucherStatus = Literal["Pending approval", "Posted", "Rejected", "Cancelled"]
+
+
+class Voucher(Audited, _Standard, Base):
+    """A payment, receipt or contra voucher (migration 0064_acc_vouchers)."""
+
+    __tablename__ = "voucher"
+    __table_args__ = _SCHEMA
+
+    id: Mapped[int] = mapped_column(sa.BigInteger(), primary_key=True)
+    company_id: Mapped[int] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.company.id"), doc="Company")
+    branch_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.branch.id"), doc="Branch")
+    voucher_type: Mapped[VoucherVoucherType] = mapped_column(sa.NVARCHAR(20), doc="Payment, Receipt or Contra")
+    voucher_no: Mapped[str] = mapped_column(sa.NVARCHAR(30), doc="Number")
+    voucher_date: Mapped[dt.date] = mapped_column(sa.Date(), doc="Date")
+    bank_account_id: Mapped[int] = mapped_column(
+        sa.BigInteger(), sa.ForeignKey("acc.bank_account.id"), doc="Paid from / received into / contra from"
+    )
+    to_bank_account_id: Mapped[int | None] = mapped_column(
+        sa.BigInteger(), sa.ForeignKey("acc.bank_account.id"), doc="Contra: the account the money goes to"
+    )
+    payment_mode: Mapped[str | None] = mapped_column(sa.NVARCHAR(20), doc="Cash, NEFT, cheque ...")
+    reference_no: Mapped[str | None] = mapped_column(sa.NVARCHAR(60), doc="UTR / cheque no / bill no")
+    party_name: Mapped[str | None] = mapped_column(sa.NVARCHAR(150), doc="Paid to / received from")
+    is_inter_state: Mapped[bool] = mapped_column(sa.Boolean(), server_default=sa.FetchedValue(), doc="IGST")
+    amount: Mapped[Decimal] = mapped_column(sa.Numeric(18, 2), doc="Total of the lines incl. GST (contra: amount)")
+    tds_amount: Mapped[Decimal] = mapped_column(sa.Numeric(18, 2), server_default=sa.FetchedValue(), doc="TDS")
+    narration: Mapped[str | None] = mapped_column(sa.NVARCHAR(500))
+    status: Mapped[VoucherStatus] = mapped_column(sa.NVARCHAR(20))
+    approved_by_user_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.app_user.id"))
+    approved_at: Mapped[dt.datetime | None] = mapped_column(mssql.DATETIME2(0))
+    decision_remarks: Mapped[str | None] = mapped_column(sa.NVARCHAR(300))
+    cancelled_by_user_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.app_user.id"))
+    cancelled_at: Mapped[dt.datetime | None] = mapped_column(mssql.DATETIME2(0))
+    cancel_reason: Mapped[str | None] = mapped_column(sa.NVARCHAR(300))
+    journal_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("acc.journal.id"))
+
+
+class VoucherLine(Audited, _Standard, Base):
+    """A ledger line of a payment or receipt voucher (taxable amount; its GST is in cgst / sgst / igst)."""
+
+    __tablename__ = "voucher_line"
+    __table_args__ = _SCHEMA
+
+    id: Mapped[int] = mapped_column(sa.BigInteger(), primary_key=True)
+    voucher_id: Mapped[int] = mapped_column(sa.BigInteger(), sa.ForeignKey("acc.voucher.id"), doc="Voucher")
+    line_no: Mapped[int] = mapped_column(sa.SmallInteger(), doc="Line")
+    gl_account_id: Mapped[int] = mapped_column(sa.BigInteger(), sa.ForeignKey("acc.gl_account.id"), doc="Ledger")
+    amount: Mapped[Decimal] = mapped_column(sa.Numeric(18, 2), doc="Taxable amount")
+    gst_pct: Mapped[Decimal] = mapped_column(sa.Numeric(5, 2), server_default=sa.FetchedValue())
+    cgst: Mapped[Decimal] = mapped_column(sa.Numeric(18, 2), server_default=sa.FetchedValue())
+    sgst: Mapped[Decimal] = mapped_column(sa.Numeric(18, 2), server_default=sa.FetchedValue())
+    igst: Mapped[Decimal] = mapped_column(sa.Numeric(18, 2), server_default=sa.FetchedValue())
+    cost_centre_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("acc.cost_centre.id"))
+    narration: Mapped[str | None] = mapped_column(sa.NVARCHAR(300))

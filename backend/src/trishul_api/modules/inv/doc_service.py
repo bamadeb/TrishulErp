@@ -53,6 +53,7 @@ from trishul_api.db.models import (
     Uom,
     UomConversion,
 )
+from trishul_api.modules.acc.stock_posting import post_stock
 from trishul_api.modules.inv import serials
 from trishul_api.modules.inv.common import (
     ADJUSTMENT_APPROVE,
@@ -939,6 +940,11 @@ class DocumentService:
         adjustment.status = "Posted"
         adjustment.posted_at = at
         adjustment.posted_by_user_id = self._actor.id
+        # The adjustment's stock value goes to the ledger when its stock moves (on save, or on approval).
+        post_stock(self._db, company_id=company_of_branch(self._db, location.branch_id),
+                   document_type="STOCK_ADJUSTMENT", document_id=adjustment.id,
+                   journal_date=adjustment.adjustment_date, reference=adjustment.adjustment_no,
+                   user_id=self._actor.id)  # fmt: skip
 
     def _estimated_cost(self, item: Item, location_id: int, line: Any) -> Decimal:
         """Cost per unit an adjustment line is expected to move (for the approval limit, and on screen while it

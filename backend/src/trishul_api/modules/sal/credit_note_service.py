@@ -47,6 +47,8 @@ from trishul_api.db.models import (
     StockLot,
     StockMove,
 )
+from trishul_api.modules.acc.sales_posting import post_customer_credit_note
+from trishul_api.modules.acc.stock_posting import post_stock
 from trishul_api.modules.inv.common import company_of_branch, now, rack_of, stock_location
 from trishul_api.modules.inv.ledger import Source, StockLedger
 from trishul_api.modules.sal.account_service import SalesAccountService
@@ -254,6 +256,9 @@ class CreditNoteService:
             )
             self._db.flush()
             SalesAccountService(self._db, self._actor)._refresh_invoice(invoice.id)
+        post_customer_credit_note(self._db, note, self._actor.id)
+        post_stock(self._db, company_id=invoice.company_id, document_type=DOCUMENT, document_id=note.id,
+                   journal_date=note_date, reference=note.credit_note_no, user_id=self._actor.id)  # fmt: skip
         try:
             self._db.flush()
             self._db.commit()

@@ -35,6 +35,7 @@ from trishul_api.db.models import (
     Supplier,
     Uom,
 )
+from trishul_api.modules.acc.stock_posting import post_stock
 from trishul_api.modules.inv.common import company_of_branch, now, rack_of, stock_item, stock_location, visible_location
 from trishul_api.modules.inv.doc_service import DocumentService
 from trishul_api.modules.inv.ledger import Source, StockLedger
@@ -174,6 +175,8 @@ class GrnService:
         if po is not None:
             self._db.flush()
             self._update_order_status(po)
+        post_stock(self._db, company_id=company_id, document_type="GRN", document_id=grn.id,
+                   journal_date=grn.grn_date, reference=grn.grn_no, user_id=self._actor.id)  # fmt: skip
         self._commit()
         return self.get(grn.id)
 

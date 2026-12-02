@@ -43,6 +43,7 @@ from trishul_api.db.models import (
     StockMove,
     Uom,
 )
+from trishul_api.modules.acc.stock_posting import post_stock, reverse_stock
 from trishul_api.modules.inv.common import company_of_branch, now, rack_of, stock_location, visible_branch
 from trishul_api.modules.inv.ledger import Source, StockLedger
 from trishul_api.modules.inv.reservations import Owner
@@ -192,6 +193,9 @@ class DeliveryService:
         if order is not None:
             self._db.flush()
             refresh_status(self._db, order)
+        post_stock(self._db, company_id=company_of_branch(self._db, location.branch_id), document_type=DOCUMENT,
+                   document_id=note.id, journal_date=note.delivery_date, reference=note.delivery_no,
+                   user_id=self._actor.id)  # fmt: skip
         self._commit("The delivery could not be saved; stock may have changed. Reload and try again.")
         return self.get(note.id)
 
@@ -223,6 +227,8 @@ class DeliveryService:
             at=now(),
         )  # fmt: skip
         put_back(self._db, ledger, document_type=DOCUMENT, document_id=note.id, reference=note.delivery_no)
+        reverse_stock(self._db, company_id=company_of_branch(self._db, self._location(note).branch_id),
+                      document_type=DOCUMENT, document_id=note.id, on=date.today(), user_id=self._actor.id)  # fmt: skip
         for line in lines:
             if line.sales_order_line_id is not None:
                 order_line = self._db.get(SalesOrderLine, line.sales_order_line_id)

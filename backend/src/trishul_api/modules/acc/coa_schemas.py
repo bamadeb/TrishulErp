@@ -20,7 +20,6 @@ class AccountGroupItem(ApiModel):
     sort_order: int
     ledger_count: int = Field(description="Active ledgers of the company in this group.")
     row_version: RowVersion
-    row_version: RowVersion
 
 
 class AccountGroupQuery(ApiModel):

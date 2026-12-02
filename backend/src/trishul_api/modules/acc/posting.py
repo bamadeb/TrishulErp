@@ -359,30 +359,38 @@ class PostingService:
         return year, period
 
     def _next_number(self, company_id: int, year: FiscalYear) -> str:
-        exists = self._db.scalar(
-            select(NumberSeries.id).where(
-                NumberSeries.company_id == company_id,
-                NumberSeries.document_type == JOURNAL_SERIES,
-                NumberSeries.is_active,
-                (NumberSeries.fiscal_year_id == year.id) | NumberSeries.fiscal_year_id.is_(None),
+        return year_document_no(self._db, company_id, year, JOURNAL_SERIES, "JV", self._user_id)
+
+
+def year_document_no(
+    db: Session, company_id: int, year: FiscalYear, document_type: str, letters: str, user_id: int | None
+) -> str:
+    """The next number of a per-company, per-financial-year series, e.g. JV/26-27/00001; the series is created
+    on first use."""
+    exists = db.scalar(
+        select(NumberSeries.id).where(
+            NumberSeries.company_id == company_id,
+            NumberSeries.document_type == document_type,
+            NumberSeries.is_active,
+            (NumberSeries.fiscal_year_id == year.id) | NumberSeries.fiscal_year_id.is_(None),
+        )
+    )
+    if exists is None:
+        short = year.code.removeprefix("FY")  # 2026-27
+        db.add(
+            NumberSeries(
+                company_id=company_id,
+                document_type=document_type,
+                fiscal_year_id=year.id,
+                prefix=f"{letters}/{short[2:]}/" if len(short) > 4 else f"{letters}/{short}/",
+                next_number=1,
+                padding=5,
+                created_at=now(),
+                created_by_user_id=user_id,
             )
         )
-        if exists is None:
-            short = year.code.removeprefix("FY")  # 2026-27
-            self._db.add(
-                NumberSeries(
-                    company_id=company_id,
-                    document_type=JOURNAL_SERIES,
-                    fiscal_year_id=year.id,
-                    prefix=f"JV/{short[2:]}/" if len(short) > 4 else f"JV/{short}/",
-                    next_number=1,
-                    padding=5,
-                    created_at=now(),
-                    created_by_user_id=self._user_id,
-                )
-            )
-            self._db.flush()
-        return next_document_no(self._db, company_id=company_id, document_type=JOURNAL_SERIES, fiscal_year_id=year.id)
+        db.flush()
+    return next_document_no(db, company_id=company_id, document_type=document_type, fiscal_year_id=year.id)
 
 
 def _normalise(lines: Sequence[Line]) -> list[Line]:

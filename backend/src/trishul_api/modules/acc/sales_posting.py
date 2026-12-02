@@ -7,6 +7,9 @@
   Receipt         Dr the bank / cash account's ledger (+ TDS receivable when the customer deducted TDS)
                   Cr Debtors (customer); an order advance goes to Customer advance until it is used
   Advance used    Dr Customer advance / Cr Debtors (customer), when an order advance is set against an invoice
+  Credit note     Dr the sales / service ledgers of the lines credited (Discount allowed for a discount note),
+                  Dr output GST (split as on the invoice) / Cr Debtors (customer); goods returned to stock are
+                  valued by the stock posting (Dr Stock / Cr COGS)
   Cancel / reverse  the journals above are reversed (never edited)
 
 Stock leaving on a direct invoice is valued and posted with the other stock movements (step 2.3).
@@ -23,6 +26,8 @@ from sqlalchemy.orm import Session
 from trishul_api.db.models import (
     BankAccount,
     Branch,
+    CreditNote,
+    CreditNoteLine,
     Customer,
     CustomerAllocation,
     Item,
@@ -34,6 +39,7 @@ from trishul_api.db.models import (
 from trishul_api.modules.acc.posting import ZERO, Line, PostingError, PostingService, money
 
 SALES_INVOICE = "SALES_INVOICE"
+SALES_CREDIT_NOTE = "SALES_CREDIT_NOTE"
 CUSTOMER_RECEIPT = "CUSTOMER_RECEIPT"
 CUSTOMER_ALLOCATION = "CUSTOMER_ALLOCATION"
 
@@ -203,3 +209,62 @@ def reverse_allocation(db: Session, allocation_id: int, on: date, user_id: int |
     if receipt is None or receipt.receipt_type != "Order advance" or receipt.journal_id is None:
         return
     PostingService(db, user_id).reverse(source_type=CUSTOMER_ALLOCATION, source_id=allocation_id, on=on)
+
+
+def post_customer_credit_note(db: Session, note: CreditNote, user_id: int | None) -> Journal | None:
+    """A credit note against an invoice: the lines' revenue and GST come back off the customer."""
+    if note.sales_invoice_id is None:
+        return None
+    invoice = db.get(SalesInvoice, note.sales_invoice_id)
+    if invoice is None:
+        return None
+    posting = PostingService(db, user_id)
+    if not posting.is_posting(invoice.company_id, note.note_date):
+        return None
+    acc = posting.accounts(invoice.company_id)
+    dims = {"branch_id": invoice.branch_id, "principal_id": note.principal_id}
+    revenue: dict[int, Decimal] = defaultdict(lambda: ZERO)
+    rows = db.execute(
+        select(CreditNoteLine, SalesInvoiceLine.service_charge_id, Item.item_type, Item.category_id)
+        .outerjoin(SalesInvoiceLine, SalesInvoiceLine.id == CreditNoteLine.sales_invoice_line_id)
+        .outerjoin(Item, Item.id == CreditNoteLine.item_id)
+        .where(CreditNoteLine.credit_note_id == note.id)
+    ).all()
+    for line, service_charge_id, item_type, category_id in rows:
+        taxable = money(line.line_total) - money(line.tax_amount)
+        if note.note_type == "Discount":
+            ledger = acc.role("DISCOUNT")
+        elif item_type == "Service" or (line.item_id is None and service_charge_id is not None):
+            ledger = acc.for_category(category_id, "sales", "SERVICE_INCOME")
+        elif line.item_id is None:
+            ledger = acc.role("SALES")
+        else:
+            ledger = acc.for_category(category_id, "sales", "SALES")
+        revenue[ledger] += taxable
+    tax = money(note.tax_amount)
+    lines = [Line.dr(ledger, amount, **dims) for ledger, amount in revenue.items()]
+    if tax:
+        if invoice.igst:
+            lines.append(Line.dr(acc.tax("IGST", "Output"), tax, **dims))
+        else:
+            half = money(tax / 2)
+            lines.append(Line.dr(acc.tax("CGST", "Output"), half, **dims))
+            lines.append(Line.dr(acc.tax("SGST", "Output"), tax - half, **dims))
+    gap = money(note.total) - sum(revenue.values(), ZERO) - tax
+    if gap:
+        lines.append(Line.dr(acc.role("ROUND_OFF"), gap, **dims))
+    lines.append(Line.cr(acc.role("DEBTORS"), note.total, customer_id=note.customer_id, **dims))
+    customer = db.scalar(select(Customer.name).where(Customer.id == note.customer_id)) or ""
+    journal = posting.post(
+        company_id=invoice.company_id,
+        journal_date=note.note_date,
+        journal_type="Sales",
+        source_type=SALES_CREDIT_NOTE,
+        source_id=note.id,
+        branch_id=invoice.branch_id,
+        narration=f"{note.note_type} {note.credit_note_no} against {invoice.invoice_no} - {customer}",
+        lines=lines,
+    )
+    if journal is not None:
+        note.journal_id = journal.id
+    return journal

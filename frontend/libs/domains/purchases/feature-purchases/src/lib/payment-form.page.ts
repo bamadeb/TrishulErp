@@ -3,9 +3,11 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   inject,
   input,
   signal,
+  untracked,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import {
@@ -35,13 +37,15 @@ import { Router, RouterLink } from '@angular/router';
 import {
   ApiClient,
   OpenInvoice,
+  PaymentAccountOption,
   createSupplierPayment,
   getSupplierOpenItems,
+  listPaymentAccounts,
 } from '@trishul/core-api';
 import { AuthStore } from '@trishul/core-auth';
 import { InventoryLookups, isoDate, num } from '@trishul/inventory-data-access';
 import { PageHeader } from '@trishul/shared-ui';
-import { EMPTY, catchError, finalize } from 'rxjs';
+import { EMPTY, catchError, finalize, of } from 'rxjs';
 import { rupees } from './purchases.shared';
 
 type Mode = 'NEFT' | 'RTGS' | 'Cheque' | 'Cash' | 'UPI';
@@ -142,6 +146,24 @@ const MODES: { value: Mode; label: string }[] = [
                 <mat-option [value]="m.value">{{ m.label }}</mat-option>
               }
             </mat-select>
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Paid from</mat-label>
+            <mat-select formControlName="bankAccountId">
+              <mat-option [value]="null">Not set</mat-option>
+              @for (a of payAccounts(); track a.id) {
+                <mat-option [value]="a.id">{{ a.label }}</mat-option>
+              }
+            </mat-select>
+            <mat-hint>{{
+              payAccounts().length
+                ? 'Our account the money was paid from'
+                : 'No ' +
+                  (form.controls.paymentMode.value === 'Cash'
+                    ? 'cash'
+                    : 'bank') +
+                  ' account set up (Accounts > Bank and cash accounts)'
+            }}</mat-hint>
           </mat-form-field>
           <mat-form-field appearance="outline">
             <mat-label>Amount (₹)</mat-label>
@@ -300,10 +322,40 @@ export class PaymentFormPage {
     referenceNo: new FormControl<string | null>(null, Validators.maxLength(40)),
     bankName: new FormControl<string | null>(null, Validators.maxLength(100)),
     chequeDate: new FormControl<Date | null>(null),
+    bankAccountId: new FormControl<number | null>(null),
     remarks: new FormControl<string | null>(null, Validators.maxLength(300)),
   });
 
+  /** The branch's company accounts; cash ones for a cash payment, bank ones otherwise. */
+  private readonly accounts = signal<PaymentAccountOption[]>([]);
+  private readonly mode = toSignal(
+    this.form.controls.paymentMode.valueChanges,
+    {
+      initialValue: this.form.controls.paymentMode.value,
+    },
+  );
+  protected readonly payAccounts = computed(() => {
+    const cash = this.mode() === 'Cash';
+    return this.accounts().filter((a) => a.isCash === cash);
+  });
+
   constructor() {
+    this.form.controls.branchId.valueChanges.subscribe((b) =>
+      this.loadAccounts(b),
+    );
+    this.loadAccounts(this.form.controls.branchId.value);
+    // Keep the picked account valid for the mode; pick it when there is only one choice.
+    effect(() => {
+      const choices = this.payAccounts();
+      untracked(() => {
+        const picked = this.form.controls.bankAccountId.value;
+        if (!choices.some((a) => a.id === picked)) {
+          this.form.controls.bankAccountId.setValue(
+            choices.length === 1 ? choices[0].id : null,
+          );
+        }
+      });
+    });
     queueMicrotask(() => {
       const supplier = Number(this.supplierId());
       if (supplier) {
@@ -371,6 +423,7 @@ export class PaymentFormPage {
           referenceNo: v.referenceNo?.trim() || null,
           bankName: v.bankName?.trim() || null,
           chequeDate: v.chequeDate ? isoDate(v.chequeDate) : null,
+          bankAccountId: v.bankAccountId ?? null,
           remarks: v.remarks?.trim() || null,
           allocations,
         },
@@ -383,5 +436,14 @@ export class PaymentFormPage {
         (payment) =>
           void this.router.navigate(['/purchases/payments', payment.id]),
       );
+  }
+
+  private loadAccounts(branchId: number | null): void {
+    this.accounts.set([]);
+    if (!branchId) return;
+    this.api
+      .call(listPaymentAccounts, { branchId })
+      .pipe(catchError(() => of([] as PaymentAccountOption[])))
+      .subscribe((list) => this.accounts.set(list));
   }
 }

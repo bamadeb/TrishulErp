@@ -64,6 +64,7 @@ from trishul_api.modules.acc.sales_posting import (
     reverse_allocation,
     reverse_sales_invoice,
 )
+from trishul_api.modules.acc.stock_posting import post_stock, reverse_stock
 from trishul_api.modules.inv.common import company_of_branch, now, rack_of, stock_location
 from trishul_api.modules.inv.ledger import Source, StockLedger
 from trishul_api.modules.pur.words import rupees_in_words
@@ -354,6 +355,10 @@ class SalesAccountService:
             assert order is not None
             refresh_status(self._db, order)
         post_sales_invoice(self._db, invoice, self._actor.id)
+        if location is not None:
+            post_stock(self._db, company_id=company_of_branch(self._db, location.branch_id), document_type=DOCUMENT,
+                       document_id=invoice.id, journal_date=invoice.invoice_date, reference=invoice.invoice_no,
+                       user_id=self._actor.id)  # fmt: skip
         if data.adjust_advances and order_ids:
             self._adjust_advances(invoice, order_ids)
         self._commit("The invoice could not be saved; reload and try again.")
@@ -461,6 +466,8 @@ class SalesAccountService:
             ledger = StockLedger(self._db, company_id=company_of_branch(self._db, location.branch_id),
                                  user_id=self._actor.id, at=at)  # fmt: skip
             put_back(self._db, ledger, document_type=DOCUMENT, document_id=invoice.id, reference=invoice.invoice_no)
+            reverse_stock(self._db, company_id=company_of_branch(self._db, location.branch_id), document_type=DOCUMENT,
+                          document_id=invoice.id, on=date.today(), user_id=self._actor.id)  # fmt: skip
         invoice.status = "Cancelled"
         invoice.amount_received = ZERO
         invoice.cancelled_at = at

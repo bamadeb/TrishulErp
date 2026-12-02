@@ -49,6 +49,7 @@ from trishul_api.db.models import (
     StorageRack,
     Uom,
 )
+from trishul_api.modules.acc.stock_posting import post_stock
 from trishul_api.modules.inv.common import (
     COST_VIEWERS,
     ZERO,
@@ -313,6 +314,9 @@ class StockCountService:
                 assert line.counted_qty is not None
                 change = line.counted_qty - line.system_qty
                 self._post_line(ledger, adjustment, location, count.count_no, line, change, costs)
+            post_stock(self._db, company_id=company_id, document_type="STOCK_ADJUSTMENT", document_id=adjustment.id,
+                       journal_date=adjustment.adjustment_date, reference=adjustment.adjustment_no,
+                       user_id=self._actor.id)  # fmt: skip
         count.status = "Adjusted"
         count.posted_at, count.posted_by_user_id = at, self._actor.id
         self._touch(count)

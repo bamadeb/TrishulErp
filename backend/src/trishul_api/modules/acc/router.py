@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Path, Query, Response
 from trishul_api.auth import CurrentUserDep, DbSession, require_permission
 from trishul_api.common.concurrency import if_match_row_version
 from trishul_api.common.errors import CONCURRENCY_RESPONSES, NOT_FOUND_RESPONSE
+from trishul_api.common.schemas import Page
 from trishul_api.modules.acc.bank_schemas import (
     BankAccountCreate,
     BankAccountItem,
@@ -25,7 +26,14 @@ from trishul_api.modules.acc.coa_schemas import (
     TemplateResult,
 )
 from trishul_api.modules.acc.coa_service import ChartService
-from trishul_api.modules.acc.common import ACC_USERS, COA_MANAGE, PERIOD_LOCK, SETUP_MANAGE
+from trishul_api.modules.acc.common import (
+    ACC_USERS,
+    COA_MANAGE,
+    PERIOD_LOCK,
+    SETUP_MANAGE,
+    VOUCHER_APPROVE,
+    VOUCHER_MANAGE,
+)
 from trishul_api.modules.acc.fiscal_schemas import (
     AccCompany,
     FiscalYearCreate,
@@ -34,6 +42,8 @@ from trishul_api.modules.acc.fiscal_schemas import (
     FiscalYearQuery,
 )
 from trishul_api.modules.acc.fiscal_service import FiscalYearService
+from trishul_api.modules.acc.golive_schemas import AccountingStart, AccountingStatus, ReadinessQuery
+from trishul_api.modules.acc.golive_service import GoLiveService
 from trishul_api.modules.acc.gst_schemas import (
     GstBranchItem,
     GstBranchLink,
@@ -44,6 +54,16 @@ from trishul_api.modules.acc.gst_schemas import (
     GstinUpdate,
 )
 from trishul_api.modules.acc.gst_service import GstService
+from trishul_api.modules.acc.report_schemas import (
+    AccountLedger,
+    AccountLedgerQuery,
+    JournalDetail,
+    JournalListItem,
+    JournalQuery,
+    TrialBalance,
+    TrialBalanceQuery,
+)
+from trishul_api.modules.acc.report_service import ReportService
 from trishul_api.modules.acc.setup_schemas import (
     CategoryLedgerSet,
     CostCentreBranchResult,
@@ -58,6 +78,16 @@ from trishul_api.modules.acc.setup_schemas import (
     TaxLedgerSet,
 )
 from trishul_api.modules.acc.setup_service import SetupService
+from trishul_api.modules.acc.voucher_schemas import (
+    VoucherCancel,
+    VoucherCreate,
+    VoucherDecision,
+    VoucherDetail,
+    VoucherListItem,
+    VoucherOptions,
+    VoucherQuery,
+)
+from trishul_api.modules.acc.voucher_service import VoucherService
 
 router = APIRouter(prefix="/acc", tags=["accounting-setup"])
 
@@ -65,6 +95,8 @@ CAN_VIEW = Depends(require_permission(*ACC_USERS))
 CAN_SETUP = Depends(require_permission(SETUP_MANAGE))
 CAN_LOCK = Depends(require_permission(PERIOD_LOCK))
 CAN_COA = Depends(require_permission(COA_MANAGE))
+CAN_VOUCHER = Depends(require_permission(VOUCHER_MANAGE))
+CAN_APPROVE_VOUCHER = Depends(require_permission(VOUCHER_APPROVE))
 
 YearId = Annotated[int, Path(alias="yearId", gt=0)]
 PeriodId = Annotated[int, Path(alias="periodId", gt=0)]
@@ -106,6 +138,29 @@ def get_bank_service(db: DbSession, actor: CurrentUserDep) -> BankService:
 
 Banks = Annotated[BankService, Depends(get_bank_service)]
 BankAccountId = Annotated[int, Path(alias="bankAccountId", gt=0)]
+
+
+def get_report_service(db: DbSession, actor: CurrentUserDep) -> ReportService:
+    return ReportService(db, actor)
+
+
+Reports = Annotated[ReportService, Depends(get_report_service)]
+JournalId = Annotated[int, Path(alias="journalId", gt=0)]
+
+
+def get_golive_service(db: DbSession, actor: CurrentUserDep) -> GoLiveService:
+    return GoLiveService(db, actor)
+
+
+GoLive = Annotated[GoLiveService, Depends(get_golive_service)]
+
+
+def get_voucher_service(db: DbSession, actor: CurrentUserDep) -> VoucherService:
+    return VoucherService(db, actor)
+
+
+Vouchers = Annotated[VoucherService, Depends(get_voucher_service)]
+VoucherId = Annotated[int, Path(alias="voucherId", gt=0)]
 CompanyId = Annotated[int, Path(alias="companyId", gt=0)]
 GroupId = Annotated[int, Path(alias="groupId", gt=0)]
 LedgerId = Annotated[int, Path(alias="ledgerId", gt=0)]
@@ -534,3 +589,126 @@ def activate_bank_account(bank_account_id: BankAccountId, banks: Banks) -> BankA
 )
 def create_branch_cash_accounts(company_id: CompanyId, banks: Banks) -> BranchCashResult:
     return banks.branch_cash_accounts(company_id)
+
+
+# ---------------------------------------------------------------------- ledger screens
+@router.get("/journals", summary="A company's journals, newest first", dependencies=[CAN_VIEW])
+def list_journals(query: Annotated[JournalQuery, Query()], reports: Reports) -> Page[JournalListItem]:
+    return reports.journals(query)
+
+
+@router.get(
+    "/journals/{journalId}", summary="One journal with its lines", dependencies=[CAN_VIEW], responses=NOT_FOUND_RESPONSE
+)
+def get_journal(journal_id: JournalId, reports: Reports) -> JournalDetail:
+    return reports.journal(journal_id)
+
+
+@router.get(
+    "/account-ledger",
+    summary="One ledger's entries between two dates with opening, running and closing balance",
+    dependencies=[CAN_VIEW],
+    responses=NOT_FOUND_RESPONSE,
+)
+def get_account_ledger(query: Annotated[AccountLedgerQuery, Query()], reports: Reports) -> AccountLedger:
+    return reports.ledger(query)
+
+
+@router.get(
+    "/trial-balance", summary="Opening, period debit / credit and closing balance per ledger", dependencies=[CAN_VIEW]
+)
+def get_trial_balance(query: Annotated[TrialBalanceQuery, Query()], reports: Reports) -> TrialBalance:
+    return reports.trial_balance(query)
+
+
+# ---------------------------------------------------------------------- going live
+@router.get(
+    "/companies/{companyId}/accounting-status",
+    summary="Whether the company posts to the ledger, and the checklist for switching it on",
+    dependencies=[CAN_VIEW],
+    responses=NOT_FOUND_RESPONSE,
+)
+def get_accounting_status(
+    company_id: CompanyId, query: Annotated[ReadinessQuery, Query()], golive: GoLive
+) -> AccountingStatus:
+    return golive.status(company_id, query.start_date)
+
+
+@router.post(
+    "/companies/{companyId}/start-accounting",
+    summary="Set the accounting start date (today or later) once nothing is missing",
+    dependencies=[CAN_SETUP],
+    responses=NOT_FOUND_RESPONSE,
+)
+def start_accounting(company_id: CompanyId, data: AccountingStart, golive: GoLive) -> AccountingStatus:
+    return golive.start(company_id, data)
+
+
+@router.post(
+    "/companies/{companyId}/stop-accounting",
+    summary="Clear the accounting start date (only while nothing has posted)",
+    dependencies=[CAN_SETUP],
+    responses=NOT_FOUND_RESPONSE,
+)
+def stop_accounting(company_id: CompanyId, golive: GoLive) -> AccountingStatus:
+    return golive.stop(company_id)
+
+
+# ---------------------------------------------------------------------- vouchers
+@router.get("/voucher-options", summary="Accounts, ledgers and cost centres for a voucher", dependencies=[CAN_VIEW])
+def get_voucher_options(
+    company_id: Annotated[int, Query(alias="companyId", gt=0)], vouchers: Vouchers
+) -> VoucherOptions:
+    return vouchers.options(company_id)
+
+
+@router.get("/vouchers", summary="Payment, receipt and contra vouchers of a company", dependencies=[CAN_VIEW])
+def list_vouchers(query: Annotated[VoucherQuery, Query()], vouchers: Vouchers) -> Page[VoucherListItem]:
+    return vouchers.search(query)
+
+
+@router.get(
+    "/vouchers/{voucherId}", summary="One voucher with its lines", dependencies=[CAN_VIEW], responses=NOT_FOUND_RESPONSE
+)
+def get_voucher(voucher_id: VoucherId, vouchers: Vouchers) -> VoucherDetail:
+    return vouchers.get(voucher_id)
+
+
+@router.post(
+    "/vouchers",
+    status_code=201,
+    summary="Enter a voucher: posts at once, or waits for approval above the limit",
+    dependencies=[CAN_VOUCHER],
+)
+def create_voucher(data: VoucherCreate, vouchers: Vouchers) -> VoucherDetail:
+    return vouchers.create(data)
+
+
+@router.post(
+    "/vouchers/{voucherId}/approve",
+    summary="Approve a pending voucher entered by someone else (it posts)",
+    dependencies=[CAN_APPROVE_VOUCHER],
+    responses=NOT_FOUND_RESPONSE,
+)
+def approve_voucher(voucher_id: VoucherId, data: VoucherDecision, vouchers: Vouchers) -> VoucherDetail:
+    return vouchers.approve(voucher_id, data)
+
+
+@router.post(
+    "/vouchers/{voucherId}/reject",
+    summary="Reject a pending voucher, with remarks",
+    dependencies=[CAN_APPROVE_VOUCHER],
+    responses=NOT_FOUND_RESPONSE,
+)
+def reject_voucher(voucher_id: VoucherId, data: VoucherDecision, vouchers: Vouchers) -> VoucherDetail:
+    return vouchers.reject(voucher_id, data)
+
+
+@router.post(
+    "/vouchers/{voucherId}/cancel",
+    summary="Cancel a voucher (a posted one is reversed)",
+    dependencies=[CAN_VOUCHER],
+    responses=NOT_FOUND_RESPONSE,
+)
+def cancel_voucher(voucher_id: VoucherId, data: VoucherCancel, vouchers: Vouchers) -> VoucherDetail:
+    return vouchers.cancel(voucher_id, data)

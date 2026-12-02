@@ -3,6 +3,8 @@ export const ACC_SETUP_MANAGE = 'acc.setup.manage';
 export const ACC_COA_MANAGE = 'acc.coa.manage';
 export const ACC_REPORT_VIEW = 'acc.report.view';
 export const ACC_PERIOD_LOCK = 'acc.period.lock';
+export const ACC_VOUCHER_MANAGE = 'acc.voucher.manage';
+export const ACC_VOUCHER_APPROVE = 'acc.voucher.approve';
 
 /** Anyone who works in accounting may open the set-up screens. */
 export const ACC_USER_PERMISSIONS = [
@@ -10,4 +12,6 @@ export const ACC_USER_PERMISSIONS = [
   ACC_SETUP_MANAGE,
   ACC_COA_MANAGE,
   ACC_PERIOD_LOCK,
+  ACC_VOUCHER_MANAGE,
+  ACC_VOUCHER_APPROVE,
 ] as const;
