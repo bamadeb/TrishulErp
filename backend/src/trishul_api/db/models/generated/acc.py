@@ -376,6 +376,8 @@ class BankAccount(Base):
     currency_id: Mapped[int] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.currency.id"), doc="Currency")
     last_reconciled_date: Mapped[dt.date | None] = mapped_column(sa.Date(), doc="Reconciled up to")
     reconciled_balance: Mapped[Decimal | None] = mapped_column(sa.Numeric(18, 2), doc="Balance at last reconciliation")
+    # Added by migration 0066_acc_bank_statements: the statement file's column map (JSON).
+    statement_format: Mapped[str | None] = mapped_column(sa.NVARCHAR(1000), doc="Statement column map")
     created_at: Mapped[dt.datetime] = mapped_column(mssql.DATETIME2(0), server_default=sa.FetchedValue())
     created_by_user_id: Mapped[int | None] = mapped_column(sa.BigInteger())
     updated_at: Mapped[dt.datetime | None] = mapped_column(mssql.DATETIME2(0))
@@ -401,6 +403,9 @@ class BankStatementLine(Base):
     credit: Mapped[Decimal] = mapped_column(sa.Numeric(18, 2), server_default=sa.FetchedValue(), doc="Deposit")
     balance: Mapped[Decimal | None] = mapped_column(sa.Numeric(18, 2), doc="Balance")
     file_import_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("int.file_import.id"), doc="Import batch")
+    # Added by migration 0066_acc_bank_statements (hand edit until the generator is re-run).
+    value_date: Mapped[dt.date | None] = mapped_column(sa.Date(), doc="Value date")
+    line_no: Mapped[int | None] = mapped_column(sa.Integer(), doc="Order in the file")
 
 
 class BankTxn(Base):

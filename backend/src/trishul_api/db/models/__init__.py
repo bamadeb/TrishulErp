@@ -11,6 +11,8 @@ the SQL (a migration) or scripts/model_options.toml and re-run the generator.
 from trishul_api.db.models.accounting import (
     ACCOUNT_ROLES,
     AccountRole,
+    BankStatementImport,
+    BankStatementImportStatus,
     CompanyAccount,
     ItemCategoryAccount,
     TaxAccount,
@@ -96,6 +98,8 @@ from trishul_api.db.models.trk import (
 __all__ = [
     "ACCOUNT_ROLES",
     "AccountRole",
+    "BankStatementImport",
+    "BankStatementImportStatus",
     "CompanyAccount",
     "ItemCategoryAccount",
     "TaxAccount",

@@ -168,3 +168,29 @@ class VoucherLine(Audited, _Standard, Base):
     igst: Mapped[Decimal] = mapped_column(sa.Numeric(18, 2), server_default=sa.FetchedValue())
     cost_centre_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("acc.cost_centre.id"))
     narration: Mapped[str | None] = mapped_column(sa.NVARCHAR(300))
+
+
+BankStatementImportStatus = Literal["Imported", "Removed"]
+
+
+class BankStatementImport(Audited, _Standard, Base):
+    """One imported bank statement file (migration 0066_acc_bank_statements)."""
+
+    __tablename__ = "bank_statement_import"
+    __table_args__ = _SCHEMA
+
+    id: Mapped[int] = mapped_column(sa.BigInteger(), primary_key=True)
+    company_id: Mapped[int] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.company.id"), doc="Company")
+    bank_account_id: Mapped[int] = mapped_column(sa.BigInteger(), sa.ForeignKey("acc.bank_account.id"), doc="Account")
+    file_import_id: Mapped[int] = mapped_column(sa.BigInteger(), sa.ForeignKey("int.file_import.id"), doc="File")
+    period_from: Mapped[dt.date | None] = mapped_column(sa.Date())
+    period_to: Mapped[dt.date | None] = mapped_column(sa.Date())
+    opening_balance: Mapped[Decimal | None] = mapped_column(sa.Numeric(18, 2))
+    closing_balance: Mapped[Decimal | None] = mapped_column(sa.Numeric(18, 2))
+    rows_read: Mapped[int] = mapped_column(sa.Integer(), server_default=sa.FetchedValue())
+    lines_added: Mapped[int] = mapped_column(sa.Integer(), server_default=sa.FetchedValue())
+    duplicates: Mapped[int] = mapped_column(sa.Integer(), server_default=sa.FetchedValue())
+    unreadable: Mapped[int] = mapped_column(sa.Integer(), server_default=sa.FetchedValue())
+    balance_breaks: Mapped[int] = mapped_column(sa.Integer(), server_default=sa.FetchedValue())
+    notes: Mapped[str | None] = mapped_column(sa.NVARCHAR(2000))
+    status: Mapped[BankStatementImportStatus] = mapped_column(sa.NVARCHAR(20))

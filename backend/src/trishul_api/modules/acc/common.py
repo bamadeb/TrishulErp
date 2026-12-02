@@ -16,9 +16,19 @@ PERIOD_LOCK = "acc.period.lock"
 VOUCHER_MANAGE = "acc.voucher.manage"
 VOUCHER_APPROVE = "acc.voucher.approve"
 CHEQUE_MANAGE = "acc.cheque.manage"
+BANK_RECONCILE = "acc.bank.reconcile"
 
 #: Anyone who works in accounting may read the set-up.
-ACC_USERS = (REPORT_VIEW, SETUP_MANAGE, COA_MANAGE, PERIOD_LOCK, VOUCHER_MANAGE, VOUCHER_APPROVE, CHEQUE_MANAGE)
+ACC_USERS = (
+    REPORT_VIEW,
+    SETUP_MANAGE,
+    COA_MANAGE,
+    PERIOD_LOCK,
+    VOUCHER_MANAGE,
+    VOUCHER_APPROVE,
+    CHEQUE_MANAGE,
+    BANK_RECONCILE,
+)
 
 
 def now() -> datetime:
