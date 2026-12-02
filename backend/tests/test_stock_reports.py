@@ -16,6 +16,9 @@ from .test_inventory_api import (  # noqa: F401 - db and client are fixtures
     BR_MAIN,
     DAMAGE,
     FILTER_ITEM,
+    OIL_ITEM,
+    RACK_A1,
+    RACK_A2,
     WH_MAIN,
     client,
     d,
@@ -88,3 +91,19 @@ def test_the_movement_register_filters_by_type_and_direction(client: TestClient,
     assert recent == 3  # out, in at the branch, write-off
     types = ok(client.get(f"{API}/movement-types"))
     assert {"GRN", "TRANSFER_OUT"} <= {t["code"] for t in types}
+
+
+def test_rack_history_lists_where_an_item_is_and_has_been(client: TestClient, db: Engine) -> None:
+    grn(client, line(quantity="5", binId=RACK_A1), grn_date=days_ago(9))
+    grn(client, line(quantity="3", binId=RACK_A2), grn_date=days_ago(3))
+    empty_a1 = {"locationId": WH_MAIN, "reasonId": DAMAGE, "lines": [
+        {"itemId": FILTER_ITEM, "qtyChange": "-5", "binId": RACK_A1}]}  # fmt: skip
+    ok(client.post(f"{API}/adjustments", json=empty_a1), 201)
+
+    history = ok(client.get(f"{API}/items/{FILTER_ITEM}/rack-history", params={"locationId": WH_MAIN}))
+    # The rack holding stock now comes first; the emptied one follows with what happened there last.
+    assert [(h["binCode"], d(h["qtyOnHand"]), h["moveCount"]) for h in history] == [("A2", 3, 1), ("A1", 0, 2)]
+    assert history[1]["lastMovement"] == "Adjust_Out"  # the movement type's name
+    # Another location, another item: nothing.
+    assert ok(client.get(f"{API}/items/{FILTER_ITEM}/rack-history", params={"locationId": BR_MAIN})) == []
+    assert ok(client.get(f"{API}/items/{OIL_ITEM}/rack-history", params={"locationId": WH_MAIN})) == []

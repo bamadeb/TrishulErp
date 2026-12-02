@@ -13,6 +13,7 @@ from sqlalchemy import ColumnElement, Select, and_, case, false, func, or_, sele
 from sqlalchemy.orm import Session
 
 from trishul_api.auth import CurrentUser, RequestScope
+from trishul_api.common.errors import NotFound
 from trishul_api.common.paging import order_by_sort
 from trishul_api.common.schemas import Page
 from trishul_api.db.models import (
@@ -39,6 +40,7 @@ from trishul_api.modules.inv.stock_schemas import (
     MovementQuery,
     MovementRow,
     MovementTypeOut,
+    RackHistoryOut,
     StockFilter,
     StockQuery,
     StockRow,
@@ -393,6 +395,54 @@ class StockService:
             page=query.page,
             page_size=query.page_size,
         )
+
+    def rack_history(self, item_id: int, location_id: int) -> list[RackHistoryOut]:
+        """The racks an item has been in at a location, from the stock ledger: racks holding it now first (most
+        first), then the others by latest use. Stock kept without a rack is left out."""
+        if self._db.scalar(select(Item.id).where(Item.id == item_id, visible_item(self._actor))) is None:
+            raise NotFound("Item not found.")
+        visible = and_(visible_location(self._actor), visible_item(self._actor))
+        rows = self._db.execute(
+            select(StockMove.bin_id, Bin.code, StockMove.move_at, MovementType.name)
+            .join(Bin, Bin.id == StockMove.bin_id)
+            .join(MovementType, MovementType.id == StockMove.movement_type_id)
+            .join(Item, Item.id == StockMove.item_id)
+            .join(Location, Location.id == StockMove.location_id)
+            .where(StockMove.item_id == item_id, StockMove.location_id == location_id, visible)
+            .order_by(StockMove.move_at.desc(), StockMove.id.desc())
+        ).all()
+        held = dict(
+            self._db.execute(
+                select(LotBalance.bin_id, func.sum(LotBalance.qty_on_hand))
+                .where(
+                    LotBalance.item_id == item_id,
+                    LotBalance.location_id == location_id,
+                    LotBalance.bin_id.is_not(None),
+                )
+                .group_by(LotBalance.bin_id)
+            ).all()
+        )
+        history: dict[int, dict[str, Any]] = {}
+        for bin_id, code, move_at, name in rows:  # newest first
+            if bin_id is None:
+                continue
+            entry = history.get(bin_id)
+            if entry is None:
+                history[bin_id] = {
+                    "bin_id": bin_id,
+                    "bin_code": code,
+                    "qty_on_hand": held.get(bin_id) or ZERO,
+                    "last_move_at": move_at,
+                    "last_movement": name,
+                    "first_move_at": move_at,
+                    "move_count": 1,
+                }
+            else:
+                entry["first_move_at"] = move_at
+                entry["move_count"] += 1
+        result = [RackHistoryOut.model_validate(entry) for entry in history.values()]
+        result.sort(key=lambda r: (r.qty_on_hand <= 0, -r.qty_on_hand, -r.last_move_at.timestamp()))
+        return result
 
     def movement_types(self) -> list[MovementTypeOut]:
         rows = self._db.execute(

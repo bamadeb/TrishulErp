@@ -2166,3 +2166,6 @@ export type { RejectVoucher$Params as RejectVoucher$Params } from './fn/accounti
 export { rejectVoucher as rejectVoucher } from './fn/accounting-setup/reject-voucher';
 export type { CancelVoucher$Params as CancelVoucher$Params } from './fn/accounting-setup/cancel-voucher';
 export { cancelVoucher as cancelVoucher } from './fn/accounting-setup/cancel-voucher';
+export type { RackHistoryOut } from './models/rack-history-out';
+export type { ListItemRackHistory$Params as ListItemRackHistory$Params } from './fn/stock/list-item-rack-history';
+export { listItemRackHistory as listItemRackHistory } from './fn/stock/list-item-rack-history';

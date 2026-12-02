@@ -46,6 +46,7 @@ import { PageHeader, confirmAction } from '@trishul/shared-ui';
 import { EMPTY, catchError, filter, finalize, switchMap } from 'rxjs';
 import {
   ItemPicker,
+  RackField,
   ScanBox,
   ScanHit,
   SerialField,
@@ -113,6 +114,7 @@ function openingLine() {
     MatTooltip,
     MatPaginator,
     ItemPicker,
+    RackField,
     SerialField,
     ScanBox,
     PageHeader,
@@ -184,15 +186,12 @@ function openingLine() {
                   <mat-datepicker-toggle matSuffix [for]="picker" />
                   <mat-datepicker #picker />
                 </mat-form-field>
-                <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                  <mat-label>Rack</mat-label>
-                  <mat-select formControlName="binId">
-                    <mat-option [value]="null">No rack</mat-option>
-                    @for (r of racks(); track r.id) {
-                      <mat-option [value]="r.id">{{ r.code }}</mat-option>
-                    }
-                  </mat-select>
-                </mat-form-field>
+                <trishul-rack-field
+                  formControlName="binId"
+                  [racks]="racks()"
+                  [itemId]="line.controls.item.value?.id ?? null"
+                  [locationId]="locationId()"
+                />
                 <button
                   mat-icon-button
                   type="button"

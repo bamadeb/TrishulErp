@@ -22,6 +22,7 @@ import {
   ApiClient,
   CustomerCreditNoteLineIn,
   ReturnableInvoice,
+  RackOut,
   ReturnableLine,
   createCustomerCreditNote,
   getReturnable,
@@ -29,6 +30,7 @@ import {
 } from '@trishul/core-api';
 import {
   InventoryLookups,
+  RackField,
   locationLabel,
   n0,
 } from '@trishul/inventory-data-access';
@@ -44,6 +46,9 @@ interface Entry {
   qty: ReturnType<typeof signal<number>>;
   price: ReturnType<typeof signal<number>>;
   locationId: ReturnType<typeof signal<number | null>>;
+  /** Sales return of a stock item: the rack it goes into, among the location's racks. */
+  binId: ReturnType<typeof signal<number | null>>;
+  racks: ReturnType<typeof signal<RackOut[]>>;
   serials: ReturnType<typeof signal<Set<number>>>;
 }
 
@@ -67,6 +72,7 @@ interface Entry {
     MatOption,
     MatProgressBar,
     PageHeader,
+    RackField,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: '../../../../inventory/data-access/src/lib/inventory.scss',
@@ -194,7 +200,7 @@ interface Entry {
                   <mat-label>Back into</mat-label>
                   <mat-select
                     [value]="e.locationId()"
-                    (valueChange)="e.locationId.set($event)"
+                    (valueChange)="setLocation(e, $event)"
                   >
                     @for (l of locations(); track l.id) {
                       <mat-option [value]="l.id">{{ label(l) }}</mat-option>
@@ -204,6 +210,12 @@ interface Entry {
                     >A damaged-goods location keeps it out of sale</mat-hint
                   >
                 </mat-form-field>
+                <trishul-rack-field
+                  [(value)]="e.binId"
+                  [racks]="e.racks()"
+                  [itemId]="e.line.itemId"
+                  [locationId]="e.locationId()"
+                />
               }
             </div>
           }
@@ -237,7 +249,7 @@ interface Entry {
   `,
   styles: `
     .credit-line {
-      grid-template-columns: 2rem minmax(14rem, 1fr) 9rem 10rem 14rem;
+      grid-template-columns: 2rem minmax(14rem, 1fr) 9rem 10rem 14rem 12rem;
     }
     .serial-ticks {
       display: flex;
@@ -321,15 +333,33 @@ export class CreditNoteFormPage {
 
   private load(inv: ReturnableInvoice): void {
     this.invoice.set(inv);
-    this.entries.set(
-      inv.lines.map((line) => ({
-        line,
-        qty: signal(0),
-        price: signal(n0(line.unitPrice)),
-        locationId: signal(inv.locationId ?? null),
-        serials: signal(new Set<number>()),
-      })),
-    );
+    const entries: Entry[] = inv.lines.map((line) => ({
+      line,
+      qty: signal(0),
+      price: signal(n0(line.unitPrice)),
+      locationId: signal(inv.locationId ?? null),
+      binId: signal<number | null>(null),
+      racks: signal<RackOut[]>([]),
+      serials: signal(new Set<number>()),
+    }));
+    this.entries.set(entries);
+    for (const e of entries) this.loadRacks(e);
+  }
+
+  /** The location the goods go back into: its racks replace the old ones, and no rack stays chosen. */
+  protected setLocation(e: Entry, locationId: number | null): void {
+    e.locationId.set(locationId);
+    e.binId.set(null);
+    this.loadRacks(e);
+  }
+
+  private loadRacks(e: Entry): void {
+    e.racks.set([]);
+    if (!e.line.isStock) return;
+    this.lookups
+      .putAwayRacks(e.locationId())
+      .pipe(catchError(() => of([] as RackOut[])))
+      .subscribe((racks) => e.racks.set(racks));
   }
 
   protected setType(type: NoteType): void {
@@ -365,6 +395,7 @@ export class CreditNoteFormPage {
         quantity: this.qty(e),
         unitPrice: e.price(),
         locationId: this.isReturn() && e.line.isStock ? e.locationId() : null,
+        binId: this.isReturn() && e.line.isStock ? e.binId() : null,
         serialIds:
           this.isReturn() && e.line.serials.length ? [...e.serials()] : null,
       }));

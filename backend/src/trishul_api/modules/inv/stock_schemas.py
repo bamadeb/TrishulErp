@@ -127,6 +127,25 @@ class MovementTypeOut(ApiModel):
     direction: str
 
 
+# ---------------------------------------------------------------- where an item has been kept
+
+
+class RackHistoryQuery(ApiModel):
+    location_id: int = Field(description="The location whose racks are asked about.")
+
+
+class RackHistoryOut(ApiModel):
+    """One rack an item has been in at a location: what is there now and how the rack was used."""
+
+    bin_id: int
+    bin_code: str
+    qty_on_hand: Decimal = Field(description="Of the item in this rack now.")
+    last_move_at: UtcDateTime = Field(description="The latest movement of the item into or out of this rack.")
+    last_movement: str = Field(description="What that movement was, e.g. GRN, Transfer in, Adjustment out.")
+    first_move_at: UtcDateTime
+    move_count: int = Field(description="Movements of the item in this rack (all time).")
+
+
 # ---------------------------------------------------------------- stock summary and valuation
 
 SummaryGroup = Literal["item", "location"]
