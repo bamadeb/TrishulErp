@@ -9,3 +9,4 @@ export * from './lib/binmove.api';
 export * from './lib/scan-box';
 export * from './lib/count.api';
 export * from './lib/serial-field';
+export * from './lib/rack-field';

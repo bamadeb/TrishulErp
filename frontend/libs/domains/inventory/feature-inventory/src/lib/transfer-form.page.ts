@@ -43,6 +43,7 @@ import { PageHeader, confirmAction } from '@trishul/shared-ui';
 import { EMPTY, catchError, filter, finalize, switchMap } from 'rxjs';
 import {
   ItemPicker,
+  RackField,
   ScanBox,
   ScanHit,
   SerialField,
@@ -78,6 +79,7 @@ import { StockLine, batchLabel } from './stock-line';
     MatIcon,
     MatTooltip,
     ItemPicker,
+    RackField,
     ScanBox,
     SerialField,
     PageHeader,
@@ -170,24 +172,21 @@ import { StockLine, batchLabel } from './stock-line';
                   >
                 }
               </mat-form-field>
-              <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                <mat-label>From rack</mat-label>
-                <mat-select formControlName="fromBinId">
-                  <mat-option [value]="null">Any rack</mat-option>
-                  @for (r of fromRacks(); track r.id) {
-                    <mat-option [value]="r.id">{{ r.code }}</mat-option>
-                  }
-                </mat-select>
-              </mat-form-field>
-              <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                <mat-label>To rack</mat-label>
-                <mat-select formControlName="toBinId">
-                  <mat-option [value]="null">No rack</mat-option>
-                  @for (r of toRacks(); track r.id) {
-                    <mat-option [value]="r.id">{{ r.code }}</mat-option>
-                  }
-                </mat-select>
-              </mat-form-field>
+              <trishul-rack-field
+                formControlName="fromBinId"
+                label="From rack"
+                noneLabel="Any rack"
+                [racks]="fromRacks()"
+                [itemId]="line.form.controls.item.value?.id ?? null"
+                [locationId]="fromLocationId()"
+              />
+              <trishul-rack-field
+                formControlName="toBinId"
+                label="To rack"
+                [racks]="toRacks()"
+                [itemId]="line.form.controls.item.value?.id ?? null"
+                [locationId]="toLocationId()"
+              />
               <mat-form-field appearance="outline" subscriptSizing="dynamic">
                 <mat-label>GRN batch</mat-label>
                 <mat-select formControlName="stockLotId">
@@ -266,6 +265,10 @@ export class TransferFormPage {
     ),
   });
   protected readonly lines = signal([this.newLine()]);
+  protected readonly toLocationId = toSignal(
+    this.form.controls.toLocationId.valueChanges,
+    { initialValue: null },
+  );
   protected readonly fromLocationId = toSignal(
     this.form.controls.fromLocationId.valueChanges,
     { initialValue: null },

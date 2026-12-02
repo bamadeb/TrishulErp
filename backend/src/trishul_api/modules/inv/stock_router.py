@@ -50,6 +50,8 @@ from trishul_api.modules.inv.stock_schemas import (
     MovementQuery,
     MovementRow,
     MovementTypeOut,
+    RackHistoryOut,
+    RackHistoryQuery,
     StockQuery,
     StockRow,
     StockSummaryQuery,
@@ -158,6 +160,18 @@ def get_purchases_report(
     query: Annotated[PurchasesQuery, Query()], scope: ScopeDep, reports: Reports
 ) -> PurchasesReport:
     return reports.purchases(scope, query)
+
+
+@router.get(
+    "/items/{itemId}/rack-history",
+    summary="The racks an item has been in at a location, with what is there now (for picking a rack)",
+    dependencies=[CAN_VIEW_STOCK],
+    responses=NOT_FOUND_RESPONSE,
+)
+def list_item_rack_history(
+    item_id: ItemId, query: Annotated[RackHistoryQuery, Query()], stock: Stock
+) -> list[RackHistoryOut]:
+    return stock.rack_history(item_id, query.location_id)
 
 
 @router.get("/movements", summary="Stock movements (the ledger), newest first", dependencies=[CAN_REPORT])

@@ -45,6 +45,7 @@ import { PageHeader, confirmAction } from '@trishul/shared-ui';
 import { EMPTY, catchError, filter, finalize, of, switchMap } from 'rxjs';
 import {
   ItemPicker,
+  RackField,
   ScanBox,
   ScanHit,
   SerialField,
@@ -82,6 +83,7 @@ import { StockLine, batchLabel } from './stock-line';
     MatIcon,
     MatTooltip,
     ItemPicker,
+    RackField,
     SerialField,
     ScanBox,
     PageHeader,
@@ -175,19 +177,17 @@ import { StockLine, batchLabel } from './stock-line';
                   >
                 }
               </mat-form-field>
-              <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                <mat-label>Rack</mat-label>
-                <mat-select formControlName="fromBinId">
-                  <mat-option [value]="null">{{
-                    line.form.controls.direction.value === 'remove'
-                      ? 'Any rack'
-                      : 'No rack'
-                  }}</mat-option>
-                  @for (r of racks(); track r.id) {
-                    <mat-option [value]="r.id">{{ r.code }}</mat-option>
-                  }
-                </mat-select>
-              </mat-form-field>
+              <trishul-rack-field
+                formControlName="fromBinId"
+                [noneLabel]="
+                  line.form.controls.direction.value === 'remove'
+                    ? 'Any rack'
+                    : 'No rack'
+                "
+                [racks]="racks()"
+                [itemId]="line.form.controls.item.value?.id ?? null"
+                [locationId]="locationId()"
+              />
               <mat-form-field appearance="outline" subscriptSizing="dynamic">
                 <mat-label>GRN batch</mat-label>
                 <mat-select formControlName="stockLotId">

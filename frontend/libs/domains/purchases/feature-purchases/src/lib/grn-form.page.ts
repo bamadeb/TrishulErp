@@ -41,14 +41,18 @@ import {
   PoDetail,
   PoListItem,
   RackOut,
+  StockRow,
   createGrn,
   getItem,
   getPurchaseOrder,
+  listStock,
   listPurchaseOrders,
 } from '@trishul/core-api';
 import {
+  BinMoveApi,
   InventoryLookups,
   ItemPicker,
+  RackField,
   ScanBox,
   ScanHit,
   SerialField,
@@ -63,6 +67,7 @@ import {
   filter,
   finalize,
   forkJoin,
+  map,
   of,
   switchMap,
 } from 'rxjs';
@@ -120,6 +125,7 @@ type GrnLineForm = ReturnType<typeof grnLine>;
     MatIcon,
     MatTooltip,
     ItemPicker,
+    RackField,
     SerialField,
     ScanBox,
     PageHeader,
@@ -225,8 +231,8 @@ type GrnLineForm = ReturnType<typeof grnLine>;
             />
             <mat-hint>{{
               form.controls.purchaseOrderId.value
-                ? "Blank: the order's share. Added to the batch cost"
-                : 'Spread over the lines into the batch cost'
+                ? "Blank = the order's share"
+                : 'Goes into the batch cost'
             }}</mat-hint>
           </mat-form-field>
           <mat-form-field appearance="outline" class="wide">
@@ -269,13 +275,15 @@ type GrnLineForm = ReturnType<typeof grnLine>;
               <mat-form-field appearance="outline" subscriptSizing="dynamic">
                 <mat-label>Unit</mat-label>
                 <mat-select formControlName="uomId">
-                  <mat-option [value]="null">{{
-                    line.controls.item.value?.uomCode ?? 'Stock unit'
-                  }}</mat-option>
-                  @if (line.controls.purchaseOrderLineId.value === null) {
-                    @for (u of uoms(); track u.id) {
-                      @if (u.id !== line.controls.item.value?.uomId) {
-                        <mat-option [value]="u.id">{{ u.code }}</mat-option>
+                  @if (line.controls.item.value; as picked) {
+                    <mat-option [value]="picked.uomId"
+                      >{{ picked.uomCode }} (stock unit)</mat-option
+                    >
+                    @if (line.controls.purchaseOrderLineId.value === null) {
+                      @for (u of uoms(); track u.id) {
+                        @if (u.id !== picked.uomId) {
+                          <mat-option [value]="u.id">{{ u.code }}</mat-option>
+                        }
                       }
                     }
                   }
@@ -291,15 +299,13 @@ type GrnLineForm = ReturnType<typeof grnLine>;
                   formControlName="unitCost"
                 />
               </mat-form-field>
-              <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                <mat-label>Rack</mat-label>
-                <mat-select formControlName="binId">
-                  <mat-option [value]="null">No rack</mat-option>
-                  @for (r of racks(); track r.id) {
-                    <mat-option [value]="r.id">{{ r.code }}</mat-option>
-                  }
-                </mat-select>
-              </mat-form-field>
+              <trishul-rack-field
+                formControlName="binId"
+                [racks]="racks()"
+                [itemId]="line.controls.item.value?.id ?? null"
+                [locationId]="locationId()"
+                disabledHint='Choose "Received at" first'
+              />
               <mat-form-field appearance="outline" subscriptSizing="dynamic">
                 <mat-label>Rejected qty</mat-label>
                 <input
@@ -385,6 +391,7 @@ export class GrnFormPage {
   private readonly router = inject(Router);
   private readonly dialog = inject(MatDialog);
   private readonly lookups = inject(InventoryLookups);
+  private readonly binMoves = inject(BinMoveApi);
 
   /** ?poId=… opens the form against that order. */
   readonly poId = input<string>();
@@ -449,7 +456,14 @@ export class GrnFormPage {
           for (const line of this.lines())
             if (line.controls.binId.value === null)
               line.controls.binId.setValue(receiving);
+        // Lines whose item was picked before the location now get their rack.
+        for (const line of this.lines()) {
+          const item = line.controls.item.value;
+          if (item && line.controls.binId.value === null)
+            this.defaultRack(line, item);
+        }
       });
+      this.syncRackAccess();
     });
     queueMicrotask(() => {
       const id = Number(this.poId());
@@ -472,6 +486,11 @@ export class GrnFormPage {
       line.controls.binId.setValue(this.receivingBin());
     }
     line.valueChanges.subscribe(() => this.changes.update((n) => n + 1));
+    this.syncRackAccess(line);
+    // Picking an item fills in its unit and rack.
+    line.controls.item.valueChanges.subscribe((item) => {
+      if (item) this.defaultsFor(line, item);
+    });
     // A batch-tracked item needs its batch number.
     line.controls.item.valueChanges.subscribe((item) => {
       const batch = line.controls.batchNo;
@@ -533,10 +552,10 @@ export class GrnFormPage {
         pending.map((l, i) => {
           const line = this.watched(grnLine());
           line.patchValue({
+            purchaseOrderLineId: l.id, // first: the item's defaults depend on it
             item: items[i] as unknown as ItemListItem,
             quantity: num(l.qtyPending),
             unitCost: num(l.netPrice),
-            purchaseOrderLineId: l.id,
             pending: num(l.qtyPending),
           });
           line.controls.item.disable();
@@ -552,7 +571,107 @@ export class GrnFormPage {
   }
 
   protected addLine(): void {
-    this.lines.update((lines) => [...lines, this.watched(grnLine())]);
+    this.lines.update((lines) => [...lines, this.followingLine(lines)]);
+  }
+
+  /** A new line starts with the rack of the line before it, so it need not be picked again. */
+  private followingLine(lines: GrnLineForm[]): GrnLineForm {
+    const line = this.watched(grnLine());
+    const previous = lines.at(-1);
+    if (previous && !previous.controls.purchaseOrderLineId.value) {
+      line.patchValue({ binId: previous.controls.binId.value });
+    }
+    return line;
+  }
+
+  /**
+   * What a picked item starts with. Unit: its own stock unit, or the other unit chosen on the line above (for
+   * a run of items received in boxes, say). Rack: the location's receiving rack when it has one (stock is put
+   * away from there later), else the rack of the line above, else the item's home rack at this location.
+   */
+  private defaultsFor(line: GrnLineForm, item: ItemListItem): void {
+    const lines = this.lines();
+    const at = lines.indexOf(line);
+    const previous = at > 0 ? lines[at - 1] : at < 0 ? lines.at(-1) : null;
+    const previousItem = previous?.controls.item.value;
+    const previousUnit = previous?.controls.uomId.value ?? null;
+    const chosenElsewhere =
+      previousUnit !== null &&
+      !!previousItem &&
+      previousUnit !== previousItem.uomId;
+    const direct = line.controls.purchaseOrderLineId.value === null;
+    line.controls.uomId.setValue(
+      direct && chosenElsewhere && previousUnit !== item.uomId
+        ? previousUnit
+        : item.uomId,
+    );
+    this.defaultRack(line, item);
+  }
+
+  /** Racks belong to a location: without one, no rack can be picked (a line given is not yet in the list). */
+  private syncRackAccess(only?: GrnLineForm): void {
+    const known = this.form.controls.locationId.value !== null;
+    for (const line of only ? [only] : this.lines()) {
+      if (known) line.controls.binId.enable({ emitEvent: false });
+      else line.controls.binId.disable({ emitEvent: false });
+    }
+  }
+
+  /** The line above, as the new line will see it (a line not yet in the list follows the last one). */
+  private previousOf(line: GrnLineForm): GrnLineForm | null {
+    const lines = this.lines();
+    const at = lines.indexOf(line);
+    return at > 0 ? lines[at - 1] : at < 0 ? (lines.at(-1) ?? null) : null;
+  }
+
+  /** The rack a line starts with (see defaultsFor). Needs the location: racks belong to one. */
+  private defaultRack(line: GrnLineForm, item: ItemListItem): void {
+    const locationId = this.form.controls.locationId.value;
+    if (locationId === null || this.receivingBin() !== null) return;
+    const rack =
+      line.controls.binId.value ??
+      this.previousOf(line)?.controls.binId.value ??
+      null;
+    if (rack !== null) line.controls.binId.setValue(rack);
+    // The rack the item is in now, else its home rack: never over a rack chosen by the user or a scan since.
+    const apply = (bin: number | null): boolean => {
+      const usable =
+        this.racks().length === 0 || this.racks().some((r) => r.id === bin);
+      if (bin === null || !usable || line.controls.binId.value !== rack)
+        return false;
+      line.controls.binId.setValue(bin);
+      return true;
+    };
+    this.api
+      .call(listStock, { itemId: item.id, locationId, pageSize: 200 })
+      .pipe(
+        map((page) => this.rackWithMostStock(page.items)),
+        catchError(() => of(null)),
+      )
+      .subscribe((current) => {
+        if (apply(current)) return;
+        this.binMoves
+          .storage(item.id)
+          .pipe(catchError(() => EMPTY))
+          .subscribe((storage) =>
+            apply(
+              storage.rules.find((r) => r.locationId === locationId)?.binId ??
+                null,
+            ),
+          );
+      });
+  }
+
+  /** Of an item's stock at one location, the rack holding most of it (stock kept without a rack is left out). */
+  private rackWithMostStock(rows: StockRow[]): number | null {
+    const held = new Map<number, number>();
+    for (const row of rows)
+      if (row.binId !== null)
+        held.set(row.binId, (held.get(row.binId) ?? 0) + Number(row.qtyOnHand));
+    let best: number | null = null;
+    for (const [bin, qty] of held)
+      if (qty > 0 && (best === null || qty > (held.get(best) ?? 0))) best = bin;
+    return best;
   }
 
   /**
@@ -578,7 +697,7 @@ export class GrnFormPage {
       return;
     }
     const empty = lines.find((l) => !l.controls.item.value);
-    const line = empty ?? this.watched(grnLine());
+    const line = empty ?? this.followingLine(lines);
     const cost = hit.item.standardCost;
     line.patchValue({
       item: hit.item,

@@ -15,7 +15,6 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { MatProgressBar } from '@angular/material/progress-bar';
-import { MatOption, MatSelect } from '@angular/material/select';
 import { Router, RouterLink } from '@angular/router';
 import {
   ApiClient,
@@ -28,7 +27,11 @@ import {
 } from '@trishul/core-api';
 import { PageHeader, confirmAction } from '@trishul/shared-ui';
 import { EMPTY, catchError, filter, finalize, switchMap } from 'rxjs';
-import { InventoryLookups, n0 } from '@trishul/inventory-data-access';
+import {
+  InventoryLookups,
+  RackField,
+  n0,
+} from '@trishul/inventory-data-access';
 
 /** What the receiving branch records for one line of a transfer in transit. */
 interface ReceiptLine {
@@ -54,10 +57,9 @@ interface ReceiptLine {
     MatLabel,
     MatHint,
     MatInput,
-    MatSelect,
-    MatOption,
     MatProgressBar,
     PageHeader,
+    RackField,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: '../../../data-access/src/lib/inventory.scss',
@@ -130,18 +132,13 @@ interface ReceiptLine {
                     }
                   </mat-form-field>
                 }
-                <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                  <mat-label>Put into rack</mat-label>
-                  <mat-select
-                    [value]="r.toBinId()"
-                    (valueChange)="r.toBinId.set($event)"
-                  >
-                    <mat-option [value]="null">No rack</mat-option>
-                    @for (rack of racks(); track rack.id) {
-                      <mat-option [value]="rack.id">{{ rack.code }}</mat-option>
-                    }
-                  </mat-select>
-                </mat-form-field>
+                <trishul-rack-field
+                  label="Put into rack"
+                  [(value)]="r.toBinId"
+                  [racks]="racks()"
+                  [itemId]="r.line.itemId"
+                  [locationId]="transfer()?.toLocationId ?? null"
+                />
                 @if (isShort(r)) {
                   <mat-form-field
                     appearance="outline"

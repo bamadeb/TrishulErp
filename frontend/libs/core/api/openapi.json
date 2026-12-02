@@ -58222,6 +58222,109 @@
         }
       }
     },
+    "/inv/items/{itemId}/rack-history": {
+      "get": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "The racks an item has been in at a location, with what is there now (for picking a rack)",
+        "operationId": "list_item_rack_history",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Itemid"
+            }
+          },
+          {
+            "name": "locationId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "description": "The location whose racks are asked about.",
+              "title": "Locationid"
+            },
+            "description": "The location whose racks are asked about."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RackHistoryOut"
+                  },
+                  "title": "Response List Item Rack History"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/inv/reports/ageing": {
       "get": {
         "tags": [
@@ -143530,6 +143633,56 @@
           "backdateRequiresAuthorization"
         ],
         "title": "MineBalance"
+      },
+      "RackHistoryOut": {
+        "properties": {
+          "binId": {
+            "type": "integer",
+            "title": "Binid"
+          },
+          "binCode": {
+            "type": "string",
+            "title": "Bincode"
+          },
+          "qtyOnHand": {
+            "type": "string",
+            "title": "Qtyonhand",
+            "description": "Of the item in this rack now."
+          },
+          "lastMoveAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Lastmoveat",
+            "description": "The latest movement of the item into or out of this rack."
+          },
+          "lastMovement": {
+            "type": "string",
+            "title": "Lastmovement",
+            "description": "What that movement was, e.g. GRN, Transfer in, Adjustment out."
+          },
+          "firstMoveAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Firstmoveat"
+          },
+          "moveCount": {
+            "type": "integer",
+            "title": "Movecount",
+            "description": "Movements of the item in this rack (all time)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "binId",
+          "binCode",
+          "qtyOnHand",
+          "lastMoveAt",
+          "lastMovement",
+          "firstMoveAt",
+          "moveCount"
+        ],
+        "title": "RackHistoryOut",
+        "description": "One rack an item has been in at a location: what is there now and how the rack was used."
       }
     },
     "securitySchemes": {

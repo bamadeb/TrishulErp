@@ -865,6 +865,7 @@ export type { VoucherOptionAccount } from './models/voucher-option-account';
 export type { VoucherOptionCentre } from './models/voucher-option-centre';
 export type { VoucherOptionLedger } from './models/voucher-option-ledger';
 export type { VoucherOptions } from './models/voucher-options';
+export type { RackHistoryOut } from './models/rack-history-out';
 export type { ChequeBank } from './models/cheque-bank';
 export type { ChequeBounce } from './models/cheque-bounce';
 export type { ChequeCancel } from './models/cheque-cancel';
