@@ -26,6 +26,11 @@ export interface ListTransfers$Params {
   locationId?: (number | null);
   fromDate?: (string | null);
   toDate?: (string | null);
+
+/**
+ * Dispatched = in transit to another branch, not yet received.
+ */
+  status?: ('Dispatched' | 'Received' | 'Cancelled' | null);
 }
 
 export function listTransfers(http: HttpClient, rootUrl: string, params?: ListTransfers$Params, context?: HttpContext): Observable<StrictHttpResponse<PageTransferListItem>> {
@@ -39,6 +44,7 @@ export function listTransfers(http: HttpClient, rootUrl: string, params?: ListTr
     rb.query('locationId', params.locationId, {});
     rb.query('fromDate', params.fromDate, {});
     rb.query('toDate', params.toDate, {});
+    rb.query('status', params.status, {});
   }
 
   return http.request(

@@ -21,6 +21,7 @@ from trishul_api.auth import CurrentUser
 from trishul_api.common.errors import ApiError, Conflict, Forbidden
 from trishul_api.db.models import (
     Branch,
+    CreditNote,
     CreditStatus,
     Customer,
     CustomerAllocation,
@@ -53,9 +54,12 @@ RECEIPT_MANAGE = "sal.receipt.manage"
 ALLOCATION_MANAGE = "sal.allocation.manage"
 ALLOCATION_REVERSE = "sal.allocation.reverse"
 CREDIT_OVERRIDE = "sal.credit.override"
+CREDIT_NOTE_MANAGE = "sal.credit_note.manage"
 
 #: Customer money: invoices, receipts, allocations, statements.
-ACCOUNT_USERS = (ACCOUNT_VIEW, INVOICE_MANAGE, INVOICE_DIRECT, INVOICE_CANCEL, RECEIPT_MANAGE, ALLOCATION_MANAGE)
+ACCOUNT_USERS = (
+    ACCOUNT_VIEW, INVOICE_MANAGE, INVOICE_DIRECT, INVOICE_CANCEL, RECEIPT_MANAGE, ALLOCATION_MANAGE, CREDIT_NOTE_MANAGE,
+)  # fmt: skip
 #: Anyone working in sales: may pick customers, their branches and see the dropdowns.
 SALES_USERS = (
     CUSTOMER_VIEW,
@@ -180,14 +184,29 @@ def received_total(customer_id: Any) -> ColumnElement[Any]:
     )
 
 
+def credited_total(customer_id: Any) -> ColumnElement[Any]:
+    """Posted credit notes (sales returns, price adjustments, discounts): what the customer no longer owes."""
+    return (
+        select(func.coalesce(func.sum(CreditNote.total), 0))
+        .where(CreditNote.customer_id == customer_id, CreditNote.status == "Posted")
+        .scalar_subquery()
+    )
+
+
 def balance_of(customer_id: Any) -> ColumnElement[Any]:
-    return Customer.opening_balance + invoiced_total(customer_id) - received_total(customer_id)
+    return (
+        Customer.opening_balance
+        + invoiced_total(customer_id)
+        - received_total(customer_id)
+        - credited_total(customer_id)
+    )
 
 
 def customer_balance(db: Session, customer: Customer) -> Decimal:
     invoiced = Decimal(db.scalar(select(invoiced_total(customer.id))) or 0)
     received = Decimal(db.scalar(select(received_total(customer.id))) or 0)
-    return customer.opening_balance + invoiced - received
+    credited = Decimal(db.scalar(select(credited_total(customer.id))) or 0)
+    return customer.opening_balance + invoiced - received - credited
 
 
 def allocated_to_invoice(db: Session, invoice_id: int) -> Decimal:

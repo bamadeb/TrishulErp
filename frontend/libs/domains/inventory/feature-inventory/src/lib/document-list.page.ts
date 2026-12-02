@@ -17,6 +17,7 @@ import {
 } from '@angular/material/datepicker';
 import {
   MatFormField,
+  MatHint,
   MatLabel,
   MatPrefix,
   MatSuffix,
@@ -30,15 +31,27 @@ import { Router, RouterLink } from '@angular/router';
 import {
   AdjustmentListItem,
   ApiClient,
+  ListAdjustments$Params,
   ListTransfers$Params,
   TransferListItem,
+  getAdjustmentSettings,
   listAdjustments,
   listTransfers,
+  updateAdjustmentSettings,
 } from '@trishul/core-api';
 import { AuthStore } from '@trishul/core-auth';
 import { PageHeader } from '@trishul/shared-ui';
-import { Observable, Subject, debounceTime, distinctUntilChanged } from 'rxjs';
 import {
+  EMPTY,
+  Observable,
+  Subject,
+  catchError,
+  debounceTime,
+  distinctUntilChanged,
+  finalize,
+} from 'rxjs';
+import {
+  INV_ADJUSTMENT_APPROVE,
   INV_STOCK_ADJUST,
   INV_TRANSFER_MANAGE,
 } from '@trishul/inventory-data-access';
@@ -46,6 +59,10 @@ import { InventoryLookups, isoDate } from '@trishul/inventory-data-access';
 
 export type DocumentKind = 'transfer' | 'adjustment';
 type Row = TransferListItem | AdjustmentListItem;
+/** The list filters; status values depend on the kind (see TEXT). */
+type Query = Omit<ListAdjustments$Params, 'status'> & {
+  status?: string | null;
+};
 
 const TEXT: Record<
   DocumentKind,
@@ -55,22 +72,34 @@ const TEXT: Record<
     add: string;
     search: string;
     permission: string;
+    statuses: { value: string; label: string }[];
   }
 > = {
   transfer: {
     title: 'Stock transfers',
     subtitle:
-      'Between branches, warehouses and racks; batches keep their original GRN date',
+      'To another branch, stock is in transit until received there; batches keep their GRN date',
     add: 'New transfer',
     search: 'Transfer no',
     permission: INV_TRANSFER_MANAGE,
+    statuses: [
+      { value: 'Dispatched', label: 'In transit' },
+      { value: 'Received', label: 'Received' },
+      { value: 'Cancelled', label: 'Cancelled' },
+    ],
   },
   adjustment: {
     title: 'Stock adjustments',
-    subtitle: 'Increases and decreases with a reason and who posted them',
+    subtitle:
+      'Increases and decreases with a reason; they move stock once approved',
     add: 'New adjustment',
     search: 'Adjustment no',
     permission: INV_STOCK_ADJUST,
+    statuses: [
+      { value: 'Pending approval', label: 'Waiting for approval' },
+      { value: 'Posted', label: 'Posted' },
+      { value: 'Rejected', label: 'Rejected' },
+    ],
   },
 };
 
@@ -95,6 +124,7 @@ const TEXT: Record<
     MatDatepickerToggle,
     MatPaginator,
     MatProgressBar,
+    MatHint,
     PageHeader,
   ],
   providers: [provideNativeDateAdapter()],
@@ -108,6 +138,35 @@ const TEXT: Record<
         >
       }
     </trishul-page-header>
+
+    @if (kind() === 'adjustment' && canApprove()) {
+      <section class="card approval-limit">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Approval limit (₹)</mat-label>
+          <input
+            #limit
+            matInput
+            type="number"
+            min="0"
+            [value]="approvalLimit()"
+          />
+          <mat-hint>0 = every adjustment waits</mat-hint>
+        </mat-form-field>
+        <button
+          mat-stroked-button
+          type="button"
+          [disabled]="savingLimit()"
+          (click)="saveLimit(limit.value)"
+        >
+          Save limit
+        </button>
+        <span class="muted"
+          >Adjustments worth up to this post at once. Bigger ones wait for
+          someone who can approve. Your own adjustments always post at
+          once.</span
+        >
+      </section>
+    }
 
     <div class="filters">
       <mat-form-field
@@ -133,6 +192,18 @@ const TEXT: Record<
           <mat-option [value]="null">All</mat-option>
           @for (b of branches(); track b.id) {
             <mat-option [value]="b.id">{{ b.name }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Status</mat-label>
+        <mat-select
+          [value]="query().status ?? null"
+          (valueChange)="update({ status: $event })"
+        >
+          <mat-option [value]="null">All</mat-option>
+          @for (st of text().statuses; track st.value) {
+            <mat-option [value]="st.value">{{ st.label }}</mat-option>
           }
         </mat-select>
       </mat-form-field>
@@ -180,6 +251,7 @@ const TEXT: Record<
                   <th>To</th>
                   <th class="num">Lines</th>
                   <th class="num">Qty</th>
+                  <th>Status</th>
                 </tr>
               </thead>
               <tbody>
@@ -203,10 +275,20 @@ const TEXT: Record<
                     </td>
                     <td class="num">{{ t.lineCount }}</td>
                     <td class="num">{{ t.totalQty | number: '1.0-3' }}</td>
+                    <td>
+                      <span
+                        class="status"
+                        [class.pending]="t.status === 'Dispatched'"
+                        [class.rejected]="t.status === 'Cancelled'"
+                        >{{
+                          t.status === 'Dispatched' ? 'In transit' : t.status
+                        }}</span
+                      >
+                    </td>
                   </tr>
                 } @empty {
                   <tr>
-                    <td colspan="6" class="empty">
+                    <td colspan="7" class="empty">
                       {{ loading() ? 'Loading…' : 'No transfers match.' }}
                     </td>
                   </tr>
@@ -222,6 +304,8 @@ const TEXT: Record<
                   <th>Reason</th>
                   <th class="num">Added</th>
                   <th class="num">Removed</th>
+                  <th>Status</th>
+                  <th>Requested by</th>
                   <th>Posted by</th>
                 </tr>
               </thead>
@@ -248,6 +332,19 @@ const TEXT: Record<
                       {{ a.qtyOut | number: '1.0-3' }}
                     </td>
                     <td>
+                      <span
+                        class="status"
+                        [class.pending]="a.status === 'Pending approval'"
+                        [class.rejected]="a.status === 'Rejected'"
+                        >{{
+                          a.status === 'Pending approval'
+                            ? 'Waiting for approval'
+                            : a.status
+                        }}</span
+                      >
+                    </td>
+                    <td>{{ a.requestedBy ?? '—' }}</td>
+                    <td>
                       {{ a.postedBy ?? '—' }}
                       <div class="muted">
                         {{ a.postedAt | date: 'dd MMM, HH:mm' }}
@@ -256,7 +353,7 @@ const TEXT: Record<
                   </tr>
                 } @empty {
                   <tr>
-                    <td colspan="7" class="empty">
+                    <td colspan="9" class="empty">
                       {{ loading() ? 'Loading…' : 'No adjustments match.' }}
                     </td>
                   </tr>
@@ -293,7 +390,12 @@ export class DocumentListPage {
   protected readonly branches = toSignal(this.lookups.branches(), {
     initialValue: [],
   });
-  protected readonly query = signal<ListTransfers$Params>({
+  protected readonly canApprove = computed(() =>
+    this.auth.hasPermission(INV_ADJUSTMENT_APPROVE),
+  );
+  protected readonly approvalLimit = signal<string | number>('');
+  protected readonly savingLimit = signal(false);
+  protected readonly query = signal<Query>({
     page: 1,
     pageSize: 20,
   });
@@ -314,10 +416,31 @@ export class DocumentListPage {
     this.search$
       .pipe(debounceTime(350), distinctUntilChanged(), takeUntilDestroyed())
       .subscribe((search) => this.update({ search: search.trim() || null }));
-    queueMicrotask(() => this.load());
+    queueMicrotask(() => {
+      this.load();
+      if (this.kind() === 'adjustment' && this.canApprove()) {
+        this.api
+          .call(getAdjustmentSettings)
+          .pipe(catchError(() => EMPTY))
+          .subscribe((s) => this.approvalLimit.set(s.approvalLimit));
+      }
+    });
   }
 
-  protected update(change: Partial<ListTransfers$Params>): void {
+  protected saveLimit(value: string): void {
+    const limit = Number(value);
+    if (!Number.isFinite(limit) || limit < 0 || this.savingLimit()) return;
+    this.savingLimit.set(true);
+    this.api
+      .call(updateAdjustmentSettings, { body: { approvalLimit: limit } })
+      .pipe(
+        finalize(() => this.savingLimit.set(false)),
+        catchError(() => EMPTY),
+      )
+      .subscribe((s) => this.approvalLimit.set(s.approvalLimit));
+  }
+
+  protected update(change: Partial<Query>): void {
     this.query.update((q) => ({ ...q, ...change, page: change.page ?? 1 }));
     this.load();
   }
@@ -330,8 +453,8 @@ export class DocumentListPage {
     const q = this.query();
     const request: Observable<{ items: Row[]; total: number }> =
       this.kind() === 'transfer'
-        ? this.api.call(listTransfers, q)
-        : this.api.call(listAdjustments, q);
+        ? this.api.call(listTransfers, q as ListTransfers$Params)
+        : this.api.call(listAdjustments, q as ListAdjustments$Params);
     this.loading.set(true);
     request.subscribe({
       next: (page) => {

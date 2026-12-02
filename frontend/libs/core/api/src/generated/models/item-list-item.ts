@@ -9,6 +9,11 @@ export interface ItemListItem {
   isActive: boolean;
 
   /**
+   * Each stock batch carries the manufacturer's batch number and expiry.
+   */
+  isBatchTracked: boolean;
+
+  /**
    * Tracked by serial number: one per unit in and out.
    */
   isSerialized: boolean;

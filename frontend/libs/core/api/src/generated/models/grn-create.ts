@@ -17,6 +17,11 @@ export interface GrnCreate {
   lrNo?: (string | null);
 
   /**
+   * Freight, packing, loading on this receipt, spread over the accepted lines by value into the batch cost (landed cost). Leave out on an order receipt to take the order's share of its other charges.
+   */
+  otherCharges?: (number | string | null);
+
+  /**
    * Leave out for a direct GRN.
    */
   purchaseOrderId?: (number | null);

@@ -36,6 +36,7 @@ from trishul_api.db.models import (
     BankAccount,
     Branch,
     Company,
+    CreditNote,
     Customer,
     CustomerAllocation,
     CustomerSite,
@@ -422,6 +423,16 @@ class SalesAccountService:
         invoice = self._visible_invoice(invoice_id)
         if invoice.status == "Cancelled":
             raise Conflict(f"Invoice {invoice.invoice_no} is already cancelled.")
+        credited = self._db.scalar(
+            select(CreditNote.credit_note_no)
+            .where(CreditNote.sales_invoice_id == invoice.id, CreditNote.status == "Posted")
+            .limit(1)
+        )
+        if credited is not None:
+            raise Conflict(
+                f"Invoice {invoice.invoice_no} has credit note {credited} against it; it can't be cancelled. "
+                "Credit the rest of it with another credit note instead."
+            )
         at = now()
         undone: list[int] = []
         for allocation in self._db.scalars(

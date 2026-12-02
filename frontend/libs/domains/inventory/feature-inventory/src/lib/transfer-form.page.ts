@@ -88,7 +88,7 @@ import { StockLine, batchLabel } from './stock-line';
   template: `
     <trishul-page-header
       title="New stock transfer"
-      subtitle="Oldest GRN batch first unless you pick one; the GRN date moves with the stock"
+      subtitle="Oldest GRN batch first unless you pick one; the GRN date moves with the stock. To another branch it is in transit until received there"
     />
     <form [formGroup]="form" (ngSubmit)="post()">
       <section class="card">
@@ -343,10 +343,13 @@ export class TransferFormPage {
     });
     const from = this.locations().find((l) => l.id === v.fromLocationId);
     const to = this.locations().find((l) => l.id === v.toLocationId);
+    const travels = !!from && !!to && from.branchId !== to.branchId;
     confirmAction(this.dialog, {
-      title: 'Post this transfer?',
-      message: `${lines.length} line(s) move from ${from ? this.label(from) : ''} to ${to ? this.label(to) : ''} now. The batches keep their GRN dates.`,
-      confirmText: 'Post transfer',
+      title: travels ? 'Dispatch this transfer?' : 'Post this transfer?',
+      message: travels
+        ? `${lines.length} line(s) leave ${from ? this.label(from) : ''} now and are in transit until ${to ? this.label(to) : ''} receives them. The batches keep their GRN dates.`
+        : `${lines.length} line(s) move from ${from ? this.label(from) : ''} to ${to ? this.label(to) : ''} now. The batches keep their GRN dates.`,
+      confirmText: travels ? 'Dispatch' : 'Post transfer',
     })
       .pipe(
         filter(Boolean),

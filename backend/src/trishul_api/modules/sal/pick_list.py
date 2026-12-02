@@ -10,7 +10,7 @@ from collections import defaultdict
 from decimal import Decimal
 
 from pydantic import Field
-from sqlalchemy import select
+from sqlalchemy import case, or_, select
 from sqlalchemy.orm import Session
 
 from trishul_api.auth import CurrentUser
@@ -74,8 +74,17 @@ def build_pick_list(db: Session, actor: CurrentUser, order_id: int, order_no: st
                 LotBalance.location_id == location.id,
                 LotBalance.qty_on_hand > 0,
                 not_blocked(),
+                # Expired batches are not sold (the ledger refuses them too).
+                or_(StockLot.expiry_date.is_(None), StockLot.expiry_date >= dt.date.today()),
             )
-            .order_by(StockLot.grn_date, StockLot.id, LotBalance.id)
+            # Earliest expiry first (batch-tracked items), then the oldest GRN date, as the ledger takes them.
+            .order_by(
+                case((StockLot.expiry_date.is_(None), 1), else_=0),
+                StockLot.expiry_date,
+                StockLot.grn_date,
+                StockLot.id,
+                LotBalance.id,
+            )
         ).all():
             stock[balance.item_id].append((balance, lot, bin_code))
 

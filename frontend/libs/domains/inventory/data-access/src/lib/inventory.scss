@@ -205,6 +205,39 @@ table.plain {
   }
 }
 
+// Status of a document that can wait for approval (stock adjustments).
+.status {
+  display: inline-block;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  font: var(--mat-sys-label-medium);
+  white-space: nowrap;
+  background: color-mix(in srgb, #15803d 14%, transparent);
+  color: #166534;
+
+  &.pending {
+    background: color-mix(in srgb, #d97706 16%, transparent);
+    color: #92400e;
+  }
+
+  &.rejected {
+    background: color-mix(in srgb, var(--mat-sys-error) 14%, transparent);
+    color: var(--mat-sys-error);
+  }
+}
+
+.approval-limit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 1rem;
+
+  mat-form-field {
+    width: 12rem;
+  }
+}
+
 // Document forms (GRN, transfer, adjustment, opening stock).
 .form-grid {
   display: grid;
@@ -250,6 +283,13 @@ table.plain {
 .line-note {
   grid-column: 2 / -2;
   margin: -0.75rem 0 0.5rem;
+}
+
+// Batch number and expiry of a batch-tracked item, under its line.
+.batch-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }
 
 .form-actions {

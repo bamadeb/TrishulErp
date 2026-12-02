@@ -24,7 +24,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import and_, false, func, or_, select
+from sqlalchemy import and_, case, false, func, or_, select
 from sqlalchemy.orm import Session
 
 from trishul_api.common.errors import ApiError
@@ -47,7 +47,9 @@ from trishul_api.modules.inv.reservations import Owner
 
 _QTY = Decimal("0.001")
 # Cancellations put stock back where it was taken from, even if that bin was blocked or filled since.
-_RETURNS_TO_ORIGIN = frozenset({"SALES_RETURN", "ISSUE_RETURN"})
+_RETURNS_TO_ORIGIN = frozenset({"SALES_RETURN", "ISSUE_RETURN", "TRANSFER_RETURN"})
+#: Expired batches never go to a customer or a job; they leave only by adjustment (scrap) or purchase return.
+_NO_EXPIRED = frozenset({"SALE", "ISSUE_SERVICE", "ISSUE_INTERNAL"})
 _VALUE = Decimal("0.01")
 
 
@@ -120,6 +122,9 @@ class StockLedger:
         remarks: str | None = None,
         serial_numbers: Sequence[str] | None = None,
         serial_field: str = "serialNumbers",
+        batch_no: str | None = None,
+        mfg_date: date | None = None,
+        expiry_date: date | None = None,
     ) -> StockLot:
         """A new batch whose age starts on grn_date, placed at the location (and rack).
 
@@ -142,6 +147,9 @@ class StockLedger:
             unit_cost=unit_cost,
             qty_received=quantity,
             remarks=remarks,
+            batch_no=batch_no,
+            mfg_date=mfg_date,
+            expiry_date=expiry_date,
             created_by_user_id=self._user_id,
         )
         self._db.add(lot)
@@ -261,6 +269,10 @@ class StockLedger:
         unbinned_only: bool,
         named: list[SerialBatch] | None,
     ) -> list[Taken]:
+        # Batch-tracked items go out earliest expiry first (no expiry last); others oldest GRN date first.
+        order = (
+            [case((StockLot.expiry_date.is_(None), 1), else_=0), StockLot.expiry_date] if item.is_batch_tracked else []
+        )
         statement = (
             select(LotBalance, StockLot)
             .join(StockLot, StockLot.id == LotBalance.stock_lot_id)
@@ -269,10 +281,21 @@ class StockLedger:
                 LotBalance.location_id == location_id,
                 LotBalance.qty_on_hand > 0,
             )
-            .order_by(StockLot.grn_date, StockLot.id, LotBalance.id)
+            .order_by(*order, StockLot.grn_date, StockLot.id, LotBalance.id)
             # Hold the rows until commit so two users can't take the same stock.
             .with_hint(LotBalance, "WITH (UPDLOCK, ROWLOCK)", "mssql")
         )
+        sells = movement in _NO_EXPIRED
+        if sells and lot_id is not None:
+            named_lot = self._db.get(StockLot, lot_id)
+            if named_lot is not None and named_lot.expiry_date is not None and named_lot.expiry_date < self._at.date():
+                raise ApiError(
+                    f"Batch {named_lot.batch_no or named_lot.lot_no} of {item.item_code} expired on "
+                    f"{named_lot.expiry_date:%d %b %Y}; it can't be sold or issued.",
+                    errors={"stockLotId": ["Expired."]},
+                )
+        if sells:
+            statement = statement.where(or_(StockLot.expiry_date.is_(None), StockLot.expiry_date >= self._at.date()))
         if bin_id is not None:
             statement = statement.where(LotBalance.bin_id == bin_id)
         elif unbinned_only:
@@ -294,6 +317,8 @@ class StockLedger:
             elif self._blocked_qty(item.id, location_id, lot_id) > 0:
                 where += " outside blocked bins"
             batch = " in that batch" if lot_id is not None else ""
+            if sells and self._expired_qty(item.id, location_id) > 0:
+                batch += " (expired batches left out)"
             raise ApiError(
                 f"Only {_qty(available)} of {item.item_code} in stock at {where}{batch}; {_qty(quantity)} needed.",
                 errors={"quantity": [f"Only {_qty(available)} available."]},
@@ -376,6 +401,19 @@ class StockLedger:
         rest = quantity - sign * len(serial_ids)
         if rest != 0:
             self._move(lot, location_id, bin_id, rest, movement, source)
+
+    def _expired_qty(self, item_id: int, location_id: int) -> Decimal:
+        statement = (
+            select(func.coalesce(func.sum(LotBalance.qty_on_hand), 0))
+            .join(StockLot, StockLot.id == LotBalance.stock_lot_id)
+            .where(
+                LotBalance.item_id == item_id,
+                LotBalance.location_id == location_id,
+                LotBalance.qty_on_hand > 0,
+                StockLot.expiry_date < self._at.date(),
+            )
+        )
+        return Decimal(self._db.scalar(statement) or 0)
 
     def _blocked_qty(self, item_id: int, location_id: int, lot_id: int | None) -> Decimal:
         statement = select(func.coalesce(func.sum(LotBalance.qty_on_hand), 0)).where(

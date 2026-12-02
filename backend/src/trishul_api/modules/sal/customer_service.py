@@ -22,6 +22,7 @@ from trishul_api.common.schemas import Page
 from trishul_api.db.models import (
     Branch,
     CreditLimitChange,
+    CreditNote,
     Customer,
     CustomerAllocation,
     CustomerSite,
@@ -46,6 +47,7 @@ from trishul_api.modules.inv.common import now, visible_location
 from trishul_api.modules.sal.common import (
     ZERO,
     balance_of,
+    credited_total,
     err,
     invoiced_total,
     received_total,
@@ -168,6 +170,7 @@ class CustomerAccountService:
         row = self._db.execute(self._select().where(Customer.id == customer_id)).mappings().one()
         invoiced = Decimal(self._db.scalar(select(invoiced_total(customer.id))) or 0)
         received = Decimal(self._db.scalar(select(received_total(customer.id))) or 0)
+        credited = Decimal(self._db.scalar(select(credited_total(customer.id))) or 0)
         items = self.open_items(customer_id)
         today = date.today()
         balance = Decimal(row["balance"])
@@ -186,6 +189,7 @@ class CustomerAccountService:
                 "opening_balance_date": customer.opening_balance_date,
                 "invoiced": invoiced,
                 "received": received,
+                "credited": credited,
                 "unallocated": sum((r.unallocated for r in items.receipts), ZERO),
                 "overdue": sum(
                     (i.outstanding for i in items.invoices if i.due_date is not None and i.due_date < today), ZERO
@@ -411,7 +415,7 @@ class CustomerAccountService:
             entries = [e for e in entries if e.date >= query.from_date]
         balance = opening
         for entry in entries:
-            if entry.memo_amount is None and entry.entry_type in ("Invoice", "Receipt"):
+            if entry.memo_amount is None and entry.entry_type in ("Invoice", "Receipt", "Credit note"):
                 balance += entry.debit - entry.credit
                 entry.balance = balance
         return CustomerStatement(
@@ -485,7 +489,19 @@ class CustomerAccountService:
                     credit=receipt.amount, balance=None, memo_amount=None,
                 )
             )  # fmt: skip
-        rank = {"Sales order": 0, "Delivery": 1, "Invoice": 2, "Receipt": 3}
+        for credit in self._db.scalars(
+            select(CreditNote).where(
+                CreditNote.customer_id == customer_id, CreditNote.status == "Posted", CreditNote.note_date <= to_date
+            )
+        ).all():
+            entries.append(
+                CustomerStatementEntry(
+                    date=credit.note_date, entry_type="Credit note", document_id=credit.id,
+                    document_no=credit.credit_note_no, reference=None, description=f"Credit note ({credit.note_type})",
+                    debit=ZERO, credit=credit.total, balance=None, memo_amount=None,
+                )
+            )  # fmt: skip
+        rank = {"Sales order": 0, "Delivery": 1, "Invoice": 2, "Receipt": 3, "Credit note": 4}
         entries.sort(key=lambda e: (e.date, rank[e.entry_type], e.document_no))
         return entries
 

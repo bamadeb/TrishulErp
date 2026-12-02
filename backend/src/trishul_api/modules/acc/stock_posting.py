@@ -11,6 +11,7 @@ The stock ledger (inv.stock_move) already writes every movement with its value a
     call
   Internal issue /    Dr Stock adjustment            Cr Stock
     samples
+  Sales return        Dr Stock                       Cr Cost of goods sold     (customer credit note)
 
 The stock and COGS ledgers come from the item's category when it has its own, else the company default; lines
 carry the branch of the location and the item's brand. A cancelled document's stock journal is reversed
@@ -56,6 +57,7 @@ RULES: dict[str, _Rule] = {
     "ADJUST_OUT": _Rule("STOCK_ADJUSTMENT", None, "Stock adjustment"),
     "ISSUE_SERVICE": _Rule("COGS", "cogs", "Parts issued to service calls"),
     "ISSUE_INTERNAL": _Rule("STOCK_ADJUSTMENT", None, "Internal issue"),
+    "SALES_RETURN": _Rule("COGS", "cogs", "Sales return"),
 }
 
 JOURNAL_TYPE: JournalJournalType = "Stock"

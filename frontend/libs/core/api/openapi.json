@@ -54496,7 +54496,9 @@
                     "Issued",
                     "Sold",
                     "Returned",
-                    "Scrapped"
+                    "Scrapped",
+                    "In transit",
+                    "Missing"
                   ],
                   "type": "string"
                 },
@@ -54807,6 +54809,26 @@
               "title": "Binid"
             },
             "description": "Rack."
+          },
+          {
+            "name": "expiringWithinDays",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 3650,
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Expiry report: batches with an expiry date up to this many days from today (expired ones too).",
+              "title": "Expiringwithindays"
+            },
+            "description": "Expiry report: batches with an expiry date up to this many days from today (expired ones too)."
           }
         ],
         "responses": {
@@ -55308,6 +55330,63 @@
               ],
               "title": "Todate"
             }
+          },
+          {
+            "name": "movementCode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 30
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One movement type (GET /inv/movement-types).",
+              "title": "Movementcode"
+            },
+            "description": "One movement type (GET /inv/movement-types)."
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "In",
+                    "Out"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Direction"
+            }
+          },
+          {
+            "name": "categoryId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Items of this category and its subcategories.",
+              "title": "Categoryid"
+            },
+            "description": "Items of this category and its subcategories."
           }
         ],
         "responses": {
@@ -55787,6 +55866,29 @@
               ],
               "title": "Todate"
             }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "Dispatched",
+                    "Received",
+                    "Cancelled"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Dispatched = in transit to another branch, not yet received.",
+              "title": "Status"
+            },
+            "description": "Dispatched = in transit to another branch, not yet received."
           }
         ],
         "responses": {
@@ -55846,7 +55948,7 @@
         "tags": [
           "stock"
         ],
-        "summary": "Transfer stock between branches, warehouses or racks; GRN dates are kept",
+        "summary": "Transfer stock (GRN dates are kept): within a branch it moves at once; to another branch it is dispatched and in transit until received there",
         "operationId": "create_transfer",
         "security": [
           {
@@ -56242,6 +56344,27 @@
               ],
               "title": "Todate"
             }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "Pending approval",
+                    "Posted",
+                    "Rejected"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
           }
         ],
         "responses": {
@@ -56301,7 +56424,7 @@
         "tags": [
           "stock"
         ],
-        "summary": "Increase or decrease stock with a reason (posted by the signed-in user)",
+        "summary": "Increase or decrease stock with a reason; waits for approval unless the user may approve or it is within the approval limit",
         "operationId": "create_adjustment",
         "security": [
           {
@@ -66708,6 +66831,1870 @@
         ],
         "x-access": "Any signed-in user"
       }
+    },
+    "/inv/reports/stock-summary": {
+      "get": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "Stock summary for a period (opening, in, out, transfers, closing) or, without fromDate, the stock valuation as on toDate; at each batch's actual cost",
+        "operationId": "get_stock_summary",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 20,
+              "title": "Pagesize"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Field name; prefix with '-' for descending.",
+              "title": "Sort"
+            },
+            "description": "Field name; prefix with '-' for descending."
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Item code or description.",
+              "title": "Search"
+            },
+            "description": "Item code or description."
+          },
+          {
+            "name": "fromDate",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Leave out for a valuation as on to_date.",
+              "title": "Fromdate"
+            },
+            "description": "Leave out for a valuation as on to_date."
+          },
+          {
+            "name": "toDate",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default today.",
+              "title": "Todate"
+            },
+            "description": "Default today."
+          },
+          {
+            "name": "groupBy",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "item",
+                "location"
+              ],
+              "type": "string",
+              "description": "item: all locations together; location: item per location.",
+              "default": "item",
+              "title": "Groupby"
+            },
+            "description": "item: all locations together; location: item per location."
+          },
+          {
+            "name": "branchId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Branchid"
+            }
+          },
+          {
+            "name": "locationId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Locationid"
+            }
+          },
+          {
+            "name": "categoryId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Items of this category and its subcategories.",
+              "title": "Categoryid"
+            },
+            "description": "Items of this category and its subcategories."
+          },
+          {
+            "name": "withActivityOnly",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Leave out rows with no movement in the period.",
+              "default": false,
+              "title": "Withactivityonly"
+            },
+            "description": "Leave out rows with no movement in the period."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockSummaryReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/inv/reports/item-sales": {
+      "get": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "Item sales for a period by item or customer: quantity, sales, cost and margin, net of credit notes",
+        "operationId": "get_item_sales_report",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 20,
+              "title": "Pagesize"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Field name; prefix with '-' for descending.",
+              "title": "Sort"
+            },
+            "description": "Field name; prefix with '-' for descending."
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Item code or description, or the party's name.",
+              "title": "Search"
+            },
+            "description": "Item code or description, or the party's name."
+          },
+          {
+            "name": "fromDate",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the first of this month.",
+              "title": "Fromdate"
+            },
+            "description": "Default: the first of this month."
+          },
+          {
+            "name": "toDate",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default today.",
+              "title": "Todate"
+            },
+            "description": "Default today."
+          },
+          {
+            "name": "branchId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Branchid"
+            }
+          },
+          {
+            "name": "categoryId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Items of this category and its subcategories.",
+              "title": "Categoryid"
+            },
+            "description": "Items of this category and its subcategories."
+          },
+          {
+            "name": "groupBy",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "item",
+                "customer"
+              ],
+              "type": "string",
+              "default": "item",
+              "title": "Groupby"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemSalesReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/inv/reports/purchases": {
+      "get": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "Goods received (GRN valuation) for a period by item, supplier or GRN, at price and at landed cost",
+        "operationId": "get_purchases_report",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 20,
+              "title": "Pagesize"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Field name; prefix with '-' for descending.",
+              "title": "Sort"
+            },
+            "description": "Field name; prefix with '-' for descending."
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Item code or description, or the party's name.",
+              "title": "Search"
+            },
+            "description": "Item code or description, or the party's name."
+          },
+          {
+            "name": "fromDate",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the first of this month.",
+              "title": "Fromdate"
+            },
+            "description": "Default: the first of this month."
+          },
+          {
+            "name": "toDate",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default today.",
+              "title": "Todate"
+            },
+            "description": "Default today."
+          },
+          {
+            "name": "branchId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Branchid"
+            }
+          },
+          {
+            "name": "categoryId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Items of this category and its subcategories.",
+              "title": "Categoryid"
+            },
+            "description": "Items of this category and its subcategories."
+          },
+          {
+            "name": "groupBy",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "item",
+                "supplier",
+                "grn"
+              ],
+              "type": "string",
+              "default": "item",
+              "title": "Groupby"
+            }
+          },
+          {
+            "name": "supplierId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Supplierid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchasesReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/inv/movement-types": {
+      "get": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "Kinds of stock movement, for the movement register filter",
+        "operationId": "list_movement_types",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MovementTypeOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Movement Types"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/inv/transfers/{transferId}/receive": {
+      "post": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "Record what arrived of a transfer in transit (every line); less than sent is a shortage",
+        "operationId": "receive_transfer",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "transferId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Transferid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferReceive"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stock changed while the document was being saved; try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/inv/transfers/{transferId}/cancel": {
+      "post": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "Call back a transfer in transit: the same batches go back where they were taken from",
+        "operationId": "cancel_transfer",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "transferId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Transferid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferCancel"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stock changed while the document was being saved; try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/inv/adjustment-settings": {
+      "get": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "The approval limit: adjustments worth no more than this post without approval",
+        "operationId": "get_adjustment_settings",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdjustmentSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "Change the approval limit (0 = every adjustment by a user who can't approve waits)",
+        "operationId": "update_adjustment_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdjustmentSettingsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdjustmentSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another user changed the record since it was loaded; reload and retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "The If-Match header with the record's rowVersion is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/inv/adjustments/{adjustmentId}/approve": {
+      "post": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "Approve a waiting adjustment: the stock moves now (checked again)",
+        "operationId": "approve_adjustment",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "adjustmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Adjustmentid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdjustmentDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdjustmentDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stock changed while the document was being saved; try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/inv/adjustments/{adjustmentId}/reject": {
+      "post": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "Reject a waiting adjustment (a reason is required); no stock moves",
+        "operationId": "reject_adjustment",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "adjustmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Adjustmentid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdjustmentDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdjustmentDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stock changed while the document was being saved; try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sal/credit-notes": {
+      "get": {
+        "tags": [
+          "sales"
+        ],
+        "summary": "Customer credit notes: sales returns, price adjustments, discounts",
+        "operationId": "list_customer_credit_notes",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 20,
+              "title": "Pagesize"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Field name; prefix with '-' for descending.",
+              "title": "Sort"
+            },
+            "description": "Field name; prefix with '-' for descending."
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          },
+          {
+            "name": "customerId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Customerid"
+            }
+          },
+          {
+            "name": "branchId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Branchid"
+            }
+          },
+          {
+            "name": "fromDate",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fromdate"
+            }
+          },
+          {
+            "name": "toDate",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Todate"
+            }
+          },
+          {
+            "name": "salesInvoiceId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Salesinvoiceid"
+            }
+          },
+          {
+            "name": "noteType",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "Sales return",
+                    "Price adjustment",
+                    "Discount"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Notetype"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_CustomerCreditNoteListItem_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "sales"
+        ],
+        "summary": "Credit a customer against an invoice: a sales return puts the goods back into stock in their batches",
+        "operationId": "create_customer_credit_note",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerCreditNoteCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerCreditNoteDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Over the credit limit, a duplicate number, or stock changed while saving.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sal/credit-notes/{creditNoteId}": {
+      "get": {
+        "tags": [
+          "sales"
+        ],
+        "summary": "One credit note with its lines and returned serial numbers",
+        "operationId": "get_customer_credit_note",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "creditNoteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Creditnoteid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerCreditNoteDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sal/invoices/{invoiceId}/returnable": {
+      "get": {
+        "tags": [
+          "sales"
+        ],
+        "summary": "What of an invoice can still be returned or credited, line by line (for the credit note form)",
+        "operationId": "get_returnable",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "invoiceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Invoiceid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReturnableInvoice"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The document's status doesn't allow this (or the credit limit is exceeded).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -67106,6 +69093,18 @@
             "type": "string",
             "title": "Status"
           },
+          "requestedBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requestedby",
+            "description": "Who made the adjustment."
+          },
           "postedBy": {
             "anyOf": [
               {
@@ -67144,6 +69143,52 @@
             "type": "string",
             "title": "Valuechange"
           },
+          "estimatedValue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimatedvalue",
+            "description": "While waiting for approval: what the lines are expected to be worth (removals as minus)."
+          },
+          "decidedBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decidedby"
+          },
+          "decidedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decidedat"
+          },
+          "decisionRemarks": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decisionremarks"
+          },
           "lines": {
             "items": {
               "$ref": "#/components/schemas/AdjustmentLineOut"
@@ -67172,10 +69217,15 @@
           "qtyIn",
           "qtyOut",
           "status",
+          "requestedBy",
           "postedBy",
           "postedAt",
           "remarks",
           "valueChange",
+          "estimatedValue",
+          "decidedBy",
+          "decidedAt",
+          "decisionRemarks",
           "lines",
           "batches"
         ],
@@ -67282,6 +69332,32 @@
             ],
             "title": "Serialids",
             "description": "Serialized items: the units removed (a decrease); empty = the oldest in stock."
+          },
+          "batchNo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batchno",
+            "description": "A new batch of a batch-tracked item: the manufacturer's batch number."
+          },
+          "expiryDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expirydate",
+            "description": "A new batch: its expiry date."
           }
         },
         "additionalProperties": false,
@@ -67413,6 +69489,18 @@
             "type": "string",
             "title": "Status"
           },
+          "requestedBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requestedby",
+            "description": "Who made the adjustment."
+          },
           "postedBy": {
             "anyOf": [
               {
@@ -67450,6 +69538,7 @@
           "qtyIn",
           "qtyOut",
           "status",
+          "requestedBy",
           "postedBy",
           "postedAt"
         ],
@@ -81108,6 +83197,11 @@
             "type": "string",
             "title": "Received"
           },
+          "credited": {
+            "type": "string",
+            "title": "Credited",
+            "description": "Posted credit notes (returns, price adjustments, discounts)."
+          },
           "unallocated": {
             "type": "string",
             "title": "Unallocated",
@@ -81160,6 +83254,7 @@
           "openingBalanceDate",
           "invoiced",
           "received",
+          "credited",
           "unallocated",
           "overdue",
           "availableCredit",
@@ -82441,7 +84536,8 @@
               "Sales order",
               "Delivery",
               "Invoice",
-              "Receipt"
+              "Receipt",
+              "Credit note"
             ],
             "title": "Entrytype"
           },
@@ -91025,6 +93121,22 @@
             ],
             "title": "Remarks"
           },
+          "otherCharges": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Othercharges",
+            "description": "Freight, packing, loading on this receipt, spread over the accepted lines by value into the batch cost (landed cost). Leave out on an order receipt to take the order's share of its other charges."
+          },
           "lines": {
             "items": {
               "$ref": "#/components/schemas/GrnLineIn"
@@ -91194,6 +93306,11 @@
             ],
             "title": "Createdby"
           },
+          "otherCharges": {
+            "type": "string",
+            "title": "Othercharges",
+            "description": "Spread over the lines into the batch cost."
+          },
           "lines": {
             "items": {
               "$ref": "#/components/schemas/GrnLineOut"
@@ -91226,6 +93343,7 @@
           "lrNo",
           "remarks",
           "createdBy",
+          "otherCharges",
           "lines"
         ],
         "title": "GrnDetail"
@@ -91338,6 +93456,44 @@
             ],
             "title": "Serialnumbers",
             "description": "Serialized items: one serial number per stock unit accepted."
+          },
+          "batchNo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batchno",
+            "description": "Manufacturer's batch / lot number; required for batch-tracked items."
+          },
+          "mfgDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mfgdate"
+          },
+          "expiryDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expirydate",
+            "description": "Batch-tracked items: stock goes out earliest expiry first."
           }
         },
         "additionalProperties": false,
@@ -91412,7 +93568,19 @@
           "unitCost": {
             "type": "string",
             "title": "Unitcost",
-            "description": "Per stock unit."
+            "description": "Per stock unit, as billed by the supplier."
+          },
+          "landedUnitCost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Landedunitcost",
+            "description": "Per stock unit with its share of the other charges."
           },
           "value": {
             "type": "string",
@@ -91473,6 +93641,29 @@
             ],
             "title": "Lotno"
           },
+          "batchNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batchno"
+          },
+          "expiryDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expirydate"
+          },
           "qtyRemaining": {
             "type": "string",
             "title": "Qtyremaining",
@@ -91493,12 +93684,15 @@
           "qtyRejected",
           "qtyInvoiced",
           "unitCost",
+          "landedUnitCost",
           "value",
           "binCode",
           "rejectionReason",
           "purchaseOrderLineId",
           "stockLotId",
           "lotNo",
+          "batchNo",
+          "expiryDate",
           "qtyRemaining"
         ],
         "title": "GrnLineOut"
@@ -95264,6 +97458,11 @@
             "title": "Isserialized",
             "description": "Tracked by serial number: one per unit in and out."
           },
+          "isBatchTracked": {
+            "type": "boolean",
+            "title": "Isbatchtracked",
+            "description": "Each stock batch carries the manufacturer's batch number and expiry."
+          },
           "qtyOnHand": {
             "type": "string",
             "title": "Qtyonhand",
@@ -95317,10 +97516,6 @@
               }
             ],
             "title": "Hsncode"
-          },
-          "isBatchTracked": {
-            "type": "boolean",
-            "title": "Isbatchtracked"
           },
           "lastPurchaseCost": {
             "anyOf": [
@@ -95382,13 +97577,13 @@
           "mrp",
           "reorderLevel",
           "isSerialized",
+          "isBatchTracked",
           "qtyOnHand",
           "stockValue",
           "isActive",
           "longDescription",
           "hsnSacId",
           "hsnCode",
-          "isBatchTracked",
           "lastPurchaseCost",
           "reorderQty",
           "leadTimeDays",
@@ -95947,6 +98142,11 @@
             "title": "Isserialized",
             "description": "Tracked by serial number: one per unit in and out."
           },
+          "isBatchTracked": {
+            "type": "boolean",
+            "title": "Isbatchtracked",
+            "description": "Each stock batch carries the manufacturer's batch number and expiry."
+          },
           "qtyOnHand": {
             "type": "string",
             "title": "Qtyonhand",
@@ -95986,6 +98186,7 @@
           "mrp",
           "reorderLevel",
           "isSerialized",
+          "isBatchTracked",
           "qtyOnHand",
           "stockValue",
           "isActive"
@@ -99755,6 +101956,29 @@
             ],
             "title": "Remarks"
           },
+          "batchNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batchno"
+          },
+          "expiryDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expirydate"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time",
@@ -99782,6 +102006,8 @@
           "qtyOnHand",
           "valueOnHand",
           "remarks",
+          "batchNo",
+          "expiryDate",
           "createdAt"
         ],
         "title": "LotListItem",
@@ -103970,6 +106196,43 @@
             ],
             "title": "Serialnumbers",
             "description": "Serialized items: one serial number per unit received."
+          },
+          "batchNo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batchno",
+            "description": "Required for batch-tracked items."
+          },
+          "mfgDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mfgdate"
+          },
+          "expiryDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expirydate"
           }
         },
         "additionalProperties": false,
@@ -120829,7 +123092,9 @@
               "Issued",
               "Sold",
               "Returned",
-              "Scrapped"
+              "Scrapped",
+              "In transit",
+              "Missing"
             ],
             "title": "Status"
           },
@@ -121037,7 +123302,9 @@
               "Issued",
               "Sold",
               "Returned",
-              "Scrapped"
+              "Scrapped",
+              "In transit",
+              "Missing"
             ],
             "title": "Status"
           },
@@ -125927,6 +128194,30 @@
           "value": {
             "type": "string",
             "title": "Value"
+          },
+          "batchNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batchno",
+            "description": "Manufacturer's batch (batch-tracked items)."
+          },
+          "expiryDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expirydate"
           }
         },
         "type": "object",
@@ -125955,7 +128246,9 @@
           "binCode",
           "qtyOnHand",
           "unitCost",
-          "value"
+          "value",
+          "batchNo",
+          "expiryDate"
         ],
         "title": "StockRow",
         "description": "Quantity of one GRN batch at one place. Age counts from the original GRN date."
@@ -129907,7 +132200,8 @@
           },
           "status": {
             "type": "string",
-            "title": "Status"
+            "title": "Status",
+            "description": "Dispatched (in transit to another branch), Received or Cancelled."
           },
           "createdAt": {
             "type": "string",
@@ -129958,6 +132252,96 @@
             ],
             "title": "Createdby"
           },
+          "dispatchedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dispatchedat"
+          },
+          "receivedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receivedat"
+          },
+          "receivedBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receivedby"
+          },
+          "receiptRemarks": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receiptremarks"
+          },
+          "cancelledAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelledat"
+          },
+          "cancelledBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelledby"
+          },
+          "cancelReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelreason"
+          },
+          "canReceive": {
+            "type": "boolean",
+            "title": "Canreceive",
+            "description": "In transit, and the user may receive at the destination."
+          },
+          "canCancel": {
+            "type": "boolean",
+            "title": "Cancancel",
+            "description": "In transit, and the user may manage transfers at the source."
+          },
           "totalValue": {
             "type": "string",
             "title": "Totalvalue"
@@ -129998,6 +132382,15 @@
           "vehicleNo",
           "transporterName",
           "createdBy",
+          "dispatchedAt",
+          "receivedAt",
+          "receivedBy",
+          "receiptRemarks",
+          "cancelledAt",
+          "cancelledBy",
+          "cancelReason",
+          "canReceive",
+          "canCancel",
           "totalValue",
           "lines",
           "batches"
@@ -130107,7 +132500,20 @@
           },
           "quantity": {
             "type": "string",
-            "title": "Quantity"
+            "title": "Quantity",
+            "description": "Sent."
+          },
+          "qtyReceived": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qtyreceived",
+            "description": "Empty while in transit; less than sent = a shortage."
           },
           "fromBinCode": {
             "anyOf": [
@@ -130119,6 +132525,17 @@
               }
             ],
             "title": "Frombincode"
+          },
+          "toBinId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tobinid"
           },
           "toBinCode": {
             "anyOf": [
@@ -130152,6 +132569,30 @@
               }
             ],
             "title": "Hsncode"
+          },
+          "isSerialized": {
+            "type": "boolean",
+            "title": "Isserialized"
+          },
+          "receiptRemarks": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receiptremarks"
+          },
+          "serials": {
+            "items": {
+              "$ref": "#/components/schemas/TransferSerial"
+            },
+            "type": "array",
+            "title": "Serials",
+            "description": "Serial numbers sent on this line.",
+            "default": []
           }
         },
         "type": "object",
@@ -130162,10 +132603,15 @@
           "itemDescription",
           "uomCode",
           "quantity",
+          "qtyReceived",
           "fromBinCode",
+          "toBinId",
           "toBinCode",
           "value",
-          "hsnCode"
+          "hsnCode",
+          "isSerialized",
+          "receiptRemarks",
+          "serials"
         ],
         "title": "TransferLineOut"
       },
@@ -130230,7 +132676,8 @@
           },
           "status": {
             "type": "string",
-            "title": "Status"
+            "title": "Status",
+            "description": "Dispatched (in transit to another branch), Received or Cancelled."
           },
           "createdAt": {
             "type": "string",
@@ -133091,6 +135538,1587 @@
           "backdateRequiresAuthorization"
         ],
         "title": "MineBalance"
+      },
+      "AdjustmentDecision": {
+        "properties": {
+          "remarks": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks",
+            "description": "Required to reject."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AdjustmentDecision"
+      },
+      "AdjustmentSettings": {
+        "properties": {
+          "approvalLimit": {
+            "type": "string",
+            "title": "Approvallimit",
+            "description": "Rupees: an adjustment worth no more than this posts without approval; 0 = all wait."
+          }
+        },
+        "type": "object",
+        "required": [
+          "approvalLimit"
+        ],
+        "title": "AdjustmentSettings"
+      },
+      "AdjustmentSettingsUpdate": {
+        "properties": {
+          "approvalLimit": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Approvallimit",
+            "description": "Rupees: an adjustment worth no more than this posts without approval; 0 = all wait."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "approvalLimit"
+        ],
+        "title": "AdjustmentSettingsUpdate"
+      },
+      "CustomerCreditNoteCreate": {
+        "properties": {
+          "salesInvoiceId": {
+            "type": "integer",
+            "title": "Salesinvoiceid",
+            "description": "The invoice credited (GST: a credit note refers to its invoice)."
+          },
+          "noteType": {
+            "type": "string",
+            "enum": [
+              "Sales return",
+              "Price adjustment",
+              "Discount"
+            ],
+            "title": "Notetype"
+          },
+          "noteDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notedate",
+            "description": "Default today."
+          },
+          "reasonId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasonid",
+            "description": "From the return reasons list."
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerCreditNoteLineIn"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Lines"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "salesInvoiceId",
+          "noteType",
+          "lines"
+        ],
+        "title": "CustomerCreditNoteCreate"
+      },
+      "CustomerCreditNoteDetail": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "creditNoteNo": {
+            "type": "string",
+            "title": "Creditnoteno"
+          },
+          "noteDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Notedate"
+          },
+          "noteType": {
+            "type": "string",
+            "title": "Notetype"
+          },
+          "customerId": {
+            "type": "integer",
+            "title": "Customerid"
+          },
+          "customerName": {
+            "type": "string",
+            "title": "Customername"
+          },
+          "salesInvoiceId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salesinvoiceid"
+          },
+          "invoiceNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoiceno"
+          },
+          "branchName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branchname"
+          },
+          "taxableValue": {
+            "type": "string",
+            "title": "Taxablevalue"
+          },
+          "taxAmount": {
+            "type": "string",
+            "title": "Taxamount"
+          },
+          "total": {
+            "type": "string",
+            "title": "Total"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          },
+          "createdBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Createdby"
+          },
+          "adjusted": {
+            "type": "string",
+            "title": "Adjusted",
+            "description": "Set against the invoice."
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerCreditNoteLineOut"
+            },
+            "type": "array",
+            "title": "Lines"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "creditNoteNo",
+          "noteDate",
+          "noteType",
+          "customerId",
+          "customerName",
+          "salesInvoiceId",
+          "invoiceNo",
+          "branchName",
+          "taxableValue",
+          "taxAmount",
+          "total",
+          "status",
+          "createdAt",
+          "reason",
+          "remarks",
+          "createdBy",
+          "adjusted",
+          "lines"
+        ],
+        "title": "CustomerCreditNoteDetail"
+      },
+      "CustomerCreditNoteLineIn": {
+        "properties": {
+          "salesInvoiceLineId": {
+            "type": "integer",
+            "title": "Salesinvoicelineid"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "unitPrice": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unitprice",
+            "description": "Credit per unit before GST. Default: the invoice's price after discount (a return); required for a price adjustment or discount."
+          },
+          "locationId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locationid",
+            "description": "Sales return: where the goods go back into stock."
+          },
+          "binId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Binid",
+            "description": "Sales return: rack they are put into."
+          },
+          "serialIds": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array",
+                "maxItems": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serialids",
+            "description": "Sales return of a serialized item: the units coming back."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "salesInvoiceLineId",
+          "quantity"
+        ],
+        "title": "CustomerCreditNoteLineIn"
+      },
+      "CustomerCreditNoteLineOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "salesInvoiceLineId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salesinvoicelineid"
+          },
+          "itemId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Itemid"
+          },
+          "itemCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Itemcode"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "quantity": {
+            "type": "string",
+            "title": "Quantity"
+          },
+          "unitPrice": {
+            "type": "string",
+            "title": "Unitprice"
+          },
+          "gstPct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gstpct"
+          },
+          "taxAmount": {
+            "type": "string",
+            "title": "Taxamount"
+          },
+          "lineTotal": {
+            "type": "string",
+            "title": "Linetotal"
+          },
+          "locationName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locationname",
+            "description": "Sales return: where the goods went back into stock."
+          },
+          "binCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bincode"
+          },
+          "serials": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Serials",
+            "description": "Serial numbers that came back."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "salesInvoiceLineId",
+          "itemId",
+          "itemCode",
+          "description",
+          "quantity",
+          "unitPrice",
+          "gstPct",
+          "taxAmount",
+          "lineTotal",
+          "locationName",
+          "binCode",
+          "serials"
+        ],
+        "title": "CustomerCreditNoteLineOut"
+      },
+      "CustomerCreditNoteListItem": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "creditNoteNo": {
+            "type": "string",
+            "title": "Creditnoteno"
+          },
+          "noteDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Notedate"
+          },
+          "noteType": {
+            "type": "string",
+            "title": "Notetype"
+          },
+          "customerId": {
+            "type": "integer",
+            "title": "Customerid"
+          },
+          "customerName": {
+            "type": "string",
+            "title": "Customername"
+          },
+          "salesInvoiceId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salesinvoiceid"
+          },
+          "invoiceNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoiceno"
+          },
+          "branchName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branchname"
+          },
+          "taxableValue": {
+            "type": "string",
+            "title": "Taxablevalue"
+          },
+          "taxAmount": {
+            "type": "string",
+            "title": "Taxamount"
+          },
+          "total": {
+            "type": "string",
+            "title": "Total"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "creditNoteNo",
+          "noteDate",
+          "noteType",
+          "customerId",
+          "customerName",
+          "salesInvoiceId",
+          "invoiceNo",
+          "branchName",
+          "taxableValue",
+          "taxAmount",
+          "total",
+          "status",
+          "createdAt"
+        ],
+        "title": "CustomerCreditNoteListItem"
+      },
+      "ItemSalesAmounts": {
+        "properties": {
+          "qtySold": {
+            "type": "string",
+            "title": "Qtysold"
+          },
+          "qtyReturned": {
+            "type": "string",
+            "title": "Qtyreturned",
+            "description": "On sales-return credit notes in the period."
+          },
+          "netQty": {
+            "type": "string",
+            "title": "Netqty"
+          },
+          "salesValue": {
+            "type": "string",
+            "title": "Salesvalue",
+            "description": "Invoiced, before GST, after discount."
+          },
+          "creditedValue": {
+            "type": "string",
+            "title": "Creditedvalue",
+            "description": "Credit notes in the period (returns, price adjustments, discounts)."
+          },
+          "netSales": {
+            "type": "string",
+            "title": "Netsales"
+          },
+          "cost": {
+            "type": "string",
+            "title": "Cost",
+            "description": "Of the goods sold less returned, at the batches' cost."
+          },
+          "margin": {
+            "type": "string",
+            "title": "Margin"
+          },
+          "marginPct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Marginpct",
+            "description": "Margin over net sales; empty without sales."
+          }
+        },
+        "type": "object",
+        "required": [
+          "qtySold",
+          "qtyReturned",
+          "netQty",
+          "salesValue",
+          "creditedValue",
+          "netSales",
+          "cost",
+          "margin",
+          "marginPct"
+        ],
+        "title": "ItemSalesAmounts"
+      },
+      "ItemSalesReport": {
+        "properties": {
+          "fromDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Fromdate"
+          },
+          "toDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Todate"
+          },
+          "groupBy": {
+            "type": "string",
+            "title": "Groupby"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ItemSalesRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "pageSize": {
+            "type": "integer",
+            "title": "Pagesize"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/ItemSalesAmounts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fromDate",
+          "toDate",
+          "groupBy",
+          "rows",
+          "total",
+          "page",
+          "pageSize",
+          "totals"
+        ],
+        "title": "ItemSalesReport"
+      },
+      "ItemSalesRow": {
+        "properties": {
+          "qtySold": {
+            "type": "string",
+            "title": "Qtysold"
+          },
+          "qtyReturned": {
+            "type": "string",
+            "title": "Qtyreturned",
+            "description": "On sales-return credit notes in the period."
+          },
+          "netQty": {
+            "type": "string",
+            "title": "Netqty"
+          },
+          "salesValue": {
+            "type": "string",
+            "title": "Salesvalue",
+            "description": "Invoiced, before GST, after discount."
+          },
+          "creditedValue": {
+            "type": "string",
+            "title": "Creditedvalue",
+            "description": "Credit notes in the period (returns, price adjustments, discounts)."
+          },
+          "netSales": {
+            "type": "string",
+            "title": "Netsales"
+          },
+          "cost": {
+            "type": "string",
+            "title": "Cost",
+            "description": "Of the goods sold less returned, at the batches' cost."
+          },
+          "margin": {
+            "type": "string",
+            "title": "Margin"
+          },
+          "marginPct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Marginpct",
+            "description": "Margin over net sales; empty without sales."
+          },
+          "key": {
+            "type": "integer",
+            "title": "Key"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "uomCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uomcode",
+            "description": "Grouped by item."
+          }
+        },
+        "type": "object",
+        "required": [
+          "qtySold",
+          "qtyReturned",
+          "netQty",
+          "salesValue",
+          "creditedValue",
+          "netSales",
+          "cost",
+          "margin",
+          "marginPct",
+          "key",
+          "code",
+          "name",
+          "uomCode"
+        ],
+        "title": "ItemSalesRow"
+      },
+      "MovementTypeOut": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "direction": {
+            "type": "string",
+            "title": "Direction"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "direction"
+        ],
+        "title": "MovementTypeOut"
+      },
+      "Page_CustomerCreditNoteListItem_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerCreditNoteListItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "pageSize": {
+            "type": "integer",
+            "title": "Pagesize"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ],
+        "title": "Page[CustomerCreditNoteListItem]"
+      },
+      "PurchasesAmounts": {
+        "properties": {
+          "qtyAccepted": {
+            "type": "string",
+            "title": "Qtyaccepted"
+          },
+          "qtyRejected": {
+            "type": "string",
+            "title": "Qtyrejected"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value",
+            "description": "Accepted, at the supplier's price."
+          },
+          "landedValue": {
+            "type": "string",
+            "title": "Landedvalue",
+            "description": "Accepted, at the batch cost (with freight and other charges)."
+          },
+          "charges": {
+            "type": "string",
+            "title": "Charges",
+            "description": "Landed value less value: the freight and other charges."
+          }
+        },
+        "type": "object",
+        "required": [
+          "qtyAccepted",
+          "qtyRejected",
+          "value",
+          "landedValue",
+          "charges"
+        ],
+        "title": "PurchasesAmounts"
+      },
+      "PurchasesReport": {
+        "properties": {
+          "fromDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Fromdate"
+          },
+          "toDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Todate"
+          },
+          "groupBy": {
+            "type": "string",
+            "title": "Groupby"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/PurchasesRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "pageSize": {
+            "type": "integer",
+            "title": "Pagesize"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/PurchasesAmounts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fromDate",
+          "toDate",
+          "groupBy",
+          "rows",
+          "total",
+          "page",
+          "pageSize",
+          "totals"
+        ],
+        "title": "PurchasesReport"
+      },
+      "PurchasesRow": {
+        "properties": {
+          "qtyAccepted": {
+            "type": "string",
+            "title": "Qtyaccepted"
+          },
+          "qtyRejected": {
+            "type": "string",
+            "title": "Qtyrejected"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value",
+            "description": "Accepted, at the supplier's price."
+          },
+          "landedValue": {
+            "type": "string",
+            "title": "Landedvalue",
+            "description": "Accepted, at the batch cost (with freight and other charges)."
+          },
+          "charges": {
+            "type": "string",
+            "title": "Charges",
+            "description": "Landed value less value: the freight and other charges."
+          },
+          "key": {
+            "type": "integer",
+            "title": "Key"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date",
+            "description": "Grouped by GRN: its date."
+          },
+          "context": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context",
+            "description": "Grouped by GRN: the supplier; by item: its unit."
+          },
+          "lines": {
+            "type": "integer",
+            "title": "Lines"
+          }
+        },
+        "type": "object",
+        "required": [
+          "qtyAccepted",
+          "qtyRejected",
+          "value",
+          "landedValue",
+          "charges",
+          "key",
+          "code",
+          "name",
+          "date",
+          "context",
+          "lines"
+        ],
+        "title": "PurchasesRow"
+      },
+      "ReturnableInvoice": {
+        "properties": {
+          "salesInvoiceId": {
+            "type": "integer",
+            "title": "Salesinvoiceid"
+          },
+          "invoiceNo": {
+            "type": "string",
+            "title": "Invoiceno"
+          },
+          "invoiceDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Invoicedate"
+          },
+          "customerId": {
+            "type": "integer",
+            "title": "Customerid"
+          },
+          "customerName": {
+            "type": "string",
+            "title": "Customername"
+          },
+          "branchId": {
+            "type": "integer",
+            "title": "Branchid"
+          },
+          "locationId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locationid",
+            "description": "Where the invoice took stock from (a direct invoice)."
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ReturnableLine"
+            },
+            "type": "array",
+            "title": "Lines"
+          }
+        },
+        "type": "object",
+        "required": [
+          "salesInvoiceId",
+          "invoiceNo",
+          "invoiceDate",
+          "customerId",
+          "customerName",
+          "branchId",
+          "locationId",
+          "lines"
+        ],
+        "title": "ReturnableInvoice"
+      },
+      "ReturnableLine": {
+        "properties": {
+          "salesInvoiceLineId": {
+            "type": "integer",
+            "title": "Salesinvoicelineid"
+          },
+          "itemId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Itemid"
+          },
+          "itemCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Itemcode"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "isStock": {
+            "type": "boolean",
+            "title": "Isstock",
+            "description": "A stock item: a sales return puts it back into stock."
+          },
+          "isSerialized": {
+            "type": "boolean",
+            "title": "Isserialized"
+          },
+          "quantity": {
+            "type": "string",
+            "title": "Quantity",
+            "description": "Invoiced."
+          },
+          "qtyReturnable": {
+            "type": "string",
+            "title": "Qtyreturnable",
+            "description": "Invoiced less already returned."
+          },
+          "unitPrice": {
+            "type": "string",
+            "title": "Unitprice",
+            "description": "After discount, before GST."
+          },
+          "gstPct": {
+            "type": "string",
+            "title": "Gstpct"
+          },
+          "valueCreditable": {
+            "type": "string",
+            "title": "Valuecreditable",
+            "description": "Taxable value not yet credited."
+          },
+          "serials": {
+            "items": {
+              "$ref": "#/components/schemas/ReturnableSerial"
+            },
+            "type": "array",
+            "title": "Serials",
+            "description": "Serial numbers sold on this line and not yet returned."
+          }
+        },
+        "type": "object",
+        "required": [
+          "salesInvoiceLineId",
+          "itemId",
+          "itemCode",
+          "description",
+          "isStock",
+          "isSerialized",
+          "quantity",
+          "qtyReturnable",
+          "unitPrice",
+          "gstPct",
+          "valueCreditable",
+          "serials"
+        ],
+        "title": "ReturnableLine",
+        "description": "An invoice line with what can still be credited: returned (goods) or credited (value)."
+      },
+      "ReturnableSerial": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "serialNo": {
+            "type": "string",
+            "title": "Serialno"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "serialNo"
+        ],
+        "title": "ReturnableSerial"
+      },
+      "StockSummaryReport": {
+        "properties": {
+          "fromDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fromdate"
+          },
+          "toDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Todate"
+          },
+          "groupBy": {
+            "type": "string",
+            "enum": [
+              "item",
+              "location"
+            ],
+            "title": "Groupby"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/StockSummaryRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "Rows in all pages."
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "pageSize": {
+            "type": "integer",
+            "title": "Pagesize"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/SummaryAmounts",
+            "description": "Over all rows, not only this page."
+          }
+        },
+        "type": "object",
+        "required": [
+          "fromDate",
+          "toDate",
+          "groupBy",
+          "rows",
+          "total",
+          "page",
+          "pageSize",
+          "totals"
+        ],
+        "title": "StockSummaryReport",
+        "description": "Opening + in - out +/- transfers = closing, from the stock ledger at each batch's actual cost."
+      },
+      "StockSummaryRow": {
+        "properties": {
+          "openingQty": {
+            "type": "string",
+            "title": "Openingqty"
+          },
+          "openingValue": {
+            "type": "string",
+            "title": "Openingvalue"
+          },
+          "inQty": {
+            "type": "string",
+            "title": "Inqty",
+            "description": "Received: GRN, opening stock, adjustments, returns."
+          },
+          "inValue": {
+            "type": "string",
+            "title": "Invalue"
+          },
+          "outQty": {
+            "type": "string",
+            "title": "Outqty",
+            "description": "Issued: sales, issues, adjustments, purchase returns (positive)."
+          },
+          "outValue": {
+            "type": "string",
+            "title": "Outvalue"
+          },
+          "transferQty": {
+            "type": "string",
+            "title": "Transferqty",
+            "description": "Net of transfers and rack moves: nil across the company except stock in transit."
+          },
+          "transferValue": {
+            "type": "string",
+            "title": "Transfervalue"
+          },
+          "closingQty": {
+            "type": "string",
+            "title": "Closingqty"
+          },
+          "closingValue": {
+            "type": "string",
+            "title": "Closingvalue"
+          },
+          "itemId": {
+            "type": "integer",
+            "title": "Itemid"
+          },
+          "itemCode": {
+            "type": "string",
+            "title": "Itemcode"
+          },
+          "itemDescription": {
+            "type": "string",
+            "title": "Itemdescription"
+          },
+          "uomCode": {
+            "type": "string",
+            "title": "Uomcode"
+          },
+          "categoryName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Categoryname"
+          },
+          "branchName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branchname",
+            "description": "When grouped by location."
+          },
+          "locationId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locationid"
+          },
+          "locationName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locationname"
+          }
+        },
+        "type": "object",
+        "required": [
+          "openingQty",
+          "openingValue",
+          "inQty",
+          "inValue",
+          "outQty",
+          "outValue",
+          "transferQty",
+          "transferValue",
+          "closingQty",
+          "closingValue",
+          "itemId",
+          "itemCode",
+          "itemDescription",
+          "uomCode",
+          "categoryName",
+          "branchName",
+          "locationId",
+          "locationName"
+        ],
+        "title": "StockSummaryRow"
+      },
+      "SummaryAmounts": {
+        "properties": {
+          "openingQty": {
+            "type": "string",
+            "title": "Openingqty"
+          },
+          "openingValue": {
+            "type": "string",
+            "title": "Openingvalue"
+          },
+          "inQty": {
+            "type": "string",
+            "title": "Inqty",
+            "description": "Received: GRN, opening stock, adjustments, returns."
+          },
+          "inValue": {
+            "type": "string",
+            "title": "Invalue"
+          },
+          "outQty": {
+            "type": "string",
+            "title": "Outqty",
+            "description": "Issued: sales, issues, adjustments, purchase returns (positive)."
+          },
+          "outValue": {
+            "type": "string",
+            "title": "Outvalue"
+          },
+          "transferQty": {
+            "type": "string",
+            "title": "Transferqty",
+            "description": "Net of transfers and rack moves: nil across the company except stock in transit."
+          },
+          "transferValue": {
+            "type": "string",
+            "title": "Transfervalue"
+          },
+          "closingQty": {
+            "type": "string",
+            "title": "Closingqty"
+          },
+          "closingValue": {
+            "type": "string",
+            "title": "Closingvalue"
+          }
+        },
+        "type": "object",
+        "required": [
+          "openingQty",
+          "openingValue",
+          "inQty",
+          "inValue",
+          "outQty",
+          "outValue",
+          "transferQty",
+          "transferValue",
+          "closingQty",
+          "closingValue"
+        ],
+        "title": "SummaryAmounts"
+      },
+      "TransferCancel": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "TransferCancel"
+      },
+      "TransferReceive": {
+        "properties": {
+          "remarks": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/TransferReceiveLine"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Lines",
+            "description": "Every line of the transfer."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "lines"
+        ],
+        "title": "TransferReceive"
+      },
+      "TransferReceiveLine": {
+        "properties": {
+          "lineId": {
+            "type": "integer",
+            "title": "Lineid"
+          },
+          "qtyReceived": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Qtyreceived",
+            "description": "At most what was sent."
+          },
+          "toBinId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tobinid",
+            "description": "Rack it is put into; default the one chosen when sent."
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks",
+            "description": "Required when less arrived than was sent."
+          },
+          "serialIds": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array",
+                "maxItems": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serialids",
+            "description": "Serialized items arriving short: the units that arrived (the others are recorded Missing)."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "lineId",
+          "qtyReceived"
+        ],
+        "title": "TransferReceiveLine"
+      },
+      "TransferSerial": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "serialNo": {
+            "type": "string",
+            "title": "Serialno"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "serialNo"
+        ],
+        "title": "TransferSerial"
       }
     },
     "securitySchemes": {

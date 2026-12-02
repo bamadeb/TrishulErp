@@ -31,7 +31,12 @@ class StockFilter(ApiModel):
 
 
 class StockQuery(StockFilter, PageQuery):
-    pass
+    expiring_within_days: int | None = Field(
+        None,
+        ge=0,
+        le=3650,
+        description="Expiry report: batches with an expiry date up to this many days from today (expired ones too).",
+    )
 
 
 class StockRow(ApiModel):
@@ -62,6 +67,8 @@ class StockRow(ApiModel):
     qty_on_hand: Decimal
     unit_cost: Decimal
     value: Decimal
+    batch_no: str | None = Field(None, description="Manufacturer's batch (batch-tracked items).")
+    expiry_date: dt.date | None = None
 
 
 class AgeingQuery(StockFilter):
@@ -109,6 +116,72 @@ class MovementQuery(PageQuery):
     location_id: int | None = None
     from_date: dt.date | None = None
     to_date: dt.date | None = None
+    movement_code: str | None = Field(None, max_length=30, description="One movement type (GET /inv/movement-types).")
+    direction: Literal["In", "Out"] | None = None
+    category_id: int | None = Field(None, description="Items of this category and its subcategories.")
+
+
+class MovementTypeOut(ApiModel):
+    code: str
+    name: str
+    direction: str
+
+
+# ---------------------------------------------------------------- stock summary and valuation
+
+SummaryGroup = Literal["item", "location"]
+
+
+class StockSummaryQuery(PageQuery):
+    """A period (from_date to to_date, both included) or, for a valuation, just the date (to_date)."""
+
+    from_date: dt.date | None = Field(None, description="Leave out for a valuation as on to_date.")
+    to_date: dt.date | None = Field(None, description="Default today.")
+    group_by: SummaryGroup = Field("item", description="item: all locations together; location: item per location.")
+    branch_id: int | None = None
+    location_id: int | None = None
+    category_id: int | None = Field(None, description="Items of this category and its subcategories.")
+    search: str | None = Field(None, max_length=100, description="Item code or description.")
+    with_activity_only: bool = Field(False, description="Leave out rows with no movement in the period.")
+
+
+class SummaryAmounts(ApiModel):
+    opening_qty: Decimal
+    opening_value: Decimal
+    in_qty: Decimal = Field(description="Received: GRN, opening stock, adjustments, returns.")
+    in_value: Decimal
+    out_qty: Decimal = Field(description="Issued: sales, issues, adjustments, purchase returns (positive).")
+    out_value: Decimal
+    transfer_qty: Decimal = Field(
+        description="Net of transfers and rack moves: nil across the company except stock in transit."
+    )
+    transfer_value: Decimal
+    closing_qty: Decimal
+    closing_value: Decimal
+
+
+class StockSummaryRow(SummaryAmounts):
+    item_id: int
+    item_code: str
+    item_description: str
+    uom_code: str
+    category_name: str | None
+    branch_name: str | None = Field(None, description="When grouped by location.")
+    location_id: int | None = None
+    location_name: str | None = None
+
+
+class StockSummaryReport(ApiModel):
+    """Opening + in - out +/- transfers = closing, from the stock ledger at each batch's actual cost."""
+
+    from_date: dt.date | None
+    to_date: dt.date
+    group_by: SummaryGroup
+    rows: list[StockSummaryRow]
+    total: int = Field(description="Rows in all pages.")
+    page: int
+    page_size: int
+    totals: SummaryAmounts = Field(description="Over all rows, not only this page.")
 
 
 class MovementRow(ApiModel):

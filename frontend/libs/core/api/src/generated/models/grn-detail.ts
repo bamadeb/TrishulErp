@@ -15,6 +15,11 @@ export interface GrnDetail {
   locationId: number;
   locationName: string;
   lrNo: (string | null);
+
+  /**
+   * Spread over the lines into the batch cost.
+   */
+  otherCharges: string;
   poNo: (string | null);
   purchaseOrderId: (number | null);
   remarks: (string | null);

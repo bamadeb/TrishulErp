@@ -14,5 +14,10 @@ export interface AdjustmentListItem {
   qtyIn: string;
   qtyOut: string;
   reason: string;
+
+  /**
+   * Who made the adjustment.
+   */
+  requestedBy: (string | null);
   status: string;
 }

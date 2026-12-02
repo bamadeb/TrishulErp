@@ -15,6 +15,6 @@ export interface SerialDetail {
   lotNo: (string | null);
   movements: Array<SerialMovement>;
   serialNo: string;
-  status: 'In stock' | 'Reserved' | 'Issued' | 'Sold' | 'Returned' | 'Scrapped';
+  status: 'In stock' | 'Reserved' | 'Issued' | 'Sold' | 'Returned' | 'Scrapped' | 'In transit' | 'Missing';
   stockLotId: (number | null);
 }

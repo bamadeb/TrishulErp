@@ -30,6 +30,7 @@ OUT_STATUS: dict[str, SerialBatchStatus] = {
     "ISSUE_INTERNAL": "Issued",
     "ADJUST_OUT": "Scrapped",
     "PURCHASE_RETURN": "Returned",
+    "TRANSFER_OUT": "In transit",  # back to In stock when put down (at once within a branch)
 }
 MAX_LENGTH = 60
 

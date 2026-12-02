@@ -80,6 +80,9 @@ function openingLine() {
     supplierId: new FormControl<number | null>(null),
     /** Serialized items: one serial number per unit. */
     serialNumbers: new FormControl<string[]>([], { nonNullable: true }),
+    /** Batch-tracked items: the manufacturer's batch (the server requires it) and its expiry (yyyy-mm-dd). */
+    batchNo: new FormControl<string | null>(null, Validators.maxLength(40)),
+    expiryDate: new FormControl<string | null>(null),
   });
 }
 
@@ -201,6 +204,24 @@ function openingLine() {
                   <mat-icon>delete</mat-icon>
                 </button>
               </div>
+              @if (line.controls.item.value?.isBatchTracked) {
+                <div class="batch-fields" [formGroup]="line">
+                  <mat-form-field
+                    appearance="outline"
+                    subscriptSizing="dynamic"
+                  >
+                    <mat-label>Batch no</mat-label>
+                    <input matInput formControlName="batchNo" />
+                  </mat-form-field>
+                  <mat-form-field
+                    appearance="outline"
+                    subscriptSizing="dynamic"
+                  >
+                    <mat-label>Expiry date</mat-label>
+                    <input matInput type="date" formControlName="expiryDate" />
+                  </mat-form-field>
+                </div>
+              }
               @if (line.controls.item.value?.isSerialized) {
                 <trishul-serial-field
                   mode="in"
@@ -386,6 +407,8 @@ export class OpeningStockPage {
         grnDate: isoDate(x.grnDate as Date),
         supplierId: x.supplierId,
         serialNumbers: x.serialNumbers.length ? x.serialNumbers : null,
+        batchNo: x.batchNo?.trim() || null,
+        expiryDate: x.expiryDate || null,
       };
     });
     confirmAction(this.dialog, {

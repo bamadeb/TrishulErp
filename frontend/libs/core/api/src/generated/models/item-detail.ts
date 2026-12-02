@@ -10,6 +10,10 @@ export interface ItemDetail {
   hsnSacId: (number | null);
   id: number;
   isActive: boolean;
+
+  /**
+   * Each stock batch carries the manufacturer's batch number and expiry.
+   */
   isBatchTracked: boolean;
 
   /**

@@ -2,8 +2,10 @@
 
   Supplier invoice   Cr Trade Creditors (supplier) = total (less TDS, which goes to TDS payable)
                      Dr per line:
-                       billed from a GRN line: Goods received not invoiced at the GRN cost (clearing what the GRN
-                         put there); any price difference to Purchases (the item category's purchase ledger)
+                       billed from a GRN line: Goods received not invoiced at the GRN line's landed value (what
+                         the GRN put there, freight share included); the difference to Purchases (the item
+                         category's purchase ledger) - the invoice's own freight goes to Freight inward, so
+                         capitalised freight and billed freight net off
                        billed from an order line not yet received: GRNI (the GRN will clear it)
                        direct: the line's expense ledger if set, else the item category's purchase ledger, else
                          Purchases
@@ -21,7 +23,7 @@ supplier's account. A company that is not posting yet posts nothing.
 from collections import defaultdict
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from trishul_api.db.models import (
@@ -57,6 +59,24 @@ def _purchase_ledger(acc: AccountResolver, category_id: int | None) -> int:
     return acc.for_category(category_id, "purchase", "PURCHASES")
 
 
+def _grn_value(db: Session, grn_line_id: int, quantity: Decimal, grn_cost: Decimal | None) -> Decimal:
+    """What the GRN put into GRNI for this quantity of the line: its landed value (supplier price plus its share
+    of the receipt's freight and charges, as the stock ledger valued it), pro rata; the supplier price when the
+    stock ledger has no value for it."""
+    grn_line = db.get(GrnLine, grn_line_id)
+    if grn_line is not None and grn_line.qty_accepted:
+        landed = db.scalar(
+            select(func.sum(StockMove.value)).where(
+                StockMove.source_document_type == "GRN",
+                StockMove.source_document_id == grn_line.grn_id,
+                StockMove.source_line_id == grn_line.id,
+            )
+        )
+        if landed:
+            return money(Decimal(landed) * quantity / grn_line.qty_accepted)
+    return money(quantity * (grn_cost or ZERO))
+
+
 def post_supplier_invoice(db: Session, invoice: SupplierInvoice, user_id: int | None) -> Journal | None:
     company_id = _company(db, invoice.branch_id)
     posting = PostingService(db, user_id)
@@ -74,7 +94,7 @@ def post_supplier_invoice(db: Session, invoice: SupplierInvoice, user_id: int | 
     for line, grn_cost, category_id in rows:
         taxable = money(line.taxable_value)
         if line.grn_line_id is not None:
-            at_grn_cost = money(line.quantity * (grn_cost or ZERO))
+            at_grn_cost = _grn_value(db, line.grn_line_id, line.quantity, grn_cost)
             debits[acc.role("GRNI")] += at_grn_cost
             debits[_purchase_ledger(acc, category_id)] += taxable - at_grn_cost  # price difference
         elif line.purchase_order_line_id is not None:

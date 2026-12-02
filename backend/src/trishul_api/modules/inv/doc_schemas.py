@@ -3,6 +3,7 @@ stock ledger when it is saved."""
 
 import datetime as dt
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import Field, model_validator
 
@@ -49,6 +50,9 @@ class OpeningLineIn(InputModel):
     serial_numbers: list[str] | None = Field(
         None, max_length=500, description="Serialized items: one serial number per unit received."
     )
+    batch_no: str | None = Field(None, max_length=40, description="Required for batch-tracked items.")
+    mfg_date: dt.date | None = None
+    expiry_date: dt.date | None = None
 
 
 class OpeningStockCreate(InputModel):
@@ -80,6 +84,38 @@ class TransferCreate(InputModel):
     lines: list[TransferLineIn] = Field(min_length=1, max_length=200)
 
 
+class TransferQuery(DocumentQuery):
+    status: Literal["Dispatched", "Received", "Cancelled"] | None = Field(
+        None, description="Dispatched = in transit to another branch, not yet received."
+    )
+
+
+class TransferReceiveLine(InputModel):
+    line_id: int
+    qty_received: Decimal = Field(ge=0, max_digits=18, decimal_places=3, description="At most what was sent.")
+    to_bin_id: int | None = Field(None, description="Rack it is put into; default the one chosen when sent.")
+    remarks: str | None = Field(None, max_length=200, description="Required when less arrived than was sent.")
+    serial_ids: list[int] | None = Field(
+        None,
+        max_length=500,
+        description="Serialized items arriving short: the units that arrived (the others are recorded Missing).",
+    )
+
+
+class TransferReceive(InputModel):
+    remarks: str | None = Field(None, max_length=300)
+    lines: list[TransferReceiveLine] = Field(min_length=1, max_length=200, description="Every line of the transfer.")
+
+
+class TransferCancel(InputModel):
+    reason: str = Field(min_length=1, max_length=300)
+
+
+class TransferSerial(ApiModel):
+    id: int
+    serial_no: str
+
+
 class TransferListItem(ApiModel):
     id: int
     transfer_no: str
@@ -93,7 +129,7 @@ class TransferListItem(ApiModel):
     delivery_challan_no: str | None = Field(description="Set when stock leaves for another branch.")
     line_count: int
     total_qty: Decimal
-    status: str
+    status: str = Field(description="Dispatched (in transit to another branch), Received or Cancelled.")
     created_at: UtcDateTime
 
 
@@ -103,11 +139,16 @@ class TransferLineOut(ApiModel):
     item_code: str
     item_description: str
     uom_code: str
-    quantity: Decimal
+    quantity: Decimal = Field(description="Sent.")
+    qty_received: Decimal | None = Field(description="Empty while in transit; less than sent = a shortage.")
     from_bin_code: str | None
+    to_bin_id: int | None
     to_bin_code: str | None
     value: Decimal | None
     hsn_code: str | None
+    is_serialized: bool
+    receipt_remarks: str | None
+    serials: list[TransferSerial] = Field(default=[], description="Serial numbers sent on this line.")
 
 
 class TransferDetail(TransferListItem):
@@ -115,6 +156,15 @@ class TransferDetail(TransferListItem):
     vehicle_no: str | None
     transporter_name: str | None
     created_by: str | None
+    dispatched_at: UtcDateTime | None
+    received_at: UtcDateTime | None
+    received_by: str | None
+    receipt_remarks: str | None
+    cancelled_at: UtcDateTime | None
+    cancelled_by: str | None
+    cancel_reason: str | None
+    can_receive: bool = Field(description="In transit, and the user may receive at the destination.")
+    can_cancel: bool = Field(description="In transit, and the user may manage transfers at the source.")
     total_value: Decimal
     lines: list[TransferLineOut]
     batches: list[BatchMoved] = Field(description="GRN batches moved; each keeps its original GRN date.")
@@ -184,6 +234,10 @@ class AdjustmentLineIn(InputModel):
         max_length=500,
         description="Serialized items: the units removed (a decrease); empty = the oldest in stock.",
     )
+    batch_no: str | None = Field(
+        None, max_length=40, description="A new batch of a batch-tracked item: the manufacturer's batch number."
+    )
+    expiry_date: dt.date | None = Field(None, description="A new batch: its expiry date.")
 
     @model_validator(mode="after")
     def _not_zero(self) -> "AdjustmentLineIn":
@@ -212,8 +266,32 @@ class AdjustmentListItem(ApiModel):
     qty_in: Decimal
     qty_out: Decimal
     status: str
+    requested_by: str | None = Field(description="Who made the adjustment.")
     posted_by: str | None
     posted_at: UtcDateTime | None
+
+
+class AdjustmentQuery(DocumentQuery):
+    status: Literal["Pending approval", "Posted", "Rejected"] | None = None
+
+
+class AdjustmentDecision(InputModel):
+    remarks: str | None = Field(None, max_length=300, description="Required to reject.")
+
+
+class AdjustmentSettings(ApiModel):
+    approval_limit: Decimal = Field(
+        description="Rupees: an adjustment worth no more than this posts without approval; 0 = all wait."
+    )
+
+
+class AdjustmentSettingsUpdate(InputModel):
+    approval_limit: Decimal = Field(
+        ge=0,
+        max_digits=18,
+        decimal_places=2,
+        description="Rupees: an adjustment worth no more than this posts without approval; 0 = all wait.",
+    )
 
 
 class AdjustmentLineOut(ApiModel):
@@ -231,6 +309,12 @@ class AdjustmentLineOut(ApiModel):
 class AdjustmentDetail(AdjustmentListItem):
     remarks: str | None
     value_change: Decimal
+    estimated_value: Decimal | None = Field(
+        description="While waiting for approval: what the lines are expected to be worth (removals as minus)."
+    )
+    decided_by: str | None
+    decided_at: UtcDateTime | None
+    decision_remarks: str | None
     lines: list[AdjustmentLineOut]
     batches: list[BatchMoved]
 
@@ -267,4 +351,6 @@ class LotListItem(ApiModel):
     qty_on_hand: Decimal
     value_on_hand: Decimal
     remarks: str | None
+    batch_no: str | None = None
+    expiry_date: dt.date | None = None
     created_at: UtcDateTime

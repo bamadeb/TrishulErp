@@ -69,6 +69,7 @@ def s() -> Session:
     insert_row(engine, "core.item", id=PART, category_id=PARTS, item_type="Stock", item_code="P1")
     insert_row(engine, "core.currency", id=1, code="INR", name="Indian Rupee")
     insert_row(engine, "inv.movement_type", id=1, code="PURCHASE_RETURN", name="Purchase return", direction="Out")
+    insert_row(engine, "inv.movement_type", id=2, code="GRN", name="Goods receipt", direction="In")
     insert_row(engine, "pur.grn", id=1, grn_no="GRN/1", supplier_id=SUPPLIER, branch_id=BRANCH, grn_date=DAY,
                location_id=LOCATION, status="Posted")  # fmt: skip
     insert_row(engine, "pur.grn_line", id=11, grn_id=1, item_id=PART, qty_accepted=Decimal(10),
@@ -242,3 +243,18 @@ def test_price_difference_note_credits_purchases(s: Session) -> None:
         "1810": Decimal("-4.50"),
         "1820": Decimal("-4.50"),
     }
+
+
+def test_grni_clears_at_the_landed_value(s: Session) -> None:
+    # The GRN valued the 10 parts at 970 each (95 x 10 = 950 price + 200 freight spread): GRNI holds 9,700.
+    insert_row(s.get_bind(), "inv.stock_move", company_id=TREAD, move_at=datetime(2026, 6, 15), movement_type_id=2,  # type: ignore[arg-type]
+               item_id=PART, location_id=LOCATION, quantity=Decimal(10), value=Decimal("9700.00"),
+               source_document_type="GRN", source_document_id=1, source_line_id=11)  # fmt: skip
+    inv = invoice(s, [{"grn_line_id": 11, "item_id": PART, "quantity": 10, "taxable_value": Decimal("9500.00")}],
+                  other_charges=Decimal("200.00"), total=Decimal("11410.00"))  # fmt: skip
+    journal = post_supplier_invoice(s, inv, USER)
+    assert journal is not None
+    booked = posted(s, journal)
+    assert booked["2510"] == Decimal("9700.00")  # GRNI cleared in full, freight share included
+    assert booked["5010"] == Decimal("-200.00")  # the capitalised freight ...
+    assert booked["5120"] == Decimal("200.00")  # ... nets off against the freight billed

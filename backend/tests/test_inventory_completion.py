@@ -32,6 +32,7 @@ from .test_inventory_api import (  # noqa: F401 - db and client are fixtures
     line,
     make_client,
     ok,
+    receive_all,
 )
 
 PERMISSIONS = ALL_PERMISSIONS | {
@@ -107,10 +108,13 @@ def test_serial_numbers_come_in_with_stock_and_follow_it_out(api: TestClient, se
     # A transfer to another branch moves the units it names.
     body = {"fromLocationId": WH_MAIN, "toLocationId": BR_MAIN,
             "lines": [{"itemId": FILTER_ITEM, "quantity": "1", "serialIds": [ids["S2"]]}]}  # fmt: skip
-    ok(api.post(f"{API}/transfers", json=body), 201)
-    assert serial_rows(setup)["S2"] == ("In stock", BR_MAIN)
+    sent = ok(api.post(f"{API}/transfers", json=body), 201)
+    assert serial_rows(setup)["S2"] == ("In transit", WH_MAIN)
+    assert [s["serialNo"] for s in sent["lines"][0]["serials"]] == ["S2"]
     wrong_place = {**body, "lines": [{"itemId": FILTER_ITEM, "quantity": "1", "serialIds": [ids["S2"]]}]}
-    assert api.post(f"{API}/transfers", json=wrong_place).status_code == 400  # S2 is no longer at WH_MAIN
+    assert api.post(f"{API}/transfers", json=wrong_place).status_code == 400  # S2 is no longer in stock there
+    receive_all(api, sent)
+    assert serial_rows(setup)["S2"] == ("In stock", BR_MAIN)
 
     # A decrease naming no serial number scraps the oldest one in the batch.
     adjustment = {"locationId": WH_MAIN, "reasonId": DAMAGE, "lines": [{"itemId": FILTER_ITEM, "qtyChange": "-1"}]}

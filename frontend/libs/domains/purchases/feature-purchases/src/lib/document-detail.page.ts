@@ -156,6 +156,15 @@ type Detail = GrnDetail | InvoiceDetail | PaymentDetail | CreditNoteDetail;
                 <dt>Value</dt>
                 <dd>{{ money(g.totalValue) }}</dd>
               </div>
+              @if (n0(g.otherCharges) > 0) {
+                <div>
+                  <dt>Freight / other charges</dt>
+                  <dd>
+                    {{ money(g.otherCharges) }}
+                    <div class="muted">In the batch cost (landed cost)</div>
+                  </dd>
+                </div>
+              }
               <div>
                 <dt>Posted by</dt>
                 <dd>
@@ -218,10 +227,30 @@ type Detail = GrnDetail | InvoiceDetail | PaymentDetail | CreditNoteDetail;
                         }
                       </td>
                       <td class="num">{{ l.qtyInvoiced | number: '1.0-3' }}</td>
-                      <td class="num">{{ l.unitCost | number: '1.2-4' }}</td>
+                      <td class="num">
+                        {{ l.unitCost | number: '1.2-4' }}
+                        @if (
+                          l.landedUnitCost !== null &&
+                          n0(l.landedUnitCost) !== n0(l.unitCost)
+                        ) {
+                          <div class="muted">
+                            landed {{ l.landedUnitCost | number: '1.2-4' }}
+                          </div>
+                        }
+                      </td>
                       <td class="num">{{ money(l.value) }}</td>
                       <td>{{ l.binCode ?? '—' }}</td>
-                      <td>{{ l.lotNo ?? '—' }}</td>
+                      <td>
+                        {{ l.lotNo ?? '—' }}
+                        @if (l.batchNo) {
+                          <div class="muted">
+                            Batch {{ l.batchNo }}
+                            @if (l.expiryDate) {
+                              · expires {{ l.expiryDate | date: 'dd MMM yyyy' }}
+                            }
+                          </div>
+                        }
+                      </td>
                       <td class="num">
                         {{ l.qtyRemaining | number: '1.0-3' }}
                       </td>

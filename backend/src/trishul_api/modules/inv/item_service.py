@@ -37,7 +37,15 @@ from trishul_api.db.models import (
     Uom,
 )
 from trishul_api.modules.core.brands.names import BRAND_COMPANY_NAME
-from trishul_api.modules.inv.common import COST_VIEWERS, default_company, now, visible_item, visible_location
+from trishul_api.modules.inv.common import (
+    COST_VIEWERS,
+    default_company,
+    held_text,
+    now,
+    stock_held,
+    visible_item,
+    visible_location,
+)
 from trishul_api.modules.inv.item_schemas import (
     HsnOption,
     ItemCreate,
@@ -125,6 +133,7 @@ class ItemService:
                 Item.mrp,
                 Item.reorder_level,
                 Item.is_serialized,
+                Item.is_batch_tracked,
                 func.coalesce(stock.c.qty, 0).label("qty_on_hand"),
                 func.coalesce(stock.c.value, 0).label("stock_value"),
                 Item.is_active,
@@ -179,7 +188,6 @@ class ItemService:
                 Item.long_description,
                 Item.hsn_sac_id,
                 HsnSac.code.label("hsn_code"),
-                Item.is_batch_tracked,
                 Item.last_purchase_cost,
                 Item.reorder_qty,
                 Item.lead_time_days,
@@ -277,6 +285,7 @@ class ItemService:
         if "hsn_sac_id" in changed:
             self._check_hsn(data.hsn_sac_id)
             item.hsn_sac_id = data.hsn_sac_id
+        self._check_stock_rules(item, data, changed)
         for field in _PLAIN:
             if field in changed:
                 value = getattr(data, field)
@@ -478,6 +487,31 @@ class ItemService:
                     wanted.add(child)
                     grew = True
         return sorted(wanted)
+
+    def _check_stock_rules(self, item: Item, data: ItemUpdate, changed: set[str]) -> None:
+        """Changes that would strand stock already held: refused while the item has stock on hand anywhere
+        (all locations, not only the user's) or stock reserved for an order or service call."""
+        refused: dict[str, str] = {}
+        if "is_serialized" in changed and data.is_serialized is not None and data.is_serialized != item.is_serialized:
+            refused["isSerialized"] = (
+                "Serial tracking can't be switched on or off while the item has stock: the units on hand "
+                + ("have no serial numbers." if data.is_serialized else "are tracked by serial number.")
+            )
+        if "item_type" in changed and item.item_type == "Stock" and data.item_type not in (None, "Stock"):
+            refused["itemType"] = f"A stock item can't become a {data.item_type.lower()} item while it has stock."
+        if "is_active" in changed and data.is_active is False and item.is_active:
+            refused["isActive"] = "The item can't be deactivated while it has stock."
+        if not refused:
+            return
+        on_hand, reserved = stock_held(self._db, item.id)
+        if on_hand <= 0 and reserved <= 0:
+            return
+        held = held_text(on_hand, reserved)
+        first = next(iter(refused.values()))
+        raise ApiError(
+            f"{first} {item.item_code} has {held}. Move, adjust or release it first.",
+            errors={field: [f"{message} ({held})"] for field, message in refused.items()},
+        )
 
     def _check_code(self, code: str, own_id: int | None) -> None:
         statement = select(Item.id).where(Item.item_code == code)

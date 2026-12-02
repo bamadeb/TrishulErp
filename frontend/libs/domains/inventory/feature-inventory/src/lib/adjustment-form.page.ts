@@ -40,6 +40,7 @@ import {
   createAdjustment,
   listAdjustmentReasons,
 } from '@trishul/core-api';
+import { AuthStore } from '@trishul/core-auth';
 import { PageHeader, confirmAction } from '@trishul/shared-ui';
 import { EMPTY, catchError, filter, finalize, of, switchMap } from 'rxjs';
 import {
@@ -50,13 +51,15 @@ import {
   placeScan,
 } from '@trishul/inventory-data-access';
 import {
+  INV_ADJUSTMENT_APPROVE,
   InventoryLookups,
   isoDate,
   locationLabel,
 } from '@trishul/inventory-data-access';
 import { StockLine, batchLabel } from './stock-line';
 
-/** Increase or decrease stock with a reason. Posted under the signed-in user's name. */
+/** Increase or decrease stock with a reason. Approvers' adjustments post at once; others' wait for approval
+ *  unless worth no more than the approval limit (the server decides). */
 @Component({
   selector: 'trishul-adjustment-form-page',
   imports: [
@@ -89,7 +92,11 @@ import { StockLine, batchLabel } from './stock-line';
   template: `
     <trishul-page-header
       title="New stock adjustment"
-      subtitle="Removing takes the oldest GRN batch first unless you pick one"
+      [subtitle]="
+        canApprove
+          ? 'Removing takes the oldest GRN batch first unless you pick one'
+          : 'Waits for approval unless it is within the approval limit. Removing takes the oldest GRN batch first unless you pick one'
+      "
     />
     <form [formGroup]="form" (ngSubmit)="post()">
       <section class="card">
@@ -226,6 +233,29 @@ import { StockLine, batchLabel } from './stock-line';
                   />
                   <mat-hint>Blank: the item's standard cost</mat-hint>
                 </mat-form-field>
+                @if (line.form.controls.item.value?.isBatchTracked) {
+                  <div class="line-note batch-fields">
+                    <mat-form-field
+                      appearance="outline"
+                      subscriptSizing="dynamic"
+                    >
+                      <mat-label>Batch no</mat-label>
+                      <input matInput formControlName="batchNo" />
+                      <mat-hint>Required for this item</mat-hint>
+                    </mat-form-field>
+                    <mat-form-field
+                      appearance="outline"
+                      subscriptSizing="dynamic"
+                    >
+                      <mat-label>Expiry date</mat-label>
+                      <input
+                        matInput
+                        type="date"
+                        formControlName="expiryDate"
+                      />
+                    </mat-form-field>
+                  </div>
+                }
               }
               @if (line.serialized()) {
                 <trishul-serial-field
@@ -254,7 +284,7 @@ import { StockLine, batchLabel } from './stock-line';
         <span class="summary">{{ lines().length }} line(s)</span>
         <a mat-button routerLink="..">Cancel</a>
         <button mat-flat-button type="submit" [disabled]="saving()">
-          Post adjustment
+          {{ canApprove ? 'Post adjustment' : 'Submit adjustment' }}
         </button>
       </div>
     </form>
@@ -265,6 +295,9 @@ export class AdjustmentFormPage {
   private readonly router = inject(Router);
   private readonly dialog = inject(MatDialog);
   private readonly lookups = inject(InventoryLookups);
+  protected readonly canApprove = inject(AuthStore).hasPermission(
+    INV_ADJUSTMENT_APPROVE,
+  );
 
   protected readonly today = new Date();
   protected readonly label = locationLabel;
@@ -366,13 +399,24 @@ export class AdjustmentFormPage {
           x.direction === 'remove' && l.serialIds().length
             ? l.serialIds()
             : null,
+        batchNo:
+          x.direction === 'add' && !x.stockLotId
+            ? x.batchNo?.trim() || null
+            : null,
+        expiryDate:
+          x.direction === 'add' && !x.stockLotId ? x.expiryDate || null : null,
       };
     });
     const removed = lines.filter((l) => Number(l.qtyChange) < 0).length;
+    const summary = `${lines.length - removed} line(s) add stock and ${removed} remove it.`;
     confirmAction(this.dialog, {
-      title: 'Post this adjustment?',
-      message: `${lines.length - removed} line(s) add stock and ${removed} remove it, under your name. Posted adjustments can't be edited.`,
-      confirmText: 'Post adjustment',
+      title: this.canApprove
+        ? 'Post this adjustment?'
+        : 'Submit this adjustment?',
+      message: this.canApprove
+        ? `${summary} The stock changes now, under your name. Posted adjustments can't be edited.`
+        : `${summary} Unless it is within the approval limit, it waits for approval and the stock changes only when it is approved.`,
+      confirmText: this.canApprove ? 'Post adjustment' : 'Submit',
       destructive: removed > 0,
     })
       .pipe(

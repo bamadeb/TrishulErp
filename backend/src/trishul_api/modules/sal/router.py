@@ -32,6 +32,7 @@ from trishul_api.modules.sal.common import (
     ACCOUNT_USERS,
     ALLOCATION_MANAGE,
     ALLOCATION_REVERSE,
+    CREDIT_NOTE_MANAGE,
     CUSTOMER_MANAGE,
     DELIVERY_MANAGE,
     INVOICE_CANCEL,
@@ -47,6 +48,14 @@ from trishul_api.modules.sal.common import (
     RECEIPT_MANAGE,
     SALES_USERS,
 )
+from trishul_api.modules.sal.credit_note_schemas import (
+    CustomerCreditNoteCreate,
+    CustomerCreditNoteDetail,
+    CustomerCreditNoteListItem,
+    CustomerCreditNoteQuery,
+    ReturnableInvoice,
+)
+from trishul_api.modules.sal.credit_note_service import CreditNoteService
 from trishul_api.modules.sal.customer_schemas import (
     CreditTermsUpdate,
     CustomerAccount,
@@ -120,6 +129,7 @@ CAN_SEE_MONEY = Depends(require_permission(*ACCOUNT_USERS))
 CAN_INVOICE = Depends(require_permission(INVOICE_MANAGE, INVOICE_DIRECT))
 CAN_CANCEL_INVOICE = Depends(require_permission(INVOICE_CANCEL))
 CAN_RECEIVE = Depends(require_permission(RECEIPT_MANAGE))
+CAN_CREDIT = Depends(require_permission(CREDIT_NOTE_MANAGE))
 CAN_ALLOCATE = Depends(require_permission(ALLOCATION_MANAGE))
 CAN_REVERSE = Depends(require_permission(ALLOCATION_REVERSE))
 
@@ -164,6 +174,13 @@ Quotations = Annotated[QuotationService, Depends(_quotations)]
 Orders = Annotated[SalesOrderService, Depends(_orders)]
 Deliveries = Annotated[DeliveryService, Depends(_deliveries)]
 Accounts = Annotated[SalesAccountService, Depends(_accounts)]
+
+
+def _credit_notes(db: DbSession, actor: CurrentUserDep) -> CreditNoteService:
+    return CreditNoteService(db, actor)
+
+
+CreditNotes = Annotated[CreditNoteService, Depends(_credit_notes)]
 
 
 # ---------------------------------------------------------------- lookups
@@ -566,6 +583,51 @@ def create_sales_invoice(data: SalesInvoiceCreate, accounts: Accounts, response:
 )  # fmt: skip
 def cancel_sales_invoice(invoice_id: InvoiceId, data: SalesInvoiceCancel, accounts: Accounts) -> SalesInvoiceDetail:
     return accounts.cancel_invoice(invoice_id, data)
+
+
+# ---------------------------------------------------------------- credit notes
+
+
+@router.get(
+    "/credit-notes", summary="Customer credit notes: sales returns, price adjustments, discounts",
+    dependencies=[CAN_SEE_MONEY],
+)  # fmt: skip
+def list_customer_credit_notes(
+    query: Annotated[CustomerCreditNoteQuery, Query()], notes: CreditNotes
+) -> Page[CustomerCreditNoteListItem]:
+    return notes.credit_notes(query)
+
+
+@router.get(
+    "/credit-notes/{creditNoteId}", summary="One credit note with its lines and returned serial numbers",
+    dependencies=[CAN_SEE_MONEY], responses=NOT_FOUND_RESPONSE,
+)  # fmt: skip
+def get_customer_credit_note(
+    credit_note_id: Annotated[int, Path(alias="creditNoteId", gt=0)], notes: CreditNotes
+) -> CustomerCreditNoteDetail:
+    return notes.get(credit_note_id)
+
+
+@router.get(
+    "/invoices/{invoiceId}/returnable",
+    summary="What of an invoice can still be returned or credited, line by line (for the credit note form)",
+    dependencies=[CAN_CREDIT], responses=ACTION_RESPONSES,
+)  # fmt: skip
+def get_returnable(invoice_id: InvoiceId, notes: CreditNotes) -> ReturnableInvoice:
+    return notes.returnable(invoice_id)
+
+
+@router.post(
+    "/credit-notes",
+    summary="Credit a customer against an invoice: a sales return puts the goods back into stock in their batches",
+    status_code=201, dependencies=[CAN_CREDIT], responses={**ACTION_RESPONSES, **POSTING_RESPONSES},
+)  # fmt: skip
+def create_customer_credit_note(
+    data: CustomerCreditNoteCreate, notes: CreditNotes, response: Response
+) -> CustomerCreditNoteDetail:
+    created = notes.create(data)
+    response.headers["Location"] = f"credit-notes/{created.id}"
+    return created
 
 
 # ---------------------------------------------------------------- receipts

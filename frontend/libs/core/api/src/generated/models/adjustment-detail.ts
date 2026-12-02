@@ -8,6 +8,14 @@ export interface AdjustmentDetail {
   adjustmentNo: string;
   batches: Array<BatchMoved>;
   branchName: string;
+  decidedAt: (string | null);
+  decidedBy: (string | null);
+  decisionRemarks: (string | null);
+
+  /**
+   * While waiting for approval: what the lines are expected to be worth (removals as minus).
+   */
+  estimatedValue: (string | null);
   id: number;
   lineCount: number;
   lines: Array<AdjustmentLineOut>;
@@ -19,6 +27,11 @@ export interface AdjustmentDetail {
   qtyOut: string;
   reason: string;
   remarks: (string | null);
+
+  /**
+   * Who made the adjustment.
+   */
+  requestedBy: (string | null);
   status: string;
   valueChange: string;
 }

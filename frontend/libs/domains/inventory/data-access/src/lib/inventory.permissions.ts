@@ -6,6 +6,8 @@ export const INV_STOCK_VIEW = 'inv.stock.view';
 export const INV_GRN_MANAGE = 'inv.grn.manage';
 export const INV_TRANSFER_MANAGE = 'inv.transfer.manage';
 export const INV_STOCK_ADJUST = 'inv.stock.adjust';
+/** Approve or reject waiting adjustments; the holder's own adjustments post at once. */
+export const INV_ADJUSTMENT_APPROVE = 'inv.adjustment.approve';
 /** Item list import (backend: modules/inv/item_list_import.py). */
 export const INV_ITEM_IMPORT = 'inv.item.import';
 export const INV_ITEM_IMPORT_VIEW = 'inv.item.import.view';
@@ -49,6 +51,7 @@ export const INV_TRANSFER_VIEW_PERMISSIONS = [
 export const INV_ADJUSTMENT_VIEW_PERMISSIONS = [
   INV_STOCK_ADJUST,
   INV_STOCK_VIEW,
+  INV_ADJUSTMENT_APPROVE,
 ] as const;
 /** The item import screen: importers, and those who only read the history. */
 export const INV_ITEM_IMPORT_PERMISSIONS = [

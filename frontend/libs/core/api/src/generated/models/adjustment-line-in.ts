@@ -4,9 +4,19 @@
 export interface AdjustmentLineIn {
 
   /**
+   * A new batch of a batch-tracked item: the manufacturer's batch number.
+   */
+  batchNo?: (string | null);
+
+  /**
    * Rack; for a decrease, leave out to take from any rack.
    */
   binId?: (number | null);
+
+  /**
+   * A new batch: its expiry date.
+   */
+  expiryDate?: (string | null);
   itemId: number;
 
   /**

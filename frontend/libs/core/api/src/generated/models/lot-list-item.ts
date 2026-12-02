@@ -7,7 +7,9 @@
  */
 export interface LotListItem {
   ageDays: number;
+  batchNo: (string | null);
   createdAt: string;
+  expiryDate: (string | null);
   grnDate: string;
   grnId: (number | null);
   grnNo: string;

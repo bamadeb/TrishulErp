@@ -31,7 +31,7 @@ TABLES = [
     "sal.credit_status", "sal.credit_limit_change", "sal.price_list", "sal.price_list_item", "sal.quotation",
     "sal.quotation_version", "sal.quotation_line", "sal.sales_order", "sal.sales_order_line", "sal.delivery_note",
     "sal.delivery_note_line", "sal.sales_invoice", "sal.sales_invoice_line", "sal.receipt",
-    "sal.customer_allocation",
+    "sal.customer_allocation", "sal.credit_note", "sal.credit_note_line", "core.lookup_type", "core.lookup_value",
 ]  # fmt: skip
 COMPANY, ODISHA, BIHAR = 1, 1, 2
 BRAND = 1
@@ -46,7 +46,7 @@ ALL = {
     "sal.quotation.approve", "sal.order.view", "sal.order.manage", "sal.order.approve", "sal.order.close",
     "sal.delivery.manage", "sal.delivery.over_order", "sal.account.view", "sal.invoice.manage",
     "sal.invoice.direct", "sal.invoice.cancel", "sal.receipt.manage", "sal.allocation.manage",
-    "sal.allocation.reverse", "sal.credit.override",
+    "sal.allocation.reverse", "sal.credit.override", "sal.credit_note.manage",
 }  # fmt: skip
 API = "/api/v1/sal"
 TODAY = date.today().isoformat()
@@ -78,7 +78,7 @@ def db() -> Engine:
                    billing_address=f"{code} road", payment_terms_id=NET30, credit_limit=limit,
                    opening_balance=Decimal(0), gst_registration_type="Regular")  # fmt: skip
     for doc, prefix in (("QUOTATION", "QT/"), ("SALES_ORDER", "SO/"), ("DELIVERY_NOTE", "DN/"),
-                        ("SALES_INVOICE", "SI/"), ("CUSTOMER_RECEIPT", "RV/")):  # fmt: skip
+                        ("SALES_INVOICE", "SI/"), ("CUSTOMER_RECEIPT", "RV/"), ("SALES_CREDIT_NOTE", "CN/")):  # fmt: skip
         insert_row(engine, "core.number_series", company_id=COMPANY, branch_id=BRANCH, document_type=doc,
                    prefix=prefix, next_number=1, padding=3)  # fmt: skip
     for code, direction in (("SALE", "Out"), ("SALES_RETURN", "In")):

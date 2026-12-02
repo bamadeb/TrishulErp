@@ -6,6 +6,7 @@ receive more than is still pending, and the order becomes Part received / Receiv
 on the order counts accepted goods only; rejected goods stay pending.
 """
 
+from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
@@ -55,6 +56,12 @@ _QTY = Decimal("0.001")
 _DEFAULT_GST = Decimal(18)
 
 
+@dataclass(frozen=True)
+class _Landed:
+    charges: Decimal
+    unit_costs: list[Decimal]
+
+
 def _err(field: str, message: str) -> ApiError:
     return ApiError(message, errors={field: [message]})
 
@@ -87,8 +94,13 @@ class GrnService:
                         f"Only {_qty(left)} {item.item_code} is still to be received on {po.po_no if po else ''}.",
                     )
                 pending[order_line.id] = left - accepted
+            if item.is_batch_tracked and not (line.batch_no or "").strip():
+                raise _err(f"lines[{index}].batchNo", f"{item.item_code} is batch-tracked: enter its batch number.")
+            if line.expiry_date is not None and line.mfg_date is not None and line.expiry_date < line.mfg_date:
+                raise _err(f"lines[{index}].expiryDate", "The expiry date is before the manufacturing date.")
             lines.append((line, item, factor, bin_id, order_line))
 
+        landed = self._landed_costs(data, po, lines)
         company_id = company_of_branch(self._db, location.branch_id)
         at = now()
         grn = Grn(
@@ -104,6 +116,7 @@ class GrnService:
             vehicle_no=data.vehicle_no,
             lr_no=data.lr_no,
             remarks=data.remarks,
+            other_charges=landed.charges,
             status="Posted",
             grn_type="Regular",
             created_by_user_id=self._actor.id,
@@ -138,7 +151,7 @@ class GrnService:
                     location_id=location.id,
                     bin_id=bin_id,
                     quantity=accepted,
-                    unit_cost=unit_cost,
+                    unit_cost=landed.unit_costs[index],
                     source_type="GRN",
                     grn_no=grn.grn_no,
                     grn_date=grn.grn_date,
@@ -149,6 +162,9 @@ class GrnService:
                     grn_line_id=row.id,
                     serial_numbers=line.serial_numbers,
                     serial_field=f"lines[{index}].serialNumbers",
+                    batch_no=(line.batch_no or "").strip() or None,
+                    mfg_date=line.mfg_date,
+                    expiry_date=line.expiry_date,
                 )
             if order_line is not None:
                 order_line.qty_received = order_line.qty_received + accepted
@@ -163,6 +179,32 @@ class GrnService:
                    journal_date=grn.grn_date, reference=grn.grn_no, user_id=self._actor.id)  # fmt: skip
         self._commit()
         return self.get(grn.id)
+
+    def _landed_costs(self, data: GrnCreate, po: PurchaseOrder | None, lines: list[Any]) -> "_Landed":
+        """Other charges of the receipt (given, else the order's share for the value received) spread over the
+        accepted lines by value (by quantity if nothing has a value): batch cost per stock unit, per line."""
+        bases: list[tuple[Decimal, Decimal]] = []  # (accepted stock units, unit cost per stock unit)
+        for line, _item, factor, _bin, _order_line in lines:
+            bases.append(
+                ((line.quantity * factor).quantize(_QTY), (line.unit_cost / factor).quantize(_COST, ROUND_HALF_UP))
+            )
+        value = sum((qty * cost for qty, cost in bases), ZERO)
+        if data.other_charges is not None:
+            charges = data.other_charges
+        elif po is not None and po.other_charges and po.subtotal:
+            charges = (po.other_charges * value / po.subtotal).quantize(Decimal("0.01"), ROUND_HALF_UP)
+            charges = min(charges, po.other_charges)
+        else:
+            charges = ZERO
+        total_qty = sum((qty for qty, _ in bases), ZERO)
+        costs = []
+        for qty, cost in bases:
+            if charges <= 0 or qty <= 0:
+                costs.append(cost)
+                continue
+            share = charges * (qty * cost / value if value > 0 else qty / total_qty)
+            costs.append((cost + share / qty).quantize(_COST, ROUND_HALF_UP))
+        return _Landed(charges=charges, unit_costs=costs)
 
     def _order(self, data: GrnCreate, supplier_id: int) -> PurchaseOrder | None:
         if data.purchase_order_id is None:
@@ -246,6 +288,7 @@ class GrnService:
                     Grn.lr_no,
                     Grn.remarks,
                     AppUser.username.label("created_by"),
+                    Grn.other_charges,
                 )
                 .outerjoin(AppUser, AppUser.id == Grn.created_by_user_id)
                 .where(Grn.id == grn_id, visible_location(self._actor))
@@ -276,12 +319,15 @@ class GrnService:
                     GrnLine.qty_rejected,
                     GrnLine.qty_invoiced,
                     GrnLine.unit_cost,
+                    StockLot.unit_cost.label("landed_unit_cost"),
                     (GrnLine.qty_accepted * GrnLine.unit_cost).label("value"),
                     Bin.code.label("bin_code"),
                     GrnLine.rejection_reason,
                     GrnLine.purchase_order_line_id,
                     StockLot.id.label("stock_lot_id"),
                     StockLot.lot_no,
+                    StockLot.batch_no,
+                    StockLot.expiry_date,
                     func.coalesce(remaining.c.qty, 0).label("qty_remaining"),
                 )
                 .join(Item, Item.id == GrnLine.item_id)
