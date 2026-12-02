@@ -148,6 +148,7 @@ class Voucher(Audited, _Standard, Base):
     cancelled_at: Mapped[dt.datetime | None] = mapped_column(mssql.DATETIME2(0))
     cancel_reason: Mapped[str | None] = mapped_column(sa.NVARCHAR(300))
     journal_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("acc.journal.id"))
+    cheque_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("acc.cheque.id"), doc="0065")
 
 
 class VoucherLine(Audited, _Standard, Base):

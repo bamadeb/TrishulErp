@@ -29,7 +29,7 @@ BankTxnTxnType = Literal["Receipt", "Payment", "Transfer", "Charges", "Interest"
 DocTaxLineTaxComponent = Literal["CGST", "SGST", "IGST", "Cess"]
 TdsEntryDirection = Literal["Deducted by us", "Deducted from us"]
 ChequeDirection = Literal["Received", "Issued"]
-ChequeStatus = Literal["PDC", "In hand", "Deposited", "Cleared", "Bounced", "Cancelled"]
+ChequeStatus = Literal["PDC", "In hand", "Deposited", "Issued", "Cleared", "Bounced", "Cancelled"]
 EInvoiceStatus = Literal["Generated", "Cancelled", "Failed"]
 EWayBillDocumentType = Literal["Invoice", "Delivery challan", "Stock transfer"]
 EWayBillStatus = Literal["Active", "Cancelled", "Expired"]
@@ -511,7 +511,9 @@ class Cheque(Base):
     __table_args__ = {"schema": "acc"}
 
     id: Mapped[int] = mapped_column(sa.BigInteger(), primary_key=True)
-    cheque_no: Mapped[str] = mapped_column(sa.NVARCHAR(10), doc="Cheque number")
+    company_id: Mapped[int] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.company.id"), doc="Company")
+    branch_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.branch.id"), doc="Branch")
+    cheque_no: Mapped[str] = mapped_column(sa.NVARCHAR(40), doc="Cheque number")
     bank_name: Mapped[str | None] = mapped_column(sa.NVARCHAR(100), doc="Drawn on")
     cheque_date: Mapped[dt.date] = mapped_column(sa.Date(), doc="Date")
     amount: Mapped[Decimal] = mapped_column(sa.Numeric(18, 2), doc="Amount")
@@ -523,6 +525,14 @@ class Cheque(Base):
     deposit_date: Mapped[dt.date | None] = mapped_column(sa.Date(), doc="Deposited")
     clearing_date: Mapped[dt.date | None] = mapped_column(sa.Date(), doc="Cleared")
     bounce_reason: Mapped[str | None] = mapped_column(sa.NVARCHAR(200), doc="Bounce reason")
+    # Added by migration 0065_acc_cheques (hand edit until the generator is re-run).
+    party_name: Mapped[str | None] = mapped_column(sa.NVARCHAR(150), doc="Party (voucher cheques)")
+    source_document_type: Mapped[str | None] = mapped_column(sa.NVARCHAR(40), doc="Source")
+    source_document_id: Mapped[int | None] = mapped_column(sa.BigInteger(), doc="Source ID")
+    bounce_date: Mapped[dt.date | None] = mapped_column(sa.Date(), doc="Bounced")
+    bank_charges: Mapped[Decimal] = mapped_column(sa.Numeric(18, 2), server_default=sa.FetchedValue(), doc="Bank charges")
+    charges_journal_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("acc.journal.id"), doc="Charges journal")
+    remarks: Mapped[str | None] = mapped_column(sa.NVARCHAR(300))
     created_at: Mapped[dt.datetime] = mapped_column(mssql.DATETIME2(0), server_default=sa.FetchedValue())
     created_by_user_id: Mapped[int | None] = mapped_column(sa.BigInteger())
     updated_at: Mapped[dt.datetime | None] = mapped_column(mssql.DATETIME2(0))

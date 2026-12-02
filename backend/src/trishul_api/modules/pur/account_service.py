@@ -53,7 +53,11 @@ from trishul_api.db.models import (
     SupplierInvoiceLine,
     SupplierPayment,
 )
+from trishul_api.modules.acc.cheque_register import SUPPLIER_PAYMENT as CHEQUE_PAYMENT
+from trishul_api.modules.acc.cheque_register import check_not_post_dated, link_cheque, register_cheque
+from trishul_api.modules.acc.posting import PostingService
 from trishul_api.modules.acc.purchase_posting import (
+    SUPPLIER_PAYMENT,
     check_payment_account,
     post_credit_note,
     post_supplier_invoice,
@@ -458,13 +462,16 @@ class AccountService:
             if a.account_type != "Cash" or a.branch_id in (None, branch.id)
         ]
 
-    def create_payment(self, data: PaymentCreate) -> PaymentDetail:
+    def create_payment(self, data: PaymentCreate, *, cheque_id: int | None = None) -> PaymentDetail:
+        """cheque_id: a post-dated cheque from the register being handed over (Accounts > Cheques)."""
         supplier = active_supplier(self._db, data.supplier_id)
         branch = active_branch(self._db, self._actor, data.branch_id)
         if data.payment_date > date.today():
             raise _err("paymentDate", "The payment date can't be in the future.")
         if data.payment_mode != "Cash" and not data.reference_no:
             raise _err("referenceNo", "Give the UTR, cheque or UPI reference.")
+        if data.payment_mode == "Cheque":
+            check_not_post_dated(data.cheque_date, data.payment_date)
         if data.bank_account_id is not None:
             check_payment_account(self._db, branch.company_id, data.bank_account_id, data.payment_mode)
         payment = SupplierPayment(
@@ -488,6 +495,15 @@ class AccountService:
         self._db.add(payment)
         self._db.flush()
         post_supplier_payment(self._db, payment, self._actor.id)
+        if cheque_id is not None:
+            payment.cheque_id = link_cheque(self._db, cheque_id, CHEQUE_PAYMENT, payment.id, self._actor.id).id
+        elif data.payment_mode == "Cheque":
+            payment.cheque_id = register_cheque(
+                self._db, company_id=branch.company_id, branch_id=branch.id, direction="Issued",
+                cheque_no=data.reference_no, cheque_date=data.cheque_date or data.payment_date, amount=data.amount,
+                bank_name=data.bank_name, bank_account_id=payment.bank_account_id, supplier_id=supplier.id,
+                source_type=CHEQUE_PAYMENT, source_id=payment.id, user_id=self._actor.id,
+            ).id  # fmt: skip
         if data.allocations:
             self._allocate(supplier.id, data.allocations, data.amount, payment_id=payment.id)
         self._commit("The payment could not be saved.")
@@ -901,6 +917,39 @@ class AccountService:
         self._commit("The allocation could not be reversed.")
         rows = self._allocation_rows(AllocationQuery(supplier_invoice_id=row.supplier_invoice_id, page_size=200))
         return next(r for r in rows.items if r.id == allocation_id)
+
+    def bounce_payment(self, payment_id: int, on: date, reason: str) -> SupplierPayment:
+        """The payment's cheque bounced or was stopped: its bill allocations are undone, its journal reversed (dated
+        `on`) and it is cancelled. No commit (the cheque register commits)."""
+        payment = self._db.get(SupplierPayment, payment_id)
+        if payment is None:
+            raise NotFound("Payment not found.")
+        if payment.status != "Posted":
+            raise Conflict(f"Payment {payment.payment_no} is {payment.status.lower()}.")
+        rows = self._db.scalars(
+            select(SupplierAllocation).where(
+                SupplierAllocation.supplier_payment_id == payment.id, SupplierAllocation.is_active
+            )
+        ).all()
+        stamp = now()
+        for row in rows:
+            row.is_active = False
+            row.reversed_at, row.reversed_by_user_id = stamp, self._actor.id
+            row.reversal_reason = f"Cheque bounced: {reason}"[:300]
+            row.updated_at, row.updated_by_user_id = stamp, self._actor.id
+        self._db.flush()
+        for row in rows:
+            if row.supplier_invoice_id is not None:
+                self._refresh_invoice(row.supplier_invoice_id)
+        if payment.journal_id is not None:
+            PostingService(self._db, self._actor.id).reverse(
+                source_type=SUPPLIER_PAYMENT, source_id=payment.id, on=on,
+                narration=f"Cheque bounced: payment {payment.payment_no}",
+            )  # fmt: skip
+        payment.status = "Cancelled"
+        payment.updated_at, payment.updated_by_user_id = stamp, self._actor.id
+        self._db.flush()
+        return payment
 
     def allocations(self, query: AllocationQuery) -> Page[AllocationOut]:
         return self._allocation_rows(query)

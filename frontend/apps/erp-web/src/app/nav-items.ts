@@ -479,6 +479,12 @@ export const navItems: NavItem[] = [
         permissions: [...ACC_USER_PERMISSIONS],
       },
       {
+        label: 'Cheques',
+        icon: 'money',
+        route: '/accounts/cheques',
+        permissions: [...ACC_USER_PERMISSIONS],
+      },
+      {
         label: 'Journals',
         icon: 'receipt_long',
         route: '/accounts/journals',

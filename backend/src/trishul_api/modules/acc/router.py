@@ -14,6 +14,20 @@ from trishul_api.modules.acc.bank_schemas import (
     BranchCashResult,
 )
 from trishul_api.modules.acc.bank_service import BankService
+from trishul_api.modules.acc.cheque_schemas import (
+    ChequeBank,
+    ChequeBounce,
+    ChequeCancel,
+    ChequeClear,
+    ChequeDeposit,
+    ChequeDetail,
+    ChequeListItem,
+    ChequeParty,
+    ChequePartyQuery,
+    ChequeQuery,
+    PdcCreate,
+)
+from trishul_api.modules.acc.cheque_service import ChequeService
 from trishul_api.modules.acc.coa_schemas import (
     AccountGroupCreate,
     AccountGroupItem,
@@ -28,6 +42,7 @@ from trishul_api.modules.acc.coa_schemas import (
 from trishul_api.modules.acc.coa_service import ChartService
 from trishul_api.modules.acc.common import (
     ACC_USERS,
+    CHEQUE_MANAGE,
     COA_MANAGE,
     PERIOD_LOCK,
     SETUP_MANAGE,
@@ -97,6 +112,7 @@ CAN_LOCK = Depends(require_permission(PERIOD_LOCK))
 CAN_COA = Depends(require_permission(COA_MANAGE))
 CAN_VOUCHER = Depends(require_permission(VOUCHER_MANAGE))
 CAN_APPROVE_VOUCHER = Depends(require_permission(VOUCHER_APPROVE))
+CAN_CHEQUE = Depends(require_permission(CHEQUE_MANAGE))
 
 YearId = Annotated[int, Path(alias="yearId", gt=0)]
 PeriodId = Annotated[int, Path(alias="periodId", gt=0)]
@@ -161,6 +177,14 @@ def get_voucher_service(db: DbSession, actor: CurrentUserDep) -> VoucherService:
 
 Vouchers = Annotated[VoucherService, Depends(get_voucher_service)]
 VoucherId = Annotated[int, Path(alias="voucherId", gt=0)]
+
+
+def get_cheque_service(db: DbSession, actor: CurrentUserDep) -> ChequeService:
+    return ChequeService(db, actor)
+
+
+Cheques = Annotated[ChequeService, Depends(get_cheque_service)]
+ChequeId = Annotated[int, Path(alias="chequeId", gt=0)]
 CompanyId = Annotated[int, Path(alias="companyId", gt=0)]
 GroupId = Annotated[int, Path(alias="groupId", gt=0)]
 LedgerId = Annotated[int, Path(alias="ledgerId", gt=0)]
@@ -712,3 +736,74 @@ def reject_voucher(voucher_id: VoucherId, data: VoucherDecision, vouchers: Vouch
 )
 def cancel_voucher(voucher_id: VoucherId, data: VoucherCancel, vouchers: Vouchers) -> VoucherDetail:
     return vouchers.cancel(voucher_id, data)
+
+
+# ---------------------------------------------------------------------- cheques
+@router.get("/cheques", summary="Cheque / PDC register of a company", dependencies=[CAN_VIEW])
+def list_cheques(query: Annotated[ChequeQuery, Query()], cheques: Cheques) -> Page[ChequeListItem]:
+    return cheques.search(query)
+
+
+@router.get("/cheques/{chequeId}", summary="One cheque", dependencies=[CAN_VIEW], responses=NOT_FOUND_RESPONSE)
+def get_cheque(cheque_id: ChequeId, cheques: Cheques) -> ChequeDetail:
+    return cheques.get(cheque_id)
+
+
+@router.get("/cheque-parties", summary="Customers or suppliers for a post-dated cheque", dependencies=[CAN_CHEQUE])
+def list_cheque_parties(query: Annotated[ChequePartyQuery, Query()], cheques: Cheques) -> list[ChequeParty]:
+    return cheques.parties(query)
+
+
+@router.post("/cheques", status_code=201, summary="Enter a post-dated cheque (no posting)", dependencies=[CAN_CHEQUE])
+def create_cheque(data: PdcCreate, cheques: Cheques) -> ChequeDetail:
+    return cheques.create_pdc(data)
+
+
+@router.post(
+    "/cheques/{chequeId}/bank",
+    summary="Bank a post-dated cheque whose date has come: makes the receipt or supplier payment",
+    dependencies=[CAN_CHEQUE],
+    responses=NOT_FOUND_RESPONSE,
+)
+def bank_cheque(cheque_id: ChequeId, data: ChequeBank, cheques: Cheques) -> ChequeDetail:
+    return cheques.bank(cheque_id, data)
+
+
+@router.post(
+    "/cheques/{chequeId}/deposit",
+    summary="Deposit a received cheque",
+    dependencies=[CAN_CHEQUE],
+    responses=NOT_FOUND_RESPONSE,
+)
+def deposit_cheque(cheque_id: ChequeId, data: ChequeDeposit, cheques: Cheques) -> ChequeDetail:
+    return cheques.deposit(cheque_id, data)
+
+
+@router.post(
+    "/cheques/{chequeId}/clear",
+    summary="Mark a cheque cleared",
+    dependencies=[CAN_CHEQUE],
+    responses=NOT_FOUND_RESPONSE,
+)
+def clear_cheque(cheque_id: ChequeId, data: ChequeClear, cheques: Cheques) -> ChequeDetail:
+    return cheques.clear(cheque_id, data)
+
+
+@router.post(
+    "/cheques/{chequeId}/bounce",
+    summary="A cheque bounced (or ours was stopped): undoes its receipt, payment or voucher",
+    dependencies=[CAN_CHEQUE],
+    responses=NOT_FOUND_RESPONSE,
+)
+def bounce_cheque(cheque_id: ChequeId, data: ChequeBounce, cheques: Cheques) -> ChequeDetail:
+    return cheques.bounce(cheque_id, data)
+
+
+@router.post(
+    "/cheques/{chequeId}/cancel",
+    summary="Cancel a post-dated cheque not yet banked",
+    dependencies=[CAN_CHEQUE],
+    responses=NOT_FOUND_RESPONSE,
+)
+def cancel_cheque(cheque_id: ChequeId, data: ChequeCancel, cheques: Cheques) -> ChequeDetail:
+    return cheques.cancel(cheque_id, data)

@@ -56,7 +56,11 @@ from trishul_api.db.models import (
     State,
     Uom,
 )
+from trishul_api.modules.acc.cheque_register import CUSTOMER_RECEIPT as CHEQUE_RECEIPT
+from trishul_api.modules.acc.cheque_register import check_not_post_dated, link_cheque, register_cheque
+from trishul_api.modules.acc.posting import PostingService
 from trishul_api.modules.acc.sales_posting import (
+    CUSTOMER_RECEIPT,
     check_receipt_account,
     post_allocation,
     post_receipt,
@@ -672,13 +676,16 @@ class SalesAccountService:
 
     # ================================================================ receipts
 
-    def create_receipt(self, data: ReceiptCreate) -> ReceiptDetail:
+    def create_receipt(self, data: ReceiptCreate, *, cheque_id: int | None = None) -> ReceiptDetail:
+        """cheque_id: a post-dated cheque from the register being banked (Accounts > Cheques)."""
         customer = active_customer(self._db, data.customer_id)
         branch = active_branch(self._db, self._actor, data.branch_id)
         if data.receipt_date > date.today():
             raise err("receiptDate", "The receipt date can't be in the future.")
         if data.payment_mode not in ("Cash",) and not data.reference_no:
             raise err("referenceNo", "Give the UTR, cheque or UPI reference.")
+        if data.payment_mode == "Cheque":
+            check_not_post_dated(data.cheque_date, data.receipt_date)
         order = None
         if data.receipt_type == "Order advance":
             if data.sales_order_id is None:
@@ -716,6 +723,15 @@ class SalesAccountService:
         self._db.add(receipt)
         self._db.flush()
         post_receipt(self._db, receipt, self._actor.id)
+        if cheque_id is not None:
+            receipt.cheque_id = link_cheque(self._db, cheque_id, CHEQUE_RECEIPT, receipt.id, self._actor.id).id
+        elif data.payment_mode == "Cheque":
+            receipt.cheque_id = register_cheque(
+                self._db, company_id=branch.company_id, branch_id=branch.id, direction="Received",
+                cheque_no=data.reference_no, cheque_date=data.cheque_date or data.receipt_date, amount=data.amount,
+                bank_name=data.bank_name, bank_account_id=receipt.bank_account_id, customer_id=customer.id,
+                source_type=CHEQUE_RECEIPT, source_id=receipt.id, user_id=self._actor.id,
+            ).id  # fmt: skip
         if order is not None:
             order.advance_received = order.advance_received + data.amount
             order.updated_at = now()
@@ -912,6 +928,43 @@ class SalesAccountService:
 
     def allocations(self, query: CustomerAllocationQuery) -> Page[CustomerAllocationOut]:
         return self._allocation_rows(query)
+
+    def bounce_receipt(self, receipt_id: int, on: date, reason: str) -> Receipt:
+        """The receipt's cheque bounced: its invoice allocations are undone, its journal reversed (dated `on`), an
+        order advance comes off the order, and it is marked Bounced. No commit (the cheque register commits)."""
+        receipt = self._db.get(Receipt, receipt_id)
+        if receipt is None:
+            raise NotFound("Receipt not found.")
+        if receipt.status != "Posted":
+            raise Conflict(f"Receipt {receipt.receipt_no} is {receipt.status.lower()}.")
+        rows = self._db.scalars(
+            select(CustomerAllocation).where(CustomerAllocation.receipt_id == receipt.id, CustomerAllocation.is_active)
+        ).all()
+        stamp = now()
+        for row in rows:
+            row.is_active = False
+            row.reversed_at, row.reversed_by_user_id = stamp, self._actor.id
+            row.reversal_reason = f"Cheque bounced: {reason}"[:300]
+            row.updated_at, row.updated_by_user_id = stamp, self._actor.id
+        self._db.flush()
+        for row in rows:
+            reverse_allocation(self._db, row.id, on, self._actor.id)
+            if row.sales_invoice_id is not None:
+                self._refresh_invoice(row.sales_invoice_id)
+        if receipt.journal_id is not None:
+            PostingService(self._db, self._actor.id).reverse(
+                source_type=CUSTOMER_RECEIPT, source_id=receipt.id, on=on,
+                narration=f"Cheque bounced: receipt {receipt.receipt_no}",
+            )  # fmt: skip
+        if receipt.receipt_type == "Order advance" and receipt.sales_order_id is not None:
+            order = self._db.get(SalesOrder, receipt.sales_order_id)
+            if order is not None:
+                order.advance_received = order.advance_received - receipt.amount
+                order.updated_at, order.updated_by_user_id = stamp, self._actor.id
+        receipt.status = "Bounced"
+        receipt.updated_at, receipt.updated_by_user_id = stamp, self._actor.id
+        self._db.flush()
+        return receipt
 
     def _allocation_rows(self, query: CustomerAllocationQuery) -> Page[CustomerAllocationOut]:
         by, reverser = aliased(AppUser), aliased(AppUser)

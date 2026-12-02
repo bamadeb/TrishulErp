@@ -2,6 +2,7 @@ import { Route } from '@angular/router';
 import { ACC_USER_PERMISSIONS } from '@trishul/accounts-data-access';
 import { permissionGuard } from '@trishul/core-auth';
 import { AccountLedgerPage } from './account-ledger.page';
+import { ChequesPage } from './cheques.page';
 import { BankAccountsPage } from './bank-accounts.page';
 import { ChartOfAccountsPage } from './chart-of-accounts.page';
 import { CostCentresPage } from './cost-centres.page';
@@ -59,6 +60,12 @@ export const accountsRoutes: Route[] = [
     title: 'Vouchers',
     canActivate: [ACC_USERS],
     component: VouchersPage,
+  },
+  {
+    path: 'cheques',
+    title: 'Cheques',
+    canActivate: [ACC_USERS],
+    component: ChequesPage,
   },
   {
     path: 'journals',
