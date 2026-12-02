@@ -473,6 +473,12 @@ export const navItems: NavItem[] = [
     icon: 'account_balance',
     children: [
       {
+        label: 'Vouchers',
+        icon: 'payments',
+        route: '/accounts/vouchers',
+        permissions: [...ACC_USER_PERMISSIONS],
+      },
+      {
         label: 'Journals',
         icon: 'receipt_long',
         route: '/accounts/journals',

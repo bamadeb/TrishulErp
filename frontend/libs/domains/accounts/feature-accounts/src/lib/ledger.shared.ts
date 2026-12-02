@@ -20,6 +20,9 @@ export function sourceLink(
     'STOCK:STOCK_ADJUSTMENT': '/inventory/adjustments',
     'STOCK:STOCK_ISSUE': '/inventory/stock-issues',
   };
+  if (type === 'VOUCHER') {
+    return ['/accounts/vouchers'];
+  }
   const base = routes[type];
   return base ? [base, String(id)] : null;
 }
@@ -43,6 +46,7 @@ export function sourceName(type: string | null | undefined): string {
     'STOCK:SALES_CREDIT_NOTE': 'Stock: sales return',
     'STOCK:STOCK_ADJUSTMENT': 'Stock: adjustment',
     'STOCK:STOCK_ISSUE': 'Stock: issue',
+    VOUCHER: 'Voucher',
   };
   return names[type] ?? type;
 }

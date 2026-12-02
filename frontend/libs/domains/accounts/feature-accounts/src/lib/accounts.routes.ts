@@ -11,6 +11,7 @@ import { GstRegistrationsPage } from './gst-registrations.page';
 import { JournalsPage } from './journals.page';
 import { PostingSetupPage } from './posting-setup.page';
 import { TrialBalancePage } from './trial-balance.page';
+import { VouchersPage } from './vouchers.page';
 
 const ACC_USERS = permissionGuard(...ACC_USER_PERMISSIONS);
 
@@ -52,6 +53,12 @@ export const accountsRoutes: Route[] = [
     title: 'Bank and cash accounts',
     canActivate: [ACC_USERS],
     component: BankAccountsPage,
+  },
+  {
+    path: 'vouchers',
+    title: 'Vouchers',
+    canActivate: [ACC_USERS],
+    component: VouchersPage,
   },
   {
     path: 'journals',

@@ -13,9 +13,11 @@ SETUP_MANAGE = "acc.setup.manage"
 COA_MANAGE = "acc.coa.manage"
 REPORT_VIEW = "acc.report.view"
 PERIOD_LOCK = "acc.period.lock"
+VOUCHER_MANAGE = "acc.voucher.manage"
+VOUCHER_APPROVE = "acc.voucher.approve"
 
 #: Anyone who works in accounting may read the set-up.
-ACC_USERS = (REPORT_VIEW, SETUP_MANAGE, COA_MANAGE, PERIOD_LOCK)
+ACC_USERS = (REPORT_VIEW, SETUP_MANAGE, COA_MANAGE, PERIOD_LOCK, VOUCHER_MANAGE, VOUCHER_APPROVE)
 
 
 def now() -> datetime:
