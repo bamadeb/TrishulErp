@@ -22,6 +22,8 @@ from trishul_api.modules.pur.account_schemas import (
     InvoiceDetail,
     InvoiceListItem,
     InvoiceQuery,
+    PaymentAccountOption,
+    PaymentAccountQuery,
     PaymentCreate,
     PaymentDetail,
     PaymentListItem,
@@ -335,6 +337,17 @@ def create_supplier_invoice(data: InvoiceCreate, accounts: Accounts, response: R
 
 
 # ---------------------------------------------------------------- payments
+
+
+@router.get(
+    "/payment-accounts",
+    summary="Bank and cash accounts a payment of this branch can be made from",
+    dependencies=[CAN_PAY],
+)
+def list_payment_accounts(
+    query: Annotated[PaymentAccountQuery, Query()], accounts: Accounts
+) -> list[PaymentAccountOption]:
+    return accounts.payment_accounts(query.branch_id)
 
 
 @router.get("/supplier-payments", summary="Payments to suppliers", dependencies=[CAN_SEE_ACCOUNTS])

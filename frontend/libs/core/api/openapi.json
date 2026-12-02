@@ -59338,6 +59338,88 @@
         }
       }
     },
+    "/pur/payment-accounts": {
+      "get": {
+        "tags": [
+          "purchases"
+        ],
+        "summary": "Bank and cash accounts a payment of this branch can be made from",
+        "operationId": "list_payment_accounts",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "branchId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Branchid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PaymentAccountOption"
+                  },
+                  "title": "Response List Payment Accounts"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/pur/supplier-payments": {
       "get": {
         "tags": [
@@ -89698,6 +89780,31 @@
             "type": "number",
             "title": "Pendingregularizationpct"
           },
+          "present": {
+            "type": "integer",
+            "title": "Present",
+            "default": 0
+          },
+          "absent": {
+            "type": "integer",
+            "title": "Absent",
+            "default": 0
+          },
+          "leave": {
+            "type": "integer",
+            "title": "Leave",
+            "default": 0
+          },
+          "halfDay": {
+            "type": "integer",
+            "title": "Halfday",
+            "default": 0
+          },
+          "departmentsCovered": {
+            "type": "integer",
+            "title": "Departmentscovered",
+            "default": 0
+          },
           "isFinalized": {
             "type": "boolean",
             "title": "Isfinalized"
@@ -89724,6 +89831,11 @@
               }
             ],
             "title": "Finalizedbyuserid"
+          },
+          "finalizedByName": {
+            "type": "string",
+            "title": "Finalizedbyname",
+            "default": ""
           }
         },
         "type": "object",
@@ -89738,9 +89850,15 @@
           "withExceptionsPct",
           "pendingRegularization",
           "pendingRegularizationPct",
+          "present",
+          "absent",
+          "leave",
+          "halfDay",
+          "departmentsCovered",
           "isFinalized",
           "finalizedAt",
-          "finalizedByUserId"
+          "finalizedByUserId",
+          "finalizedByName"
         ],
         "title": "FinalizationSummaryOut"
       },
@@ -108554,6 +108672,47 @@
         ],
         "title": "PasswordResetResult"
       },
+      "PaymentAccountOption": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "accountType": {
+            "type": "string",
+            "title": "Accounttype"
+          },
+          "branchId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branchid"
+          },
+          "isCash": {
+            "type": "boolean",
+            "title": "Iscash"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "accountType",
+          "branchId",
+          "isCash"
+        ],
+        "title": "PaymentAccountOption",
+        "description": "A bank or cash account a payment can be made from (number masked)."
+      },
       "PaymentCreate": {
         "properties": {
           "supplierId": {
@@ -108629,6 +108788,19 @@
               }
             ],
             "title": "Chequedate"
+          },
+          "bankAccountId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bankaccountid",
+            "description": "Our bank or cash account the payment is made from (Accounts > Bank and cash accounts)."
           },
           "remarks": {
             "anyOf": [

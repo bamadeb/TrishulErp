@@ -155,6 +155,9 @@ class PaymentCreate(InputModel):
     reference_no: str | None = Field(None, max_length=40, description="UTR, cheque or UPI reference.")
     bank_name: str | None = Field(None, max_length=100)
     cheque_date: dt.date | None = None
+    bank_account_id: int | None = Field(
+        None, gt=0, description="Our bank or cash account the payment is made from (Accounts > Bank and cash accounts)."
+    )
     remarks: str | None = Field(None, max_length=300)
     allocations: list[AllocationIn] = Field(
         default_factory=list, max_length=200, description="Invoices this pays now; the rest stays as advance."
@@ -301,3 +304,17 @@ class AllocationCreate(InputModel):
 
 class AllocationReverse(InputModel):
     reason: str = Field(min_length=3, max_length=300)
+
+
+class PaymentAccountQuery(ApiModel):
+    branch_id: int = Field(gt=0)
+
+
+class PaymentAccountOption(ApiModel):
+    """A bank or cash account a payment can be made from (number masked)."""
+
+    id: int
+    label: str
+    account_type: str
+    branch_id: int | None
+    is_cash: bool

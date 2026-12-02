@@ -815,3 +815,4 @@ export type { ReceiptAccountOption } from './models/receipt-account-option';
 export type { TaxLedgerItem } from './models/tax-ledger-item';
 export type { TaxLedgerSet } from './models/tax-ledger-set';
 export type { TemplateResult } from './models/template-result';
+export type { PaymentAccountOption } from './models/payment-account-option';

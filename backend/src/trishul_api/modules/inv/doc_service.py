@@ -51,6 +51,7 @@ from trishul_api.db.models import (
     Uom,
     UomConversion,
 )
+from trishul_api.modules.acc.stock_posting import post_stock
 from trishul_api.modules.inv import serials
 from trishul_api.modules.inv.common import (
     ZERO,
@@ -601,6 +602,9 @@ class DocumentService:
                 )
                 value = sum((p.quantity * p.lot.unit_cost for p in taken), ZERO)
                 row.unit_cost = (value / -line.qty_change).quantize(_COST)
+        post_stock(self._db, company_id=company_id, document_type="STOCK_ADJUSTMENT", document_id=adjustment.id,
+                   journal_date=adjustment.adjustment_date, reference=adjustment.adjustment_no,
+                   user_id=self._actor.id)  # fmt: skip
         self._commit()
         return self.adjustment(adjustment.id)
 

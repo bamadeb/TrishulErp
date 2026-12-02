@@ -1237,3 +1237,5 @@ export type { CreateBranchCashAccounts$Params as CreateBranchCashAccounts$Params
 export { createBranchCashAccounts as createBranchCashAccounts } from './fn/accounting-setup/create-branch-cash-accounts';
 export type { ListReceiptAccounts$Params as ListReceiptAccounts$Params } from './fn/sales/list-receipt-accounts';
 export { listReceiptAccounts as listReceiptAccounts } from './fn/sales/list-receipt-accounts';
+export type { ListPaymentAccounts$Params as ListPaymentAccounts$Params } from './fn/purchases/list-payment-accounts';
+export { listPaymentAccounts as listPaymentAccounts } from './fn/purchases/list-payment-accounts';
