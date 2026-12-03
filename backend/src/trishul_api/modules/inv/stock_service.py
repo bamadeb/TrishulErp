@@ -9,7 +9,7 @@ from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import ColumnElement, Select, and_, case, false, func, or_, select, true
+from sqlalchemy import ColumnElement, Select, and_, case, func, literal, or_, select, true
 from sqlalchemy.orm import Session
 
 from trishul_api.auth import CurrentUser, RequestScope
@@ -462,11 +462,14 @@ class StockService:
         start = datetime.combine(query.from_date, time.min) if query.from_date is not None else None
         qty = StockMove.quantity
         value = func.coalesce(StockMove.value, 0)
-        before: ColumnElement[bool] = StockMove.move_at < start if start is not None else false()
+        # Without a from_date there is no opening, and no condition: SQL Server rejects a constant in CASE WHEN.
+        before: ColumnElement[bool] | None = StockMove.move_at < start if start is not None else None
         within: ColumnElement[bool] = StockMove.move_at >= start if start is not None else true()
         moved = MovementType.code.in_(_RELOCATIONS)
 
-        def total(condition: ColumnElement[bool], amount: Any) -> Any:
+        def total(condition: ColumnElement[bool] | None, amount: Any) -> Any:
+            if condition is None:
+                return literal(0)
             return func.coalesce(func.sum(case((condition, amount), else_=0)), 0)
 
         amounts = {

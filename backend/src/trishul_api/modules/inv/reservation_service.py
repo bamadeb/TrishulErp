@@ -250,15 +250,23 @@ class ReservationService:
         if item is None or (item.principal_id is not None and not self._actor.can_see_principal(item.principal_id)):
             raise NotFound("Item not found.")
         at = now()
-        blocked = case((not_blocked(), 0), else_=LotBalance.qty_on_hand)
-        stock = (
+        # The blocked quantity is worked out per row first: SQL Server can't sum over a subquery (not_blocked()).
+        per_row = (
             select(
-                LotBalance.location_id,
-                func.sum(LotBalance.qty_on_hand).label("on_hand"),
-                func.sum(blocked).label("blocked"),
+                LotBalance.location_id.label("location_id"),
+                LotBalance.qty_on_hand.label("qty"),
+                case((not_blocked(), 0), else_=LotBalance.qty_on_hand).label("blocked_qty"),
             )
             .where(LotBalance.item_id == item_id, LotBalance.qty_on_hand > 0)
-            .group_by(LotBalance.location_id)
+            .subquery()
+        )
+        stock = (
+            select(
+                per_row.c.location_id,
+                func.sum(per_row.c.qty).label("on_hand"),
+                func.sum(per_row.c.blocked_qty).label("blocked"),
+            )
+            .group_by(per_row.c.location_id)
             .subquery()
         )
         held = (
