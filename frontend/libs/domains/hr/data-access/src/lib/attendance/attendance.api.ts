@@ -320,9 +320,18 @@ export class AttendanceApi {
     return this.http.get<FinalizationPage>(`${this.base}/finalization`, { params });
   }
 
-  lockFinalization(year: number, month: number): Observable<FinalizationLockResult> {
+  lockFinalization(year: number, month: number, cutoffReason = ''): Observable<FinalizationLockResult> {
     const params = new HttpParams().set('year', String(year)).set('month', String(month));
-    return this.http.post<FinalizationLockResult>(`${this.base}/finalization/lock`, {}, { params });
+    return this.http.post<FinalizationLockResult>(
+      `${this.base}/finalization/lock`,
+      { cutoffReason },
+      { params },
+    );
+  }
+
+  unlockFinalization(year: number, month: number, reason: string): Observable<FinalizationLockResult> {
+    const params = new HttpParams().set('year', String(year)).set('month', String(month));
+    return this.http.post<FinalizationLockResult>(`${this.base}/finalization/unlock`, { reason }, { params });
   }
 
   saveFinalizationFollowup(body: FinalizationFollowupWrite): Observable<FinalizationChecklistItem> {
@@ -835,6 +844,9 @@ export interface FinalizationSummary {
   leave: number;
   halfDay: number;
   departmentsCovered: number;
+  periodStart: string | null;
+  periodEnd: string | null;
+  lockAvailableOn: string | null;
   isFinalized: boolean;
   finalizedAt: string | null;
   finalizedByUserId: number | null;
@@ -845,6 +857,7 @@ export interface FinalizationChecklistItem {
   id: string;
   label: string;
   done: boolean;
+  blocksLock: boolean;
   detail: string;
   route: string;
   status: FollowupStatus;

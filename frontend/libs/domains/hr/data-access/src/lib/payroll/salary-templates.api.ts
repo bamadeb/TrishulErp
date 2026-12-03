@@ -60,6 +60,7 @@ export interface SalaryTemplateListItem {
   grades: string[];
   assignedEmployees: number;
   isActive: boolean;
+  approvalStatus: 'Approved' | 'Pending HR approval';
   rowVersion: string;
 }
 
@@ -69,6 +70,7 @@ export interface SalaryTemplateDetail extends SalaryTemplateListItem {
   designationId: number | null;
   effectiveFrom: string;
   effectiveTo: string | null;
+  updatedAt?: string | null;
   monthlyGross: string;
   employeeDeductions: string;
   netSalary: string;
@@ -100,6 +102,7 @@ export interface SalaryTemplateWrite {
   effectiveFrom: string;
   effectiveTo?: string | null;
   isActive: boolean;
+  approvalStatus?: 'Approved' | 'Pending HR approval';
   lines: SalaryTemplateLineWrite[];
 }
 

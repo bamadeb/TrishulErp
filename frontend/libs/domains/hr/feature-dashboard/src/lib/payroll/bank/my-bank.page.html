@@ -1,0 +1,77 @@
+<trishul-page-header title="My Bank Details" subtitle="Provide your salary account details for payroll." />
+
+<div class="progress">
+  @if (loading() || saving()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+</div>
+
+@if (record(); as current) {
+  <section class="sheet">
+    <header class="person">
+      <span class="avatar"><mat-icon>account_circle</mat-icon></span>
+      <div>
+        <strong>{{ current.fullName }}</strong>
+        <span>{{ current.employeeCode }} · {{ current.designation || 'No designation' }} · {{ current.department || 'No department' }}</span>
+      </div>
+      <span class="status" [attr.data-tone]="tone(current.status)">{{ current.status }}</span>
+    </header>
+
+    @if (current.remarks) {
+      <p class="remarks">HR remarks: {{ current.remarks }}</p>
+    }
+    @if (error()) {
+      <p class="error">{{ error() }}</p>
+    }
+
+    <h2>Bank Account Information</h2>
+    <div class="grid">
+      <label>Account Holder Name *<input [disabled]="!current.canEdit" [(ngModel)]="holder" /></label>
+      <label>Bank Name *<input [disabled]="!current.canEdit" [(ngModel)]="bank" /></label>
+      <label>Bank Branch *<input [disabled]="!current.canEdit" [(ngModel)]="branch" /></label>
+      <label>Account Number *
+        <span class="secret">
+          <input [disabled]="!current.canEdit" [type]="showAccount() ? 'text' : 'password'" [(ngModel)]="account" />
+          <button mat-icon-button type="button" (click)="showAccount.set(!showAccount())" [attr.aria-label]="showAccount() ? 'Hide account number' : 'Show account number'"><mat-icon>{{ showAccount() ? 'visibility_off' : 'visibility' }}</mat-icon></button>
+        </span>
+      </label>
+      <label>Confirm Account Number *
+        <span class="secret">
+          <input [disabled]="!current.canEdit" [type]="showConfirm() ? 'text' : 'password'" [(ngModel)]="confirm" />
+          <button mat-icon-button type="button" (click)="showConfirm.set(!showConfirm())" aria-label="Show confirmation"><mat-icon>{{ showConfirm() ? 'visibility_off' : 'visibility' }}</mat-icon></button>
+        </span>
+      </label>
+      <label>IFSC Code *<input [disabled]="!current.canEdit" maxlength="11" [(ngModel)]="ifsc" /></label>
+      <label>Account Type *
+        <select [disabled]="!current.canEdit" [(ngModel)]="accountType">
+          <option value="">Select Account Type</option>
+          <option>Savings</option>
+          <option>Current</option>
+          <option>Salary</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="upload">
+      <strong>Upload Cancelled Cheque / Bank Proof</strong>
+      <p>PDF, JPG or PNG. The IFSC check does not prove the account belongs to you.</p>
+      <label class="drop">
+        <mat-icon>cloud_upload</mat-icon>
+        {{ proofName || 'Choose file or drag and drop' }}
+        <input type="file" accept="application/pdf,image/png,image/jpeg" [disabled]="!current.canEdit || saving()" (change)="upload($any($event.target).files?.[0])" />
+      </label>
+    </div>
+
+    <label class="confirm">
+      <input type="checkbox" [disabled]="!current.canEdit" [(ngModel)]="accepted" />
+      I confirm that the above bank account details are correct, belong to me and can be used by the company for processing my salary and other reimbursements.
+    </label>
+
+    <footer>
+      <button type="button" class="draft" [disabled]="!current.canEdit || saving()" (click)="save(false)">Save Draft</button>
+      <button type="button" class="submit" [disabled]="!current.canEdit || saving()" (click)="save(true)">Submit Bank Details</button>
+    </footer>
+  </section>
+} @else {
+  <p class="error">{{ error() || 'Bank details could not be loaded.' }}</p>
+}

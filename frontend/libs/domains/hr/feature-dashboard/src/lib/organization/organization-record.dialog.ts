@@ -8,7 +8,7 @@ import {
   MatDialogRef,
   MatDialogTitle,
 } from '@angular/material/dialog';
-import { MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { MatProgressBar } from '@angular/material/progress-bar';
 import { MatOption, MatSelect, MatSelectChange } from '@angular/material/select';
@@ -39,6 +39,7 @@ interface OrgForm {
   parentDepartmentId: number | null;
   headEmployeeId: number | null;
   grade: string;
+  hierarchyRank: number | null;
   isActive: boolean;
   departmentId: number | null;
   designationId: number | null;
@@ -83,6 +84,7 @@ function blankForm(): OrgForm {
     parentDepartmentId: null,
     headEmployeeId: null,
     grade: '',
+    hierarchyRank: null,
     isActive: true,
     departmentId: null,
     designationId: null,
@@ -124,6 +126,7 @@ function shown(value: string | number | null | undefined): string {
     MatDialogActions,
     MatDialogClose,
     MatFormField,
+    MatHint,
     MatLabel,
     MatInput,
     MatSelect,
@@ -194,6 +197,16 @@ export class OrganizationRecordDialog {
       next: () => this.loading.set(false),
       error: () => this.dialogRef.close(false),
     });
+  }
+
+  protected setRank(event: Event): void {
+    const raw = (event.target as HTMLInputElement).value.trim();
+    if (!raw) {
+      this.form.update((form) => ({ ...form, hierarchyRank: null }));
+      return;
+    }
+    const value = Number(raw);
+    this.form.update((form) => ({ ...form, hierarchyRank: Number.isFinite(value) ? Math.trunc(value) : null }));
   }
 
   protected setTextValue(field: 'grade', value: string): void {
@@ -289,6 +302,7 @@ export class OrganizationRecordDialog {
               code: row.code,
               name: row.name,
               grade: row.grade ?? '',
+              hierarchyRank: row.hierarchyRank,
               isActive: row.isActive,
               departmentId: row.departmentId,
             }));
@@ -296,6 +310,7 @@ export class OrganizationRecordDialog {
               { label: 'Code', value: row.code },
               { label: 'Name', value: row.name },
               { label: 'Grade', value: shown(row.grade) },
+              { label: 'Hierarchy rank', value: shown(row.hierarchyRank) },
               { label: 'Department', value: shown(row.departmentName) },
               { label: 'Employees', value: String(row.employeeCount) },
               { label: 'Status', value: row.isActive ? 'Active' : 'Inactive' },
@@ -449,6 +464,7 @@ export class OrganizationRecordDialog {
           code: form.code.trim(),
           name: form.name.trim(),
           grade: text(form.grade),
+          hierarchyRank: form.hierarchyRank,
           departmentId: form.departmentId,
           ...(this.data.mode === 'edit' ? { isActive: form.isActive } : {}),
         };

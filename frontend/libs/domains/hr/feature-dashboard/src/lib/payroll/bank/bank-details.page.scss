@@ -1,0 +1,43 @@
+:host { display: block; }
+.cards, .toolbar { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-bottom: 0.8rem; }
+.cards button, .toolbar button, .toolbar input, .toolbar select { border: 1px solid #d5deea; background: #fff; border-radius: 0.7rem; }
+.cards button { display: flex; flex-direction: column; min-width: 8.5rem; padding: 0.7rem 0.8rem; text-align: left; }
+.cards button.on { border-color: #2563eb; }
+.cards strong { font-size: 1.2rem; }
+.toolbar input, .toolbar select, .toolbar button { height: 2.4rem; padding: 0 0.7rem; }
+.toolbar .primary { background: #2563eb; color: #fff; border: 0; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 22rem; gap: 0.8rem; }
+.table-card, aside { background: #fff; border: 1px solid #e6ebf2; border-radius: 0.8rem; }
+.progress { min-height: 4px; }
+table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+th, td { padding: 0.35rem 0.6rem; border-bottom: 1px solid #eef2f7; text-align: left; vertical-align: middle; }
+td:last-child { width: 2.5rem; text-align: right; }
+button[mat-icon-button] {
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  color: #64748b;
+}
+button[mat-icon-button] .mat-icon {
+  width: 18px;
+  height: 18px;
+  font-size: 18px;
+}
+.status { border-radius: 999px; padding: 0.15rem 0.5rem; font-size: 0.75rem; font-weight: 700; background: #f1f5f9; }
+.status[data-tone='ok'] { background: #dcfce7; color: #166534; }
+.status[data-tone='bad'] { background: #fee2e2; color: #b91c1c; }
+.status[data-tone='info'] { background: #dbeafe; color: #1d4ed8; }
+.status[data-tone='warn'] { background: #ffedd5; color: #c2410c; }
+aside { padding: 0.9rem; }
+aside header, aside footer { display: flex; justify-content: space-between; gap: 0.4rem; }
+aside p { display: flex; flex-direction: column; }
+dl { display: grid; gap: 0.45rem; }
+dt { color: #64748b; font-size: 0.75rem; }
+dd { margin: 0; font-weight: 600; }
+textarea { width: 100%; border: 1px solid #d5deea; border-radius: 0.5rem; font: inherit; }
+.approve { background: #16a34a; color: #fff; border: 0; border-radius: 0.5rem; padding: 0.45rem 0.7rem; }
+.reject { background: #fff; color: #e11d48; border: 1px solid #fda4af; border-radius: 0.5rem; }
+.return { background: #fff; color: #ea580c; border: 1px solid #fdba74; border-radius: 0.5rem; }
+.error { color: #b91c1c; }
+.muted { color: #64748b; }
+@media (max-width: 1100px) { .layout { grid-template-columns: 1fr; } }

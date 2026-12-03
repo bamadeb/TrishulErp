@@ -3,6 +3,7 @@
 from datetime import UTC, datetime
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -109,10 +110,13 @@ class OrganizationService:
             code=data.code,
             name=data.name,
             grade=data.grade,
+            hierarchy_rank=data.hierarchy_rank,
             department_id=data.department_id,
             created_by_user_id=actor.id,
         )
-        return self.get_designation(self._save(row, "Designation"))
+        designation_id = self._save(row, "Designation")
+        self._ensure_salary_template(actor, designation_id)
+        return self.get_designation(designation_id)
 
     def update_designation(
         self, actor: CurrentUser, designation_id: int, expected: bytes, data: DesignationUpdate
@@ -125,10 +129,11 @@ class OrganizationService:
             self._name_free(data.name, designation_id)
         if "grade" in data.model_fields_set:
             require_grade(data.grade)
-        self._apply(row, data, ("code", "name", "grade", "department_id", "is_active"))
+        self._apply(row, data, ("code", "name", "grade", "hierarchy_rank", "department_id", "is_active"))
         self._refs({"departmentId": (Department, row.department_id)})
         self._touch(row, actor)
         self._save(row, "Designation")
+        self._ensure_salary_template(actor, designation_id)
         return self.get_designation(designation_id)
 
     def list_grades(self, query: OrganizationQuery) -> Page[GradeListItem]:
@@ -145,7 +150,8 @@ class OrganizationService:
         row = self._model(Designation, data.designation_id, "Designation")
         row.grade = data.grade
         self._touch(row, actor)
-        self._save(row, "Designation")
+        saved_id = self._save(row, "Designation")
+        self._ensure_salary_template(actor, saved_id)
         return self.get_grade(data.grade)
 
     def rename_grade(self, actor: CurrentUser, grade: str, data: GradeUpdate) -> GradeDetail:
@@ -154,6 +160,8 @@ class OrganizationService:
         if changed == 0:
             raise NotFound("Grade not found.")
         self._db.commit()
+        for designation_id in self._db.scalars(select(Designation.id).where(Designation.grade == data.grade)):
+            self._ensure_salary_template(actor, int(designation_id))
         return self.get_grade(data.grade)
 
     def list_branches(self, query: OrganizationQuery) -> Page[BranchListItem]:
@@ -360,6 +368,11 @@ class OrganizationService:
     def _touch(self, row: Any, actor: CurrentUser) -> None:
         row.updated_at = _now()
         row.updated_by_user_id = actor.id
+
+    def _ensure_salary_template(self, actor: CurrentUser, designation_id: int) -> None:
+        from trishul_api.modules.hr.payroll.template_service import SalaryTemplateService
+
+        SalaryTemplateService(self._db).ensure_for_designation(actor, designation_id)
 
     def _save(self, row: Any, label: str) -> int:
         self._repo.add(row)

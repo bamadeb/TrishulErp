@@ -68,9 +68,10 @@ def test_rules_save_requires_rules_manage() -> None:
 
 
 def test_finalization_lock_requires_finalize() -> None:
-    codes = _permission_codes(_route("/hr/attendance/finalization/lock", ("POST",)).dependant)
-    assert FINALIZE in codes
-    assert EMPLOYEE_MANAGE not in codes
+    for path in ("/hr/attendance/finalization/lock", "/hr/attendance/finalization/unlock"):
+        codes = _permission_codes(_route(path, ("POST",)).dependant)
+        assert FINALIZE in codes, path
+        assert EMPLOYEE_MANAGE not in codes
 
 
 def test_org_reads_remain_on_employee_manage() -> None:

@@ -9,6 +9,7 @@ export interface DesignationUpdate {
   code?: (string | null);
   departmentId?: (number | null);
   grade?: (string | null);
+  hierarchyRank?: (number | null);
   isActive?: (boolean | null);
   name?: (string | null);
 }

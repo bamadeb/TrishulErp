@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
+import { ActivatedRoute } from '@angular/router';
 import { MatFormField, MatLabel, MatPrefix } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
@@ -10,11 +11,13 @@ import { MatPaginator, PageEvent } from '@angular/material/paginator';
 import { MatProgressBar } from '@angular/material/progress-bar';
 import { MatOption, MatSelect } from '@angular/material/select';
 import { Subject, debounceTime, distinctUntilChanged } from 'rxjs';
-import { SalaryStructureListItem, SalaryStructureSummary } from '@trishul/core-api';
+import { MatTooltip } from '@angular/material/tooltip';
+import { SalaryStructureSummary } from '@trishul/core-api';
 import { HasPermission } from '@trishul/core-auth';
 import {
   SALARY_STRUCTURE_MANAGE,
   SalaryStructureQuery,
+  SalaryStructureRow,
   SalaryStructuresApi,
   StructureAssignment,
 } from '@trishul/hr-data-access';
@@ -39,6 +42,7 @@ const EMPTY_SUMMARY: SalaryStructureSummary = { employees: 0, assigned: 0, unass
     MatPrefix,
     MatProgressBar,
     MatSelect,
+    MatTooltip,
     PageHeader,
     StatusBadge,
   ],
@@ -51,17 +55,32 @@ export class SalaryStructurePage {
   private readonly dialog = inject(MatDialog);
   private readonly destroyRef = inject(DestroyRef);
   private readonly searchInput = new Subject<string>();
+  protected readonly approvalsQueue = inject(ActivatedRoute).snapshot.data['queue'] === 'pending';
+  protected readonly heading = this.approvalsQueue ? 'Salary Structure Approvals' : 'Employee Salary Structure';
+  protected readonly subheading = this.approvalsQueue
+    ? 'Structures waiting for a decision. Approve, reject and return use the salary manage permission, so HR and Admin can be separated later.'
+    : 'Each employee’s amount, percentage or formula for the salary components already saved. Rates stay in statutory configuration.';
 
   protected readonly manage = SALARY_STRUCTURE_MANAGE;
-  protected readonly statusTones = { Assigned: 'success', 'Not assigned': 'neutral' } as const;
+  protected readonly statusTones = {
+    Active: 'success',
+    Approved: 'success',
+    Draft: 'warn',
+    'Pending Approval': 'info',
+    Returned: 'warn',
+    'Returned for Correction': 'warn',
+    Rejected: 'danger',
+    'Not assigned': 'neutral',
+  } as const;
   protected readonly summary = signal<SalaryStructureSummary>(EMPTY_SUMMARY);
-  protected readonly rows = signal<SalaryStructureListItem[]>([]);
+  protected readonly rows = signal<SalaryStructureRow[]>([]);
   protected readonly total = signal(0);
   protected readonly loading = signal(true);
   protected readonly error = signal('');
   protected readonly query = signal<SalaryStructureQuery>({
     search: '',
     assignment: 'all',
+    approval: this.approvalsQueue ? 'pending' : 'all',
     page: 1,
     pageSize: 20,
   });
@@ -90,7 +109,7 @@ export class SalaryStructurePage {
   }
 
   protected clearFilters(): void {
-    this.update({ search: '', assignment: 'all', page: 1 });
+    this.update({ search: '', assignment: 'all', approval: this.approvalsQueue ? 'pending' : 'all', page: 1 });
   }
 
   protected onPage(event: PageEvent): void {
@@ -104,11 +123,11 @@ export class SalaryStructurePage {
     return amount.toLocaleString('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 });
   }
 
-  protected open(mode: 'view' | 'edit', row: SalaryStructureListItem): void {
+  protected open(mode: 'view' | 'edit', row: SalaryStructureRow): void {
     this.dialog
       .open(SalaryStructureDialog, {
-        data: { mode, employeeId: row.employeeId },
-        width: '42rem',
+        data: { mode, employeeId: row.employeeId, review: this.approvalsQueue },
+        width: '76rem',
         maxWidth: '100vw',
         height: '100vh',
         maxHeight: '100vh',

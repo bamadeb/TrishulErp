@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -18,7 +18,17 @@ from sqlalchemy.orm import Session
 
 from trishul_api.auth import CurrentUser
 from trishul_api.common.errors import ApiError, Conflict
-from trishul_api.db.models import AppUser, AuditLog, Branch, Department, Employee, Notification, SystemSetting
+from trishul_api.db.models import (
+    AppUser,
+    Attendance,
+    AuditLog,
+    Branch,
+    Department,
+    Employee,
+    Notification,
+    StatusHistory,
+    SystemSetting,
+)
 from trishul_api.modules.hr.attendance.schemas import (
     AttendanceExceptionsQuery,
     FinalizationAssigneeOut,
@@ -45,7 +55,9 @@ SETTING_PREFIX = "hr.attendance.finalization."
 _SETTING_PREFIX = SETTING_PREFIX
 _FOLLOWUP_ENTITY = "hr.attendance.followup"
 _REMINDER_ENTITY = "hr.attendance.reminder"
-_CHECKLIST_IDS = frozenset({"processed", "exceptions", "regularization", "ready", "pending"})
+_CHECKLIST_IDS = frozenset(
+    {"processed", "calculation", "exceptions", "regularization", "ready", "pending", "cycle"}
+)
 _MONTH_LABELS = (
     "Jan",
     "Feb",
@@ -73,10 +85,8 @@ class FinalizationService:
 
     def overview(self, query: FinalizationQuery) -> FinalizationPageOut:
         year, month = query.year, query.month
-        start, end = _month_bounds(year, month)
+        employees, start, end = self._cycle_roster(year, month)
         label = f"{_MONTH_LABELS[month - 1]} {year}"
-
-        employees = self._all_muster_employees(year, month)
         exception_people = self._pending_exception_people(start, end)
         regularization_people = self._pending_regularization_people(start, end)
         pending_exception_ids = set(exception_people)
@@ -136,6 +146,9 @@ class FinalizationService:
             leave=leave,
             half_day=half_day,
             departments_covered=len(department_groups),
+            period_start=start,
+            period_end=end,
+            lock_available_on=end + timedelta(days=1),
             is_finalized=is_finalized,
             finalized_at=_parse_dt(lock.get("finalizedAt")) if lock else None,
             finalized_by_user_id=int(lock["finalizedByUserId"]) if lock and lock.get("finalizedByUserId") else None,
@@ -147,6 +160,7 @@ class FinalizationService:
             pending_exception_ids=pending_exception_ids,
             pending_reg_ids=pending_reg_ids,
             groups=department_groups,
+            start=start,
             end=end,
         )
         checklist = self._attach_followups(
@@ -163,7 +177,11 @@ class FinalizationService:
                 "processed": [],
             },
         )
-        can_finalize = (not is_finalized) and all(item.done for item in checklist) and total > 0
+        can_finalize = (
+            (not is_finalized)
+            and total > 0
+            and all(item.done for item in checklist if item.blocks_lock)
+        )
 
         return FinalizationPageOut(
             year=year,
@@ -184,22 +202,43 @@ class FinalizationService:
             is_finalized=is_finalized,
         )
 
-    def finalize(self, actor: CurrentUser, year: int, month: int) -> FinalizationLockOut:
+    def finalize(
+        self,
+        actor: CurrentUser,
+        year: int,
+        month: int,
+        cutoff_reason: str | None = None,
+    ) -> FinalizationLockOut:
         page = self.overview(FinalizationQuery(year=year, month=month, group_by="department"))
         label = page.summary.month_label
+        from trishul_api.modules.hr.payroll.cycle import payroll_cycle
+
+        cycle_start, cycle_end = payroll_cycle(date(year, month, 1))
         if page.is_finalized:
             raise ApiError(f"Attendance for {label} is already locked.")
-        if page.summary.total_employees == 0:
-            raise ApiError("There are no active employees to finalize for this month.")
-        incomplete = [item.label for item in page.checklist if not item.done]
+        incomplete = [item.detail or item.label for item in page.checklist if item.blocks_lock and not item.done]
         if incomplete:
+            raise ApiError("Cannot finalize until the mandatory checks pass: " + " ".join(incomplete))
+        needs_cutoff = (
+            page.summary.pending_regularization > 0
+            or page.summary.with_exceptions > 0
+            or any(item.id in {"ready", "pending"} and not item.done for item in page.checklist)
+        )
+        reason = (cutoff_reason or "").strip()
+        if needs_cutoff and len(reason) < 10:
             raise ApiError(
-                "Cannot finalize until the checklist is complete: " + "; ".join(incomplete)
+                "An HR cutoff reason of at least 10 characters is required while "
+                "approvals, exceptions, or department verification remain open."
             )
 
+        pending_ids = self._record_cutoff(actor, cycle_start, cycle_end, reason)
+        snapshot = self._attendance_snapshot(cycle_start, cycle_end)
         payload = {
             "year": year,
             "month": month,
+            "periodStart": cycle_start.isoformat(),
+            "periodEnd": cycle_end.isoformat(),
+            "status": "Locked",
             "finalizedAt": datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
             "finalizedByUserId": actor.id,
             "finalizedByName": actor.display_name,
@@ -209,11 +248,10 @@ class FinalizationService:
             "attendanceReady": page.summary.attendance_ready,
             "withExceptions": page.summary.with_exceptions,
             "pendingRegularization": page.summary.pending_regularization,
+            "cutoffReason": reason,
+            "persistedDays": len(snapshot),
         }
-        # Persist computed days into hr.attendance so payroll LOP reads real statuses.
-        persisted = self._attendance.materialize_month(actor, year, month)
-        payload["persistedDays"] = persisted
-        self._save_lock(actor, year, month, payload)
+        self._save_lock(actor, year, month, payload, snapshot=snapshot, pending_ids=pending_ids)
         self._db.commit()
         self._db.expire_all()
         return FinalizationLockOut(
@@ -224,12 +262,161 @@ class FinalizationService:
             finalized_at=_parse_dt(payload["finalizedAt"]),
             finalized_by_user_id=actor.id,
             employee_count=page.summary.total_employees,
-            persisted_days=persisted,
+            persisted_days=len(snapshot),
             message=(
-                f"Attendance for {label} is locked. "
-                f"{persisted} day record(s) are saved for payroll."
+                f"Attendance for {label} is locked for {cycle_start:%d-%b-%Y} to {cycle_end:%d-%b-%Y}. "
+                f"{len(snapshot)} stored day record(s) are in the snapshot."
             ),
         )
+
+    def unlock(self, actor: CurrentUser, year: int, month: int, reason: str) -> FinalizationLockOut:
+        note = reason.strip()
+        if len(note) < 10:
+            raise ApiError("An unlock reason of at least 10 characters is required.")
+        label = f"{_MONTH_LABELS[month - 1]} {year}"
+        row = self._db.scalar(
+            select(SystemSetting).where(
+                SystemSetting.setting_key == self._setting_key(year, month),
+                SystemSetting.company_id.is_(None),
+                SystemSetting.is_active == True,  # noqa: E712
+            )
+        )
+        if row is None or self._load_lock(year, month) is None:
+            raise ApiError(f"Attendance for {label} is not locked.")
+        self._db.execute(
+            SystemSetting.__table__.update()
+            .where(SystemSetting.id == row.id)
+            .values(
+                is_active=False,
+                updated_at=datetime.now(UTC).replace(tzinfo=None),
+                updated_by_user_id=actor.id,
+            )
+        )
+        self._db.add(
+            AuditLog(
+                entity_type="hr.attendance.finalization",
+                entity_id=int(row.id),
+                action="Update",
+                old_values=row.setting_value,
+                new_values=json.dumps(
+                    {"action": "Unlock attendance", "month": f"{year:04d}-{month:02d}", "reason": note},
+                    separators=(",", ":"),
+                ),
+                changed_by_user_id=actor.id,
+                changed_at=datetime.now(UTC).replace(tzinfo=None),
+                source="API",
+                ip_address=None,
+            )
+        )
+        self._db.add(
+            StatusHistory(
+                entity_type="hr.attendance.finalization",
+                entity_id=int(row.id),
+                from_status="Locked",
+                to_status="Open",
+                changed_by_user_id=actor.id,
+                changed_at=datetime.now(UTC).replace(tzinfo=None),
+                remarks=note[:500],
+            )
+        )
+        self._db.commit()
+        return FinalizationLockOut(
+            year=year,
+            month=month,
+            month_label=label,
+            is_finalized=False,
+            finalized_at=None,
+            finalized_by_user_id=actor.id,
+            employee_count=0,
+            message=f"Attendance for {label} is unlocked. The previous snapshot is retained in the audit history.",
+        )
+
+    def _cycle_roster(self, year: int, month: int) -> tuple[list[MusterEmployeeRowOut], date, date]:
+        from trishul_api.modules.hr.payroll.cycle import payroll_cycle
+
+        start, end = payroll_cycle(date(year, month, 1))
+        current = {row.employee_id: row for row in self._all_muster_employees(year, month)}
+        previous = {row.employee_id: row for row in self._all_muster_employees(start.year, start.month)}
+        rows: list[MusterEmployeeRowOut] = []
+        for employee_id in dict.fromkeys([*current, *previous]):
+            named = current.get(employee_id)
+            earlier = previous.get(employee_id)
+            base = named or earlier
+            if base is None:
+                continue
+            days = (earlier.days[25:] if earlier is not None else []) + (named.days[:25] if named is not None else [])
+            present = sum(1 for code in days if code in {"P", "L", "WFH"})
+            absent = sum(1 for code in days if code == "A")
+            leave = sum(1 for code in days if code == "PL")
+            rows.append(
+                base.model_copy(update={"days": days, "present": present, "absent": absent, "leave": leave})
+            )
+        return rows, start, end
+
+    def _attendance_snapshot(self, start: date, end: date) -> list[dict[str, Any]]:
+        rows = self._db.scalars(
+            select(Attendance)
+            .where(Attendance.attendance_date >= start)
+            .where(Attendance.attendance_date <= end)
+            .where(Attendance.is_active == True)  # noqa: E712
+            .order_by(Attendance.employee_id, Attendance.attendance_date)
+        ).all()
+        return [
+            {
+                "employeeId": row.employee_id,
+                "date": row.attendance_date.isoformat(),
+                "status": row.status,
+                "regularized": bool(row.is_regularized),
+            }
+            for row in rows
+        ]
+
+    def _record_cutoff(self, actor: CurrentUser, start: date, end: date, reason: str) -> list[int]:
+        """Record an HR cutoff without approving requests or changing attendance."""
+        if not reason:
+            return []
+        pending_ids: list[int] = []
+        page = 1
+        while page <= 50:
+            result = self._attendance.list_regularizations(
+                RegularizationQuery(date_from=start, date_to=end, page=page, page_size=200, status_tab="pending")
+            )
+            for row in result.items:
+                pending_ids.append(row.id)
+                self._db.add(
+                    StatusHistory(
+                        entity_type="hr.attendance.regularization",
+                        entity_id=row.id,
+                        from_status=row.status,
+                        to_status=row.status,
+                        changed_by_user_id=actor.id,
+                        changed_at=datetime.now(UTC).replace(tzinfo=None),
+                        remarks=(
+                            "HR cutoff. Original attendance preserved. Request remains "
+                            f"{row.status}. {reason}"
+                        )[:500],
+                    )
+                )
+                self._db.add(
+                    AuditLog(
+                        entity_type="hr.attendance.regularization",
+                        entity_id=row.id,
+                        action="Update",
+                        old_values=json.dumps({"status": row.status}, separators=(",", ":")),
+                        new_values=json.dumps(
+                            {"status": row.status, "hrCutoff": True, "reason": reason},
+                            separators=(",", ":"),
+                        ),
+                        changed_by_user_id=actor.id,
+                        changed_at=datetime.now(UTC).replace(tzinfo=None),
+                        source="API",
+                        ip_address=None,
+                    )
+                )
+            if page * 200 >= result.total or not result.items:
+                break
+            page += 1
+        return pending_ids
 
     def _all_muster_employees(self, year: int, month: int) -> list[MusterEmployeeRowOut]:
         items: list[MusterEmployeeRowOut] = []
@@ -372,24 +559,26 @@ class FinalizationService:
         pending_exception_ids: set[int],
         pending_reg_ids: set[int],
         groups: list[FinalizationGroupRowOut],
+        start: date,
         end: date,
     ) -> list[FinalizationChecklistItemOut]:
-        today = date.today()
-        through = min(end, today)
-        processed = True
-        detail_processed = "All active employees are included in the monthly muster."
+        processed = bool(employees) and all(row.days for row in employees)
         unclassified = sum(1 for row in employees for code in row.days if code not in _DAY_CODES)
         if not employees:
-            processed = False
-            detail_processed = "No active employees found for this month."
-        elif unclassified:
-            processed = False
+            detail_processed = "Essential attendance data is missing. No active employees were found for this cycle."
+        elif not processed:
+            detail_processed = "Essential attendance data is missing for one or more employees in this cycle."
+        else:
             detail_processed = (
-                f"{unclassified} day record(s) are not classified as Present, Absent, Half Day, Leave, "
-                "or a recognised off day."
+                f"Muster covers {len(employees)} active employee(s) for {start:%d-%b-%Y} to {end:%d-%b-%Y}."
             )
-        elif through >= date(through.year, through.month, 1):
-            detail_processed = f"Muster covers {len(employees)} active employee(s) through {through.isoformat()}."
+        calculation_valid = processed and unclassified == 0
+        if unclassified:
+            detail_calculation = (
+                f"{unclassified} day record(s) have an invalid attendance calculation."
+            )
+        else:
+            detail_calculation = "Attendance calculations are classified for every day in the cycle."
 
         exceptions_done = len(pending_exception_ids) == 0
         regs_done = len(pending_reg_ids) == 0
@@ -405,24 +594,37 @@ class FinalizationService:
                 route="/hr/attendance/monthly-muster",
             ),
             FinalizationChecklistItemOut(
+                id="calculation",
+                label="Attendance calculation valid",
+                done=calculation_valid,
+                blocks_lock=True,
+                detail=detail_calculation,
+                route="/hr/attendance/monthly-muster",
+            ),
+            FinalizationChecklistItemOut(
                 id="exceptions",
-                label="Exceptions reviewed",
+                label="Genuine absences reviewed",
                 done=exceptions_done,
+                blocks_lock=False,
                 detail=(
-                    "No pending exceptions."
+                    "No pending exceptions in this cycle."
                     if exceptions_done
-                    else f"{len(pending_exception_ids)} employee(s) still have pending exceptions."
+                    else f"{len(pending_exception_ids)} employee(s) have pending exceptions. "
+                    "Reviewed absences and documented exceptions do not block locking. "
+                    "The original attendance result is preserved."
                 ),
                 route="/hr/attendance/exceptions",
             ),
             FinalizationChecklistItemOut(
                 id="regularization",
-                label="Regularization requests approved",
+                label="Manager approvals",
                 done=regs_done,
+                blocks_lock=False,
                 detail=(
-                    "No pending regularization requests."
+                    "No manager approval is pending."
                     if regs_done
-                    else f"{len(pending_reg_ids)} employee(s) still have pending requests."
+                    else f"{len(pending_reg_ids)} employee(s) have a pending regularization request. "
+                    "HR can lock with a cutoff reason. The request stays pending and is not approved."
                 ),
                 route="/hr/attendance/regularization",
             ),
@@ -430,10 +632,12 @@ class FinalizationService:
                 id="ready",
                 label="All departments marked as Ready",
                 done=all_ready,
+                blocks_lock=False,
                 detail=(
                     "Every group is Ready."
                     if all_ready
-                    else f"{sum(1 for g in groups if g.status != 'Ready')} group(s) still need review."
+                    else f"{sum(1 for g in groups if g.status != 'Ready')} group(s) still need review. "
+                    "Department follow-up does not block locking once exceptions and approvals are clear."
                 ),
                 route="/hr/attendance/monthly-muster",
             ),
@@ -441,13 +645,16 @@ class FinalizationService:
                 id="pending",
                 label="No pending attendance data",
                 done=no_pending,
+                blocks_lock=False,
                 detail=(
                     "No group is in Pending status."
                     if no_pending
-                    else f"{sum(1 for g in groups if g.status == 'Pending')} group(s) are Pending."
+                    else f"{sum(1 for g in groups if g.status == 'Pending')} group(s) are Pending. "
+                    "This reminder does not block locking."
                 ),
                 route="/hr/attendance/monthly-muster",
             ),
+            _cycle_item(end.year, end.month),
         ]
 
     def save_followup(self, actor: CurrentUser, body: FinalizationFollowupWrite) -> FinalizationChecklistItemOut:
@@ -898,9 +1105,24 @@ class FinalizationService:
             return None
         return data if isinstance(data, dict) and data.get("finalizedAt") else None
 
-    def _save_lock(self, actor: CurrentUser, year: int, month: int, payload: dict[str, Any]) -> None:
+    def _save_lock(
+        self,
+        actor: CurrentUser,
+        year: int,
+        month: int,
+        payload: dict[str, Any],
+        *,
+        snapshot: list[dict[str, Any]] | None = None,
+        pending_ids: list[int] | None = None,
+    ) -> None:
         key = self._setting_key(year, month)
-        body = json.dumps(payload, separators=(",", ":"))
+        stored = dict(payload)
+        body = json.dumps(stored, separators=(",", ":"))
+        if len(body) > 1000 and stored.get("cutoffReason"):
+            stored["cutoffReason"] = str(stored["cutoffReason"])[:80]
+            body = json.dumps(stored, separators=(",", ":"))
+        if len(body) > 1000:
+            raise ApiError("The attendance lock record is too large to store.")
         row = self._db.scalar(
             select(SystemSetting).where(
                 SystemSetting.setting_key == key,
@@ -923,7 +1145,16 @@ class FinalizationService:
                 )
                 .returning(SystemSetting.id)
             )
-            self._audit_lock(actor, int(inserted.scalar_one()), year, month, payload, "Insert")
+            self._audit_lock(
+                actor,
+                int(inserted.scalar_one()),
+                year,
+                month,
+                payload,
+                "Insert",
+                snapshot=snapshot,
+                pending_ids=pending_ids,
+            )
             return
         updated = self._db.execute(
             SystemSetting.__table__.update()
@@ -938,7 +1169,16 @@ class FinalizationService:
         )
         if updated.rowcount != 1:
             raise Conflict()
-        self._audit_lock(actor, int(row.id), year, month, payload, "Update")
+        self._audit_lock(
+            actor,
+            int(row.id),
+            year,
+            month,
+            payload,
+            "Update",
+            snapshot=snapshot,
+            pending_ids=pending_ids,
+        )
 
     def _audit_lock(
         self,
@@ -948,6 +1188,8 @@ class FinalizationService:
         month: int,
         payload: dict[str, Any],
         action: str,
+        snapshot: list[dict[str, Any]] | None = None,
+        pending_ids: list[int] | None = None,
     ) -> None:
         self._db.add(
             AuditLog(
@@ -958,10 +1200,16 @@ class FinalizationService:
                 new_values=json.dumps(
                     {
                         "action": "Finalize & Lock Attendance",
+                        "status": "Locked",
                         "month": f"{year:04d}-{month:02d}",
+                        "periodStart": payload.get("periodStart"),
+                        "periodEnd": payload.get("periodEnd"),
                         "finalizedAt": payload.get("finalizedAt"),
                         "finalizedByUserId": actor.id,
                         "organizationId": payload.get("organizationId"),
+                        "cutoffReason": payload.get("cutoffReason") or "",
+                        "pendingRegularizationIds": pending_ids or [],
+                        "snapshot": snapshot or [],
                     },
                     separators=(",", ":"),
                 ),
@@ -971,6 +1219,18 @@ class FinalizationService:
                 ip_address=None,
             )
         )
+        if payload.get("cutoffReason"):
+            self._db.add(
+                StatusHistory(
+                    entity_type="hr.attendance.finalization",
+                    entity_id=setting_id,
+                    from_status="Open",
+                    to_status="Locked",
+                    changed_by_user_id=actor.id,
+                    changed_at=datetime.now(UTC).replace(tzinfo=None),
+                    remarks=str(payload["cutoffReason"])[:500],
+                )
+            )
 
 
 _DAY_CODES = frozenset({"P", "L", "HD", "A", "PL", "WFH", "OFF", "H"})
@@ -1011,12 +1271,16 @@ def require_month_finalized(db: Session, year: int, month: int) -> None:
 
 
 def require_day_writable(db: Session, day: date) -> None:
-    """Block attendance mutations for a finalized calendar month."""
-    if not is_month_finalized(db, day.year, day.month):
+    """Block attendance mutations for a day inside a locked 26th-to-25th cycle."""
+    from trishul_api.modules.hr.payroll.cycle import payroll_month_for
+
+    period = payroll_month_for(day)
+    if not is_month_finalized(db, period.year, period.month):
         return
-    label = f"{_MONTH_LABELS[day.month - 1]} {day.year}"
+    label = f"{_MONTH_LABELS[period.month - 1]} {period.year}"
     raise ApiError(
         f"Attendance for {label} is finalized and locked. "
+        "A later correction requires an authorized unlock with a reason. "
         "Regularization, exception resolution, and other attendance changes are not allowed."
     )
 
@@ -1080,6 +1344,27 @@ def _pct(part: int, whole: int) -> float:
     if whole <= 0:
         return 0.0
     return round((part / whole) * 1000) / 10
+
+
+def _cycle_item(year: int, month: int) -> FinalizationChecklistItemOut:
+    from trishul_api.modules.hr.payroll.cycle import cycle_ready_to_lock, lock_opens_on, payroll_cycle
+
+    period = date(year, month, 1)
+    start, end = payroll_cycle(period)
+    opens = lock_opens_on(period)
+    closed = cycle_ready_to_lock(period)
+    return FinalizationChecklistItemOut(
+        id="cycle",
+        label="Attendance cycle completed",
+        done=closed,
+        blocks_lock=True,
+        detail=(
+            f"Cycle {start:%d-%b-%Y} to {end:%d-%b-%Y} can be locked from {opens:%d-%b-%Y}."
+            if closed
+            else f"Cycle {start:%d-%b-%Y} to {end:%d-%b-%Y} is not completed. "
+            f"Locking is available from {opens:%d-%b-%Y}."
+        ),
+    )
 
 
 def _group_status(readiness: int, exceptions: int, pending_reg: int) -> FinalizationRowStatus:

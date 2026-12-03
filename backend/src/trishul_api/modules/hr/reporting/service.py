@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from trishul_api.auth import CurrentUser
 from trishul_api.common.errors import ApiError, NotFound
 from trishul_api.db.models import AppUser, Branch, Department, Employee, ReportingAssignment, Team, TeamMember
+from trishul_api.db.models.generated.hr import Designation
 from trishul_api.modules.core.teams.repository import current_member
 from trishul_api.modules.hr.organization.repository import OrganizationRepository
 from trishul_api.modules.hr.organization.schemas import HierarchyListItem, OrganizationQuery
@@ -28,7 +29,14 @@ class ReportingService:
         self._db = db
         self._org = OrganizationRepository(db)
 
-    def list_employees(self) -> list[ReportingEmployee]:
+    def list_employees(self, actor: CurrentUser) -> list[ReportingEmployee]:
+        people = self._load_employees()
+        allowed = self._allowed_ids(actor, people)
+        if allowed is None:
+            return people
+        return [row for row in people if row.id in allowed]
+
+    def _load_employees(self) -> list[ReportingEmployee]:
         rows: list[HierarchyListItem] = []
         page = 1
         while True:
@@ -40,7 +48,7 @@ class ReportingService:
         upcoming = self._upcoming({row.id for row in rows})
         return [_employee(row, upcoming.get(row.id)) for row in rows]
 
-    def list_teams(self) -> list[ReportingTeam]:
+    def list_teams(self, actor: CurrentUser) -> list[ReportingTeam]:
         """Every team, including inactive ones. Membership is the current core.team_member rows."""
         today = date.today()
         lead_name = func.concat_ws(" ", Employee.first_name, Employee.last_name)
@@ -68,7 +76,7 @@ class ReportingService:
             .order_by(TeamMember.employee_id)
         ):
             members.setdefault(team_id, []).append(employee_id)
-        return [
+        teams = [
             ReportingTeam(
                 id=team_id,
                 name=name,
@@ -82,6 +90,14 @@ class ReportingService:
                 status="Active" if active else "Inactive",
             )
             for team_id, name, team_type, lead_id, lead, manager_id, location, active in rows
+        ]
+        allowed = self._allowed_ids(actor, self._load_employees())
+        if allowed is None:
+            return teams
+        return [
+            team
+            for team in teams
+            if team.team_lead_employee_id in allowed or any(member_id in allowed for member_id in team.member_ids)
         ]
 
     def _upcoming(self, ids: set[int]) -> dict[int, date]:
@@ -104,7 +120,10 @@ class ReportingService:
                 found[employee_id] = effective_from
         return found
 
-    def history(self, employee_id: int) -> list[ReportingHistoryItem]:
+    def history(self, actor: CurrentUser, employee_id: int) -> list[ReportingHistoryItem]:
+        allowed = self._allowed_ids(actor, self._load_employees())
+        if allowed is not None and employee_id not in allowed:
+            raise NotFound("Employee not found.")
         employee = self._db.get(Employee, employee_id)
         if employee is None:
             raise NotFound("Employee not found.")
@@ -121,7 +140,13 @@ class ReportingService:
         employee = self._db.get(Employee, data.employee_id)
         if employee is None:
             raise NotFound("Employee not found.")
-        self._check_manager(employee.id, data.reporting_manager_id)
+        exception = self._check_manager(employee.id, data.reporting_manager_id)
+        if exception and not data.hr_override:
+            raise ApiError(
+                "This manager is junior to the employee. Confirm an HR override to continue.",
+                errors={"hrOverride": ["Confirm the hierarchy exception."]},
+            )
+        override = exception and data.hr_override
         previous = employee.reporting_manager_id
         remarks = (data.remarks or "").strip() or None
         self._close_open(employee.id, data.effective_from)
@@ -135,6 +160,7 @@ class ReportingService:
                 manager_id=data.reporting_manager_id,
                 effective_from=data.effective_from,
                 remarks=remarks,
+                is_hr_override=override,
                 created_by_user_id=actor.id,
                 is_active=True,
             )
@@ -146,6 +172,7 @@ class ReportingService:
             manager_id=data.reporting_manager_id,
             effective_from=data.effective_from,
             remarks=remarks,
+            is_hr_override=override,
         )
 
     def remove(self, actor: CurrentUser, data: ReportingRemovalCreate) -> ReportingAssignmentSaved:
@@ -198,7 +225,39 @@ class ReportingService:
             end = effective_from - timedelta(days=1)
             row.effective_to = end if end >= row.effective_from else row.effective_from
 
-    def _check_manager(self, employee_id: int, manager_id: int) -> None:
+    def _allowed_ids(self, actor: CurrentUser, rows: list[ReportingEmployee]) -> set[int] | None:
+        """None means the full organization. A viewer sees their chain, reportees, and department."""
+        if actor.can("core.employee.manage", "hr.organization.manage", "*") or actor.employee_id is None:
+            return None
+        by_id = {row.id: row for row in rows}
+        me = by_id.get(actor.employee_id)
+        if me is None:
+            return set()
+        allowed = {me.id}
+        seen: set[int] = set()
+        current = me.manager_id
+        while current is not None and current not in seen and current in by_id:
+            seen.add(current)
+            allowed.add(current)
+            current = by_id[current].manager_id
+        children: dict[int, list[int]] = {}
+        for row in rows:
+            if row.manager_id is not None:
+                children.setdefault(row.manager_id, []).append(row.id)
+        stack = [me.id]
+        while stack:
+            node = stack.pop()
+            for child in children.get(node, []):
+                if child not in allowed:
+                    allowed.add(child)
+                    stack.append(child)
+        if me.department != "Not assigned":
+            for row in rows:
+                if row.department == me.department:
+                    allowed.add(row.id)
+        return allowed
+
+    def _check_manager(self, employee_id: int, manager_id: int) -> bool:
         if manager_id == employee_id:
             raise ApiError(
                 "An employee cannot report to themselves.",
@@ -220,6 +279,15 @@ class ReportingService:
                 )
             seen.add(current)
             current = self._org.manager_of(current)
+        employee_rank = self._rank(employee_id)
+        manager_rank = self._rank(manager_id)
+        return employee_rank is not None and manager_rank is not None and manager_rank > employee_rank
+
+    def _rank(self, employee_id: int) -> int | None:
+        designation_id = self._db.scalar(select(Employee.designation_id).where(Employee.id == employee_id))
+        if designation_id is None:
+            return None
+        return self._db.scalar(select(Designation.hierarchy_rank).where(Designation.id == designation_id))
 
     def _names(self, ids: set[int]) -> dict[int, str]:
         if not ids:
@@ -254,6 +322,7 @@ def _history_item(
         effective_from=row.effective_from,
         effective_to=row.effective_to,
         remarks=row.remarks,
+        is_hr_override=bool(row.is_hr_override),
         changed_by=authors.get(row.created_by_user_id) if row.created_by_user_id else None,
         status="Active" if open_assignment else "Closed",
         created_at=row.created_at,

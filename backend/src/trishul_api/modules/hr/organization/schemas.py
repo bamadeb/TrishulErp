@@ -66,6 +66,10 @@ class DesignationListItem(ApiModel):
     code: str
     name: str
     grade: str | None
+    hierarchy_rank: int | None = Field(
+        None,
+        description="1 is the most senior. Equal ranks may report to each other. Empty means seniority is not checked.",
+    )
     department_id: int | None
     department_name: str | None
     employee_count: int
@@ -82,6 +86,7 @@ class DesignationCreate(InputModel):
     code: str = Field(min_length=1, max_length=20)
     name: str = Field(min_length=1, max_length=80)
     grade: str | None = Field(None, min_length=1, max_length=10)
+    hierarchy_rank: int | None = Field(None, ge=1, le=999)
     department_id: int | None = None
 
 
@@ -91,6 +96,7 @@ class DesignationUpdate(InputModel):
     code: str | None = Field(None, min_length=1, max_length=20)
     name: str | None = Field(None, min_length=1, max_length=80)
     grade: str | None = Field(None, min_length=1, max_length=10)
+    hierarchy_rank: int | None = Field(None, ge=1, le=999)
     department_id: int | None = None
     is_active: bool | None = None
 

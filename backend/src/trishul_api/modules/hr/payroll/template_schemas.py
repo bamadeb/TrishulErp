@@ -1,6 +1,6 @@
 """Salary template requests and responses. JSON is camelCase."""
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 
@@ -12,6 +12,7 @@ from trishul_api.modules.hr.payroll.schemas import ComponentType
 
 TemplateType = Literal["Monthly"]
 TemplateStatus = Literal["all", "active", "inactive"]
+ApprovalStatus = Literal["Approved", "Pending HR approval"]
 
 
 class NamedOption(ApiModel):
@@ -65,6 +66,7 @@ class SalaryTemplateWrite(InputModel):
     effective_from: date
     effective_to: date | None = None
     is_active: bool = True
+    approval_status: ApprovalStatus = "Approved"
     lines: list[SalaryTemplateLineWrite]
 
     @model_validator(mode="after")
@@ -121,6 +123,7 @@ class SalaryTemplateListItem(ApiModel):
     grades: list[str] = Field(default_factory=list)
     assigned_employees: int
     is_active: bool
+    approval_status: ApprovalStatus = "Approved"
     row_version: RowVersion
 
 
@@ -130,6 +133,7 @@ class SalaryTemplateDetail(SalaryTemplateListItem):
     designation_id: int | None
     effective_from: date
     effective_to: date | None
+    updated_at: datetime | None = None
     monthly_gross: Decimal
     employee_deductions: Decimal
     net_salary: Decimal

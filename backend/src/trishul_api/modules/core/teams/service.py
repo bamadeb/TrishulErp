@@ -1,9 +1,9 @@
 """Team management (core.team and core.team_member): add, rename, choose lead and members, activate/deactivate.
 
 A team belongs to one branch for good and to one department (hr.department, Organization Management);
-its lead and members must be active employees of that branch. An employee is in at most one active team
-of each department, so a call's engineer has a single team lead. The
-lead is not a member of their own team (they see their own calls anyway).
+its lead and members must be active employees of that branch. An employee may belong to several
+active teams at once, including more than one team of the same department. The same employee cannot
+be an active member of one team twice, and the lead is not a member of their own team.
 
 Leaving a team ends the membership (to_date today, row inactive) rather than deleting it, so the history
 of who was in which team stays. Team leads see their team's service calls from the next request.
@@ -16,9 +16,9 @@ from sqlalchemy.orm import Session
 from trishul_api.auth import CurrentUser
 from trishul_api.common.concurrency import check_row_version
 from trishul_api.common.errors import AlreadyExists, ApiError, NotFound
-from trishul_api.db.models import Team, TeamMember
+from trishul_api.db.models import Employee, Team, TeamMember
 from trishul_api.modules.core.teams.repository import TeamRepository
-from trishul_api.modules.core.teams.schemas import TeamCreate, TeamDetail, TeamUpdate
+from trishul_api.modules.core.teams.schemas import TeamCreate, TeamDetail, TeamMembershipItem, TeamUpdate
 
 
 class TeamService:
@@ -39,7 +39,6 @@ class TeamService:
         self._check_department(data.department_id)
         members = set(data.member_employee_ids)
         self._check_people(data.branch_id, data.team_lead_employee_id, members)
-        self._check_elsewhere(members, data.department_id, None)
 
         team = Team(
             branch_id=data.branch_id,
@@ -78,7 +77,13 @@ class TeamService:
 
         if team.is_active:
             self._check_name(team.branch_id, name, team_id)
-            self._check_elsewhere(members, department_id, team_id)
+        else:
+            current = {row.employee_id for row in self._repo.current_members(team_id)}
+            if members - current:
+                raise ApiError(
+                    "Inactive teams cannot take new members.",
+                    errors={"memberEmployeeIds": ["Activate the team before adding people."]},
+                )
         self._check_people(team.branch_id, lead, members)
 
         team.name = name
@@ -88,6 +93,79 @@ class TeamService:
         _touch(team, self._actor)  # also moves row_version, so a stale form can't overwrite the member list
         self._db.commit()
         return self._detail(team_id)
+
+    def add_member(self, team_id: int, employee_id: int) -> TeamDetail:
+        """Add one membership. Every other active membership for this employee stays."""
+        team = self._require(team_id)
+        if not team.is_active:
+            raise ApiError(
+                "Inactive teams cannot take new members.",
+                errors={"employeeId": ["Activate the team before adding people."]},
+            )
+        if employee_id == team.team_lead_employee_id:
+            raise ApiError(
+                "This employee already leads that team.",
+                errors={"employeeId": ["The team lead is already part of the team."]},
+            )
+        current = {row.employee_id for row in self._repo.current_members(team_id)}
+        if employee_id in current:
+            raise AlreadyExists("This employee is already an active member of that team.")
+        wanted = current | {employee_id}
+        self._check_people(team.branch_id, team.team_lead_employee_id, wanted)
+        self._set_members(team_id, wanted)
+        _touch(team, self._actor)
+        self._db.commit()
+        return self._detail(team_id)
+
+    def transfer_member(self, source_team_id: int, employee_id: int, destination_team_id: int) -> TeamDetail:
+        """End the source membership and start the destination one in this transaction.
+
+        Memberships in every other team stay. The employee row and reporting manager are not changed.
+        The person joins the destination team as a member; the destination lead is left as it is.
+        """
+        if source_team_id == destination_team_id:
+            raise ApiError(
+                "Choose a different team.",
+                errors={"destinationTeamId": ["Source and destination are the same team."]},
+            )
+        source = self._require(source_team_id)
+        destination = self._require(destination_team_id)
+        if employee_id == source.team_lead_employee_id:
+            raise ApiError(
+                "Change the team lead before moving them.",
+                errors={"employeeId": ["The source team lead stays until a new lead is chosen."]},
+            )
+        source_members = {row.employee_id for row in self._repo.current_members(source_team_id)}
+        if employee_id not in source_members:
+            raise ApiError(
+                "This employee is not an active member of the source team.",
+                errors={"employeeId": ["There is no active membership to move."]},
+            )
+        if not destination.is_active:
+            raise ApiError(
+                "Inactive teams cannot take new members.",
+                errors={"destinationTeamId": ["Activate the team before adding people."]},
+            )
+        if employee_id == destination.team_lead_employee_id:
+            raise ApiError(
+                "This employee already leads the destination team.",
+                errors={"destinationTeamId": ["The team lead is already part of that team."]},
+            )
+        destination_members = {row.employee_id for row in self._repo.current_members(destination_team_id)}
+        wanted = destination_members | {employee_id}
+        self._check_people(destination.branch_id, destination.team_lead_employee_id, wanted)
+        self._set_members(source_team_id, source_members - {employee_id})
+        self._set_members(destination_team_id, wanted)
+        _touch(source, self._actor)
+        _touch(destination, self._actor)
+        self._db.commit()
+        return self._detail(destination_team_id)
+
+    def membership_history(self, employee_id: int) -> list[TeamMembershipItem]:
+        employee = self._db.get(Employee, employee_id)
+        if employee is None or not self._actor.can_use_branch(employee.branch_id):
+            raise NotFound("Employee not found.")
+        return self._repo.membership_history(employee_id)
 
     def deactivate(self, team_id: int) -> TeamDetail:
         team = self._require(team_id)
@@ -102,9 +180,6 @@ class TeamService:
         if not team.is_active:
             # Meanwhile another team may have taken the name or some of the members.
             self._check_name(team.branch_id, team.name, team_id)
-            members = {row.employee_id for row in self._repo.current_members(team_id)}
-            if team.department_id is not None:
-                self._check_elsewhere(members, team.department_id, team_id)
             team.is_active = True
             _touch(team, self._actor)
             self._db.commit()
@@ -146,15 +221,6 @@ class TeamService:
             raise ApiError(
                 "That department doesn't exist or is inactive.",
                 errors={"departmentId": ["Pick an active department from Organization Management."]},
-            )
-
-    def _check_elsewhere(self, member_ids: set[int], department_id: int, team_id: int | None) -> None:
-        taken = self._repo.memberships_elsewhere(member_ids, department_id, team_id)
-        if taken:
-            department = self._repo.department_name(department_id) or "this department"
-            raise ApiError(
-                f"Some people are already in another {department} team.",
-                errors={"memberEmployeeIds": [f"{person} is in {team}." for person, team in taken]},
             )
 
     def _set_members(self, team_id: int, wanted: set[int]) -> None:

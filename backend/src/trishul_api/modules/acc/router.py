@@ -1,10 +1,11 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path, Query, Response
+from fastapi import APIRouter, Depends, File, Form, Path, Query, Response, UploadFile
+from pydantic import ValidationError
 
 from trishul_api.auth import CurrentUserDep, DbSession, require_permission
 from trishul_api.common.concurrency import if_match_row_version
-from trishul_api.common.errors import CONCURRENCY_RESPONSES, NOT_FOUND_RESPONSE
+from trishul_api.common.errors import CONCURRENCY_RESPONSES, NOT_FOUND_RESPONSE, ApiError
 from trishul_api.common.schemas import Page
 from trishul_api.modules.acc.bank_schemas import (
     BankAccountCreate,
@@ -42,6 +43,7 @@ from trishul_api.modules.acc.coa_schemas import (
 from trishul_api.modules.acc.coa_service import ChartService
 from trishul_api.modules.acc.common import (
     ACC_USERS,
+    BANK_RECONCILE,
     CHEQUE_MANAGE,
     COA_MANAGE,
     PERIOD_LOCK,
@@ -93,6 +95,16 @@ from trishul_api.modules.acc.setup_schemas import (
     TaxLedgerSet,
 )
 from trishul_api.modules.acc.setup_service import SetupService
+from trishul_api.modules.acc.statement_reader import MAX_BYTES as STATEMENT_MAX_BYTES
+from trishul_api.modules.acc.statement_schemas import (
+    StatementFormat,
+    StatementImportItem,
+    StatementImportQuery,
+    StatementLinePage,
+    StatementLineQuery,
+    StatementPreview,
+)
+from trishul_api.modules.acc.statement_service import StatementService
 from trishul_api.modules.acc.voucher_schemas import (
     VoucherCancel,
     VoucherCreate,
@@ -113,6 +125,7 @@ CAN_COA = Depends(require_permission(COA_MANAGE))
 CAN_VOUCHER = Depends(require_permission(VOUCHER_MANAGE))
 CAN_APPROVE_VOUCHER = Depends(require_permission(VOUCHER_APPROVE))
 CAN_CHEQUE = Depends(require_permission(CHEQUE_MANAGE))
+CAN_RECONCILE = Depends(require_permission(BANK_RECONCILE))
 
 YearId = Annotated[int, Path(alias="yearId", gt=0)]
 PeriodId = Annotated[int, Path(alias="periodId", gt=0)]
@@ -185,6 +198,28 @@ def get_cheque_service(db: DbSession, actor: CurrentUserDep) -> ChequeService:
 
 Cheques = Annotated[ChequeService, Depends(get_cheque_service)]
 ChequeId = Annotated[int, Path(alias="chequeId", gt=0)]
+
+
+def get_statement_service(db: DbSession, actor: CurrentUserDep) -> StatementService:
+    return StatementService(db, actor)
+
+
+Statements = Annotated[StatementService, Depends(get_statement_service)]
+StatementImportId = Annotated[int, Path(alias="importId", gt=0)]
+StatementFile = Annotated[UploadFile, File(description="The bank statement (.xlsx, .xls or .csv)")]
+
+
+def _statement_format(value: str | None) -> StatementFormat | None:
+    if not value:
+        return None
+    try:
+        return StatementFormat.model_validate_json(value)
+    except ValidationError as exc:
+        raise ApiError(
+            "The column map is not valid.", errors={"format": [str(e["msg"]) for e in exc.errors()]}
+        ) from exc
+
+
 CompanyId = Annotated[int, Path(alias="companyId", gt=0)]
 GroupId = Annotated[int, Path(alias="groupId", gt=0)]
 LedgerId = Annotated[int, Path(alias="ledgerId", gt=0)]
@@ -807,3 +842,75 @@ def bounce_cheque(cheque_id: ChequeId, data: ChequeBounce, cheques: Cheques) -> 
 )
 def cancel_cheque(cheque_id: ChequeId, data: ChequeCancel, cheques: Cheques) -> ChequeDetail:
     return cheques.cancel(cheque_id, data)
+
+
+# ---------------------------------------------------------------------- bank statements
+@router.post(
+    "/bank-accounts/{bankAccountId}/preview-statement",
+    summary="Read a statement file with the saved (or guessed, or given) column map; nothing is stored",
+    dependencies=[CAN_RECONCILE],
+    responses=NOT_FOUND_RESPONSE,
+)
+def preview_statement(
+    bank_account_id: BankAccountId,
+    file: StatementFile,
+    statements: Statements,
+    format: Annotated[str | None, Form(description="StatementFormat as JSON; empty = saved map or a guess")] = None,
+) -> StatementPreview:
+    raw = file.file.read(STATEMENT_MAX_BYTES + 1)
+    return statements.preview(bank_account_id, file.filename or "statement.xlsx", raw, _statement_format(format))
+
+
+@router.post(
+    "/bank-accounts/{bankAccountId}/import-statement",
+    summary="Import a statement file with a column map: adds the lines not already imported, saves the map",
+    dependencies=[CAN_RECONCILE],
+    responses=NOT_FOUND_RESPONSE,
+)
+def import_statement(
+    bank_account_id: BankAccountId,
+    file: StatementFile,
+    statements: Statements,
+    format: Annotated[str, Form(description="StatementFormat as JSON")],
+) -> StatementImportItem:
+    raw = file.file.read(STATEMENT_MAX_BYTES + 1)
+    given = _statement_format(format)
+    assert given is not None
+    return statements.import_file(bank_account_id, file.filename or "statement.xlsx", raw, given)
+
+
+@router.get("/statement-imports", summary="Imported bank statements of a company", dependencies=[CAN_VIEW])
+def list_statement_imports(
+    query: Annotated[StatementImportQuery, Query()], statements: Statements
+) -> Page[StatementImportItem]:
+    return statements.imports(query)
+
+
+@router.get(
+    "/statement-imports/{importId}",
+    summary="One statement import",
+    dependencies=[CAN_VIEW],
+    responses=NOT_FOUND_RESPONSE,
+)
+def get_statement_import(import_id: StatementImportId, statements: Statements) -> StatementImportItem:
+    return statements.get_import(import_id)
+
+
+@router.post(
+    "/statement-imports/{importId}/remove",
+    summary="Remove an imported statement (its lines are deleted) while none of them is reconciled",
+    dependencies=[CAN_RECONCILE],
+    responses=NOT_FOUND_RESPONSE,
+)
+def remove_statement_import(import_id: StatementImportId, statements: Statements) -> StatementImportItem:
+    return statements.remove(import_id)
+
+
+@router.get(
+    "/statement-lines",
+    summary="Bank statement lines of an account",
+    dependencies=[CAN_VIEW],
+    responses=NOT_FOUND_RESPONSE,
+)
+def get_statement_lines(query: Annotated[StatementLineQuery, Query()], statements: Statements) -> StatementLinePage:
+    return statements.lines(query)

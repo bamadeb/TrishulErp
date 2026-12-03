@@ -1,4 +1,4 @@
-<h2 mat-dialog-title>Salary structure</h2>
+<h2 mat-dialog-title>{{ readOnly ? 'Salary structure' : (form()?.structureId ? 'Edit salary' : 'Assign salary') }}</h2>
 <mat-dialog-content>
   @if (loading()) {
     <mat-progress-bar mode="indeterminate" />
@@ -7,98 +7,179 @@
     <p class="error">{{ error() }}</p>
   }
   @if (form(); as current) {
-    <p class="who">
-      <strong>{{ current.employeeCode }}</strong>
-      {{ current.fullName }}
-      @if (current.department) {
-        · {{ current.department }}
-      }
-      @if (current.designation) {
-        · {{ current.designation }}
-      }
-      @if (current.grade) {
-        · Grade {{ current.grade }}
-      }
-    </p>
-    <section>
-      <h3>Structure</h3>
-      <div class="grid">
-        <mat-form-field appearance="outline" subscriptSizing="dynamic">
-          <mat-label>Effective from</mat-label>
-          <input matInput [matDatepicker]="fromPicker" [formControl]="effectiveFrom" [required]="true" (dateChange)="onFrom($event.value)" />
-          <mat-datepicker-toggle matIconSuffix [for]="fromPicker" aria-label="Choose effective from" />
-          <mat-datepicker #fromPicker />
-        </mat-form-field>
-        <mat-form-field appearance="outline" subscriptSizing="dynamic">
-          <mat-label>Effective to</mat-label>
-          <input matInput [matDatepicker]="toPicker" [formControl]="effectiveTo" [min]="nextDay(fromDate())" (dateChange)="onTo($event.value)" />
-          <mat-datepicker-toggle matIconSuffix [for]="toPicker" aria-label="Choose effective to" />
-          <mat-datepicker #toPicker />
-        </mat-form-field>
-        <mat-form-field appearance="outline" subscriptSizing="dynamic">
-          <mat-label>Salary template</mat-label>
-          <mat-select [value]="current.salaryTemplateId" [disabled]="readOnly" (valueChange)="applyTemplate($event)">
-            <mat-option [value]="null">No template</mat-option>
-            @for (template of usableTemplates(); track template.id) {
-              <mat-option [value]="template.id">{{ template.code }} · {{ template.name }}</mat-option>
-            }
-          </mat-select>
-        </mat-form-field>
-        <mat-form-field appearance="outline" subscriptSizing="dynamic">
-          <mat-label>Annual CTC</mat-label>
-          <input matInput inputmode="decimal" [value]="current.annualCtc" [disabled]="readOnly" (input)="patch({ annualCtc: $any($event.target).value })" />
-        </mat-form-field>
-        <mat-form-field appearance="outline" subscriptSizing="dynamic">
-          <mat-label>Monthly gross</mat-label>
-          <input matInput inputmode="decimal" [value]="current.monthlyGross" [disabled]="readOnly" (input)="patch({ monthlyGross: $any($event.target).value })" />
-        </mat-form-field>
+    <header class="person">
+      <span class="avatar" aria-hidden="true">{{ initials(current.fullName) }}</span>
+      <div>
+        <strong>{{ current.fullName }}</strong>
+        <span class="code">{{ current.employeeCode }}</span>
+        <p>
+          {{ current.department || 'No department' }}
+          · {{ current.designation || 'No designation' }}
+          · Grade {{ current.grade || '—' }}
+        </p>
       </div>
-    </section>
-    @for (group of groups(); track group.type) {
-      <section>
-        <h3>{{ group.type }}</h3>
-        @for (line of group.lines; track line.salaryComponentId) {
-          <article class="line">
-            <mat-checkbox [checked]="line.included" [disabled]="readOnly" (change)="patchLine(line.salaryComponentId, { included: $event.checked })">
-              <strong>{{ line.code }}</strong> {{ line.name }}
-            </mat-checkbox>
-            <p class="note">{{ line.calculationMethod }}@if (line.calculationBasis) { · {{ line.calculationBasis }} }</p>
-            @if (line.included && line.calculationMethod === 'Fixed Amount') {
-              <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                <mat-label>Monthly amount</mat-label>
-                <input matInput inputmode="decimal" [value]="line.monthlyAmount" [disabled]="readOnly" (input)="patchLine(line.salaryComponentId, { monthlyAmount: $any($event.target).value })" />
-              </mat-form-field>
+      <span class="chip">{{ current.displayStatus }}</span>
+    </header>
+
+    <div class="layout">
+      <div class="main">
+        <section class="card">
+          <h3>Salary configuration</h3>
+          <div class="grid">
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Effective from</mat-label>
+              <input matInput [matDatepicker]="fromPicker" [formControl]="effectiveFrom" required (dateChange)="onFrom($event.value)" />
+              <mat-datepicker-toggle matIconSuffix [for]="fromPicker" aria-label="Choose effective from" />
+              <mat-datepicker #fromPicker />
+            </mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Effective to</mat-label>
+              <input matInput [matDatepicker]="toPicker" [formControl]="effectiveTo" [min]="nextDay(fromDate())" (dateChange)="onTo($event.value)" />
+              <mat-datepicker-toggle matIconSuffix [for]="toPicker" aria-label="Choose effective to" />
+              <mat-datepicker #toPicker />
+            </mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Salary template</mat-label>
+              <mat-select [value]="current.salaryTemplateId" [disabled]="readOnly" (valueChange)="applyTemplate($event)">
+                <mat-option [value]="null">Select a template</mat-option>
+                @for (template of usableTemplates(); track template.id) {
+                  <mat-option [value]="template.id">{{ template.name }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+          </div>
+          @if (usableTemplates().length === 0) {
+            <p class="empty">No approved template matches this designation and grade.</p>
+          }
+          <p class="figures">Monthly gross {{ money(totals().gross) }} · Annual CTC {{ money(totals().annual) }}</p>
+        </section>
+
+        <section class="card">
+          <div class="tabs" role="tablist">
+            @for (type of componentTabs; track type) {
+              <button type="button" role="tab" [class.selected]="tab() === type" (click)="tab.set(type)"><mat-icon>{{ tabIcon(type) }}</mat-icon>{{ tabLabel(type) }}</button>
             }
-            @if (line.included && line.calculationMethod === 'Percentage') {
-              <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                <mat-label>Percentage</mat-label>
-                <input matInput inputmode="decimal" [value]="line.percentage" [disabled]="readOnly" (input)="patchLine(line.salaryComponentId, { percentage: $any($event.target).value })" />
-              </mat-form-field>
-            }
-            @if (line.included && line.calculationMethod === 'Formula') {
-              <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                <mat-label>Formula</mat-label>
-                <textarea matInput rows="2" [value]="line.formula" [disabled]="readOnly" (input)="patchLine(line.salaryComponentId, { formula: $any($event.target).value })"></textarea>
-              </mat-form-field>
-            }
-            @if (line.included && line.calculationMethod === 'Manual Entry') {
-              <p class="note">The amount is entered for the payroll month, or taken from the loan and advance record.</p>
-            }
-            @if (line.included && !line.includeInNetPay) {
-              <p class="note">This is not deducted from the employee net salary.</p>
-            }
-            @if (line.included && (line.calculationBasis === 'Eligible PF Wages' || line.calculationBasis === 'Eligible ESI Wages' || line.code === 'IT')) {
-              <p class="note">No rate is stored here. Statutory configuration supplies the rule.</p>
-            }
-          </article>
-        }
-      </section>
-    }
+            <button type="button" role="tab" [class.selected]="tab() === 'summary'" (click)="tab.set('summary')"><mat-icon>bar_chart</mat-icon>Summary</button>
+            <button type="button" role="tab" [class.selected]="tab() === 'history'" (click)="tab.set('history')"> <mat-icon>history</mat-icon>History</button>
+          </div>
+          @if (tab() === 'summary' || tab() === 'history') {
+            <p class="empty">Use Summary and History for the totals and earlier salary records. Component lines stay on Earnings, Deductions and Employer Contributions.</p>
+          } @else {
+          <table>
+            <thead>
+              <tr>
+                <th></th>
+                <th>Component</th>
+                <th>Method</th>
+                <th>Basis</th>
+                <th>Monthly amount</th>
+                <th>Editable</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (line of visibleLines(); track line.salaryComponentId) {
+                <tr>
+                  <td>
+                    <mat-checkbox [checked]="line.included" [disabled]="readOnly" (change)="patchLine(line.salaryComponentId, { included: $event.checked })" [aria-label]="'Include ' + line.name" />
+                  </td>
+                  <td><strong>{{ line.code }}</strong> {{ line.name }}</td>
+                  <td>{{ line.calculationMethod }}</td>
+                  <td>{{ line.calculationBasis || '—' }}</td>
+                  <td>
+                    @if (line.included && (line.editable || line.calculationMethod === 'Fixed Amount' || line.calculationMethod === 'Manual Entry')) {
+                      <input [value]="line.monthlyAmount" [disabled]="readOnly || !line.editable" inputmode="decimal" [attr.aria-label]="line.name + ' amount'" (input)="patchLine(line.salaryComponentId, { monthlyAmount: $any($event.target).value })" />
+                    } @else {
+                      {{ line.included ? money(shownAmount(line) ? +shownAmount(line) : 0) : '—' }}
+                    }
+                  </td>
+                  <td>
+                    <mat-slide-toggle [checked]="line.editable" [disabled]="readOnly || !line.included" (change)="patchLine(line.salaryComponentId, { editable: $event.checked })" [aria-label]="'Edit ' + line.name" />
+                  </td>
+                </tr>
+              } @empty {
+                <tr><td class="empty" colspan="6">No components in this group.</td></tr>
+              }
+            </tbody>
+          </table>
+          }
+        </section>
+
+        <section class="card timeline">
+          <div class="timeline-head">
+            <h3>Approval</h3>
+            <button type="button" (click)="historyOpen.set(!historyOpen())">{{ historyOpen() ? 'Hide history' : 'View history' }}</button>
+          </div>
+          <ol>
+            <li [class.on]="current.approvalStatus === 'Draft' || current.approvalStatus === 'Returned' || current.approvalStatus === 'Returned for Correction' || current.approvalStatus === 'Rejected'"><span>Draft</span><small>{{ current.createdBy || '—' }} {{ current.createdAt ? (current.createdAt | date: 'dd-MM-yyyy HH:mm') : '' }}</small></li>
+            <li [class.on]="current.approvalStatus === 'Pending Approval'"><span>Pending approval</span><small>{{ current.submittedBy || '—' }} {{ current.submittedAt ? (current.submittedAt | date: 'dd-MM-yyyy HH:mm') : '' }}</small></li>
+            <li [class.on]="current.approvalStatus === 'Approved'"><span>Approved</span><small>{{ current.decidedBy || '—' }} {{ current.decidedAt ? (current.decidedAt | date: 'dd-MM-yyyy HH:mm') : '' }}</small></li>
+            <li [class.on]="current.displayStatus === 'Active'"><span>Active</span><small>{{ current.displayStatus === 'Active' ? 'Effective date reached' : '—' }}</small></li>
+          </ol>
+          @if (current.workflowNote) {
+            <p class="note">{{ current.approvalStatus === 'Rejected' || current.approvalStatus === 'Returned' || current.approvalStatus === 'Returned for Correction' ? 'Reason' : 'Remarks' }}: {{ current.workflowNote }}</p>
+          }
+          @if (historyOpen()) {
+            <table>
+              <tr><th>From</th><th>To</th><th>Gross</th><th>Status</th></tr>
+              @for (row of current.history; track row.structureId) {
+                <tr>
+                  <td>{{ row.effectiveFrom | date: 'dd-MM-yyyy' }}</td>
+                  <td>{{ row.effectiveTo ? (row.effectiveTo | date: 'dd-MM-yyyy') : '—' }}</td>
+                  <td>{{ money(+row.monthlyGross) }}</td>
+                  <td>{{ row.approvalStatus }}</td>
+                </tr>
+              } @empty {
+                <tr><td colspan="4">No salary history is saved.</td></tr>
+              }
+            </table>
+          }
+        </section>
+      </div>
+
+      <aside>
+        <section class="card summary">
+          <h3>Salary summary</h3>
+          <p><span>Total earnings</span><strong>{{ money(totals().gross) }}</strong></p>
+          <p><span>Employee deductions</span><strong>{{ money(totals().deductions) }}</strong></p>
+          <p><span>Employer contributions</span><strong>{{ money(totals().employer) }}</strong></p>
+          <p class="net"><span>Estimated net pay</span><strong>{{ money(totals().net) }}</strong></p>
+          <p><span>Annual CTC</span><strong>{{ money(storedCtc()) }}</strong></p>
+        </section>
+        <section class="card">
+          <h3>Template details</h3>
+          @if (templateMeta(); as template) {
+            <p><span>Template</span><strong>{{ template.name }}</strong></p>
+            <p><span>Grade</span><strong>{{ template.grades.length ? template.grades.join(', ') : '—' }}</strong></p>
+            <p><span>Designation</span><strong>{{ template.designation || '—' }}</strong></p>
+            <p><span>Status</span><strong>{{ template.approvalStatus }}</strong></p>
+            <p><span>Last updated</span><strong>{{ template.updatedAt ? (template.updatedAt | date: 'dd-MM-yyyy') : '—' }}</strong></p>
+          } @else {
+            <p class="empty">Select an approved template to see its details.</p>
+          }
+        </section>
+      </aside>
+    </div>
   }
 </mat-dialog-content>
-<mat-dialog-actions align="end">
-  <button mat-button type="button" [mat-dialog-close]="false">{{ readOnly ? 'Close' : 'Cancel' }}</button>
-  @if (!readOnly) {
-    <button mat-flat-button color="primary" type="button" [disabled]="saving() || loading()" (click)="save()">Save</button>
+@if (data.review && form()?.approvalStatus === 'Pending Approval') {
+  <div class="remarks" *trishulHasPermission="manage">
+    <label for="approval-remarks"><mat-icon>chat_bubble_outline</mat-icon> Remarks (optional)</label>
+    <textarea id="approval-remarks" maxlength="500" rows="3" placeholder="Add approval remarks..." [value]="note()" (input)="setNote($any($event.target).value)"></textarea>
+    <span>{{ note().length }} / 500</span>
+  </div>
+}
+<div class="action-bar">
+  <button type="button" class="pill close" [mat-dialog-close]="false">{{ readOnly ? 'Close' : 'Cancel' }}</button>
+  @if (data.review && form()?.approvalStatus === 'Pending Approval') {
+    <div class="decisions" *trishulHasPermission="manage">
+      <button type="button" class="pill return" [disabled]="saving()" (click)="decide('return')"><mat-icon>undo</mat-icon>Return for Correction</button>
+      <button type="button" class="pill reject" [disabled]="saving()" (click)="decide('reject')"><mat-icon>close</mat-icon>Reject</button>
+      <button type="button" class="pill approve" [disabled]="saving()" (click)="decide('approve')"><mat-icon>check</mat-icon>Approve Salary Structure</button>
+    </div>
+  } @else if (!data.review && canSubmit()) {
+    @if (!readOnly) {
+      <button type="button" class="pill close" [disabled]="saving() || loading()" (click)="save(false)">Save draft</button>
+    }
+    <button type="button" class="pill approve" [disabled]="saving() || loading()" (click)="save(true)">Submit for approval</button>
   }
-</mat-dialog-actions>
+</div>

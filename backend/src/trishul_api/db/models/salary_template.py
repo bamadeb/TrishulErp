@@ -29,6 +29,7 @@ class SalaryTemplate(Audited, Base):
     designation_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("hr.designation.id"))
     effective_from: Mapped[dt.date] = mapped_column(sa.Date())
     effective_to: Mapped[dt.date | None] = mapped_column(sa.Date())
+    approval_status: Mapped[str] = mapped_column(sa.NVARCHAR(30), default="Approved", server_default="Approved")
     created_at: Mapped[dt.datetime] = mapped_column(mssql.DATETIME2(0), server_default=sa.FetchedValue())
     created_by_user_id: Mapped[int | None] = mapped_column(sa.BigInteger())
     updated_at: Mapped[dt.datetime | None] = mapped_column(mssql.DATETIME2(0))

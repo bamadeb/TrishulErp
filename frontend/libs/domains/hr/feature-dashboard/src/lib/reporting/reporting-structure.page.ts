@@ -8,18 +8,22 @@ import { MatOption, MatSelect } from '@angular/material/select';
 import { MatFormField, MatLabel, MatPrefix } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
+import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { PageHeader, StatusBadge, StatusSeverity } from '@trishul/shared-ui';
 import { ReportingApi, ReportingPerson, ReportingTeam } from '@trishul/hr-data-access';
 import { EMPTY, catchError, concatMap, from, last } from 'rxjs';
 import { ReportingAssignDialog } from './reporting-assign.dialog';
+import { MembershipHistoryDialog } from './reporting-membership-history.dialog';
+import { ReportingTeamActionDialog, TeamActionResult } from './reporting-team-action.dialog';
 import { ReportingTeamAssignDialog } from './reporting-team-assign.dialog';
 import { ReportingDemoStore } from './reporting.store';
 import { ReportingDrawer, ReportingDrawerMode } from './reporting-drawer';
 import { ReportingTree } from './reporting-tree';
 
-type ListTab = 'tree' | 'mapping' | 'teams';
+type ListTab = 'mapping' | 'teams';
+type MappingView = 'list' | 'tree' | 'membership';
 type SortKey = 'name' | 'manager' | 'team' | 'level' | 'status';
 type HealthFilter = 'all' | 'manager' | 'team' | 'lead' | 'issues';
 
@@ -50,6 +54,9 @@ const STATUS_SEVERITY: Record<string, StatusSeverity> = {
     MatPrefix,
     MatIcon,
     MatInput,
+    MatMenu,
+    MatMenuItem,
+    MatMenuTrigger,
     MatSelect,
     MatOption,
     ReportingTree,
@@ -66,7 +73,9 @@ export class ReportingStructurePage {
   private readonly reporting = inject(ReportingApi);
   private readonly auth = inject(AuthStore);
   protected readonly severities = STATUS_SEVERITY;
-  protected readonly tab = signal<ListTab>('tree');
+  protected readonly tab = signal<ListTab>('mapping');
+  protected readonly mappingView = signal<MappingView>('list');
+  protected readonly menuPerson = signal<ReportingPerson | null>(null);
   protected readonly teamRows = this.store.teams;
   protected readonly searchInput = signal('');
   protected readonly search = signal('');
@@ -196,7 +205,11 @@ export class ReportingStructurePage {
 
   protected selectHealth(id: HealthFilter): void {
     this.health.set(id);
-    this.tab.set(id === 'lead' ? 'teams' : 'mapping');
+    if (id === 'lead') this.tab.set('teams');
+    else {
+      this.tab.set('mapping');
+      this.mappingView.set('list');
+    }
   }
 
   protected clearHealth(): void {
@@ -311,7 +324,130 @@ export class ReportingStructurePage {
   }
 
   protected editManager(row: ReportingPerson): void {
-    this.openDrawer('mapping', row.id, null);
+    this.changeManager(row);
+  }
+
+  protected changeManager(person: ReportingPerson): void {
+    this.dialog
+      .open(ReportingAssignDialog, { data: { employeeId: person.id }, width: '34rem', panelClass: 'reporting-assign-dialog' })
+      .afterClosed()
+      .subscribe((saved) => {
+        if (!saved) return;
+        this.reload();
+        this.snackBar.open('Reporting manager updated. Team membership was not changed.', 'Close', { duration: 2500 });
+      });
+  }
+
+  protected addToTeam(person: ReportingPerson): void {
+    const destinations = this.joinableTeams(person);
+    if (!destinations.length) {
+      this.snackBar.open(`${person.name} is already on every active team.`, 'Close', { duration: 3500 });
+      return;
+    }
+    this.openTeamAction(person, 'add', [], destinations, null);
+  }
+
+  protected moveBetweenTeams(person: ReportingPerson): void {
+    const sources = this.memberTeams(person);
+    if (!sources.length) {
+      this.snackBar.open('Change the team lead from the team drawer before moving them.', 'Close', { duration: 3500 });
+      return;
+    }
+    const destinations = this.teamRows()
+      .filter((team) => team.status === 'Active' && team.teamLeadEmployeeId !== person.id)
+      .map((team) => ({ id: team.id, name: team.name }));
+    this.openTeamAction(person, 'move', sources, destinations, sources.length === 1 ? sources[0].id : null);
+  }
+
+  protected removeFromTeam(person: ReportingPerson): void {
+    const sources = this.memberTeams(person);
+    if (!sources.length) {
+      this.snackBar.open('Change the team lead from the team drawer before removing them.', 'Close', { duration: 3500 });
+      return;
+    }
+    this.dialog
+      .open(ReportingTeamActionDialog, {
+        width: '32rem',
+        data: {
+          mode: 'remove',
+          employeeName: person.name,
+          sourceTeams: sources,
+          destinationTeams: [],
+          sourceTeamId: sources.length === 1 ? sources[0].id : null,
+        },
+      })
+      .afterClosed()
+      .subscribe((result: TeamActionResult | null) => {
+        if (!result?.sourceTeamId) return;
+        const teamId = result.sourceTeamId;
+        const teamName = sources.find((team) => team.id === teamId)?.name ?? 'the team';
+        this.reporting.team(teamId).subscribe({
+          next: (record) => {
+            const members = record.members.map((row) => row.employeeId).filter((id) => id !== person.id && id !== record.teamLeadEmployeeId);
+            this.reporting.setTeamMembers(teamId, record.rowVersion, members).subscribe({
+              next: () => {
+                this.reload();
+                this.snackBar.open(`${person.name} was removed from ${teamName}. Reporting manager was not changed.`, 'Close', { duration: 2500 });
+              },
+              error: () => this.snackBar.open('The team assignment could not be ended.', 'Close', { duration: 3500 }),
+            });
+          },
+          error: () => this.snackBar.open('The team could not be loaded.', 'Close', { duration: 3500 }),
+        });
+      });
+  }
+
+  protected showMembershipHistory(person: ReportingPerson): void {
+    this.dialog.open(MembershipHistoryDialog, { data: { employeeId: person.id, name: person.name }, width: '36rem' });
+  }
+
+  private openTeamAction(
+    person: ReportingPerson,
+    mode: 'add' | 'move',
+    sourceTeams: { id: number; name: string }[],
+    destinationTeams: { id: number; name: string }[],
+    sourceTeamId: number | null,
+  ): void {
+    this.dialog
+      .open(ReportingTeamActionDialog, {
+        width: '32rem',
+        data: { mode, employeeName: person.name, sourceTeams, destinationTeams, sourceTeamId },
+      })
+      .afterClosed()
+      .subscribe((result: TeamActionResult | null) => {
+        if (!result) return;
+        const request = mode === 'add' || result.sourceTeamId == null
+          ? this.reporting.addMember(result.destinationTeamId, person.id)
+          : this.reporting.transferMember(result.sourceTeamId, person.id, result.destinationTeamId);
+        request.subscribe({
+          next: () => {
+            this.reload();
+            const destination = destinationTeams.find((team) => team.id === result.destinationTeamId)?.name ?? 'the selected team';
+            const source = sourceTeams.find((team) => team.id === result.sourceTeamId)?.name;
+            const message = mode === 'move' && source
+              ? `${person.name} was moved from ${source} to ${destination}. Reporting manager was not changed.`
+              : `${person.name} was added to ${destination}. Reporting manager was not changed.`;
+            this.snackBar.open(message, 'Close', { duration: 2500 });
+          },
+          error: (error: HttpErrorResponse) => {
+            const detail = error.error?.detail;
+            const fields = Object.values((error.error?.errors ?? {}) as Record<string, string[]>).flat();
+            this.snackBar.open(fields.join(' ') || (typeof detail === 'string' ? detail : 'The team could not be updated.'), 'Close', { duration: 4000 });
+          },
+        });
+      });
+  }
+
+  private memberTeams(person: ReportingPerson): { id: number; name: string }[] {
+    return this.teamRows()
+      .filter((team) => team.status === 'Active' && team.memberIds.includes(person.id))
+      .map((team) => ({ id: team.id, name: team.name }));
+  }
+
+  private joinableTeams(person: ReportingPerson): { id: number; name: string }[] {
+    return this.teamRows()
+      .filter((team) => team.status === 'Active' && team.teamLeadEmployeeId !== person.id && !team.memberIds.includes(person.id))
+      .map((team) => ({ id: team.id, name: team.name }));
   }
 
   protected openDrawer(mode: ReportingDrawerMode, personId: number | null, teamId: number | null): void {
@@ -450,32 +586,12 @@ export class ReportingStructurePage {
   private placeOnTeam(employeeIds: number[], teamId: number): void {
     const target = this.teamRows().find((team) => team.id === teamId);
     if (!target) return;
-    const leadsElsewhere = employeeIds.filter((id) =>
-      (this.seats().get(id) ?? []).some((seat) => seat.lead && seat.type === target.teamType && seat.teamId !== teamId),
-    );
-    if (leadsElsewhere.length) {
-      this.snackBar.open('A team lead cannot also join another team of the same department.', 'Close', { duration: 4000 });
-      return;
-    }
-    const moving = employeeIds.filter((id) => id !== target.teamLeadEmployeeId);
-    const drops = new Map<number, number[]>();
-    for (const id of moving) {
-      for (const seat of this.seats().get(id) ?? []) {
-        if (!seat.lead && seat.type === target.teamType && seat.teamId !== teamId) {
-          const list = drops.get(seat.teamId) ?? [];
-          list.push(id);
-          drops.set(seat.teamId, list);
-        }
-      }
-    }
-    if (!moving.length && drops.size === 0) {
+    const moving = employeeIds.filter((id) => id !== target.teamLeadEmployeeId && !target.memberIds.includes(id));
+    if (!moving.length) {
       this.snackBar.open('Those employees are already on this team.', 'Close', { duration: 2500 });
       return;
     }
-    const steps: { teamId: number; add: boolean; ids: number[] }[] = [
-      ...[...drops.entries()].map(([id, ids]) => ({ teamId: id, add: false, ids })),
-      ...(moving.length ? [{ teamId, add: true, ids: moving }] : []),
-    ];
+    const steps: { teamId: number; add: boolean; ids: number[] }[] = [{ teamId, add: true, ids: moving }];
     from(steps)
       .pipe(
         concatMap((step) =>

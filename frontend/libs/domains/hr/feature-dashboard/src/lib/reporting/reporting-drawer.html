@@ -136,7 +136,8 @@
 
             <section class="block">
               <h3><mat-icon>groups</mat-icon> Team Assignments</h3>
-              @if (!seats().length && !pendingTeam()) {
+              <p class="muted">Each row is one active membership. The role belongs to that team. Adding, moving, or removing a team does not change the reporting manager.</p>
+              @if (!seats().length) {
                 <div class="empty-team">
                   <strong>No team assigned</strong>
                   <p>This employee is not currently a member of any team.</p>
@@ -144,13 +145,14 @@
               } @else {
                 <table class="team-table">
                   <thead>
-                    <tr><th>Team</th><th>Department</th><th>Team Lead</th><th></th></tr>
+                    <tr><th>Team</th><th>Department</th><th>Role</th><th>Team Lead</th><th></th></tr>
                   </thead>
                   <tbody>
                     @for (seat of seats(); track seat.id) {
                       <tr>
                         <td><span class="team-name"><mat-icon>groups</mat-icon> {{ seat.name }}</span></td>
                         <td><span class="type">{{ seat.teamType }}</span></td>
+                        <td><span class="role" [class.lead]="seat.teamLeadEmployeeId === personId()">{{ teamRole(seat) }}</span></td>
                         <td>
                           @if (leadOf(seat); as lead) {
                             {{ shown(lead.name) }}<small>{{ lead.code }}</small>
@@ -162,38 +164,28 @@
                               <mat-icon>more_vert</mat-icon>
                             </button>
                             <mat-menu #teamMenu="matMenu">
-                              <button mat-menu-item type="button" (click)="dropTeam(seat.id)">Remove</button>
+                              <button mat-menu-item type="button" (click)="addToAnotherTeam()"><mat-icon>group_add</mat-icon> Add to Another Team</button>
+                              <button mat-menu-item type="button" (click)="moveToAnotherTeam(seat)"><mat-icon>swap_horiz</mat-icon> Move to Another Team</button>
+                              <button mat-menu-item type="button" (click)="removeFromTeam(seat)"><mat-icon>person_remove</mat-icon> Remove from Team</button>
+                              <button mat-menu-item type="button" (click)="showMembershipHistory()"><mat-icon>history</mat-icon> Team membership history</button>
                             </mat-menu>
                           }
                         </td>
                       </tr>
                     }
-                    @if (pendingTeam(); as team) {
-                      <tr>
-                        <td><span class="team-name"><mat-icon>groups</mat-icon> {{ team.name }}</span></td>
-                        <td><span class="type">{{ team.teamType }}</span></td>
-                        <td>{{ shown(team.teamLeadName) }}<small>Will be assigned on save</small></td>
-                        <td></td>
-                      </tr>
-                    }
                   </tbody>
                 </table>
               }
-              @if (canManageTeam()) {
-                <button mat-stroked-button type="button" class="assign-team" (click)="assignOpen.set(!assignOpen())">
-                  <mat-icon>add</mat-icon> Assign Existing Team
-                </button>
-                @if (assignOpen()) {
-                  <label>Team
-                    <select [value]="addTeamId() ?? ''" (change)="addTeamId.set(+$any($event.target).value || null); stageTeam()">
-                      <option value="">Choose a team</option>
-                      @for (team of storeTeams(); track team.id) {
-                        @if (team.status === 'Active') { <option [value]="team.id">{{ team.name }} · {{ team.teamType }}</option> }
-                      }
-                    </select>
-                  </label>
+              <div class="team-actions">
+                @if (canManageTeam()) {
+                  <button mat-stroked-button type="button" class="assign-team" (click)="addToAnotherTeam()">
+                    <mat-icon>group_add</mat-icon> Add to Another Team
+                  </button>
                 }
-              }
+                <button mat-button type="button" class="history-link" (click)="showMembershipHistory()">
+                  <mat-icon>history</mat-icon> Team membership history
+                </button>
+              </div>
             </section>
           </div>
 
@@ -291,7 +283,7 @@
               <select (change)="addMemberFrom($event)">
                 <option value="">Choose an employee</option>
                 @for (person of memberChoices(); track person.id) {
-                  <option [value]="person.id">{{ shown(person.name) }} · {{ person.code }}</option>
+                  <option [value]="person.id">{{ shown(person.name) }} · {{ person.code }}@if (otherTeams(person.id)) { · {{ otherTeams(person.id) }} }</option>
                 }
               </select>
             </label>

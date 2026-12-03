@@ -1,6 +1,6 @@
 """Saves salary structures. A later effective date is a new record; the earlier one stays."""
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy.orm import Session
@@ -19,6 +19,7 @@ from trishul_api.modules.hr.payroll.structure_schemas import (
     SalaryStructureQuery,
     SalaryStructureSummary,
     SalaryStructureWrite,
+    SalaryWorkflowWrite,
 )
 from trishul_api.modules.hr.payroll.template_repository import SalaryTemplateRepository
 from trishul_api.modules.hr.payroll.template_service import record_template_assignment
@@ -35,16 +36,24 @@ class SalaryStructureService:
     def list_structures(self, query: SalaryStructureQuery) -> Page[SalaryStructureListItem]:
         return self._repo.search(query)
 
-    def get_structure(self, employee_id: int) -> SalaryStructureDetail:
+    def get_structure(self, actor: CurrentUser, employee_id: int) -> SalaryStructureDetail:
         detail = self._repo.detail(employee_id)
         if detail is None:
             raise NotFound("Employee not found.")
+        can_decide = detail.approval_status == "Pending Approval" and actor.can(
+            "hr.salary_component.manage", "core.employee.manage"
+        )
         if detail.structure_id is None:
-            return detail
+            return detail.model_copy(update={"can_decide": can_decide})
         assignment = SalaryTemplateRepository(self._db).assignment_for_structure(detail.structure_id)
-        if assignment is None:
-            return detail
-        return detail.model_copy(update={"salary_template_id": int(assignment.salary_template_id)})
+        template_id = int(assignment.salary_template_id) if assignment is not None else None
+        template_name = None
+        if template_id is not None:
+            template = SalaryTemplateRepository(self._db).template(template_id)
+            template_name = template.name if template is not None else None
+        return detail.model_copy(
+            update={"salary_template_id": template_id, "salary_template_name": template_name, "can_decide": can_decide}
+        )
 
     def save_structure(
         self, actor: CurrentUser, employee_id: int, expected: bytes | None, data: SalaryStructureWrite
@@ -65,6 +74,11 @@ class SalaryStructureService:
             check_row_version(current.row_version, expected)
         components = {int(row.id): row for row in self._repo.components()}
         chosen = _chosen(data.lines, components)
+        if current is not None and current.approval_status == "Approved" and data.effective_from == current.effective_from:
+            raise ApiError(
+                "This salary is already approved. Choose a later effective from to revise it.",
+                errors={"effectiveFrom": ["The approved amounts stay as saved."]},
+            )
         if current is not None and data.effective_from != current.effective_from:
             current = self._revise(actor, current, data.effective_from)
         _reject_overlap(self._repo.active_structures(employee_id), data.effective_from, data.effective_to, current)
@@ -75,6 +89,7 @@ class SalaryStructureService:
                 effective_to=data.effective_to,
                 annual_ctc=data.annual_ctc,
                 monthly_gross=data.monthly_gross,
+                approval_status="Draft",
                 is_active=True,
                 created_by_user_id=actor.id,
             )
@@ -93,7 +108,50 @@ class SalaryStructureService:
                 self._db, int(current.id), employee_id, data.salary_template_id, actor.id
             )
         self._repo.commit()
-        return self.get_structure(employee_id)
+        return self.get_structure(actor, employee_id)
+
+    def decide(self, actor: CurrentUser, employee_id: int, expected: bytes, data: SalaryWorkflowWrite) -> SalaryStructureDetail:
+        current = self._repo.current(employee_id)
+        if current is None:
+            raise NotFound("This employee does not have a salary structure yet.")
+        check_row_version(current.row_version, expected)
+        note = (data.note or "").strip() or None
+        if data.action == "submit":
+            if current.approval_status not in {"Draft", "Returned", "Rejected"}:
+                raise ApiError("Only a draft can be submitted.", errors={"action": ["Save a draft first."]})
+            assignment = SalaryTemplateRepository(self._db).assignment_for_structure(int(current.id))
+            template = (
+                SalaryTemplateRepository(self._db).template(int(assignment.salary_template_id))
+                if assignment is not None
+                else None
+            )
+            if template is None or not template.is_active or template.approval_status != "Approved":
+                raise ApiError(
+                    "Choose an approved, active salary template.",
+                    errors={"salaryTemplateId": ["Unapproved templates cannot be submitted."]},
+                )
+            current.approval_status = "Pending Approval"
+            current.submitted_by_user_id = actor.id
+            current.submitted_at = _now()
+            current.workflow_note = note
+        elif data.action in {"approve", "reject", "return"}:
+            if current.approval_status != "Pending Approval":
+                raise ApiError("This salary is not waiting for approval.")
+            if data.action != "approve" and note is None:
+                raise ApiError("Enter the reason.", errors={"note": ["A reason is required."]})
+            current.decided_by_user_id = actor.id
+            current.decided_at = _now()
+            current.workflow_note = note
+            if data.action == "approve":
+                current.approval_status = "Approved"
+                _close_earlier_approved(self._repo.active_structures(employee_id), current, actor)
+            elif data.action == "reject":
+                current.approval_status = "Rejected"
+            else:
+                current.approval_status = "Returned"
+        current.updated_by_user_id = actor.id
+        self._repo.commit()
+        return self.get_structure(actor, employee_id)
 
     def _revise(self, actor: CurrentUser, current: SalaryStructure, starts: date) -> SalaryStructure:
         if starts <= current.effective_from:
@@ -102,7 +160,7 @@ class SalaryStructureService:
                 errors={"effectiveFrom": ["Choose a later date. The current structure is kept."]},
             )
         closing = starts - timedelta(days=1)
-        if current.effective_to is None or current.effective_to >= starts:
+        if current.approval_status != "Approved" and (current.effective_to is None or current.effective_to >= starts):
             if closing < current.effective_from:
                 raise ApiError(
                     "The previous structure cannot be closed before it starts.",
@@ -116,6 +174,7 @@ class SalaryStructureService:
             effective_to=None,
             annual_ctc=current.annual_ctc,
             monthly_gross=current.monthly_gross,
+            approval_status="Draft",
             is_active=True,
             created_by_user_id=actor.id,
         )
@@ -124,11 +183,32 @@ class SalaryStructureService:
         return revised
 
 
+def _now() -> datetime:
+    return datetime.now(UTC).replace(tzinfo=None)
+
+
+def _close_earlier_approved(structures: list[SalaryStructure], approved: SalaryStructure, actor: CurrentUser) -> None:
+    """Close an earlier approved structure when the new one is approved. Amounts stay on each record."""
+    for structure in structures:
+        if structure.id == approved.id or structure.approval_status != "Approved":
+            continue
+        if structure.effective_from >= approved.effective_from:
+            continue
+        if structure.effective_to is not None and structure.effective_to < approved.effective_from:
+            continue
+        structure.effective_to = approved.effective_from - timedelta(days=1)
+        structure.updated_by_user_id = actor.id
+
+
 def _reject_overlap(
     structures: list[SalaryStructure], start: date, end: date | None, current: SalaryStructure | None
 ) -> None:
     for structure in structures:
         if current is not None and structure.id == current.id:
+            continue
+        if structure.approval_status != "Approved":
+            continue
+        if current is not None and current.approval_status != "Approved":
             continue
         if _ranges_overlap(start, end, structure.effective_from, structure.effective_to):
             raise ApiError(
@@ -176,11 +256,11 @@ def _line(
     if method == "Fixed Amount":
         amount, percentage, formula = line.monthly_amount, None, None
     elif method == "Percentage":
-        amount, percentage, formula = None, line.percentage, None
+        amount, percentage, formula = line.monthly_amount, line.percentage, None
     elif method == "Formula":
         if line.formula is not None:
             _safe_formula(line.formula)
-        amount, percentage, formula = None, None, line.formula
+        amount, percentage, formula = line.monthly_amount, None, line.formula
     else:
         amount, percentage, formula = None, None, None
     return SalaryStructureLine(

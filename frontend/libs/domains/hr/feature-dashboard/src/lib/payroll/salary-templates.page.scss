@@ -66,6 +66,18 @@ td {
   color: var(--mat-sys-on-surface-variant);
 }
 
+.description {
+  width: 14rem;
+  max-width: 14rem;
+
+  span {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
 @media (max-width: 900px) {
   .cards {
     grid-template-columns: 1fr 1fr;

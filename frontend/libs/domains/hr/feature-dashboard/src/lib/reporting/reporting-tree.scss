@@ -114,6 +114,7 @@
 .card.lead { border-top: 2px solid #0f766e; background: #f0fdfa; }
 .card.member { border-top: 2px solid #94a3b8; }
 .card.team { height: auto; min-height: 96px; border-top: 2px solid #6d28d9; background: #f5f3ff; }
+.lead-warn { display: block; margin-top: 4px; color: #b45309; font: 600 10px/1.3 Inter, sans-serif; white-space: normal; }
 .card.team.inactive { background: #f8fafc; border-color: #cbd5e1; }
 .card.team .avatar { background: #ede9fe; color: #6d28d9; }
 .card.team .level { background: #ede9fe; color: #6d28d9; }

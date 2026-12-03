@@ -27,6 +27,7 @@ import { faceAttendanceRoutes } from './face-attendance/face-attendance.routes';
 import { leaveRoutes } from './leave/leave.routes';
 import { payrollRoutes } from './payroll/payroll.routes';
 import { FaPunchesPage } from './face-attendance/fa-punches.page';
+import { MyBankPage } from './payroll/bank/my-bank.page';
 import { EmployeeFormPage } from './employees/form/employee-form.page';
 import { EmployeeListPage } from './employees/list/employee-list.page';
 
@@ -49,6 +50,12 @@ export const hrRoutes: Route[] = [
     title: 'HR Dashboard',
     ...employeeView,
     component: HrDashboardPage,
+  },
+  {
+    path: 'me/bank',
+    title: 'My Bank Details',
+    canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS, 'hr.attendance.mark', 'hr.attendance.view.team')],
+    component: MyBankPage,
   },
   {
     path: 'employees',

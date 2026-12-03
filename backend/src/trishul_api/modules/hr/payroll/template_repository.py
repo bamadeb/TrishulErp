@@ -42,6 +42,26 @@ class SalaryTemplateRepository:
     def template(self, template_id: int) -> SalaryTemplate | None:
         return self._session.get(SalaryTemplate, template_id)
 
+    def designation(self, designation_id: int) -> Designation | None:
+        return self._session.get(Designation, designation_id)
+
+    def template_for_designation(self, designation_id: int) -> SalaryTemplate | None:
+        direct = self._session.scalar(
+            select(SalaryTemplate)
+            .where(SalaryTemplate.designation_id == designation_id)
+            .order_by(SalaryTemplate.id)
+        )
+        if direct is not None:
+            return direct
+        linked_id = self._session.scalar(
+            select(SalaryTemplateDesignation.salary_template_id)
+            .where(SalaryTemplateDesignation.designation_id == designation_id)
+            .order_by(SalaryTemplateDesignation.salary_template_id)
+        )
+        if linked_id is None:
+            return None
+        return self._session.get(SalaryTemplate, int(linked_id))
+
     def code_taken(self, code: str, ignore_id: int | None) -> bool:
         statement = select(SalaryTemplate.id).where(func.upper(SalaryTemplate.code) == code.upper())
         if ignore_id is not None:

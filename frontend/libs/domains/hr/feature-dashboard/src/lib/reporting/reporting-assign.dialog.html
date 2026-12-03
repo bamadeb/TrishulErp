@@ -1,5 +1,21 @@
-<h2 mat-dialog-title>Assign Reporting Manager</h2>
+<h2 mat-dialog-title>{{ addingReportee ? 'Add Reportee' : 'Assign Reporting Manager' }}</h2>
 <mat-dialog-content>
+  @if (addingReportee) {
+    <section class="section">
+      <p class="eyebrow">Reporting manager</p>
+      <div class="current"><strong>{{ managerLabel(managerId()) }}</strong></div>
+    </section>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" floatLabel="always">
+      <mat-label>Employee</mat-label>
+      <input matInput placeholder="Search by name, ID or designation" [matAutocomplete]="reporteeAuto" (input)="onReporteeQuery($event)" />
+      <mat-autocomplete #reporteeAuto="matAutocomplete" [displayWith]="reporteeLabel" (optionSelected)="pickReportee($event.option.value)">
+        @for (person of filteredReportees(); track person.id) {
+          <mat-option [value]="person.id">{{ shown(person.name) }} · {{ person.code }} · {{ person.designation }}</mat-option>
+        }
+        @if (!filteredReportees().length) { <mat-option disabled>No matching employee</mat-option> }
+      </mat-autocomplete>
+    </mat-form-field>
+  }
   @if (employees().length) {
     @if (employees().length === 1) {
       <article class="person">
@@ -35,6 +51,7 @@
     }
 
     <div class="fields">
+      @if (!addingReportee) {
       <mat-form-field appearance="outline" subscriptSizing="dynamic" floatLabel="always">
         <mat-label>New reporting manager</mat-label>
         <input matInput placeholder="Search by name, ID or designation" [matAutocomplete]="auto" (input)="onQuery($event)" />
@@ -45,6 +62,7 @@
           @if (!filtered().length) { <mat-option disabled>No matching manager</mat-option> }
         </mat-autocomplete>
       </mat-form-field>
+      }
 
       <mat-form-field appearance="outline" subscriptSizing="dynamic" floatLabel="always">
         <mat-label>Effective from</mat-label>
@@ -66,5 +84,7 @@
 </mat-dialog-content>
 <mat-dialog-actions align="end">
   <button mat-button type="button" mat-dialog-close>Cancel</button>
-  <button mat-flat-button color="primary" type="button" [disabled]="saving()" (click)="save()">Save Changes</button>
+  <button mat-flat-button color="primary" type="button" [disabled]="saving()" (click)="save()">
+    {{ needsOverride() ? 'Confirm HR override' : 'Save Changes' }}
+  </button>
 </mat-dialog-actions>

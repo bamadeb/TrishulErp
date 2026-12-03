@@ -13,6 +13,8 @@ from trishul_api.auth import get_current_user, get_db
 from trishul_api.config import Settings
 from trishul_api.db import set_audit_context
 from trishul_api.db.models import Employee, ReportingAssignment
+from trishul_api.db.models.generated.core import TeamMember
+from trishul_api.db.models.generated.hr import Designation
 from trishul_api.main import create_app
 
 from .conftest import make_user
@@ -290,3 +292,111 @@ def test_organization_tree_reads_teams_from_the_team_tables(client: TestClient, 
     assert rows[7]["status"] == "Active"
     assert rows[8]["status"] == "Inactive"
     assert rows[8]["memberCount"] == 0
+
+
+def test_the_same_designation_can_report_without_an_override(client: TestClient, db: Engine) -> None:
+    with Session(db) as session:
+        designation = session.get(Designation, 1)
+        assert designation is not None
+        designation.hierarchy_rank = 2
+        session.commit()
+    response = _save(client, STAFF, LEAD)
+    assert response.status_code == 201, response.text
+    assert response.json()["isHrOverride"] is False
+
+
+def test_a_junior_manager_requires_an_hr_override(client: TestClient, db: Engine) -> None:
+    insert_row(
+        db,
+        "hr.designation",
+        id=2,
+        code="ASC",
+        name="Associate",
+        grade="L1",
+        hierarchy_rank=4,
+        department_id=1,
+    )
+    with Session(db) as session:
+        senior = session.get(Designation, 1)
+        manager = session.get(Employee, MID)
+        assert senior is not None and manager is not None
+        senior.hierarchy_rank = 1
+        manager.designation_id = 2
+        session.commit()
+    refused = _save(client, STAFF, MID)
+    assert refused.status_code == 400
+    assert refused.json()["errors"]["hrOverride"]
+    approved = client.post(
+        URL,
+        json={
+            "employeeId": STAFF,
+            "reportingManagerId": MID,
+            "effectiveFrom": "2026-11-16",
+            "remarks": "Approved exception",
+            "hrOverride": True,
+        },
+    )
+    assert approved.status_code == 201, approved.text
+    assert approved.json()["isHrOverride"] is True
+    history = client.get(f"/api/v1/hr/reporting/employees/{STAFF}/history")
+    assert history.json()[0]["isHrOverride"] is True
+
+
+def test_changing_the_manager_keeps_the_team_membership(client: TestClient, db: Engine) -> None:
+    insert_row(
+        db,
+        "core.team",
+        id=7,
+        branch_id=1,
+        name="Field Service",
+        team_type="Service",
+        team_lead_employee_id=LEAD,
+        is_active=True,
+    )
+    insert_row(db, "core.team_member", team_id=7, employee_id=STAFF, from_date=date(2026, 1, 1), is_active=True)
+    assert _save(client, STAFF, LEAD).status_code == 201
+    with Session(db) as session:
+        employee = session.get(Employee, STAFF)
+        member = session.scalars(select(TeamMember).where(TeamMember.employee_id == STAFF)).one()
+        assert employee is not None
+        assert employee.reporting_manager_id == LEAD
+        assert member.team_id == 7
+        assert member.is_active is True
+
+
+def test_a_viewer_sees_their_chain_and_department(settings: Settings, db: Engine) -> None:
+    insert_row(db, "hr.department", id=2, code="SLS", name="Sales")
+    insert_row(
+        db,
+        "core.employee",
+        id=20,
+        company_id=1,
+        branch_id=1,
+        department_id=2,
+        designation_id=1,
+        employee_code="E020",
+        first_name="Other",
+        employee_type="Permanent",
+        status="Active",
+        reporting_manager_id=None,
+        is_active=True,
+    )
+    app = create_app(settings, engine=db)
+    api = app.state.api_v1
+    api.dependency_overrides[get_current_user] = lambda: make_user(
+        id=12, employee_id=STAFF, permissions=frozenset({"core.employee.view"})
+    )
+
+    def session() -> Iterator[Session]:
+        with Session(db, expire_on_commit=False) as current:
+            yield current
+
+    api.dependency_overrides[get_db] = session
+    with TestClient(app, raise_server_exceptions=False) as viewer:
+        listed = viewer.get("/api/v1/hr/reporting/employees")
+        assert listed.status_code == 200, listed.text
+        ids = {row["id"] for row in listed.json()}
+        assert {LEAD, MID, STAFF, INACTIVE} <= ids
+        assert 20 not in ids
+        assert viewer.get(f"/api/v1/hr/reporting/employees/20/history").status_code == 404
+        assert viewer.get(f"/api/v1/hr/reporting/employees/{STAFF}/history").status_code == 200

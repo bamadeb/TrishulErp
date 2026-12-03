@@ -5,5 +5,6 @@ export interface DesignationCreate {
   code: string;
   departmentId?: (number | null);
   grade?: (string | null);
+  hierarchyRank?: (number | null);
   name: string;
 }

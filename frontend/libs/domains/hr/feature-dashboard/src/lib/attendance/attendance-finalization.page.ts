@@ -17,13 +17,14 @@ import {
   MAT_DIALOG_DATA,
   MatDialog,
   MatDialogActions,
+  MatDialogRef,
   MatDialogClose,
   MatDialogContent,
   MatDialogTitle,
 } from '@angular/material/dialog';
 import { provideNativeDateAdapter } from '@angular/material/core';
 import { MatDatepicker, MatDatepickerInput } from '@angular/material/datepicker';
-import { MatFormField, MatPrefix } from '@angular/material/form-field';
+import { MatFormField, MatHint, MatLabel, MatPrefix } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
 import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
@@ -67,40 +68,72 @@ const MONTH_LABELS = [
 
 interface FinalizeLockDialogData {
   month: string;
+  period: string;
   employees: number;
   present: number;
   absent: number;
   leave: number;
   halfDay: number;
   exceptions: number;
+  pendingRegularization: number;
   departments: number;
+  validation: string[];
+  overrideRequired: boolean;
 }
 
 @Component({
   selector: 'trishul-finalize-lock-dialog',
-  imports: [MatDialogTitle, MatDialogContent, MatDialogActions, MatDialogClose, MatButton, DecimalPipe],
+  imports: [
+    FormsModule,
+    MatDialogTitle,
+    MatDialogContent,
+    MatDialogActions,
+    MatDialogClose,
+    MatButton,
+    MatFormField,
+    MatHint,
+    MatLabel,
+    MatInput,
+    DecimalPipe,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h2 mat-dialog-title>Finalize &amp; Lock Attendance</h2>
     <mat-dialog-content>
       <dl class="facts">
-        <div><dt>Attendance Month</dt><dd>{{ data.month }}</dd></div>
+        <div><dt>Attendance Period</dt><dd>{{ data.period }}</dd></div>
+        <div><dt>Payroll Month</dt><dd>{{ data.month }}</dd></div>
         <div><dt>Total Employees</dt><dd>{{ data.employees | number }}</dd></div>
         <div><dt>Total Present</dt><dd>{{ data.present | number }}</dd></div>
         <div><dt>Total Absent</dt><dd>{{ data.absent | number }}</dd></div>
         <div><dt>Total Leave</dt><dd>{{ data.leave | number }}</dd></div>
         <div><dt>Total Half Day</dt><dd>{{ data.halfDay | number }}</dd></div>
         <div><dt>Total Exceptions</dt><dd>{{ data.exceptions | number }}</dd></div>
+        <div><dt>Pending Approvals</dt><dd>{{ data.pendingRegularization | number }}</dd></div>
         <div><dt>Departments Covered</dt><dd>{{ data.departments | number }}</dd></div>
       </dl>
+      <ul class="checks">
+        @for (line of data.validation; track line) {
+          <li>{{ line }}</li>
+        }
+      </ul>
+      @if (data.overrideRequired) {
+        <mat-form-field class="reason" appearance="outline">
+          <mat-label>HR cutoff / override reason</mat-label>
+          <textarea matInput rows="3" maxlength="500" [(ngModel)]="reason"></textarea>
+          <mat-hint>Required while approvals, exceptions, or department verification remain open. {{ reason.length }}/500</mat-hint>
+        </mat-form-field>
+      }
       <p>
-        Are you sure you want to finalize and lock attendance for the selected month? Once finalized,
-        attendance records will become read-only and cannot be modified through normal attendance operations.
+        Confirming locks this attendance cycle. Pending regularization requests stay pending, original attendance
+        results are preserved, and a later correction requires an authorized unlock with a reason.
       </p>
     </mat-dialog-content>
     <mat-dialog-actions align="end">
       <button mat-button type="button" [mat-dialog-close]="false">Cancel</button>
-      <button mat-flat-button color="primary" type="button" [mat-dialog-close]="true">Confirm &amp; Lock Attendance</button>
+      <button mat-flat-button color="primary" type="button" [disabled]="!canConfirm" (click)="confirm()">
+        Confirm &amp; Lock Attendance
+      </button>
     </mat-dialog-actions>
   `,
   styles: `
@@ -108,11 +141,60 @@ interface FinalizeLockDialogData {
     .facts div { display: flex; justify-content: space-between; gap: 0.5rem; }
     .facts dt { color: #64748b; }
     .facts dd { margin: 0; font-weight: 700; }
+    .checks { margin: 0 0 0.8rem; padding-left: 1.1rem; color: #334155; }
+    .reason { width: 100%; margin-bottom: 0.4rem; }
     p { margin: 0; line-height: 1.45; }
   `,
 })
 class FinalizeLockDialog {
+  private readonly dialogRef = inject(MatDialogRef<FinalizeLockDialog, string | false>);
   protected readonly data = inject<FinalizeLockDialogData>(MAT_DIALOG_DATA);
+  protected reason = '';
+
+  protected get canConfirm(): boolean {
+    return !this.data.overrideRequired || this.reason.trim().length >= 10;
+  }
+
+  protected confirm(): void {
+    if (!this.canConfirm) return;
+    this.dialogRef.close(this.reason.trim());
+  }
+}
+
+@Component({
+  selector: 'trishul-unlock-attendance-dialog',
+  imports: [FormsModule, MatDialogTitle, MatDialogContent, MatDialogActions, MatDialogClose, MatButton, MatFormField, MatHint, MatLabel, MatInput],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <h2 mat-dialog-title>Unlock attendance</h2>
+    <mat-dialog-content>
+      <p>Unlocking keeps the previous snapshot in the audit history and requires a reason.</p>
+      <mat-form-field class="reason" appearance="outline">
+        <mat-label>Unlock reason</mat-label>
+        <textarea matInput rows="3" maxlength="500" [(ngModel)]="reason"></textarea>
+        <mat-hint>{{ reason.length }}/500</mat-hint>
+      </mat-form-field>
+    </mat-dialog-content>
+    <mat-dialog-actions align="end">
+      <button mat-button type="button" [mat-dialog-close]="false">Cancel</button>
+      <button mat-flat-button color="primary" type="button" [disabled]="reason.trim().length < 10" (click)="confirm()">
+        Unlock
+      </button>
+    </mat-dialog-actions>
+  `,
+  styles: `
+    .reason { width: 100%; }
+    p { margin: 0 0 0.8rem; line-height: 1.45; }
+  `,
+})
+class UnlockAttendanceDialog {
+  private readonly dialogRef = inject(MatDialogRef<UnlockAttendanceDialog, string | false>);
+  protected reason = '';
+
+  protected confirm(): void {
+    if (this.reason.trim().length < 10) return;
+    this.dialogRef.close(this.reason.trim());
+  }
 }
 
 const EMPTY_KPI: FinalizationKpi = {
@@ -192,6 +274,29 @@ export class AttendanceFinalizationPage implements OnInit {
   protected readonly drafts = signal<Record<string, FollowupDraft>>({});
   protected readonly canFinalize = signal(false);
   protected readonly isFinalized = signal(false);
+
+  protected readonly overrideRequired = computed(() => {
+    const summary = this.summary();
+    const openFollowUp = this.checklist().some(
+      (item) => (item.id === 'ready' || item.id === 'pending' || item.id === 'exceptions' || item.id === 'regularization') && !item.done,
+    );
+    return openFollowUp || (summary?.pendingRegularization ?? 0) > 0 || (summary?.withExceptions ?? 0) > 0;
+  });
+
+  protected periodLabel(): string {
+    const summary = this.summary();
+    if (!summary?.periodStart || !summary.periodEnd) return this.monthLabel();
+    const start = new Date(summary.periodStart);
+    const end = new Date(summary.periodEnd);
+    const format = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    return `${format.format(start)} – ${format.format(end)}`;
+  }
+
+  protected readonly blockingReasons = computed(() =>
+    this.checklist()
+      .filter((item) => item.blocksLock !== false && !item.done)
+      .map((item) => item.detail || item.label),
+  );
 
   protected readonly monthLabel = computed(
     () => `${MONTH_LABELS[this.monthIndex()]!} ${this.year()}`,
@@ -404,15 +509,13 @@ export class AttendanceFinalizationPage implements OnInit {
       return;
     }
     if (!this.canFinalize()) {
-      const open = this.checklist()
-        .filter((item) => !item.done)
-        .map((item) => item.label);
+      const open = this.blockingReasons();
       this.snackBar.open(
         open.length
-          ? `Cannot finalize yet: ${open.join('; ')}.`
+          ? `Cannot finalize yet: ${open.join(' ')}`
           : 'Cannot finalize attendance for this month yet.',
         'OK',
-        { duration: 4500 },
+        { duration: 5000 },
       );
       return;
     }
@@ -422,24 +525,28 @@ export class AttendanceFinalizationPage implements OnInit {
       .open<FinalizeLockDialog, FinalizeLockDialogData, boolean>(FinalizeLockDialog, {
         data: {
           month: this.monthLabel(),
+          period: this.periodLabel(),
           employees: summary?.totalEmployees ?? 0,
           present: summary?.present ?? 0,
           absent: summary?.absent ?? 0,
           leave: summary?.leave ?? 0,
           halfDay: summary?.halfDay ?? 0,
           exceptions: summary?.withExceptions ?? 0,
+          pendingRegularization: summary?.pendingRegularization ?? 0,
           departments: summary?.departmentsCovered ?? 0,
+          validation: this.checklist().map((item) => `${item.done ? 'Passed' : 'Open'}: ${item.label}. ${item.detail}`),
+          overrideRequired: this.overrideRequired(),
         },
         width: '32rem',
         autoFocus: 'dialog',
       })
       .afterClosed()
       .subscribe((confirmed) => {
-      if (!confirmed) {
+      if (typeof confirmed !== 'string') {
         this.locking.set(false);
         return;
       }
-      this.api.lockFinalization(this.year(), this.monthIndex() + 1).subscribe({
+      this.api.lockFinalization(this.year(), this.monthIndex() + 1, confirmed).subscribe({
         next: (result) => {
           this.locking.set(false);
           this.snackBar.open(result.message, 'OK', { duration: 3500 });
@@ -454,6 +561,28 @@ export class AttendanceFinalizationPage implements OnInit {
         },
       });
     });
+  }
+
+  protected unlockAttendance(): void {
+    if (this.locking() || !this.canLockAttendance || !this.isFinalized()) return;
+    this.dialog
+      .open<UnlockAttendanceDialog, void, string | false>(UnlockAttendanceDialog, { width: '28rem' })
+      .afterClosed()
+      .subscribe((reason) => {
+        if (typeof reason !== 'string') return;
+        this.locking.set(true);
+        this.api.unlockFinalization(this.year(), this.monthIndex() + 1, reason).subscribe({
+          next: (result) => {
+            this.locking.set(false);
+            this.snackBar.open(result.message, 'OK', { duration: 3500 });
+            this.reload();
+          },
+          error: (err: unknown) => {
+            this.locking.set(false);
+            this.snackBar.open(problem(err, 'Could not unlock attendance.'), 'OK', { duration: 4500 });
+          },
+        });
+      });
   }
 
   protected followupClass(status: FollowupStatus): string {

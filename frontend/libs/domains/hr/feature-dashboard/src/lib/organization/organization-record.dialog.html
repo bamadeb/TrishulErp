@@ -78,6 +78,11 @@
               }
             </mat-select>
           </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Hierarchy rank</mat-label>
+            <input matInput type="number" min="1" max="999" [value]="form().hierarchyRank ?? ''" (input)="setRank($event)" />
+            <mat-hint>1 is the most senior. Equal ranks may report to each other. Leave blank to skip the seniority check.</mat-hint>
+          </mat-form-field>
           @if (data.mode === 'edit') {
             <mat-form-field appearance="outline" subscriptSizing="dynamic">
               <mat-label>Status</mat-label>

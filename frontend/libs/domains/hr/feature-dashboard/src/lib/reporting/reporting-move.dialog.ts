@@ -18,6 +18,8 @@ export interface ReportingMoveData {
   newManager: string;
   previousTeam: string;
   newTeam: string;
+  showTeams: boolean;
+  message: string;
   confirmText: string;
 }
 
@@ -33,6 +35,9 @@ export interface ReportingMoveResult {
   template: `
     <h2 mat-dialog-title>{{ data.title }}</h2>
     <mat-dialog-content>
+      @if (data.message) {
+        <p class="ask">{{ data.message }}</p>
+      }
       <dl>
         <dt>Employee</dt>
         <dd>{{ data.employeeName }} · {{ data.employeeCode }}</dd>
@@ -40,10 +45,12 @@ export interface ReportingMoveResult {
         <dd>{{ data.previousManager }}</dd>
         <dt>New reporting manager</dt>
         <dd>{{ data.newManager }}</dd>
-        <dt>Previous team</dt>
-        <dd>{{ data.previousTeam }}</dd>
-        <dt>New team</dt>
-        <dd>{{ data.newTeam }}</dd>
+        @if (data.showTeams) {
+          <dt>Previous team</dt>
+          <dd>{{ data.previousTeam }}</dd>
+          <dt>New team</dt>
+          <dd>{{ data.newTeam }}</dd>
+        }
       </dl>
       <label>
         Effective date
@@ -61,6 +68,7 @@ export interface ReportingMoveResult {
     </mat-dialog-actions>
   `,
   styles: `
+    .ask { margin: 0 0 0.8rem; color: #0f172a; font-weight: 600; }
     dl { display: grid; grid-template-columns: 11rem 1fr; gap: 0.35rem 0.75rem; margin: 0 0 0.8rem; }
     dt { color: #64748b; font-size: 12px; }
     dd { margin: 0; font-weight: 600; }

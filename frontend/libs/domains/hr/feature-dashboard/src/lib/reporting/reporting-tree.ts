@@ -9,10 +9,11 @@ import { MatIcon } from '@angular/material/icon';
 import { AuthStore } from '@trishul/core-auth';
 import { ReportingApi, ReportingPerson, ReportingTeam } from '@trishul/hr-data-access';
 import { confirmAction } from '@trishul/shared-ui';
-import { switchMap } from 'rxjs';
 import { ReportingAssignDialog } from './reporting-assign.dialog';
+import { ReportingHistoryDialog } from './reporting-history.dialog';
 import { ReportingMoveDialog, ReportingMoveResult } from './reporting-move.dialog';
 import { ReportingRemoveDialog } from './reporting-remove.dialog';
+import { ReportingTeamActionDialog, TeamActionResult } from './reporting-team-action.dialog';
 import { ReportingDemoStore, WIDE_SPAN, laterThanToday, reportsThrough } from './reporting.store';
 
 interface DragCard {
@@ -55,6 +56,8 @@ interface TeamNode {
   linked: ReportingPerson[];
   direct: number;
   size: number;
+  /** Set when the configured lead is missing or inactive and cannot join this team's filtered tree. */
+  leadWarning: string | null;
 }
 
 type TreeNode = PersonNode | TeamNode;
@@ -62,6 +65,8 @@ type TreeNode = PersonNode | TeamNode;
 interface TreeCriteria {
   search: string;
   department: string;
+  designation: string;
+  managerId: number | 'All';
   location: string;
   status: 'All' | 'Active' | 'Inactive';
   teamId: number | 'All';
@@ -113,6 +118,8 @@ export class ReportingTree implements AfterViewInit, OnDestroy {
   private collapsedFor = '';
   protected readonly search = signal('');
   protected readonly department = signal('All');
+  protected readonly designation = signal('All');
+  protected readonly managerFilter = signal<number | 'All'>('All');
   protected readonly location = signal('All');
   protected readonly status = signal<'All' | 'Active' | 'Inactive'>('All');
   protected readonly collapsed = signal<ReadonlySet<string>>(new Set());
@@ -129,6 +136,7 @@ export class ReportingTree implements AfterViewInit, OnDestroy {
   protected readonly dragging = signal<DragCard | null>(null);
   protected readonly hover = signal<DropHover | null>(null);
   protected readonly menuPerson = signal<ReportingPerson | null>(null);
+  protected readonly menuTeamId = signal<number | null>(null);
   private suppressClick = false;
   private preview: HTMLElement | null = null;
   private pointerMove: ((event: PointerEvent) => void) | null = null;
@@ -148,6 +156,13 @@ export class ReportingTree implements AfterViewInit, OnDestroy {
   }));
 
   protected readonly departments = computed(() => choices(this.people().map((person) => person.department)));
+  protected readonly designations = computed(() => choices(this.people().map((person) => person.designation)));
+  protected readonly managers = computed(() =>
+    this.people()
+      .filter((person) => this.people().some((row) => row.managerId === person.id))
+      .slice()
+      .sort((left, right) => left.name.localeCompare(right.name)),
+  );
   protected readonly locations = computed(() =>
     choices([...this.people().map((person) => person.location), ...this.orgTeams().map((team) => team.location)]),
   );
@@ -171,7 +186,9 @@ export class ReportingTree implements AfterViewInit, OnDestroy {
   protected readonly view = computed(() => {
     const criteria = this.criteria();
     const mode = this.kind();
-    const forest = scopeTeam(this.forest(), mode === 'team' ? null : this.teamRoot());
+    const managerId = this.managerFilter();
+    const focusId = mode === 'team' ? null : managerId === 'All' ? this.teamRoot() : managerId;
+    const forest = scopeTeam(this.forest(), focusId);
     const active = isFiltering(criteria);
     const unassigned = mode === 'all' ? forest.unassigned.filter((person) => !active || personMatches(person, criteria, false)) : [];
     if (!active) return { roots: forest.roots, unassigned, active };
@@ -289,6 +306,17 @@ export class ReportingTree implements AfterViewInit, OnDestroy {
     if (this.kind() !== 'all') return person.designation;
     const teams = this.teamLabel(person.id);
     return teams ? `${person.designation} · ${teams}` : person.designation;
+  }
+
+  /** Designation plus the role on this team. Membership stays visible while the tree follows reporting lines. */
+  protected teamSubtitle(person: ReportingPerson, teamId: number): string {
+    const role = this.isTeamLead(person.id, teamId) ? 'Team Lead' : 'Member';
+    return `${person.designation} · ${role}`;
+  }
+
+  protected isTeamLead(personId: number, teamId: number | null): boolean {
+    if (teamId == null) return false;
+    return this.orgTeams().some((team) => team.id === teamId && team.teamLeadEmployeeId === personId);
   }
 
   protected teamLabel(id: number): string {
@@ -530,6 +558,8 @@ export class ReportingTree implements AfterViewInit, OnDestroy {
     this.searchInput.set('');
     this.search.set('');
     this.department.set('All');
+    this.designation.set('All');
+    this.managerFilter.set('All');
     this.location.set('All');
     this.status.set('All');
     this.teamFilter.set('All');
@@ -539,7 +569,7 @@ export class ReportingTree implements AfterViewInit, OnDestroy {
     this.teamRoot.set(null);
   }
 
-  /** Hierarchy Type is the structure. All and Manager use reporting lines; Team uses team membership. */
+  /** Hierarchy Type is the structure. All and Manager use reporting lines; Team nests each team's members by their reporting manager. */
   protected setKind(mode: 'all' | 'manager' | 'team'): void {
     if (this.kind() === mode) return;
     this.kind.set(mode);
@@ -675,11 +705,9 @@ export class ReportingTree implements AfterViewInit, OnDestroy {
     const key = node.dataset['key'] ?? '';
     const kind = node.dataset['drop'];
     if (kind === 'pool') return this.assessPool(drag, key);
+    if (kind === 'person') return this.assessManager(drag, Number(node.dataset['person']), key);
     if (kind === 'team') return this.assessTeam(drag, Number(node.dataset['team']), key);
-    const personId = Number(node.dataset['person']);
-    const contextTeam = node.dataset['team'] ? Number(node.dataset['team']) : null;
-    if (this.kind() === 'team' && contextTeam) return this.assessTeam(drag, contextTeam, key);
-    return this.assessManager(drag, personId, key);
+    return { key, ok: false, label: 'Drop here to reassign', action: null };
   }
 
   private assessManager(drag: DragCard, managerId: number, key: string): DropHover {
@@ -709,24 +737,11 @@ export class ReportingTree implements AfterViewInit, OnDestroy {
     if (team.status !== 'Active') return bad('Inactive teams cannot take new members.');
     if (team.teamLeadEmployeeId === employee.id) return bad('This employee already leads that team.');
     if (team.memberIds.includes(employee.id)) return bad('This employee is already on that team.');
-    const active = this.orgTeams().filter((row) => row.status === 'Active');
-    const memberships = active.filter((row) => row.memberIds.includes(employee.id));
-    const draggedFrom = drag.teamId == null ? null : active.find((row) => row.id === drag.teamId) ?? null;
-    if (draggedFrom?.teamLeadEmployeeId === employee.id) return bad('Change the team lead before moving this employee.');
-    if (active.some((row) => row.teamLeadEmployeeId === employee.id && row.teamType === team.teamType)) {
-      return bad(`This employee already leads a ${team.teamType} team.`);
-    }
-    const draggedMembership = draggedFrom && memberships.some((row) => row.id === draggedFrom.id) ? draggedFrom : null;
-    const sameType = memberships.find((row) => row.teamType === team.teamType);
-    const from = draggedMembership ?? sameType ?? null;
-    if (memberships.some((row) => row.teamType === team.teamType && row.id !== from?.id)) {
-      return bad(`Remove the current ${team.teamType} team before assigning another.`);
-    }
     return {
       key,
       ok: true,
       label: `Drop here to join ${team.name}`,
-      action: { kind: 'team', employeeId: employee.id, fromTeamId: from?.id ?? null, toTeamId: team.id },
+      action: { kind: 'team', employeeId: employee.id, fromTeamId: null, toTeamId: team.id },
     };
   }
 
@@ -752,6 +767,18 @@ export class ReportingTree implements AfterViewInit, OnDestroy {
   private confirmMove(action: MoveAction): void {
     const employee = this.people().find((row) => row.id === action.employeeId);
     if (!employee) return;
+    if (action.kind === 'team' && action.toTeamId != null) {
+      const destination = this.orgTeams().find((row) => row.id === action.toTeamId);
+      const teamId = action.toTeamId;
+      confirmAction(this.dialog, {
+        title: 'Add to Another Team',
+        message: `Add ${this.shown(employee.name)} to ${destination?.name ?? 'this team'}? Existing team memberships stay in place.`,
+        confirmText: 'Confirm',
+      }).subscribe((ok) => {
+        if (ok) this.saveTeam(employee, teamId);
+      });
+      return;
+    }
     const manager = employee.managerId == null ? null : this.people().find((row) => row.id === employee.managerId) ?? null;
     const nextManager = action.kind === 'manager' ? this.people().find((row) => row.id === action.managerId) ?? null : manager;
     const fromTeam = action.kind === 'team'
@@ -760,62 +787,70 @@ export class ReportingTree implements AfterViewInit, OnDestroy {
         ? this.orgTeams().find((row) => row.id === action.teamId) ?? null
         : this.teamSeat(employee.id);
     const toTeam = action.kind === 'team' ? this.orgTeams().find((row) => row.id === action.toTeamId) ?? null : action.kind === 'unteam' ? null : fromTeam;
+    const reportingChange = action.kind === 'manager' && nextManager != null;
     this.dialog
       .open(ReportingMoveDialog, {
         width: '32rem',
         data: {
-          title: action.kind === 'unteam' ? 'Remove from Team' : 'Confirm Reassignment',
+          title: action.kind === 'unteam' ? 'Remove from Team' : reportingChange ? 'Change Reporting Manager' : 'Confirm Reassignment',
+          message: reportingChange
+            ? `Are you sure you want to change ${this.shown(employee.name)}'s Reporting Manager to ${this.shown(nextManager.name)}?`
+            : '',
           employeeName: this.shown(employee.name),
           employeeCode: employee.code,
           previousManager: manager ? this.shown(manager.name) : 'Unassigned',
           newManager: nextManager ? this.shown(nextManager.name) : 'Unassigned',
           previousTeam: fromTeam?.name ?? 'None',
           newTeam: action.kind === 'unteam' ? 'Unassigned' : toTeam?.name ?? 'Unchanged',
-          confirmText: action.kind === 'unteam' ? 'Confirm Removal' : 'Confirm Reassignment',
+          showTeams: !reportingChange,
+          confirmText: action.kind === 'unteam' ? 'Confirm Removal' : 'Confirm',
         },
       })
       .afterClosed()
       .subscribe((result: ReportingMoveResult | null) => {
         if (!result) return;
         if (action.kind === 'manager' && action.managerId != null) this.saveManager(employee, action.managerId, result);
-        else if (action.kind === 'team' && action.toTeamId != null) this.saveTeam(employee, action.fromTeamId ?? null, action.toTeamId);
+        else if (action.kind === 'team' && action.toTeamId != null) this.saveTeam(employee, action.toTeamId);
         else if (action.kind === 'unteam' && action.teamId != null) this.saveUnteam(employee, action.teamId);
       });
   }
 
-  private saveManager(employee: ReportingPerson, managerId: number, result: ReportingMoveResult): void {
+  private saveManager(employee: ReportingPerson, managerId: number, result: ReportingMoveResult, hrOverride = false): void {
     this.reporting
-      .assign({ employeeId: employee.id, reportingManagerId: managerId, effectiveFrom: result.effectiveFrom, remarks: result.reason })
+      .assign({
+        employeeId: employee.id,
+        reportingManagerId: managerId,
+        effectiveFrom: result.effectiveFrom,
+        remarks: result.reason,
+        hrOverride,
+      })
       .subscribe({
         next: () => {
           this.refresh();
-          this.snackBar.open(`${this.shown(employee.name)} now reports to the selected manager.`, 'Close', { duration: 2500 });
+          this.snackBar.open('Reporting Manager successfully updated.', 'Close', { duration: 2500 });
         },
-        error: (error: HttpErrorResponse) => this.snackBar.open(problemText(error), 'Close', { duration: 4000 }),
+        error: (error: HttpErrorResponse) => {
+          if (!hrOverride && wantsOverride(error)) {
+            confirmAction(this.dialog, {
+              title: 'Approve hierarchy exception',
+              message: `${this.shown(employee.name)} would report to a more junior rank. Approve this exception and save it in reporting history?`,
+              confirmText: 'Approve override',
+            }).subscribe((ok) => {
+              if (ok) this.saveManager(employee, managerId, result, true);
+            });
+            return;
+          }
+          this.snackBar.open(problemText(error), 'Close', { duration: 4000 });
+        },
       });
   }
 
-  private saveTeam(employee: ReportingPerson, fromTeamId: number | null, toTeamId: number): void {
-    const add = (teamId: number) =>
-      this.reporting.team(teamId).pipe(
-        switchMap((record) => {
-          const members = record.members.map((row) => row.employeeId).filter((id) => id !== record.teamLeadEmployeeId);
-          if (!members.includes(employee.id)) members.push(employee.id);
-          return this.reporting.setTeamMembers(teamId, record.rowVersion, members);
-        }),
-      );
-    const remove = (teamId: number) =>
-      this.reporting.team(teamId).pipe(
-        switchMap((record) => {
-          const members = record.members.map((row) => row.employeeId).filter((id) => id !== employee.id && id !== record.teamLeadEmployeeId);
-          return this.reporting.setTeamMembers(teamId, record.rowVersion, members);
-        }),
-      );
-    const job = fromTeamId && fromTeamId !== toTeamId ? remove(fromTeamId).pipe(switchMap(() => add(toTeamId))) : add(toTeamId);
-    job.subscribe({
+  private saveTeam(employee: ReportingPerson, toTeamId: number): void {
+    this.reporting.addMember(toTeamId, employee.id).subscribe({
       next: () => {
         this.refresh();
-        this.snackBar.open(`${this.shown(employee.name)} was moved to the selected team.`, 'Close', { duration: 2500 });
+        const team = this.orgTeams().find((row) => row.id === toTeamId);
+        this.snackBar.open(`${this.shown(employee.name)} was added to ${team?.name ?? 'the selected team'}.`, 'Close', { duration: 2500 });
       },
       error: (error: HttpErrorResponse) => this.snackBar.open(problemText(error), 'Close', { duration: 4000 }),
     });
@@ -835,6 +870,80 @@ export class ReportingTree implements AfterViewInit, OnDestroy {
       },
       error: (error: HttpErrorResponse) => this.snackBar.open(problemText(error), 'Close', { duration: 4000 }),
     });
+  }
+
+  protected addToTeam(person: ReportingPerson): void {
+    const destinations = this.joinableTeams(person);
+    if (!destinations.length) {
+      this.snackBar.open(`${this.shown(person.name)} is already on every active team.`, 'Close', { duration: 3500 });
+      return;
+    }
+    this.openTeamAction(person, 'add', [], destinations, null);
+  }
+
+  protected moveBetweenTeams(person: ReportingPerson): void {
+    const sources = this.memberTeams(person);
+    if (!sources.length) {
+      this.snackBar.open('Change the team lead from the team drawer before moving them.', 'Close', { duration: 3500 });
+      return;
+    }
+    const destinations = this.orgTeams()
+      .filter((team) => team.status === 'Active' && team.teamLeadEmployeeId !== person.id)
+      .map((team) => ({ id: team.id, name: team.name }));
+    const preferred = this.menuTeamId();
+    const sourceTeamId = sources.some((team) => team.id === preferred) ? preferred : sources.length === 1 ? sources[0].id : null;
+    this.openTeamAction(person, 'move', sources, destinations, sourceTeamId);
+  }
+
+  private openTeamAction(
+    person: ReportingPerson,
+    mode: 'add' | 'move',
+    sourceTeams: { id: number; name: string }[],
+    destinationTeams: { id: number; name: string }[],
+    sourceTeamId: number | null,
+  ): void {
+    this.dialog
+      .open(ReportingTeamActionDialog, {
+        width: '32rem',
+        data: {
+          mode,
+          employeeName: this.shown(person.name),
+          sourceTeams,
+          destinationTeams,
+          sourceTeamId,
+        },
+      })
+      .afterClosed()
+      .subscribe((result: TeamActionResult | null) => {
+        if (!result) return;
+        const request = mode === 'add' || result.sourceTeamId == null
+          ? this.reporting.addMember(result.destinationTeamId, person.id)
+          : this.reporting.transferMember(result.sourceTeamId, person.id, result.destinationTeamId);
+        request.subscribe({
+          next: () => {
+            this.refresh();
+            const destination = destinationTeams.find((team) => team.id === result.destinationTeamId)?.name ?? 'the selected team';
+            const source = sourceTeams.find((team) => team.id === result.sourceTeamId)?.name;
+            const message = mode === 'move' && source
+              ? `${this.shown(person.name)} was moved from ${source} to ${destination}.`
+              : `${this.shown(person.name)} was added to ${destination}.`;
+            this.snackBar.open(message, 'Close', { duration: 2500 });
+          },
+          error: (error: HttpErrorResponse) => this.snackBar.open(problemText(error), 'Close', { duration: 4000 }),
+        });
+      });
+  }
+
+  private memberTeams(person: ReportingPerson): { id: number; name: string }[] {
+    return this.orgTeams()
+      .filter((team) => team.status === 'Active' && team.memberIds.includes(person.id))
+      .map((team) => ({ id: team.id, name: team.name }));
+  }
+
+  private joinableTeams(person: ReportingPerson): { id: number; name: string }[] {
+    return this.orgTeams()
+      .filter((team) => team.status === 'Active' && team.teamLeadEmployeeId !== person.id && !team.memberIds.includes(person.id))
+      .map((team) => ({ id: team.id, name: team.name }));
   }
 
   protected removeFromTeam(person: ReportingPerson): void {
@@ -878,6 +987,24 @@ export class ReportingTree implements AfterViewInit, OnDestroy {
       });
   }
 
+  protected addReportee(person: ReportingPerson): void {
+    this.dialog
+      .open(ReportingAssignDialog, { data: { managerId: person.id }, width: '34rem', panelClass: 'reporting-assign-dialog' })
+      .afterClosed()
+      .subscribe((saved) => {
+        if (!saved) return;
+        this.refresh();
+        this.snackBar.open('Reportee added. Team membership was not changed.', 'Close', { duration: 2500 });
+      });
+  }
+
+  protected showHistory(person: ReportingPerson): void {
+    this.dialog.open(ReportingHistoryDialog, {
+      data: { employeeId: person.id, name: this.shown(person.name) },
+      width: '40rem',
+    });
+  }
+
   protected remove(person: ReportingPerson): void {
     const manager = person.managerId == null ? null : this.people().find((row) => row.id === person.managerId) ?? null;
     if (!manager) return;
@@ -917,6 +1044,8 @@ export class ReportingTree implements AfterViewInit, OnDestroy {
     return {
       search: this.search(),
       department: this.department(),
+      designation: this.designation(),
+      managerId: this.managerFilter(),
       location: this.location(),
       status: this.status(),
       teamId: this.teamFilter(),
@@ -1119,43 +1248,60 @@ function buildTeamForest(
 ): { roots: TreeNode[]; unassigned: ReportingPerson[] } {
   const byId = new Map(people.map((person) => [person.id, person]));
   const roots: TreeNode[] = [];
-  for (const team of [...teams].sort((left, right) => left.name.localeCompare(right.name))) {
-    const seen = new Set<number>();
-    const members = team.memberIds
-      .filter((id) => (seen.has(id) ? false : !!seen.add(id)))
-      .map((id) => byId.get(id))
-      .filter((person): person is ReportingPerson => !!person && person.id !== team.teamLeadEmployeeId)
-      .sort(byName);
+  for (const team of [...teams].sort((left, right) => left.name.localeCompare(right.name) || left.id - right.id)) {
+    const rosterIds = new Set<number>();
+    for (const id of team.memberIds) {
+      const person = byId.get(id);
+      if (person?.status === 'Active') rosterIds.add(person.id);
+    }
+    // The lead is stored on the team, not as a team_member row. An active lead belongs in this filtered tree.
     const lead = byId.get(team.teamLeadEmployeeId) ?? null;
-    const memberNodes: PersonNode[] = members.map((person) => ({
-      kind: 'person',
-      key: `m-${team.id}-${person.id}`,
-      person,
-      depth: 3,
-      children: [],
-      direct: 0,
-      team: 0,
-    }));
-    const leadNode: PersonNode | null = lead
-      ? {
-          kind: 'person',
-          key: `lead-${team.id}`,
-          person: lead,
-          depth: 2,
-          children: memberNodes,
-          direct: memberNodes.length,
-          team: 0,
-        }
-      : null;
+    const leadWarning = !lead
+      ? 'Team lead is missing. Correct the team lead.'
+      : lead.status !== 'Active'
+        ? 'Team lead is inactive. Correct the team lead.'
+        : null;
+    if (lead?.status === 'Active') rosterIds.add(lead.id);
+    const roster = [...rosterIds].map((id) => byId.get(id)).filter((person): person is ReportingPerson => !!person);
+    const grouped = new Map<number, ReportingPerson[]>();
+    const inside = (person: ReportingPerson): boolean => {
+      const managerId = person.managerId;
+      return managerId != null && managerId !== person.id && rosterIds.has(managerId);
+    };
+    for (const person of roster) {
+      if (!inside(person)) continue;
+      const list = grouped.get(person.managerId ?? -1) ?? [];
+      list.push(person);
+      grouped.set(person.managerId ?? -1, list);
+    }
+    const keyOf = (person: ReportingPerson) => `p-${team.id}-${person.id}`;
+    const placed = new Set<number>();
+    const remember = (node: TreeNode): void => {
+      if (node.kind === 'person') placed.add(node.person.id);
+      node.children.forEach(remember);
+    };
+    const direct: PersonNode[] = [];
+    for (const person of roster.filter((row) => !inside(row)).sort(byName)) {
+      const node = personNode(person, 2, grouped, new Set(), keyOf);
+      direct.push(node);
+      remember(node);
+    }
+    for (const person of roster.slice().sort(byName)) {
+      if (placed.has(person.id)) continue;
+      const node = personNode(person, 2, grouped, new Set(), keyOf);
+      direct.push(node);
+      remember(node);
+    }
     roots.push({
       kind: 'team',
       key: `t-${team.id}`,
       team,
       depth: 1,
-      children: leadNode ? [leadNode] : [],
-      linked: lead ? [] : members,
-      direct: leadNode ? 1 : 0,
-      size: members.length,
+      children: direct,
+      linked: [],
+      direct: 0,
+      size: roster.length,
+      leadWarning,
     });
   }
   roots.forEach(measure);
@@ -1167,6 +1313,7 @@ function personNode(
   depth: number,
   grouped: Map<number, ReportingPerson[]>,
   ancestors: ReadonlySet<number> = new Set(),
+  keyOf: (person: ReportingPerson) => string = (row) => `e-${row.id}`,
 ): PersonNode {
   const next = new Set(ancestors);
   next.add(person.id);
@@ -1174,8 +1321,8 @@ function personNode(
     .filter((child) => !next.has(child.id))
     .slice()
     .sort(byName)
-    .map((child) => personNode(child, depth + 1, grouped, next));
-  return { kind: 'person', key: `e-${person.id}`, person, depth, children, direct: children.length, team: 0 };
+    .map((child) => personNode(child, depth + 1, grouped, next, keyOf));
+  return { kind: 'person', key: keyOf(person), person, depth, children, direct: children.length, team: 0 };
 }
 
 function measure(node: TreeNode): number {
@@ -1199,7 +1346,7 @@ function prune(node: TreeNode, criteria: TreeCriteria, inherited = false): TreeN
     const named = teamNameMatches(node.team, criteria);
     const children = node.children.flatMap((child) => prune(child, criteria, named));
     const linked = node.linked.filter((person) => personMatches(person, criteria, named));
-    if (children.length === 0 && linked.length === 0) return [];
+    if (children.length === 0 && linked.length === 0 && !node.leadWarning) return [];
     return [{ ...node, children, linked }];
   }
   const children = node.children.flatMap((child) => prune(child, criteria, inherited));
@@ -1231,15 +1378,19 @@ function teamNameMatches(team: ReportingTeam, criteria: TreeCriteria): boolean {
 
 function attributesMatch(person: ReportingPerson, criteria: TreeCriteria): boolean {
   if (criteria.department !== 'All' && person.department !== criteria.department) return false;
+  if (criteria.designation !== 'All' && person.designation !== criteria.designation) return false;
   if (criteria.location !== 'All' && person.location !== criteria.location) return false;
   if (criteria.status !== 'All' && person.status !== criteria.status) return false;
   if (criteria.selectedIds && !criteria.selectedIds.has(person.id)) return false;
   return true;
 }
 
+function nodeName(node: TreeNode): string {
+  return node.kind === 'person' ? node.person.name : node.team.name;
+}
+
 function byNode(left: TreeNode, right: TreeNode): number {
-  const name = (node: TreeNode) => (node.kind === 'person' ? node.person.name : node.team.name);
-  return name(left).localeCompare(name(right));
+  return nodeName(left).localeCompare(nodeName(right));
 }
 
 function personMatches(person: ReportingPerson, criteria: TreeCriteria, inherited: boolean): boolean {
@@ -1256,6 +1407,8 @@ function isFiltering(criteria: TreeCriteria): boolean {
   return (
     criteria.search.trim() !== '' ||
     criteria.department !== 'All' ||
+    criteria.designation !== 'All' ||
+    criteria.managerId !== 'All' ||
     criteria.location !== 'All' ||
     criteria.status !== 'All' ||
     criteria.teamId !== 'All'
@@ -1272,6 +1425,11 @@ function choices(values: string[]): string[] {
 
 function clamp(value: number): number {
   return Math.min(1.5, Math.max(0.35, Math.round(value * 100) / 100));
+}
+
+function wantsOverride(error: HttpErrorResponse): boolean {
+  const problem = (error.error ?? {}) as { errors?: Record<string, string[]> };
+  return (problem.errors?.['hrOverride']?.length ?? 0) > 0;
 }
 
 function problemText(error: HttpErrorResponse): string {

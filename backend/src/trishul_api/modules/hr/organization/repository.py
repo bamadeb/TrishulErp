@@ -231,6 +231,7 @@ class OrganizationRepository:
             Designation.code,
             Designation.name,
             Designation.grade,
+            Designation.hierarchy_rank,
             Designation.department_id,
             Department.name.label("department_name"),
             _employee_count(Employee.designation_id == Designation.id).label("employee_count"),

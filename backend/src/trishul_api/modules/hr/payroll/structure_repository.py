@@ -8,12 +8,15 @@ from sqlalchemy.orm import Session
 from trishul_api.common.paging import order_by_sort, paginate
 from trishul_api.common.schemas import Page
 from trishul_api.db.models import (
+    AppUser,
     Department,
     Designation,
     Employee,
     SalaryComponent,
     SalaryStructure,
     SalaryStructureLine,
+    SalaryTemplate,
+    SalaryTemplateAssignment,
 )
 from trishul_api.modules.hr.payroll.structure_schemas import (
     SalaryStructureDetail,
@@ -39,6 +42,7 @@ def _current_structures():
             SalaryStructure.effective_to.label("effective_to"),
             SalaryStructure.annual_ctc.label("annual_ctc"),
             SalaryStructure.monthly_gross.label("monthly_gross"),
+            SalaryStructure.approval_status.label("approval_status"),
             SalaryStructure.row_version.label("row_version"),
             func.row_number()
             .over(
@@ -88,12 +92,15 @@ class SalaryStructureRepository:
                 _full_name(),
                 Department.name.label("department"),
                 Designation.name.label("designation"),
+                Designation.grade.label("grade"),
                 Employee.status,
                 current.c.structure_id,
                 current.c.effective_from,
                 current.c.effective_to,
                 current.c.annual_ctc,
                 current.c.monthly_gross,
+                current.c.approval_status,
+                _template_name(current).label("salary_template_name"),
                 current.c.row_version,
             )
             .select_from(Employee)
@@ -186,6 +193,7 @@ class SalaryStructureRepository:
                 monthly_amount=saved[int(component.id)].monthly_amount if int(component.id) in saved else None,
                 percentage=saved[int(component.id)].percentage if int(component.id) in saved else None,
                 formula=saved[int(component.id)].formula if int(component.id) in saved else None,
+                include_in_gross=bool(component.include_in_gross),
                 include_in_net_pay=bool(component.include_in_net_pay),
             )
             for component in self.components()
@@ -198,10 +206,43 @@ class SalaryStructureRepository:
                 "annual_ctc": structure.annual_ctc if structure is not None else None,
                 "monthly_gross": structure.monthly_gross if structure is not None else None,
                 "row_version": structure.row_version if structure is not None else None,
+                "approval_status": structure.approval_status if structure is not None else None,
+                "workflow_note": structure.workflow_note if structure is not None else None,
+                "created_by": self.user_name(structure.created_by_user_id) if structure is not None else None,
+                "created_at": structure.created_at if structure is not None else None,
+                "submitted_by": self.user_name(structure.submitted_by_user_id) if structure is not None else None,
+                "submitted_at": structure.submitted_at if structure is not None else None,
+                "decided_by": self.user_name(structure.decided_by_user_id) if structure is not None else None,
+                "decided_at": structure.decided_at if structure is not None else None,
                 "lines": lines,
+                "history": self.history(employee_id),
             }
         )
         return SalaryStructureDetail.model_validate(employee)
+
+    def history(self, employee_id: int) -> list[dict[str, Any]]:
+        rows = self._session.scalars(
+            select(SalaryStructure)
+            .where(SalaryStructure.employee_id == employee_id)
+            .order_by(SalaryStructure.effective_from.desc(), SalaryStructure.id.desc())
+        )
+        return [
+            {
+                "structure_id": int(row.id),
+                "effective_from": row.effective_from,
+                "effective_to": row.effective_to,
+                "monthly_gross": row.monthly_gross,
+                "annual_ctc": row.annual_ctc,
+                "approval_status": row.approval_status,
+                "created_at": row.created_at,
+            }
+            for row in rows
+        ]
+
+    def user_name(self, user_id: int | None) -> str | None:
+        if user_id is None:
+            return None
+        return self._session.scalar(select(AppUser.username).where(AppUser.id == user_id))
 
     def add(self, row: SalaryStructure | SalaryStructureLine) -> None:
         self._session.add(row)
@@ -220,6 +261,20 @@ class SalaryStructureRepository:
         self._session.rollback()
 
 
+def _template_name(current: Any) -> Any:
+    return (
+        select(SalaryTemplate.name)
+        .join(SalaryTemplateAssignment, SalaryTemplateAssignment.salary_template_id == SalaryTemplate.id)
+        .where(
+            SalaryTemplateAssignment.salary_structure_id == current.c.structure_id,
+            SalaryTemplateAssignment.is_active == True,  # noqa: E712
+        )
+        .order_by(SalaryTemplateAssignment.id.desc())
+        .limit(1)
+        .scalar_subquery()
+    )
+
+
 def _filter(statement: Any, current: Any, query: SalaryStructureQuery) -> Any:
     if query.search:
         term = f"%{query.search.strip()}%"
@@ -236,4 +291,6 @@ def _filter(statement: Any, current: Any, query: SalaryStructureQuery) -> Any:
         statement = statement.where(current.c.structure_id.is_not(None))
     elif query.assignment == "unassigned":
         statement = statement.where(current.c.structure_id.is_(None))
+    if query.approval == "pending":
+        statement = statement.where(current.c.approval_status == "Pending Approval")
     return statement
