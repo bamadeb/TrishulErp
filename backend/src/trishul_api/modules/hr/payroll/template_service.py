@@ -1,7 +1,7 @@
 """Saves salary templates. A saved employee structure keeps the values it copied."""
 
 import json
-from datetime import datetime
+from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy.orm import Session
@@ -11,7 +11,8 @@ from trishul_api.common.concurrency import check_row_version
 from trishul_api.common.errors import ApiError, NotFound
 from trishul_api.common.schemas import Page
 from trishul_api.db.models import SalaryComponent, SalaryTemplate, SalaryTemplateAssignment, SalaryTemplateLine
-from trishul_api.modules.hr.organization.grades import require_grade
+from trishul_api.db.models.generated.hr import Designation
+from trishul_api.modules.hr.organization.grades import SUPPORTED_GRADES, require_grade
 from trishul_api.modules.hr.payroll.template_repository import SalaryTemplateRepository
 from trishul_api.modules.hr.payroll.template_schemas import (
     SalaryTemplateDetail,
@@ -28,6 +29,8 @@ from trishul_api.modules.hr.payroll.template_schemas import (
 
 _MONEY = Decimal("0.01")
 _HUNDRED = Decimal("100")
+_REFERENCE_CODES = ("BASIC", "HRA", "CONV", "SPL", "OTH_ALLOW", "PF")
+_SUPPORTED_GRADES = frozenset(SUPPORTED_GRADES)
 
 
 class SalaryTemplateService:
@@ -75,6 +78,7 @@ class SalaryTemplateService:
             effective_from=data.effective_from,
             effective_to=data.effective_to,
             is_active=data.is_active,
+            approval_status=data.approval_status,
             created_by_user_id=actor.id,
         )
         self._repo.add(template)
@@ -101,12 +105,76 @@ class SalaryTemplateService:
         template.effective_from = data.effective_from
         template.effective_to = data.effective_to
         template.is_active = data.is_active
+        template.approval_status = data.approval_status
         template.updated_by_user_id = actor.id
         self._write_coverage(template_id, data)
         self._write_lines(actor, template_id, data.lines)
         self._repo.commit()
         self._repo.refresh(template)
         return self._detail(template)
+
+    def ensure_for_designation(self, actor: CurrentUser, designation_id: int) -> None:
+        """Give one existing designation a pending template. Does not invent amounts or grades."""
+        designation = self._repo.designation(designation_id)
+        if designation is None:
+            return
+        template = self._repo.template_for_designation(designation_id)
+        if template is None:
+            template = self._create_pending(actor, designation)
+        if template is None:
+            return
+        self._classify_grade(int(template.id), designation.grade)
+        self._repo.commit()
+
+    def _create_pending(self, actor: CurrentUser, designation: Designation) -> SalaryTemplate | None:
+        components = [
+            component
+            for component in self._repo.components().values()
+            if component.code in _REFERENCE_CODES
+        ]
+        if not components:
+            return None
+        designation_id = int(designation.id)
+        code = f"PD{designation_id}"[:20]
+        if self._repo.code_taken(code, None):
+            return self._repo.template_for_designation(designation_id)
+        grade = designation.grade if designation.grade in _SUPPORTED_GRADES else None
+        name = designation.name
+        self.create(
+            actor,
+            SalaryTemplateWrite(
+                code=code,
+                name=f"{name} salary template"[:80],
+                description=template_description(name, grade, approved=False),
+                template_type="Monthly",
+                department_id=designation.department_id,
+                designation_id=designation_id,
+                designation_ids=[designation_id],
+                grades=[grade] if grade else [],
+                effective_from=date.today(),
+                is_active=True,
+                approval_status="Pending HR approval",
+                lines=[
+                    SalaryTemplateLineWrite(
+                        salary_component_id=int(component.id),
+                        monthly_amount=None,
+                        display_order=int(component.display_order or 0),
+                    )
+                    for component in sorted(components, key=lambda item: (item.display_order or 0, item.code))
+                ],
+            ),
+        )
+        return self._repo.template_for_designation(designation_id)
+
+    def _classify_grade(self, template_id: int, grade: str | None) -> None:
+        chosen = grade if grade in _SUPPORTED_GRADES else None
+        if chosen is None:
+            return
+        _designations, grades = self._repo.links([template_id])
+        current = grades.get(template_id, [])
+        if len(current) > 1 or current == [chosen]:
+            return
+        self._repo.replace_grades(template_id, [chosen])
 
     def set_status(
         self, actor: CurrentUser, template_id: int, expected: bytes, data: SalaryTemplateStatusWrite
@@ -168,7 +236,8 @@ class SalaryTemplateService:
                     "Choose an active salary component.",
                     errors={"lines": ["That component is not active."]},
                 )
-            _require_value(component, line)
+            if data.approval_status == "Approved":
+                _require_value(component, line)
 
     def _write_lines(self, actor: CurrentUser, template_id: int, lines: list[SalaryTemplateLineWrite]) -> None:
         components = self._repo.components()
@@ -180,7 +249,7 @@ class SalaryTemplateService:
                 row.updated_by_user_id = actor.id
         for line in lines:
             component = components[line.salary_component_id]
-            amount = line.monthly_amount if component.calculation_type == "Fixed Amount" else None
+            amount = line.monthly_amount
             percentage = line.percentage if component.calculation_type == "Percentage" else None
             formula = line.formula if component.calculation_type == "Formula" else None
             order = line.display_order or int(component.display_order or 0)
@@ -227,6 +296,7 @@ class SalaryTemplateService:
             designation=listed.designation,
             assigned_employees=listed.assigned_employees,
             is_active=listed.is_active,
+            approval_status=listed.approval_status,
             designation_ids=chosen,
             grades=grades.get(int(template.id), []),
             row_version=template.row_version,
@@ -235,6 +305,7 @@ class SalaryTemplateService:
             designation_id=template.designation_id,
             effective_from=template.effective_from,
             effective_to=template.effective_to,
+            updated_at=template.updated_at,
             monthly_gross=estimated.gross,
             employee_deductions=estimated.deductions,
             net_salary=estimated.net,
@@ -271,6 +342,11 @@ def record_template_assignment(
             raise ApiError(
                 "Choose an active salary template.",
                 errors={"salaryTemplateId": ["That template is not active."]},
+            )
+        if template.approval_status != "Approved":
+            raise ApiError(
+                "This salary template is pending HR approval.",
+                errors={"salaryTemplateId": ["Approve the template before assigning it."]},
             )
     current = repo.assignment_for_structure(structure_id)
     if template_id is None:
@@ -347,7 +423,7 @@ def _estimate(pairs: list[tuple[SalaryTemplateLine, SalaryComponent]]) -> _Estim
 
 
 def _amount(line: SalaryTemplateLine, component: SalaryComponent, basic: Decimal) -> Decimal | None:
-    if component.calculation_type == "Fixed Amount" and line.monthly_amount is not None:
+    if line.monthly_amount is not None:
         return _money(line.monthly_amount)
     if (
         component.calculation_type == "Percentage"
@@ -364,15 +440,15 @@ def _require_value(component: SalaryComponent, line: SalaryTemplateLineWrite) ->
             f"Enter the monthly amount for {component.code}.",
             errors={"lines": [f"{component.code} needs a monthly amount."]},
         )
-    if component.calculation_type == "Percentage" and line.percentage is None:
+    if component.calculation_type == "Percentage" and line.percentage is None and line.monthly_amount is None:
         raise ApiError(
-            f"Enter the percentage for {component.code}.",
-            errors={"lines": [f"{component.code} needs a percentage."]},
+            f"Enter the percentage or monthly amount for {component.code}.",
+            errors={"lines": [f"{component.code} needs a percentage or a monthly amount."]},
         )
-    if component.calculation_type == "Formula" and not line.formula:
+    if component.calculation_type == "Formula" and not line.formula and line.monthly_amount is None:
         raise ApiError(
-            f"Enter the formula for {component.code}.",
-            errors={"lines": [f"{component.code} needs a formula."]},
+            f"Enter the formula or monthly amount for {component.code}.",
+            errors={"lines": [f"{component.code} needs a formula or a monthly amount."]},
         )
 
 
@@ -389,6 +465,7 @@ def _list_item(
         designation=designation,
         assigned_employees=assigned,
         is_active=bool(template.is_active),
+        approval_status=template.approval_status if template.approval_status in ("Approved", "Pending HR approval") else "Approved",
         row_version=template.row_version,
     )
 
@@ -417,6 +494,19 @@ def _ids(data: SalaryTemplateWrite) -> list[int]:
         if designation_id not in chosen:
             chosen.append(designation_id)
     return chosen
+
+
+def template_description(name: str, grade: str | None, *, approved: bool) -> str:
+    """Short template text. The grade is included only when it already exists on the designation."""
+    grade_text = f", grade {grade}" if grade in _SUPPORTED_GRADES else ""
+    if approved:
+        text = f"Approved salary template for {name}{grade_text}. Employee salaries stay on their own structure."
+    else:
+        text = (
+            f"Pending salary template for {name}{grade_text}. "
+            "Amounts stay blank until HR approval. Employee salaries can differ."
+        )
+    return text[:400]
 
 
 def _money(value: Decimal) -> Decimal:

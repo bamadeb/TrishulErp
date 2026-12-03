@@ -27,6 +27,8 @@ TABLES = [
     "hr.salary_template",
     "hr.salary_template_line",
     "hr.salary_template_assignment",
+    "hr.salary_template_designation",
+    "hr.salary_template_grade",
     "hr.payroll_run",
     "hr.payslip",
     "hr.payslip_line",
@@ -223,6 +225,77 @@ def test_a_later_effective_date_keeps_the_previous_structure(client: TestClient,
     assert str(rows[0].effective_to)[:10] == "2026-11-30"
     assert str(rows[1].effective_to)[:10] == "2027-03-31"
     assert [f"{float(row.monthly_amount):.2f}" for row in amounts] == ["18000.00", "22000.00"]
+
+
+def test_salary_workflow_requires_an_approved_template_and_records_the_decision(
+    settings: Settings, db: Engine
+) -> None:
+    hr = _client(settings, db, frozenset({"hr.salary_component.view", "hr.salary_component.manage"}))
+    basic = next(hr)
+    component = basic.post(
+        "/api/v1/hr/salary-components",
+        json={
+            "code": "BASIC",
+            "name": "Basic Salary",
+            "componentType": "Earning",
+            "calculationMethod": "Fixed Amount",
+            "calculationBasis": "Fixed Monthly Amount",
+            "includeInGross": True,
+            "effectiveFrom": "2026-10-01",
+        },
+    )
+    assert component.status_code == 201, component.text
+    template = basic.post(
+        "/api/v1/hr/salary-templates",
+        json={
+            "code": "PD-G3",
+            "name": "Service Engineer salary template",
+            "templateType": "Monthly",
+            "effectiveFrom": "2026-10-01",
+            "approvalStatus": "Approved",
+            "lines": [{"salaryComponentId": component.json()["id"], "monthlyAmount": "15000.00", "displayOrder": 1}],
+        },
+    )
+    assert template.status_code == 201, template.text
+    saved = basic.post(
+        f"{URL}/5",
+        json={
+            "effectiveFrom": "2026-10-01",
+            "annualCtc": "180000.00",
+            "monthlyGross": "15000.00",
+            "applyTemplate": True,
+            "salaryTemplateId": template.json()["id"],
+            "lines": [{"salaryComponentId": component.json()["id"], "included": True, "monthlyAmount": "15000.00"}],
+        },
+    )
+    assert saved.status_code == 201, saved.text
+    assert saved.json()["approvalStatus"] == "Draft"
+    assert saved.json()["salaryTemplateId"] == template.json()["id"]
+    submitted = basic.post(
+        f"{URL}/5/workflow",
+        headers={"If-Match": f'"{saved.json()["rowVersion"]}"'},
+        json={"action": "submit"},
+    )
+    assert submitted.status_code == 200, submitted.text
+    assert submitted.json()["approvalStatus"] == "Pending Approval"
+    assert submitted.json()["canDecide"] is True
+
+    app = basic.app
+    app.state.api_v1.dependency_overrides[get_current_user] = lambda: make_user(
+        id=1, employee_id=5, permissions=frozenset({"hr.salary_component.manage"})
+    )
+    approved = basic.post(
+        f"{URL}/5/workflow",
+        headers={"If-Match": f'"{submitted.json()["rowVersion"]}"'},
+        json={"action": "approve"},
+    )
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["approvalStatus"] == "Approved"
+    assert approved.json()["canDecide"] is False
+    assert approved.json()["lines"][0]["monthlyAmount"] == "15000.00" or any(
+        line["monthlyAmount"] == "15000.00" for line in approved.json()["lines"] if line["code"] == "BASIC"
+    )
+    hr.close()
 
 
 def test_a_caller_without_permission_is_rejected(settings: Settings, db: Engine) -> None:

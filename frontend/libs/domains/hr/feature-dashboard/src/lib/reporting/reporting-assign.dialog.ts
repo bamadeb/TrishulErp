@@ -21,6 +21,8 @@ import { ReportingDemoStore, reportsThrough } from './reporting.store';
 export interface ReportingAssignData {
   employeeId?: number;
   employeeIds?: readonly number[];
+  /** When set, this person stays the manager and the dialog chooses who reports to them. */
+  managerId?: number;
 }
 
 const REPORTING_DATE_FORMATS = {
@@ -86,12 +88,15 @@ export class ReportingAssignDialog {
   private readonly dialogRef = inject(MatDialogRef<ReportingAssignDialog, boolean>);
   private readonly data = inject<ReportingAssignData>(MAT_DIALOG_DATA);
 
-  protected readonly managerId = signal<number | null>(null);
+  protected readonly managerId = signal<number | null>(this.data.managerId ?? null);
   protected readonly managerQuery = signal('');
+  protected readonly reporteeQuery = signal('');
+  protected readonly addingReportee = this.data.managerId != null;
   protected readonly effective = new FormControl<Date | null>(new Date());
   protected readonly remarks = signal('');
   protected readonly error = signal('');
   protected readonly saving = signal(false);
+  protected readonly needsOverride = signal(false);
   protected readonly employees = signal(this.selectedPeople());
   protected readonly choices = this.store.people().filter((person) => this.canLead(person));
 
@@ -134,26 +139,34 @@ export class ReportingAssignDialog {
       return;
     }
     const ids = this.employees().map((person) => person.id);
-    if (!ids.length || this.saving()) return;
+    if (!ids.length || this.saving()) {
+      if (!ids.length) this.error.set(this.addingReportee ? 'Choose the employee who will report to this manager.' : 'Choose an employee.');
+      return;
+    }
     this.saving.set(true);
     this.error.set('');
-    this.saveAt(ids, 0, managerId, isoDay(effective), this.remarks().trim());
+    this.saveAt(ids, 0, managerId, isoDay(effective), this.remarks().trim(), this.needsOverride());
   }
 
-  private saveAt(ids: number[], index: number, managerId: number, effective: string, remarks: string): void {
+  private saveAt(ids: number[], index: number, managerId: number, effective: string, remarks: string, hrOverride: boolean): void {
     if (index >= ids.length) {
       this.dialogRef.close(true);
       return;
     }
     this.api
-      .assign({ employeeId: ids[index], reportingManagerId: managerId, effectiveFrom: effective, remarks })
+      .assign({ employeeId: ids[index], reportingManagerId: managerId, effectiveFrom: effective, remarks, hrOverride })
       .subscribe({
-        next: () => this.saveAt(ids, index + 1, managerId, effective, remarks),
+        next: () => this.saveAt(ids, index + 1, managerId, effective, remarks, hrOverride),
         error: (error: HttpErrorResponse) => {
           this.saving.set(false);
           const failed = this.person(ids[index]);
           const name = failed ? this.shown(failed.name) : 'An employee';
           this.employees.set(this.employees().filter((person) => !ids.slice(0, index).includes(person.id)));
+          if (wantsOverride(error)) {
+            this.needsOverride.set(true);
+            this.error.set(`${name} reports to a more junior rank. Confirm the HR override to save.`);
+            return;
+          }
           this.error.set(index ? `${index} saved. ${name}: ${problemText(error)}` : `${name}: ${problemText(error)}`);
         },
       });
@@ -165,7 +178,7 @@ export class ReportingAssignDialog {
 
   protected readonly managerLabel = (id: number | null): string => {
     if (id == null) return '';
-    const person = this.choices.find((row) => row.id === id);
+    const person = this.choices.find((row) => row.id === id) ?? this.person(id);
     return person ? `${this.shown(person.name)} · ${person.code} · ${person.designation}` : '';
   };
 
@@ -178,8 +191,42 @@ export class ReportingAssignDialog {
   protected onQuery(event: Event): void {
     const value = (event.target as HTMLInputElement).value;
     this.managerQuery.set(value);
-    if (this.managerLabel(this.managerId()) !== value) this.managerId.set(null);
+    if (this.managerLabel(this.managerId()) !== value) {
+      this.managerId.set(null);
+      this.needsOverride.set(false);
+    }
   }
+
+  protected filteredReportees(): ReportingPerson[] {
+    const managerId = this.data.managerId;
+    if (managerId == null) return [];
+    const term = this.reporteeQuery().trim().toLowerCase();
+    return this.store.people().filter((person) => {
+      if (person.id === managerId || person.status !== 'Active' || person.managerId === managerId) return false;
+      if (reportsThrough(this.store.people(), managerId, person.id)) return false;
+      if (!term) return true;
+      return `${person.code} ${person.name} ${person.designation}`.toLowerCase().includes(term);
+    });
+  }
+
+  protected onReporteeQuery(event: Event): void {
+    const value = (event.target as HTMLInputElement).value;
+    this.reporteeQuery.set(value);
+    const current = this.employees()[0];
+    if (current && this.reporteeLabel(current.id) !== value) this.employees.set([]);
+  }
+
+  protected pickReportee(id: number): void {
+    const person = this.person(id);
+    this.employees.set(person ? [person] : []);
+    this.needsOverride.set(false);
+  }
+
+  protected reporteeLabel = (id: number | null): string => {
+    if (id == null) return '';
+    const person = this.person(id);
+    return person ? `${this.shown(person.name)} · ${person.code} · ${person.designation}` : '';
+  };
 
   private selectedPeople(): ReportingPerson[] {
     const ids = this.data.employeeIds?.length ? this.data.employeeIds : this.data.employeeId == null ? [] : [this.data.employeeId];
@@ -200,6 +247,11 @@ function isoDay(value: Date): string {
   const month = String(value.getMonth() + 1).padStart(2, '0');
   const day = String(value.getDate()).padStart(2, '0');
   return `${value.getFullYear()}-${month}-${day}`;
+}
+
+function wantsOverride(error: HttpErrorResponse): boolean {
+  const problem = (error.error ?? {}) as { errors?: Record<string, string[]> };
+  return (problem.errors?.['hrOverride']?.length ?? 0) > 0;
 }
 
 function problemText(error: HttpErrorResponse): string {

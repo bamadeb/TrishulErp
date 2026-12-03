@@ -38,13 +38,13 @@ EmployeeId = Annotated[int, Path(alias="employeeId", gt=0)]
 
 
 @router.get("/employees", summary="Employees for the reporting structure screen", dependencies=[CAN_VIEW])
-def list_reporting_employees(reporting: Reporting) -> list[ReportingEmployee]:
-    return reporting.list_employees()
+def list_reporting_employees(actor: CurrentUserDep, reporting: Reporting) -> list[ReportingEmployee]:
+    return reporting.list_employees(actor)
 
 
 @router.get("/teams", summary="Teams for the organization tree", dependencies=[CAN_VIEW])
-def list_reporting_teams(reporting: Reporting) -> list[ReportingTeam]:
-    return reporting.list_teams()
+def list_reporting_teams(actor: CurrentUserDep, reporting: Reporting) -> list[ReportingTeam]:
+    return reporting.list_teams(actor)
 
 
 @router.get(
@@ -53,8 +53,10 @@ def list_reporting_teams(reporting: Reporting) -> list[ReportingTeam]:
     dependencies=[CAN_VIEW],
     responses=NOT_FOUND_RESPONSE,
 )
-def list_reporting_history(employee_id: EmployeeId, reporting: Reporting) -> list[ReportingHistoryItem]:
-    return reporting.history(employee_id)
+def list_reporting_history(
+    employee_id: EmployeeId, actor: CurrentUserDep, reporting: Reporting
+) -> list[ReportingHistoryItem]:
+    return reporting.history(actor, employee_id)
 
 
 @router.post(

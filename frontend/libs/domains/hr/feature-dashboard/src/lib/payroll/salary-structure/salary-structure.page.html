@@ -1,7 +1,4 @@
-<trishul-page-header
-  title="Employee Salary Structure"
-  subtitle="Each employee’s amount, percentage or formula for the salary components already saved. Rates stay in statutory configuration."
-/>
+<trishul-page-header [title]="heading" [subtitle]="subheading" />
 
 <section class="cards" aria-label="Salary structure totals">
   <button type="button" class="stat" data-tone="blue" [class.selected]="query().assignment === 'all' && !query().search" (click)="selectCard('all')">
@@ -51,23 +48,24 @@
     <table>
       <thead>
         <tr>
-          <th>Code</th>
+          <th>Employee ID</th>
           <th>Name</th>
           <th>Department</th>
           <th>Designation</th>
-          <th>Effective from</th>
-          <th>Effective to</th>
-          <th>Annual CTC</th>
+          <th>Grade</th>
+          <th>Template</th>
           <th>Monthly gross</th>
-          <th>Structure</th>
+          <th>Annual CTC</th>
+          <th>Effective from</th>
+          <th>Approval</th>
           <th>Actions</th>
         </tr>
       </thead>
       <tbody>
         @if (error()) {
-          <tr><td class="empty" colspan="10">{{ error() }}</td></tr>
+          <tr><td class="empty" colspan="11">{{ error() }}</td></tr>
         } @else if (!loading() && rows().length === 0) {
-          <tr><td class="empty" colspan="10">No employees match these filters.</td></tr>
+          <tr><td class="empty" colspan="11">No employees match these filters.</td></tr>
         }
         @for (row of rows(); track row.employeeId) {
           <tr>
@@ -75,19 +73,20 @@
             <td>{{ row.fullName }}</td>
             <td>{{ row.department || '—' }}</td>
             <td>{{ row.designation || '—' }}</td>
-            <td>{{ row.effectiveFrom ? (row.effectiveFrom | date: 'dd-MM-yyyy' : 'UTC') : '—' }}</td>
-            <td>{{ row.effectiveTo ? (row.effectiveTo | date: 'dd-MM-yyyy' : 'UTC') : '—' }}</td>
-            <td>{{ money(row.annualCtc) }}</td>
+            <td>{{ row.grade || '—' }}</td>
+            <td class="template">{{ row.salaryTemplateName || '—' }}</td>
             <td>{{ money(row.monthlyGross) }}</td>
+            <td>{{ money(row.annualCtc) }}</td>
+            <td>{{ row.effectiveFrom ? (row.effectiveFrom | date: 'dd-MM-yyyy' : 'UTC') : '—' }}</td>
             <td>
-              <trishul-status-badge [status]="row.structureId ? 'Assigned' : 'Not assigned'" [severities]="statusTones" />
+              <trishul-status-badge [status]="row.displayStatus || 'Not assigned'" [severities]="statusTones" />
             </td>
             <td class="actions">
-              <button mat-icon-button type="button" aria-label="View {{ row.fullName }}" (click)="open('view', row)">
+              <button mat-icon-button type="button" matTooltip="View salary" [attr.aria-label]="'View ' + row.fullName" (click)="open('view', row)">
                 <mat-icon>visibility</mat-icon>
               </button>
-              <button mat-icon-button type="button" aria-label="Edit {{ row.fullName }}" *trishulHasPermission="manage" (click)="open('edit', row)">
-                <mat-icon>edit</mat-icon>
+              <button mat-icon-button type="button" [matTooltip]="row.structureId ? 'Edit salary' : 'Assign salary'" *trishulHasPermission="manage" [attr.aria-label]="(row.structureId ? 'Edit salary ' : 'Assign salary ') + row.fullName" (click)="open('edit', row)">
+                <mat-icon>{{ row.structureId ? 'edit' : 'add' }}</mat-icon>
               </button>
             </td>
           </tr>

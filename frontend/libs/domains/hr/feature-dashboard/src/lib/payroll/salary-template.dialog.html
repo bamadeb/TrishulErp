@@ -29,6 +29,7 @@
         <dt>Grade</dt><dd>{{ template.designation || '—' }}</dd>
         <dt>Effective from</dt><dd>{{ template.effectiveFrom }}</dd>
         <dt>Effective to</dt><dd>{{ template.effectiveTo || '—' }}</dd>
+        <dt>Approval</dt><dd>{{ template.approvalStatus }}</dd>
         <dt>Monthly gross</dt><dd>{{ template.monthlyGross }}</dd>
         <dt>Employee deductions</dt><dd>{{ template.employeeDeductions }}</dd>
         <dt>Estimated net</dt><dd>{{ template.netSalary }}</dd>
@@ -119,6 +120,13 @@
             <mat-option [value]="false">Inactive</mat-option>
           </mat-select>
         </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Approval</mat-label>
+          <mat-select [ngModel]="approvalStatus()" (ngModelChange)="approvalStatus.set($event)">
+            <mat-option value="Approved">Approved</mat-option>
+            <mat-option value="Pending HR approval">Pending HR approval</mat-option>
+          </mat-select>
+        </mat-form-field>
       </div>
     }
     @if (step() === 2) {
@@ -127,8 +135,8 @@
         @for (line of linesFor(group); track line.salaryComponentId) {
           <div class="line">
             <mat-checkbox [ngModel]="line.included" (ngModelChange)="patch(line, { included: $event })">{{ line.name }} · {{ line.calculationMethod }}</mat-checkbox>
-            @if (line.included && line.calculationMethod === 'Fixed Amount') {
-              <input [ngModel]="line.monthlyAmount" (ngModelChange)="patch(line, { monthlyAmount: $event })" placeholder="Monthly amount" aria-label="Monthly amount" />
+            @if (line.included) {
+              <input [ngModel]="line.monthlyAmount" (ngModelChange)="patch(line, { monthlyAmount: $event })" placeholder="Monthly master amount" aria-label="Monthly master amount" />
             }
             @if (line.included && line.calculationMethod === 'Percentage') {
               <input [ngModel]="line.percentage" (ngModelChange)="patch(line, { percentage: $event })" placeholder="Percentage" aria-label="Percentage" />

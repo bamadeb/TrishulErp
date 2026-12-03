@@ -10,12 +10,13 @@ import { PayrollDashboardPage } from './dashboard/payroll-dashboard.page';
 import { PayslipsPage } from './payslips/payslips.page';
 import { PayrollProcessingPage } from './processing/payroll-processing.page';
 import { PayrollReportsPage } from './reports/payroll-reports.page';
+import { BankDetailsPage } from './bank/bank-details.page';
 import { SalaryStructurePage } from './salary-structure/salary-structure.page';
 import { PayrollSettingsPage } from './settings/payroll-settings.page';
 import { TadaImportPage } from './tada-import/tada-import.page';
 import { TadaReportPage } from './tada/tada-report.page';
 
-/** Hardcoded payroll prototype under /hr/payroll. */
+/** Payroll screens under /hr/payroll. The dashboard reads live counts. */
 export const payrollRoutes: Route[] = [
   { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
   {
@@ -41,6 +42,19 @@ export const payrollRoutes: Route[] = [
     title: 'Salary Templates',
     canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
     component: SalaryTemplatesPage,
+  },
+  {
+    path: 'bank-details',
+    title: 'Employee Bank Details',
+    canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
+    component: BankDetailsPage,
+  },
+  {
+    path: 'salary-approvals',
+    title: 'Salary Structure Approvals',
+    canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
+    data: { queue: 'pending' },
+    component: SalaryStructurePage,
   },
   {
     path: 'processing',

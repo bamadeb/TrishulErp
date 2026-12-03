@@ -13,6 +13,7 @@ from trishul_api.db.models import (
     Department,
     Designation,
     Employee,
+    EmployeeProfile,
     PayrollRun,
     Payslip,
     PayslipLine,
@@ -22,7 +23,8 @@ from trishul_api.db.models import (
     StatusHistory,
 )
 from trishul_api.modules.hr.payroll.run_schemas import PayrollRunItem
-from trishul_api.modules.hr.payroll.statutory_repository import month_end, month_start
+from trishul_api.modules.hr.payroll.cycle import payroll_cycle
+from trishul_api.modules.hr.payroll.statutory_repository import month_start
 
 
 @dataclass(frozen=True)
@@ -50,6 +52,16 @@ class PayableEmployee:
     structure_id: int
     effective_from: date
     effective_to: date | None
+    joining: date | None
+    exited: date | None
+
+
+@dataclass(frozen=True)
+class ValidationPerson:
+    employee_id: int
+    employee_code: str
+    full_name: str
+    status: str
     joining: date | None
     exited: date | None
 
@@ -83,7 +95,7 @@ class PayrollRunRepository:
         self._session = session
 
     def payable(self, month: date) -> list[PayableEmployee]:
-        start, end = month_start(month), month_end(month)
+        start, end = payroll_cycle(month)
         ranked = (
             select(
                 Employee.id.label("employee_id"),
@@ -127,7 +139,7 @@ class PayrollRunRepository:
     def lines(self, structure_ids: list[int], month: date) -> list[PayableLine]:
         if not structure_ids:
             return []
-        start, end = month_start(month), month_end(month)
+        start, end = payroll_cycle(month)
         rows = self._session.execute(
             select(
                 SalaryStructureLine.salary_structure_id,
@@ -205,7 +217,7 @@ class PayrollRunRepository:
             )
         )
 
-    def add(self, row: PayrollRun | Payslip | PayslipLine) -> None:
+    def add(self, row: PayrollRun | Payslip | PayslipLine | StatusHistory) -> None:
         self._session.add(row)
 
     def flush(self) -> None:
@@ -312,6 +324,74 @@ class PayrollRunRepository:
 
     def record(self, row: AuditLog) -> None:
         self._session.add(row)
+
+    def month_run(self, month: date) -> PayrollRun | None:
+        return self._session.scalar(
+            select(PayrollRun)
+            .where(
+                PayrollRun.period_month == month_start(month),
+                PayrollRun.is_active == True,  # noqa: E712
+            )
+            .order_by(PayrollRun.id)
+        )
+
+    def month_has_run(self, month: date) -> bool:
+        found = self._session.scalar(
+            select(PayrollRun.id).where(
+                PayrollRun.period_month == month_start(month),
+                PayrollRun.is_active == True,  # noqa: E712
+            )
+        )
+        return found is not None
+
+    def validation_people(self) -> list[ValidationPerson]:
+        rows = self._session.execute(
+            select(
+                Employee.id,
+                Employee.employee_code,
+                _employee_name(),
+                Employee.status,
+                Employee.date_of_joining,
+                Employee.date_of_exit,
+            )
+            .where(Employee.is_active == True)  # noqa: E712
+            .order_by(Employee.employee_code)
+        ).all()
+        return [
+            ValidationPerson(int(row[0]), row[1], row[2], row[3], row[4], row[5])
+            for row in rows
+        ]
+
+    def approved_gross(self, month: date) -> dict[int, Decimal]:
+        start, end = payroll_cycle(month)
+        rows = self._session.execute(
+            select(
+                SalaryStructure.employee_id,
+                SalaryStructure.monthly_gross,
+                SalaryStructure.effective_from,
+                SalaryStructure.id,
+            )
+            .where(
+                SalaryStructure.is_active == True,  # noqa: E712
+                SalaryStructure.approval_status == "Approved",
+                SalaryStructure.effective_from <= end,
+                or_(SalaryStructure.effective_to.is_(None), SalaryStructure.effective_to >= start),
+            )
+            .order_by(SalaryStructure.effective_from.desc(), SalaryStructure.id.desc())
+        ).all()
+        chosen: dict[int, Decimal] = {}
+        for employee_id, gross, _effective_from, _structure_id in rows:
+            chosen.setdefault(int(employee_id), gross or Decimal("0.00"))
+        return chosen
+
+    def bank_ready(self, environment: str) -> dict[int, bool]:
+        from trishul_api.modules.hr.payroll.bank_service import _status, payroll_bank_ready
+
+        rows = self._session.scalars(select(EmployeeProfile)).all()
+        return {
+            int(row.employee_id): payroll_bank_ready(_status(row), row.bank_remarks, environment)
+            for row in rows
+        }
 
     def snapshot(self, run_id: int) -> str | None:
         return self._session.scalar(

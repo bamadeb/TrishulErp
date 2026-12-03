@@ -1,7 +1,6 @@
 """Calculates a payroll month from saved salary structures. Rates stay on those lines."""
 
 import ast
-import calendar
 import json
 import re
 from dataclasses import dataclass
@@ -13,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from trishul_api.auth import CurrentUser
 from trishul_api.common.errors import ApiError, NotFound
-from trishul_api.db.models import AuditLog, PayrollRun, Payslip, PayslipLine
+from trishul_api.db.models import AuditLog, PayrollRun, Payslip, PayslipLine, StatusHistory
 from trishul_api.modules.hr.payroll.run_repository import (
     EmployeeFact,
     PayableEmployee,
@@ -22,14 +21,25 @@ from trishul_api.modules.hr.payroll.run_repository import (
     SavedSettlement,
 )
 from trishul_api.modules.hr.payroll.run_schemas import (
+    PayrollApprovalDecisionIn,
+    PayrollApprovalQuery,
     PayrollDifference,
     PayrollEmployeeDetail,
+    PayrollException,
     PayrollLine,
     PayrollPreview,
     PayrollRunItem,
     PayrollRunRequest,
+    PayrollValidation,
 )
-from trishul_api.modules.hr.payroll.statutory_repository import month_end, month_start
+from trishul_api.modules.hr.payroll.cycle import (
+    cycle_ready_to_lock,
+    lock_opens_on,
+    payroll_cycle,
+    payroll_period_locked,
+    require_payroll_period_locked,
+)
+from trishul_api.modules.hr.payroll.statutory_repository import month_start
 
 _MONEY = Decimal("0.01")
 _HUNDRED = Decimal("100")
@@ -100,11 +110,26 @@ class PayrollRunService:
     def list_runs(self) -> list[PayrollRunItem]:
         return self._repo.list_runs()
 
+    def validate(self, month: date) -> PayrollValidation:
+        return self._validation(month_start(month))
+
+    def revalidate(self, actor: CurrentUser, month: date) -> PayrollValidation:
+        result = self._validation(month_start(month))
+        self._validation_history(actor, result, "Revalidated")
+        return result
+
+    def open_calculation(self, actor: CurrentUser, month: date) -> PayrollValidation:
+        result = self._validation(month_start(month))
+        if result.processed:
+            raise ApiError("Payroll for this month is already processed.")
+        if not result.can_proceed:
+            raise ApiError("Payroll processing is allowed only when all mandatory checks are cleared.")
+        self._validation_history(actor, result, "Calculation step opened")
+        return result
+
     def process(self, actor: CurrentUser, data: PayrollRunRequest) -> list[PayrollRunItem]:
         month = month_start(data.month)
-        from trishul_api.modules.hr.attendance.finalization_ops import require_month_finalized
-
-        require_month_finalized(self._repo._session, month.year, month.month)
+        require_payroll_period_locked(self._repo._session, month)
         slips = self._slips(month)
         if not slips:
             covered = [person for person in self._repo.payable(month) if _covers(person, month)]
@@ -112,12 +137,24 @@ class PayrollRunService:
                 raise ApiError("The salary structures for this month have no amounts to calculate.")
             raise ApiError("No employee has a salary structure for this month.")
         companies = {slip.company_id for slip in slips}
+        drafts: dict[int, PayrollRun] = {}
         for company_id in companies:
-            if self._repo.existing(company_id, month) is not None:
+            existing = self._repo.existing(company_id, month)
+            if existing is None:
+                continue
+            if existing.status != "Draft":
                 raise ApiError("Payroll for this month is already processed.")
+            drafts[company_id] = existing
         created: list[int] = []
         for company_id in sorted(companies):
             company_slips = [slip for slip in slips if slip.company_id == company_id]
+            draft = drafts.get(company_id)
+            if draft is not None:
+                self._repo.clear_payslips(int(draft.id))
+                self._store(actor, draft, company_slips, previous=None)
+                draft.status = "Processed"
+                created.append(int(draft.id))
+                continue
             run = PayrollRun(
                 company_id=company_id,
                 branch_id=None,
@@ -152,10 +189,8 @@ class PayrollRunService:
     def recalculate(self, actor: CurrentUser, run_id: int) -> PayrollRunItem:
         run = self._open_run(run_id)
         self._ensure_editable(run)
-        from trishul_api.modules.hr.attendance.finalization_ops import require_month_finalized
-
         period = month_start(run.period_month)
-        require_month_finalized(self._repo._session, period.year, period.month)
+        require_payroll_period_locked(self._repo._session, period)
         current = self._saved(run)
         nxt = [slip for slip in self._slips(run.period_month) if slip.company_id == run.company_id]
         if not nxt:
@@ -165,6 +200,131 @@ class PayrollRunService:
         self._repo.commit()
         saved = {item.id: item for item in self._repo.list_runs()}
         return saved[int(run.id)]
+
+    def _validation(self, month: date) -> PayrollValidation:
+        from trishul_api.config import get_settings
+
+        people = self._repo.validation_people()
+        gross = self._repo.approved_gross(month)
+        banks = self._repo.bank_ready(get_settings().environment)
+        cycle_start, cycle_end = payroll_cycle(month)
+        finalized = payroll_period_locked(self._repo._session, month)
+        label = month.strftime("%b %Y")
+        payroll_tada = Decimal("0.00")
+        outside = Decimal("0.00")
+        for row in self._repo.settlements(month):
+            parsed = _settlement_money(row.remarks)
+            if parsed is None:
+                continue
+            mode, amount = parsed
+            if mode.casefold() == "payroll":
+                payroll_tada += amount
+            else:
+                outside += amount
+        counts = {"salary": 0, "bank": 0, "attendance": 0, "other": 0}
+        exceptions: list[PayrollException] = []
+        amount = Decimal("0.00")
+        eligible = 0
+        for person in people:
+            if person.status == "Active" and person.employee_id in gross and _in_payroll_window(person, month):
+                amount += gross[person.employee_id]
+            issue = _validation_issue(
+                person,
+                month,
+                has_structure=person.employee_id in gross,
+                bank_ready=banks.get(person.employee_id, False),
+                attendance_finalized=finalized,
+            )
+            if issue is None:
+                eligible += 1
+                continue
+            counts[issue] += 1
+            exceptions.append(_exception(person, issue, label))
+        existing = self._repo.month_run(month)
+        run_status = "Draft" if existing is None else str(existing.status)
+        completed = run_status in {"Processed", "Approved", "Paid", "Locked"}
+        processed = completed
+        attendance = _attendance_gate(self._repo._session, month, finalized)
+        reasons: list[str] = []
+        if not cycle_ready_to_lock(month):
+            reasons.append(
+                f"Attendance for {label} is not finalized and locked. "
+                f"The payroll cycle {cycle_start:%d-%b-%Y} to {cycle_end:%d-%b-%Y} "
+                f"can be locked from {lock_opens_on(month):%d-%b-%Y}."
+            )
+        elif not finalized:
+            reasons.append(f"Attendance for {label} is not finalized and locked.")
+        if counts["salary"]:
+            reasons.append(
+                f"{counts['salary']} active employees have no approved salary structure effective for {label}."
+            )
+        if counts["bank"]:
+            reasons.append(f"{counts['bank']} active employees do not have approved bank details.")
+        if counts["other"]:
+            reasons.append(f"{counts['other']} active employees are outside the payroll eligibility rules.")
+        if counts["attendance"] and not finalized:
+            reasons.append(
+                f"{counts['attendance']} employees with a salary structure cannot be processed until attendance is locked."
+            )
+        if completed and existing is not None:
+            reasons.append(
+                f"Payroll run {int(existing.id)} for {label} is already {existing.status}. "
+                "Processing again would create a duplicate run."
+            )
+        if eligible == 0 and existing is None and finalized:
+            reasons.append(f"No active employee is eligible for {label}.")
+        return PayrollValidation(
+            period_month=month,
+            checked_at=datetime.now(UTC).replace(tzinfo=None),
+            processed=processed,
+            total_active_employees=len(people),
+            eligible_for_payroll=eligible,
+            payroll_tada=_money(payroll_tada),
+            amount_for_payroll=_money(amount),
+            outside_payroll=_money(outside),
+            missing_salary_structure=counts["salary"],
+            unverified_bank_details=counts["bank"],
+            attendance_not_finalized=counts["attendance"],
+            other_exceptions=counts["other"],
+            attendance_finalized=finalized,
+            attendance_processed=attendance.processed,
+            attendance_period_start=cycle_start,
+            attendance_period_end=cycle_end,
+            attendance_finalized_at=attendance.finalized_at,
+            attendance_finalized_by=attendance.finalized_by,
+            run_id=int(existing.id) if completed and existing is not None else None,
+            run_status=run_status,
+            workflow_stage=_workflow_stage(
+                attendance_processed=attendance.processed,
+                attendance_finalized=finalized,
+                run_status=run_status,
+            ),
+            can_proceed=not reasons and eligible > 0,
+            blocked_reasons=reasons,
+            exceptions=exceptions,
+        )
+
+    def _validation_history(self, actor: CurrentUser, result: PayrollValidation, action: str) -> None:
+        self._repo.add(
+            StatusHistory(
+                entity_type="hr.payroll_validation",
+                entity_id=result.period_month.year * 100 + result.period_month.month,
+                from_status=None,
+                to_status="Checked" if action == "Revalidated" else "Calculation",
+                changed_by_user_id=actor.id,
+                changed_at=datetime.now(UTC).replace(tzinfo=None),
+                remarks=(
+                    f"{action} for {result.period_month:%b %Y}. "
+                    f"Eligible {result.eligible_for_payroll} of {result.total_active_employees}. "
+                    f"Missing structure {result.missing_salary_structure}, "
+                    f"unverified bank {result.unverified_bank_details}, "
+                    f"attendance {result.attendance_not_finalized}, "
+                    f"other {result.other_exceptions}. "
+                    "No payslip, transfer, or approval was created."
+                )[:500],
+            )
+        )
+        self._repo.commit()
 
     def _open_run(self, run_id: int) -> PayrollRun:
         run = self._repo.run(run_id)
@@ -222,6 +382,7 @@ class PayrollRunService:
                 gross=slip.gross,
                 total_deductions=slip.deductions,
                 net_pay=slip.net_pay,
+                approval_status="Ready",
                 is_active=True,
                 created_by_user_id=actor.id,
             )
@@ -294,6 +455,21 @@ class PayrollRunService:
                 )
             )
         return saved
+
+    def approval_page(self, month: date, query: PayrollApprovalQuery):
+        from trishul_api.modules.hr.payroll.approval_ops import approval_page
+
+        return approval_page(self._repo, month, query)
+
+    def approval_detail(self, month: date, employee_id: int, query: PayrollApprovalQuery):
+        from trishul_api.modules.hr.payroll.approval_ops import approval_detail
+
+        return approval_detail(self._repo, month, employee_id, query)
+
+    def decide_approval(self, actor: CurrentUser, month: date, body: PayrollApprovalDecisionIn):
+        from trishul_api.modules.hr.payroll.approval_ops import decide
+
+        return decide(self._repo, actor, month, body)
 
     def _details_for(self, company_id: int, slips: list[BuiltSlip]) -> list[PayrollEmployeeDetail]:
         chosen = [slip for slip in slips if slip.company_id == company_id]
@@ -447,12 +623,127 @@ def _sum(rows: list[PayrollEmployeeDetail], field: str) -> Decimal:
     return _money(sum((getattr(row, field) for row in rows), Decimal("0")))
 
 
+@dataclass(frozen=True)
+class _AttendanceGate:
+    processed: bool
+    finalized_at: datetime | None
+    finalized_by: str
+
+
+def _attendance_gate(db: Session, month: date, finalized: bool) -> _AttendanceGate:
+    from trishul_api.modules.hr.attendance.finalization_ops import FinalizationService, load_finalization_lock
+    from trishul_api.modules.hr.attendance.schemas import FinalizationQuery
+
+    lock = load_finalization_lock(db, month.year, month.month) or {}
+    finalized_at = _parse_stamp(lock.get("finalizedAt")) if finalized else None
+    finalized_by = str(lock.get("finalizedByName") or "") if finalized else ""
+    processed = finalized
+    try:
+        page = FinalizationService(db).overview(FinalizationQuery(year=month.year, month=month.month))
+        item = next((row for row in page.checklist if row.id == "processed"), None)
+        processed = bool(item and item.done) or finalized
+        if page.summary.finalized_at is not None:
+            finalized_at = page.summary.finalized_at
+        if page.summary.finalized_by_name:
+            finalized_by = page.summary.finalized_by_name
+    except Exception:
+        processed = finalized
+    return _AttendanceGate(processed, finalized_at, finalized_by)
+
+
+def _parse_stamp(value: object) -> datetime | None:
+    if isinstance(value, datetime):
+        return value
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00")).replace(tzinfo=None)
+    except ValueError:
+        return None
+
+
+def _workflow_stage(*, attendance_processed: bool, attendance_finalized: bool, run_status: str) -> int:
+    """Next workflow stage. Processed stays before approval and payment."""
+    if run_status in {"Paid", "Locked"}:
+        return 6
+    if run_status == "Approved":
+        return 5
+    if run_status == "Processed":
+        return 4
+    if attendance_finalized:
+        return 3
+    if attendance_processed:
+        return 2
+    return 1
+
+
+def _in_payroll_window(person: object, month: date) -> bool:
+    start, end = payroll_cycle(month)
+    joining = getattr(person, "joining", None)
+    exited = getattr(person, "exited", None)
+    if joining is not None and joining > end:
+        return False
+    if exited is not None and exited < start:
+        return False
+    return True
+
+
+def _validation_issue(person: object, month: date, *, has_structure: bool, bank_ready: bool, attendance_finalized: bool) -> str | None:
+    status = getattr(person, "status", "")
+    if status != "Active" or not _in_payroll_window(person, month):
+        return "other"
+    if not has_structure:
+        return "salary"
+    if not bank_ready:
+        return "bank"
+    if not attendance_finalized:
+        return "attendance"
+    return None
+
+
+def _exception(person: object, issue: str, label: str) -> PayrollException:
+    status = getattr(person, "status", "")
+    details = {
+        "salary": f"No approved salary structure effective for {label}.",
+        "bank": "Bank details are not approved for payroll.",
+        "attendance": f"Attendance for {label} is not finalized and locked.",
+        "other": f"Employee status {status} is outside the payroll eligibility rules for {label}.",
+    }[issue]
+    action = {"salary": "salary", "bank": "bank", "attendance": "attendance", "other": "none"}[issue]
+    titles = {
+        "salary": "Missing Salary Structure",
+        "bank": "Bank Details Not Verified",
+        "attendance": "Attendance Not Finalized",
+        "other": "Excluded From Payroll",
+    }
+    return PayrollException(
+        employee_id=int(getattr(person, "employee_id")),
+        employee_code=str(getattr(person, "employee_code")),
+        full_name=str(getattr(person, "full_name")),
+        issue=titles[issue],
+        details=details,
+        action=action,
+    )
+
+
+def _settlement_money(remarks: str | None) -> tuple[str, Decimal] | None:
+    text = remarks or ""
+    mode = _MODE.search(text)
+    found = _AMOUNT.search(text)
+    if mode is None or found is None:
+        return None
+    amount = _money(Decimal(found.group(1).replace(",", "")))
+    if amount <= 0:
+        return None
+    return mode.group(1).strip(), amount
+
+
 def _covers(person: PayableEmployee, month: date) -> bool:
     return _window(person, month) is not None
 
 
 def _window(person: PayableEmployee, month: date) -> tuple[date, date] | None:
-    start, end = month_start(month), month_end(month)
+    start, end = payroll_cycle(month)
     first = person.effective_from
     if person.joining is not None:
         first = max(first, person.joining)
@@ -475,12 +766,12 @@ def _days(person: PayableEmployee, month: date, repo: PayrollRunRepository) -> t
 
 
 def _factor(person: PayableEmployee, month: date, repo: PayrollRunRepository) -> Decimal:
-    start = month_start(month)
-    calendar_days = Decimal(calendar.monthrange(start.year, start.month)[1])
+    start, end = payroll_cycle(month)
+    cycle_days = Decimal((end - start).days + 1)
     paid, _lost = _days(person, month, repo)
-    if calendar_days == 0:
+    if cycle_days == 0:
         return Decimal("0")
-    return paid / calendar_days
+    return paid / cycle_days
 
 
 def _grouped(lines: list[PayableLine]) -> dict[int, list[PayableLine]]:

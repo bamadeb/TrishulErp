@@ -5,7 +5,7 @@ import binascii
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Path, Query
+from fastapi import APIRouter, Body, Depends, Header, Path, Query
 
 from trishul_api.auth import CurrentUserDep, DbSession, require_permission
 from trishul_api.common.concurrency import if_match_row_version
@@ -26,7 +26,9 @@ from trishul_api.modules.hr.attendance.schemas import (
     DailyAttendanceQuery,
     FinalizationChecklistItemOut,
     FinalizationFollowupWrite,
+    FinalizationLockIn,
     FinalizationLockOut,
+    FinalizationUnlockIn,
     FinalizationPageOut,
     FinalizationQuery,
     FinalizationRemindResult,
@@ -469,8 +471,24 @@ def lock_attendance_finalization(
     finalization: Finalization,
     year: Annotated[int, Query(ge=2000, le=2100)],
     month: Annotated[int, Query(ge=1, le=12)],
+    body: Annotated[FinalizationLockIn, Body()] = FinalizationLockIn(),
 ) -> FinalizationLockOut:
-    return finalization.finalize(actor, year, month)
+    return finalization.finalize(actor, year, month, body.cutoff_reason)
+
+
+@router.post(
+    "/finalization/unlock",
+    summary="Unlock a finalized attendance cycle with a mandatory reason",
+    dependencies=[CAN_FINALIZE],
+)
+def unlock_attendance_finalization(
+    actor: CurrentUserDep,
+    finalization: Finalization,
+    year: Annotated[int, Query(ge=2000, le=2100)],
+    month: Annotated[int, Query(ge=1, le=12)],
+    body: FinalizationUnlockIn,
+) -> FinalizationLockOut:
+    return finalization.unlock(actor, year, month, body.reason)
 
 
 @router.put(

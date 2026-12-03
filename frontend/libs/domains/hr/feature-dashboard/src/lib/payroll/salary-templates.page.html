@@ -1,6 +1,6 @@
 <trishul-page-header
   title="Salary Templates"
-  subtitle="Manage reusable salary packages for employees, grades and designations. Payroll uses the saved employee structure."
+  subtitle="Each saved designation has its own template. A designation's salary grade classifies that template. An employee's own salary can differ."
 >
   <button mat-flat-button color="primary" type="button" *trishulHasPermission="manage" (click)="add()">
     <mat-icon>add</mat-icon>
@@ -74,24 +74,28 @@
           <th>Department / grade</th>
           <th>Assigned employees</th>
           <th>Status</th>
+          <th>Approval</th>
           <th>Actions</th>
         </tr>
       </thead>
       <tbody>
         @if (error()) {
-          <tr><td class="empty" colspan="8">{{ error() }}</td></tr>
+          <tr><td class="empty" colspan="9">{{ error() }}</td></tr>
         } @else if (!loading() && rows().length === 0) {
-          <tr><td class="empty" colspan="8">No salary templates are saved.</td></tr>
+          <tr><td class="empty" colspan="9">No salary templates are saved.</td></tr>
         }
         @for (row of rows(); track row.id) {
           <tr>
             <td>{{ row.code }}</td>
             <td>{{ row.name }}</td>
-            <td>{{ row.description || '—' }}</td>
+            <td class="description">
+              <span [matTooltip]="row.description || ''" [matTooltipDisabled]="!row.description">{{ row.description || '—' }}</span>
+            </td>
             <td>{{ row.employeeCategory || '—' }}</td>
-            <td>{{ row.department || '—' }}@if (row.designation) { · {{ row.designation }} }</td>
+            <td>{{ row.department || '—' }}@if (row.designation) { · {{ row.designation }} }@if (row.grades.length) { · {{ row.grades.join(', ') }} }</td>
             <td>{{ row.assignedEmployees }}</td>
             <td><trishul-status-badge [status]="row.isActive ? 'Active' : 'Inactive'" [severities]="statusTones" /></td>
+            <td><trishul-status-badge [status]="row.approvalStatus" [severities]="approvalTones" /></td>
             <td class="actions">
               <button mat-icon-button type="button" aria-label="View template" (click)="open(row, 'view')"><mat-icon>visibility</mat-icon></button>
               <button mat-icon-button type="button" aria-label="Edit template" *trishulHasPermission="manage" (click)="open(row, 'edit')"><mat-icon>edit</mat-icon></button>

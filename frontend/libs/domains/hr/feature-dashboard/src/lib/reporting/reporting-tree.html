@@ -21,6 +21,18 @@
         @for (item of departments(); track item) { <option [value]="item">{{ item }}</option> }
       </select>
     </label>
+    <label>Designation
+      <select [value]="designation()" (change)="designation.set($any($event.target).value)">
+        <option value="All">All Designations</option>
+        @for (item of designations(); track item) { <option [value]="item">{{ item }}</option> }
+      </select>
+    </label>
+    <label>Reporting Manager
+      <select [value]="'' + managerFilter()" (change)="managerFilter.set($any($event.target).value === 'All' ? 'All' : +$any($event.target).value)">
+        <option value="All">All Managers</option>
+        @for (person of managers(); track person.id) { <option [value]="person.id">{{ shown(person.name) }}</option> }
+      </select>
+    </label>
     <label>Location / Branch
       <select [value]="location()" (change)="location.set($any($event.target).value)">
         <option value="All">All Locations</option>
@@ -179,6 +191,7 @@
               <span class="dept">{{ node.team.location }}</span>
               <span class="state" [class.off]="node.team.status !== 'Active'">{{ node.team.status }}</span>
             </span>
+            @if (node.leadWarning) { <span class="lead-warn">{{ node.leadWarning }}</span> }
           </button>
           @if (node.children.length || node.linked.length) {
             <button type="button" class="chevron" [class.open]="opened(node)" [attr.aria-label]="opened(node) ? 'Collapse team' : 'Expand team'" (click)="toggle($event, node.key)">
@@ -193,7 +206,7 @@
           [attr.data-person]="node.person.id"
           [attr.data-parent]="parentId"
           [class.manager]="node.direct > 0"
-          [class.lead]="parentKind === 'team'"
+          [class.lead]="isTeamLead(node.person.id, teamId)"
           [class.member]="node.direct === 0"
           [class.root]="parentId == null && node.direct > 0"
           [class.hit]="hit(node.person)"
@@ -219,7 +232,7 @@
               <span class="avatar">{{ initials(node.person.name) }}</span>
               <span class="id">
                 <strong>{{ shown(node.person.name) }}</strong>
-                <em>{{ subtitle(node.person) }}</em>
+                <em>{{ teamId != null ? teamSubtitle(node.person, teamId) : subtitle(node.person) }}</em>
               </span>
               <span class="level">L{{ node.depth }}</span>
             </span>
@@ -235,7 +248,7 @@
               <span class="state" [class.off]="node.person.status !== 'Active'">{{ node.person.status }}</span>
             </span>
           </button>
-          <button type="button" class="more" aria-label="Employee actions" [matMenuTriggerFor]="cardMenu" (pointerdown)="$event.stopPropagation()" (click)="$event.stopPropagation(); menuPerson.set(node.person)">
+          <button type="button" class="more" aria-label="Employee actions" [matMenuTriggerFor]="cardMenu" (pointerdown)="$event.stopPropagation()" (click)="$event.stopPropagation(); menuPerson.set(node.person); menuTeamId.set(teamId)">
             <mat-icon>more_vert</mat-icon>
           </button>
           @if (node.children.length) {
@@ -274,9 +287,15 @@
     <button mat-menu-item type="button" (click)="pick(person.id)"><mat-icon>visibility</mat-icon> View Profile</button>
     @if (canManagePeople()) {
       <button mat-menu-item type="button" (click)="assign(person)"><mat-icon>account_tree</mat-icon> Change Reporting Manager</button>
+      <button mat-menu-item type="button" (click)="addReportee(person)"><mat-icon>person_add</mat-icon> Add Reportee</button>
+      @if (person.managerId != null) {
+        <button mat-menu-item type="button" (click)="remove(person)"><mat-icon>link_off</mat-icon> Remove Reporting Manager</button>
+      }
+      <button mat-menu-item type="button" (click)="showHistory(person)"><mat-icon>history</mat-icon> View Reporting History</button>
     }
     @if (canManageTeam()) {
-      <button mat-menu-item type="button" (click)="pick(person.id)"><mat-icon>groups</mat-icon> Move to Another Team</button>
+      <button mat-menu-item type="button" (click)="addToTeam(person)"><mat-icon>group_add</mat-icon> Add to Another Team</button>
+      <button mat-menu-item type="button" (click)="moveBetweenTeams(person)"><mat-icon>swap_horiz</mat-icon> Move to Another Team</button>
       <button mat-menu-item type="button" (click)="removeFromTeam(person)"><mat-icon>person_remove</mat-icon> Remove from Team</button>
     }
   }

@@ -12,6 +12,7 @@ from trishul_api.modules.core.teams.schemas import (
     TeamEmployeeOptionQuery,
     TeamListItem,
     TeamMemberItem,
+    TeamMembershipItem,
     TeamQuery,
 )
 
@@ -131,28 +132,6 @@ class TeamRepository:
             )
         )
 
-    def memberships_elsewhere(
-        self, employee_ids: Collection[int], department_id: int, team_id: int | None
-    ) -> list[tuple[str, str]]:
-        """(employee name, team name) for each of `employee_ids` already in another active team of this department."""
-        if not employee_ids:
-            return []
-        statement = (
-            select(_name(Employee), Team.name)
-            .join(TeamMember, TeamMember.employee_id == Employee.id)
-            .join(Team, Team.id == TeamMember.team_id)
-            .where(
-                Employee.id.in_(employee_ids),
-                Team.is_active,
-                Team.department_id == department_id,
-                current_member(date.today()),
-            )
-            .order_by(Employee.first_name)
-        )
-        if team_id is not None:
-            statement = statement.where(Team.id != team_id)
-        return [(name, team) for name, team in self._session.execute(statement)]
-
     def name_owner(self, branch_id: int, name: str) -> int | None:
         """The id of the active team of the branch with this name, or None."""
         return self._session.scalar(
@@ -192,7 +171,55 @@ class TeamRepository:
                 or_(name.contains(term, autoescape=True), Employee.employee_code.contains(term, autoescape=True))
             )
         statement = statement.order_by(Employee.first_name, Employee.last_name).limit(query.limit)
-        return [TeamEmployeeOption.model_validate(row) for row in self._session.execute(statement).mappings()]
+        rows = [dict(row) for row in self._session.execute(statement).mappings()]
+        labels = self.assigned_team_names([row["id"] for row in rows])
+        for row in rows:
+            row["assigned_teams"] = labels.get(row["id"], [])
+        return [TeamEmployeeOption.model_validate(row) for row in rows]
+
+    def assigned_team_names(self, employee_ids: Collection[int]) -> dict[int, list[str]]:
+        """Active team names for each employee, whether they are a member or the lead."""
+        if not employee_ids:
+            return {}
+        today = date.today()
+        names: dict[int, list[str]] = {}
+        memberships = self._session.execute(
+            select(TeamMember.employee_id, Team.name)
+            .join(Team, Team.id == TeamMember.team_id)
+            .where(TeamMember.employee_id.in_(employee_ids), Team.is_active, current_member(today))
+        )
+        leads = self._session.execute(
+            select(Team.team_lead_employee_id, Team.name).where(
+                Team.team_lead_employee_id.in_(employee_ids), Team.is_active
+            )
+        )
+        for employee_id, team_name in (*memberships, *leads):
+            bucket = names.setdefault(employee_id, [])
+            if team_name not in bucket:
+                bucket.append(team_name)
+        for bucket in names.values():
+            bucket.sort()
+        return names
+
+    def membership_history(self, employee_id: int) -> list[TeamMembershipItem]:
+        """Every team_member stint for one employee, newest first. Closed rows stay in the table."""
+        rows = self._session.execute(
+            select(Team.id, Team.name, TeamMember.from_date, TeamMember.to_date, TeamMember.is_active)
+            .join(Team, Team.id == TeamMember.team_id)
+            .where(TeamMember.employee_id == employee_id)
+            .order_by(TeamMember.from_date.desc(), TeamMember.id.desc())
+        )
+        return [
+            TeamMembershipItem(
+                team_id=team_id,
+                team_name=name,
+                role="Member",
+                from_date=started,
+                to_date=ended,
+                status="Active" if active and ended is None else "Closed",
+            )
+            for team_id, name, started, ended, active in rows
+        ]
 
     # ------------------------------------------------------------------ writes (committed by the service)
 

@@ -81,7 +81,7 @@
             >
             } } @for (e of employees(); track e.id) {
             <mat-option [value]="e.id"
-              >{{ e.name }} · {{ e.designation || e.employeeCode }}</mat-option
+              >{{ e.name }} · {{ e.designation || e.employeeCode }}@if (e.assignedTeams?.length) { · Already assigned to: {{ e.assignedTeams!.join(', ') }} }</mat-option
             >
             }
           </mat-select>
@@ -96,8 +96,7 @@
         <div>
           <h2>Members</h2>
           <p class="lead">
-            {{ selected().size }} selected. A person can be in one active team
-            of each department.
+            {{ selected().size }} selected. A person can belong to more than one active team.
           </p>
         </div>
         @if (canManage) {
@@ -130,7 +129,7 @@
             >
               <span class="permission">
                 <span>{{ e.name }}</span>
-                <code>{{ e.employeeCode }} · {{ e.designation || '—' }}</code>
+                <code>{{ e.employeeCode }} · {{ e.designation || '—' }}@if (e.assignedTeams?.length) { · Already assigned to: {{ e.assignedTeams!.join(', ') }} }</code>
               </span>
             </mat-checkbox>
           </li>

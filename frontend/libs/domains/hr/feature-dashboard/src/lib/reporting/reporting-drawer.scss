@@ -141,7 +141,12 @@ textarea { height: auto; padding: 0.45rem 0.6rem; }
 .kebab { display: inline-grid; place-items: center; width: 1.75rem; height: 1.75rem; padding: 0; border: 0; border-radius: 999px; background: transparent; color: #64748b; cursor: pointer; }
 .kebab .mat-icon { width: 18px; height: 18px; font-size: 18px; }
 .kebab:hover { background: #f1f5f9; }
-.assign-team { display: flex; width: fit-content; margin: 0.55rem auto 0; border-radius: 999px; color: #2563eb; }
+.team-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.25rem; margin-top: 0.45rem; }
+.assign-team { display: flex; width: fit-content; margin: 0; border-radius: 999px; color: #2563eb; }
+.history-link { color: #2563eb; }
+.history-link .mat-icon, .assign-team .mat-icon { width: 16px; height: 16px; font-size: 16px; }
+.role { font-weight: 600; }
+.role.lead { color: #1d4ed8; }
 .block-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .block-head h3 { margin-bottom: 0; }
 .view-switch { display: flex; padding: 2px; border-radius: 999px; background: #f1f5f9; }

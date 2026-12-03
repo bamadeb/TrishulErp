@@ -1,147 +1,361 @@
-<trishul-page-header title="Payroll Processing" subtitle="Run the monthly payroll from each employee's saved salary structure. A Payroll TA/DA settlement is included even when that employee has no structure. Settled service-engineer TA/DA stays listed below." />
+<trishul-page-header title="Payroll Processing" subtitle="Calculate monthly salary based on approved salary structure, locked attendance and applicable deductions." />
 
-<section class="table-card">
-  <div class="section-head">
-    <div>
-      <h2>Payroll months ({{ list.filtered().length }})</h2>
-      <p>Process uses the payroll cycle selected below and the salary structures that cover that month.</p>
-    </div>
-    <button mat-flat-button color="primary" type="button" (click)="processMonth()" [disabled]="processing()">
-      Process {{ monthText() }}
-    </button>
-    <mat-form-field class="search" appearance="outline" subscriptSizing="dynamic">
-      <mat-icon matPrefix>search</mat-icon>
-      <input matInput placeholder="Search by month or status" [value]="list.search()" (input)="list.onSearch($any($event.target).value)" />
-    </mat-form-field>
+<section class="workspace">
+  <div class="progress">
+    @if (checking() || processing()) { <mat-progress-bar mode="indeterminate" /> }
   </div>
-  <div class="table-scroll">
-    <table>
-      <thead>
-        <tr>
-          <th>#</th><th>Payroll month</th><th>Employees</th><th>Gross salary</th><th>Deductions</th><th>Net payable</th><th>Status</th><th>Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (row of list.pageRows(); track row.id; let i = $index) {
-          <tr>
-            <td>{{ list.rowNumber(i) }}</td>
-            <td>{{ monthText(row.periodMonth.slice(0, 7)) }}</td>
-            <td>{{ row.employees }}</td>
-            <td>{{ inr(+row.gross, 2) }}</td>
-            <td>{{ inr(+row.deductions, 2) }}</td>
-            <td>{{ inr(+row.netPay, 2) }}</td>
-            <td><trishul-status-badge [status]="row.status" [severities]="status" /></td>
-            <td>
-              <button mat-button type="button" (click)="view(row)">View details</button>
-              @if (row.status === 'Draft' || row.status === 'Processed') {
-                <button mat-button type="button" (click)="recalculate(row)">Recalculate</button>
-              }
-            </td>
-          </tr>
-        } @empty { <tr><td class="empty" colspan="8">No payroll has been processed.</td></tr> }
-      </tbody>
-    </table>
-  </div>
-  <trishul-payroll-pager [pageIndex]="list.pageIndex()" [pageSize]="list.pageSize()" [pageCount]="list.pageCount()" [pages]="list.pages()" [rangeLabel]="list.rangeLabel()" (pageChange)="list.goTo($event)" (sizeChange)="list.onPageSize($event)" />
-</section>
 
-<section class="cards four">
-  <article class="stat">
-    <span class="stat-icon"><mat-icon>calendar_month</mat-icon></span>
-    <span><span class="stat-label">Payroll cycle</span><strong>{{ monthText() }}</strong></span>
-  </article>
-  <article class="stat">
-    <span class="stat-icon"><mat-icon>groups</mat-icon></span>
-    <span><span class="stat-label">Payroll TA/DA</span><strong>{{ payrollRows().length }}</strong></span>
-  </article>
-  <article class="stat">
-    <span class="stat-icon"><mat-icon>payments</mat-icon></span>
-    <span><span class="stat-label">Amount for payroll</span><strong>{{ inr(payrollTotal(), 2) }}</strong></span>
-  </article>
-  <article class="stat">
-    <span class="stat-icon"><mat-icon>account_balance</mat-icon></span>
-    <span><span class="stat-label">Outside payroll</span><strong>{{ inr(outsideTotal(), 2) }}</strong></span>
-  </article>
-</section>
+  <ol class="stages">
+    @for (stage of stages; track stage.id; let last = $last) {
+      <li [attr.data-state]="stageState(stage.id)">
+        <span class="node"><mat-icon>{{ stageState(stage.id) === 'done' ? 'check' : stage.icon }}</mat-icon></span>
+        <span class="stage-copy"><span>{{ stage.id }}. {{ stage.label }}</span></span>
+        @if (!last) { <span class="join"></span> }
+      </li>
+    }
+  </ol>
 
-<section class="table-card">
-  <div class="section-head">
-    <div>
-      <h2>Service engineer TA/DA</h2>
-      <p>Amounts already settled as Payroll are added to this cycle. They are not paid again. Bank transfer and cash stay outside payroll.</p>
-    </div>
-    <label class="month-box">
-      <input type="month" [value]="month()" (change)="onMonth($any($event.target).value)" aria-label="Payroll cycle" />
-    </label>
-  </div>
-  <div class="table-scroll">
-    <table>
-      <thead>
-        <tr>
-          <th>Employee</th>
-          <th>Trips</th>
-          <th>Settled amount</th>
-          <th>Payment date</th>
-          <th>Mode</th>
-          <th>Payroll cycle</th>
-          <th>Batch</th>
-          <th>Reference</th>
-          <th>Remarks</th>
-          <th>Status</th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (row of payrollRows(); track row.batchId) {
-          <tr>
-            <td><strong>{{ row.employeeName }}</strong><br /><span class="stat-label">{{ row.employeeCode }} · {{ row.designation || 'Service Engineer' }}</span></td>
-            <td>{{ row.trips }}</td>
-            <td>{{ inr(row.amount, 2) }}</td>
-            <td>{{ row.date || '—' }}</td>
-            <td>{{ row.mode }}</td>
-            <td>{{ monthText() }}</td>
-            <td>{{ row.batchId }}</td>
-            <td>{{ row.reference || '—' }}</td>
-            <td>{{ row.remarks || '—' }}</td>
-            <td><trishul-status-badge status="Paid" [severities]="status" /></td>
-          </tr>
-        } @empty {
-          <tr><td class="empty" colspan="10">{{ loading() ? 'Loading settled TA/DA…' : 'No Payroll TA/DA settlement for this month.' }}</td></tr>
+  <p class="banner" [attr.data-tone]="banner().tone">
+    <mat-icon>info</mat-icon>
+    <span>{{ banner().text }}</span>
+  </p>
+
+  <div class="toolbar">
+    <label class="cycle">
+      <mat-icon>calendar_month</mat-icon>
+      <span>Payroll Cycle</span>
+      <select [value]="month()" (change)="onMonth($any($event.target).value)" aria-label="Payroll cycle">
+        @for (cycle of cycles(); track cycle) {
+          <option [value]="cycle">{{ monthText(cycle) }}</option>
         }
-      </tbody>
-    </table>
+      </select>
+    </label>
+    @if (checks(); as current) {
+      <div class="lock" [class.locked]="current.attendanceFinalized">
+        <mat-icon>{{ current.attendanceFinalized ? 'lock' : 'lock_open' }}</mat-icon>
+        <span>
+          <strong>{{ current.attendanceFinalized ? 'Attendance: Locked' : 'Attendance: Not locked' }}</strong>
+          <small>{{ periodText(current.attendancePeriodStart) }} – {{ periodText(current.attendancePeriodEnd) }}</small>
+          @if (current.attendanceFinalized) {
+            <small>Finalized {{ current.attendanceFinalizedAt | date: 'dd MMM yyyy, hh:mm a' }}{{ current.attendanceFinalizedBy ? ' by ' + current.attendanceFinalizedBy : '' }}</small>
+          }
+        </span>
+      </div>
+      <div class="status-chip">
+        <span>Payroll Status</span>
+        <trishul-status-badge [status]="current.runStatus" [severities]="status" />
+      </div>
+    }
+    <button mat-flat-button color="primary" type="button" (click)="processPayroll()" [disabled]="processing() || !checks()?.canProceed" [attr.title]="blockTitle()">
+      <mat-icon>calculate</mat-icon>
+      Process Payroll
+    </button>
   </div>
+
+  @if (checks(); as current) {
+    @if (!current.canProceed) {
+      <ul class="reasons">
+        @for (reason of current.blockedReasons; track reason) { <li>{{ reason }}</li> }
+      </ul>
+    }
+
+    <div class="summary">
+      <article>
+        <span class="stat-icon"><mat-icon>groups</mat-icon></span>
+        <span><span class="stat-label">Eligible Employees</span><strong>{{ payRows().length || current.eligibleForPayroll }}</strong></span>
+      </article>
+      <article>
+        <span class="stat-icon"><mat-icon>payments</mat-icon></span>
+        <span><span class="stat-label">Gross Salary</span><strong>{{ payRows().length ? inr(totals().earnings, 2) : '—' }}</strong></span>
+      </article>
+      <article>
+        <span class="stat-icon"><mat-icon>remove_circle</mat-icon></span>
+        <span><span class="stat-label">Deductions</span><strong>{{ payRows().length ? inr(totals().deductions, 2) : '—' }}</strong></span>
+      </article>
+      <article>
+        <span class="stat-icon"><mat-icon>directions_car</mat-icon></span>
+        <span><span class="stat-label">Payroll TA/DA</span><strong>{{ payRows().length ? inr(totals().tada, 2) : inr(+current.payrollTada, 2) }}</strong></span>
+      </article>
+      <article class="net">
+        <span class="stat-icon"><mat-icon>account_balance_wallet</mat-icon></span>
+        <span><span class="stat-label">Net Payable</span><strong>{{ payRows().length ? inr(totals().net, 2) : '—' }}</strong></span>
+      </article>
+    </div>
+
+    <div class="tabs">
+      <button type="button" [class.active]="tab() === 'employees'" (click)="tab.set('employees')">Employee Payroll ({{ payRows().length }})</button>
+      <button type="button" [class.active]="tab() === 'summary'" (click)="tab.set('summary')">Summary</button>
+      <button type="button" [class.active]="tab() === 'deductions'" (click)="tab.set('deductions')">Deductions</button>
+      <button type="button" [class.active]="tab() === 'tada'" (click)="tab.set('tada')">TA/DA</button>
+      <button type="button" [class.active]="tab() === 'validation'" (click)="tab.set('validation')">Validation Details</button>
+      @if (tab() === 'employees') {
+        <button mat-stroked-button type="button" class="export" (click)="exportEmployees()" [disabled]="!payRows().length">
+          <mat-icon>download</mat-icon>
+          Export
+        </button>
+      }
+    </div>
+
+    @if (tab() === 'employees') {
+      <div class="table-tools">
+        <mat-form-field class="search" appearance="outline" subscriptSizing="dynamic">
+          <mat-icon matPrefix>search</mat-icon>
+          <input matInput type="search" placeholder="Search employee" aria-label="Search employee payroll" [value]="list.search()" (input)="list.onSearch($any($event.target).value)" />
+        </mat-form-field>
+      </div>
+      <div class="table-scroll">
+        <table class="employee-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th><button type="button" (click)="sort('employeeCode')">Emp ID</button></th>
+              <th><button type="button" (click)="sort('fullName')">Employee Name</button></th>
+              <th><button type="button" (click)="sort('designation')">Designation</button></th>
+              <th><button type="button" (click)="sort('paidDays')">Paid Days</button></th>
+              <th><button type="button" (click)="sort('lopDays')">LOP Days</button></th>
+              <th><button type="button" (click)="sort('earnings')">Gross Salary</button></th>
+              <th><button type="button" (click)="sort('deductions')">Deductions</button></th>
+              <th><button type="button" (click)="sort('tada')">TA/DA</button></th>
+              <th><button type="button" (click)="sort('netPay')">Net Payable</button></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of list.pageRows(); track row.employeeId; let i = $index) {
+              <tr [class.selected]="selected()?.employeeId === row.employeeId" (click)="openEmployee(row)">
+                <td>{{ list.rowNumber(i) }}</td>
+                <td>{{ row.employeeCode }}</td>
+                <td>{{ row.fullName }}</td>
+                <td>{{ row.designation || '—' }}</td>
+                <td>{{ row.paidDays | number: '1.1-1' }}</td>
+                <td>{{ row.lopDays | number: '1.1-1' }}</td>
+                <td>{{ inr(row.earnings, 2) }}</td>
+                <td>{{ inr(row.deductions, 2) }}</td>
+                <td>{{ inr(row.tada, 2) }}</td>
+                <td>{{ inr(row.netPay, 2) }}</td>
+              </tr>
+            } @empty {
+              <tr><td class="empty" colspan="10">{{ list.search() ? 'No employees match this search.' : 'No calculated payroll is stored for ' + monthText() + '.' }}</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <trishul-payroll-pager [pageIndex]="list.pageIndex()" [pageSize]="list.pageSize()" [pageCount]="list.pageCount()" [pages]="list.pages()" [rangeLabel]="list.rangeLabel()" (pageChange)="list.goTo($event)" (sizeChange)="list.onPageSize($event)" />
+    }
+
+    @if (tab() === 'summary') {
+      <div class="panel">
+        <p>Net payable = gross earnings + payroll TA/DA − deductions. TA/DA is shown on its own card and is removed from the gross figure so it is counted once.</p>
+        <dl>
+          <div><dt>Payroll cycle</dt><dd>{{ monthText() }}</dd></div>
+          <div><dt>Status</dt><dd>{{ current.runStatus }}</dd></div>
+          <div><dt>Employees in the stored run</dt><dd>{{ payRows().length }}</dd></div>
+          <div><dt>Eligible before processing</dt><dd>{{ current.eligibleForPayroll }} of {{ current.totalActiveEmployees }} active</dd></div>
+          <div><dt>Gross earnings</dt><dd>{{ payRows().length ? inr(totals().earnings, 2) : '—' }}</dd></div>
+          <div><dt>Payroll TA/DA</dt><dd>{{ inr(payRows().length ? totals().tada : +current.payrollTada, 2) }}</dd></div>
+          <div><dt>Deductions</dt><dd>{{ payRows().length ? inr(totals().deductions, 2) : '—' }}</dd></div>
+          <div><dt>Net payable</dt><dd>{{ payRows().length ? inr(totals().net, 2) : '—' }}</dd></div>
+          <div><dt>Outside payroll</dt><dd>{{ inr(+current.outsidePayroll, 2) }}</dd></div>
+          <div><dt>Attendance processed</dt><dd>{{ current.attendanceProcessed ? 'Yes' : 'No' }}</dd></div>
+          <div><dt>Attendance locked</dt><dd>{{ current.attendanceFinalized ? 'Yes' : 'No' }}</dd></div>
+        </dl>
+      </div>
+    }
+
+    @if (tab() === 'deductions') {
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Component</th><th>Employees</th><th>Amount</th></tr></thead>
+          <tbody>
+            @for (row of deductionRows(); track row.code) {
+              <tr><td>{{ row.name }}</td><td>{{ row.employees }}</td><td>{{ inr(row.amount, 2) }}</td></tr>
+            } @empty { <tr><td class="empty" colspan="3">No deduction lines are stored for {{ monthText() }}.</td></tr> }
+            @if (deductionRows().length) {
+              <tr><td>Total</td><td></td><td>{{ inr(totals().deductions, 2) }}</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+
+    @if (tab() === 'tada') {
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Employee</th><th>Trips</th><th>Amount</th><th>Payment date</th><th>Mode</th><th>Reference</th></tr></thead>
+          <tbody>
+            @for (row of payrollRows(); track row.batchId) {
+              <tr>
+                <td><strong>{{ row.employeeName }}</strong><br /><span class="stat-label">{{ row.employeeCode }} · {{ row.designation || '—' }}</span></td>
+                <td>{{ row.trips }}</td>
+                <td>{{ inr(row.amount, 2) }}</td>
+                <td>{{ row.date || '—' }}</td>
+                <td>{{ row.mode }}</td>
+                <td>{{ row.reference || '—' }}</td>
+              </tr>
+            } @empty { <tr><td class="empty" colspan="6">{{ loading() ? 'Loading settled TA/DA…' : 'No Payroll TA/DA settlement for ' + monthText() + '.' }}</td></tr> }
+          </tbody>
+        </table>
+      </div>
+      @if (outsideRows().length) {
+        <h3>Outside payroll</h3>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>Employee</th><th>Amount</th><th>Payment date</th><th>Mode</th><th>Reference</th></tr></thead>
+            <tbody>
+              @for (row of outsideRows(); track row.batchId) {
+                <tr>
+                  <td><strong>{{ row.employeeName }}</strong><br /><span class="stat-label">{{ row.employeeCode }}</span></td>
+                  <td>{{ inr(row.amount, 2) }}</td>
+                  <td>{{ row.date || '—' }}</td>
+                  <td>{{ row.mode }}</td>
+                  <td>{{ row.reference || '—' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    }
+
+    @if (tab() === 'validation') {
+      <div class="checks">
+        <article data-tone="ok"><span>Total active employees</span><strong>{{ current.totalActiveEmployees }}</strong></article>
+        <article data-tone="ok"><span>Eligible for payroll</span><strong>{{ current.eligibleForPayroll }}</strong></article>
+        <article [attr.data-tone]="current.missingSalaryStructure ? 'bad' : 'ok'"><span>Missing salary structure</span><strong>{{ current.missingSalaryStructure }}</strong></article>
+        <article [attr.data-tone]="current.unverifiedBankDetails ? 'warn' : 'ok'"><span>Unverified bank details</span><strong>{{ current.unverifiedBankDetails }}</strong></article>
+        <article [attr.data-tone]="current.attendanceNotFinalized ? 'warn' : 'ok'"><span>Attendance not finalized</span><strong>{{ current.attendanceNotFinalized }}</strong></article>
+        <article [attr.data-tone]="current.otherExceptions ? 'bad' : 'ok'"><span>Other exceptions</span><strong>{{ current.otherExceptions }}</strong></article>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>#</th><th>Employee ID</th><th>Employee Name</th><th>Issue</th><th>Details</th><th>Action</th></tr></thead>
+          <tbody>
+            @for (row of current.exceptions; track row.employeeId; let i = $index) {
+              <tr>
+                <td>{{ i + 1 }}</td>
+                <td>{{ row.employeeCode }}</td>
+                <td>{{ row.fullName }}</td>
+                <td><span class="issue" [attr.data-tone]="issueTone(row.issue)">{{ row.issue }}</span></td>
+                <td>{{ row.details }}</td>
+                <td>
+                  @if (actionRoute[row.action]; as route) { <a [routerLink]="route">{{ actionLabel[row.action] }}</a> }
+                  @else { — }
+                </td>
+              </tr>
+            } @empty { <tr><td class="empty" colspan="6">No exceptions for {{ monthText() }}.</td></tr> }
+          </tbody>
+        </table>
+      </div>
+    }
+  }
 </section>
 
-@if (outsideRows().length) {
-  <section class="table-card">
-    <div class="section-head">
+@if (selected(); as employee) {
+  <div class="pay-backdrop" (click)="closeEmployee()"></div>
+  <aside class="pay-drawer" role="dialog" aria-label="Employee payroll details">
+    <header class="pay-drawer-head">
+      <h2>Employee Payroll Details</h2>
+      <button type="button" mat-icon-button aria-label="Close employee payroll" (click)="closeEmployee()">
+        <mat-icon>close</mat-icon>
+      </button>
+    </header>
+    <div class="pay-person">
+      <span class="pay-avatar" aria-hidden="true">{{ initials(employee.fullName) }}</span>
       <div>
-        <h2>Outside payroll</h2>
-        <p>Bank transfer and cash settlements are recorded separately and are not added to the salary run.</p>
+        <strong>{{ employee.employeeCode }}</strong>
+        <span>{{ employee.fullName }}</span>
+        <small>{{ employee.designation || 'No designation' }}@if (employee.department) { · {{ employee.department }} }</small>
       </div>
     </div>
-    <div class="table-scroll">
-      <table>
-        <thead>
-          <tr>
-            <th>Employee</th><th>Settled amount</th><th>Payment date</th><th>Mode</th><th>Batch</th><th>Reference</th><th>Remarks</th><th>Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (row of outsideRows(); track row.batchId) {
-            <tr>
-              <td><strong>{{ row.employeeName }}</strong><br /><span class="stat-label">{{ row.employeeCode }}</span></td>
-              <td>{{ inr(row.amount, 2) }}</td>
-              <td>{{ row.date || '—' }}</td>
-              <td>{{ row.mode }}</td>
-              <td>{{ row.batchId }}</td>
-              <td>{{ row.reference || '—' }}</td>
-              <td>{{ row.remarks || '—' }}</td>
-              <td><trishul-status-badge status="Paid" [severities]="status" /></td>
-            </tr>
-          }
-        </tbody>
-      </table>
+    <div class="pay-tabs" role="tablist" aria-label="Employee payroll sections">
+      <button type="button" role="tab" [class.selected]="drawerTab() === 'salary'" (click)="drawerTab.set('salary')">Salary Details</button>
+      <button type="button" role="tab" [class.selected]="drawerTab() === 'attendance'" (click)="drawerTab.set('attendance')">Attendance</button>
+      <button type="button" role="tab" [class.selected]="drawerTab() === 'deductions'" (click)="drawerTab.set('deductions')">Deductions</button>
+      <button type="button" role="tab" [class.selected]="drawerTab() === 'history'" (click)="drawerTab.set('history')">History</button>
     </div>
-  </section>
+    <div class="pay-body">
+      @switch (drawerTab()) {
+        @case ('salary') {
+          <section>
+            <h3>Salary Breakdown</h3>
+            <table>
+              <thead>
+                <tr><th>Component</th><th>Calculation Type</th><th>Calculation Basis</th><th>Amount</th></tr>
+              </thead>
+              <tbody>
+                @for (line of earningLines(employee); track line.code) {
+                  <tr>
+                    <td>{{ line.name }}</td>
+                    <td>{{ lineParts(line.source).type }}</td>
+                    <td>{{ lineParts(line.source).basis }}</td>
+                    <td>{{ inr(+line.amount, 2) }}</td>
+                  </tr>
+                } @empty {
+                  <tr><td colspan="4">No earning lines are stored for this payslip.</td></tr>
+                }
+                <tr class="gross"><td colspan="3">Gross Earnings</td><td>{{ inr(employee.earnings, 2) }}</td></tr>
+              </tbody>
+            </table>
+          </section>
+          <section>
+            <h3>Payroll Summary</h3>
+            <dl>
+              <div><dt>Paid Days</dt><dd>{{ employee.paidDays | number: '1.1-1' }}</dd></div>
+              <div><dt>LOP Days</dt><dd>{{ employee.lopDays | number: '1.1-1' }}</dd></div>
+              <div><dt>Gross Earnings</dt><dd>{{ inr(employee.earnings, 2) }}</dd></div>
+              <div><dt>Deductions</dt><dd>{{ inr(employee.deductions, 2) }}</dd></div>
+              <div><dt>TA/DA</dt><dd>{{ inr(employee.tada, 2) }}</dd></div>
+            </dl>
+          </section>
+          <p class="pay-net"><span>Net Payable</span><strong>{{ inr(employee.netPay, 2) }}</strong></p>
+        }
+        @case ('attendance') {
+          <section>
+            <h3>Attendance used for this payroll</h3>
+            <dl>
+              <div><dt>Payroll cycle</dt><dd>{{ monthText() }}</dd></div>
+              <div><dt>Attendance period</dt><dd>{{ periodText(checks()?.attendancePeriodStart) }} – {{ periodText(checks()?.attendancePeriodEnd) }}</dd></div>
+              <div><dt>Paid days</dt><dd>{{ employee.paidDays | number: '1.1-1' }}</dd></div>
+              <div><dt>LOP days</dt><dd>{{ employee.lopDays | number: '1.1-1' }}</dd></div>
+              <div><dt>Attendance locked</dt><dd>{{ checks()?.attendanceFinalized ? 'Yes' : 'No' }}</dd></div>
+            </dl>
+          </section>
+        }
+        @case ('deductions') {
+          <section>
+            <h3>Deductions</h3>
+            <table>
+              <thead><tr><th>Component</th><th>Calculation</th><th>Amount</th></tr></thead>
+              <tbody>
+                @for (line of deductionLines(employee); track line.code) {
+                  <tr>
+                    <td>{{ line.name }}</td>
+                    <td>{{ line.source }}</td>
+                    <td>{{ inr(+line.amount, 2) }}</td>
+                  </tr>
+                } @empty {
+                  <tr><td colspan="3">No deduction lines are stored for this payslip.</td></tr>
+                }
+                <tr class="gross"><td colspan="2">Total deductions</td><td>{{ inr(employee.deductions, 2) }}</td></tr>
+              </tbody>
+            </table>
+          </section>
+        }
+        @case ('history') {
+          <section>
+            <h3>Stored calculation</h3>
+            <dl>
+              <div><dt>Payroll month</dt><dd>{{ monthText() }}</dd></div>
+              <div><dt>Payroll status</dt><dd>{{ checks()?.runStatus || '—' }}</dd></div>
+              <div><dt>Net payable</dt><dd>{{ inr(employee.netPay, 2) }}</dd></div>
+            </dl>
+            <ul>
+              @for (line of employee.lines; track line.code) {
+                <li><strong>{{ line.name }}</strong> {{ line.source }}</li>
+              } @empty { <li>No component history is stored for this payslip.</li> }
+            </ul>
+          </section>
+        }
+      }
+    </div>
+  </aside>
 }

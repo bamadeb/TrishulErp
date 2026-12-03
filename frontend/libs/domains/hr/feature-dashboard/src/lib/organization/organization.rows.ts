@@ -33,7 +33,7 @@ export function toRows(snapshot: OrgSnapshot): OrgRow[] {
           row.grade ?? '',
           row.employeeCount,
           row.isActive,
-          row.departmentName ?? '',
+          [row.departmentName ?? '', row.hierarchyRank == null ? '' : `Rank ${row.hierarchyRank}`].filter(Boolean).join(' · '),
           true,
         ),
       );

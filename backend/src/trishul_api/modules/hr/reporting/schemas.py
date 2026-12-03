@@ -32,6 +32,7 @@ class ReportingAssignmentCreate(InputModel):
     reporting_manager_id: int
     effective_from: date
     remarks: str | None = Field(None, max_length=300)
+    hr_override: bool = False
 
 
 class ReportingAssignmentSaved(ApiModel):
@@ -40,6 +41,7 @@ class ReportingAssignmentSaved(ApiModel):
     manager_id: int | None
     effective_from: date
     remarks: str | None
+    is_hr_override: bool = False
 
 
 class ReportingRemovalCreate(InputModel):
@@ -76,6 +78,7 @@ class ReportingHistoryItem(ApiModel):
     effective_from: date
     effective_to: date | None
     remarks: str | None
+    is_hr_override: bool = False
     changed_by: str | None
     status: Literal["Active", "Closed"]
     created_at: UtcDateTime

@@ -1,6 +1,6 @@
 <trishul-page-header
   title="Reporting Structure"
-  subtitle="Employee reporting lines and the teams those people belong to."
+  subtitle="Employee list, reporting hierarchy, and team membership."
 >
   <a mat-flat-button class="add-map" routerLink="/admin/teams/new" *trishulHasPermission="'core.team.manage'">
     <mat-icon>add</mat-icon>
@@ -39,9 +39,6 @@
 <section class="table-card">
   <div class="toolbar">
     <div class="tabs" role="tablist">
-      <button type="button" class="tab" [class.selected]="tab() === 'tree'" (click)="setTab('tree')">
-        <mat-icon>account_tree</mat-icon> Organization Tree
-      </button>
       <button type="button" class="tab" [class.selected]="tab() === 'mapping'" (click)="setTab('mapping')">
         <mat-icon>badge</mat-icon> Employee Mapping
       </button>
@@ -50,15 +47,28 @@
       </button>
     </div>
     <span class="spacer"></span>
-    @if (tab() === 'mapping') {
+    @if (tab() === 'mapping' && mappingView() === 'list') {
     <button mat-button type="button" class="linkish" (click)="exportRows()">
       <mat-icon>download</mat-icon>
       Export
     </button>
     }
   </div>
+  @if (tab() === 'mapping') {
+    <div class="tabs views" role="tablist" aria-label="Employee Mapping views">
+      <button type="button" class="tab" [class.selected]="mappingView() === 'list'" (click)="mappingView.set('list')">
+        <mat-icon>list</mat-icon> Employee List
+      </button>
+      <button type="button" class="tab" [class.selected]="mappingView() === 'tree'" (click)="mappingView.set('tree')">
+        <mat-icon>account_tree</mat-icon> Reporting Tree
+      </button>
+      <button type="button" class="tab" [class.selected]="mappingView() === 'membership'" (click)="mappingView.set('membership')">
+        <mat-icon>groups</mat-icon> Team Mapping
+      </button>
+    </div>
+  }
 
-  @if (tab() === 'tree') {
+  @if (tab() === 'mapping' && mappingView() === 'tree') {
     <trishul-reporting-tree (inspectPerson)="openDrawer('mapping', $event, null)" (inspectTeam)="openDrawer('team', null, $event)" />
   } @else if (tab() === 'teams') {
     <div class="table-scroll">
@@ -91,7 +101,54 @@
         </tbody>
       </table>
     </div>
-  } @else {
+  } @else if (tab() === 'mapping' && mappingView() === 'membership') {
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Employee ID</th>
+            <th>Employee Name</th>
+            <th>Designation</th>
+            <th>Department</th>
+            <th>Reporting Manager</th>
+            <th>Team Memberships</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of orderedRows(); track row.id) {
+            <tr>
+              <td>{{ row.code }}</td>
+              <td class="name">{{ row.name }}</td>
+              <td>{{ row.designation }}</td>
+              <td>{{ row.department }}</td>
+              <td>{{ managerName(row.managerId) }}</td>
+              <td>
+                @if (teamSeats(row.id).length) {
+                  @for (seat of teamSeats(row.id); track seat.teamId) {
+                    <span class="team">{{ seat.name }}</span>
+                    <em class="lead">{{ seat.lead ? 'Team Lead' : 'Member' }}</em>
+                  }
+                } @else {
+                  <span class="pill bad"><mat-icon>warning</mat-icon> Unassigned</span>
+                }
+              </td>
+              <td><trishul-status-badge [status]="row.status" [severities]="severities" /></td>
+              <td class="actions">
+                <button mat-icon-button type="button" aria-label="Employee actions" [matMenuTriggerFor]="rowMenu" (click)="menuPerson.set(row)">
+                  <mat-icon>more_vert</mat-icon>
+                </button>
+                <button type="button" class="text-link" (click)="showMembershipHistory(row)">History</button>
+              </td>
+            </tr>
+          } @empty {
+            <tr><td class="empty" colspan="8">No employees match these filters.</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  } @else if (tab() === 'mapping') {
   <form class="filters">
     <mat-form-field class="search" appearance="outline" subscriptSizing="dynamic">
       <mat-icon matPrefix>search</mat-icon>
@@ -199,19 +256,21 @@
               }
             </td>
             <td>
-              @if (teamSeats(row.id).length > 1) {
-                <span class="teams-more"><mat-icon>groups</mat-icon> {{ teamSeats(row.id).length }} Teams · View</span>
-              } @else if (teamSeats(row.id).length === 1) {
-                <span class="team">{{ teamSeats(row.id)[0].name }}</span>
-                @if (teamSeats(row.id)[0].lead) { <em class="lead">Team Lead</em> }
+              @if (teamSeats(row.id).length) {
+                @for (seat of teamSeats(row.id); track seat.teamId) {
+                  <span class="team">{{ seat.name }}</span>
+                  <em class="lead">{{ seat.lead ? 'Team Lead' : 'Member' }}</em>
+                }
               } @else {
                 <span class="pill bad"><mat-icon>warning</mat-icon> Unassigned</span>
               }
             </td>
             <td><span class="level" [class.bad]="reportingLevel(row) === 'Invalid'">{{ reportingLevel(row) }}</span></td>
             <td><trishul-status-badge [status]="row.status" [severities]="severities" /></td>
-            <td class="actions">
-              <button mat-icon-button type="button" aria-label="Change reporting manager" *trishulHasPermission="['core.employee.manage', 'hr.organization.manage']" (click)="editManager(row)"><mat-icon>edit</mat-icon></button>
+            <td class="actions" (click)="$event.stopPropagation()">
+              <button mat-icon-button type="button" aria-label="Employee actions" [matMenuTriggerFor]="rowMenu" (click)="menuPerson.set(row)">
+                <mat-icon>more_vert</mat-icon>
+              </button>
             </td>
           </tr>
         } @empty {
@@ -258,6 +317,15 @@
   }
   }
 </section>
+<mat-menu #rowMenu="matMenu">
+  @if (menuPerson(); as person) {
+    <button mat-menu-item type="button" (click)="openDrawer('mapping', person.id, null)"><mat-icon>visibility</mat-icon> View Profile</button>
+    <button mat-menu-item type="button" *trishulHasPermission="['core.employee.manage', 'hr.organization.manage']" (click)="changeManager(person)"><mat-icon>account_tree</mat-icon> Change Reporting Manager</button>
+    <button mat-menu-item type="button" *trishulHasPermission="'core.team.manage'" (click)="addToTeam(person)"><mat-icon>group_add</mat-icon> Add to Another Team</button>
+    <button mat-menu-item type="button" *trishulHasPermission="'core.team.manage'" (click)="moveBetweenTeams(person)"><mat-icon>swap_horiz</mat-icon> Move to Another Team</button>
+    <button mat-menu-item type="button" *trishulHasPermission="'core.team.manage'" (click)="removeFromTeam(person)"><mat-icon>person_remove</mat-icon> Remove from Team</button>
+  }
+</mat-menu>
 @if (drawer(); as panel) {
   <trishul-reporting-drawer
     [mode]="panel.mode"

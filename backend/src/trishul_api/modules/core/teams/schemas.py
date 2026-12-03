@@ -62,6 +62,33 @@ class TeamUpdate(InputModel):
     member_employee_ids: list[int] | None = Field(None, max_length=200)
 
 
+class TeamMemberAdd(InputModel):
+    """Adds one active membership. Other teams this employee belongs to stay as they are."""
+
+    employee_id: int = Field(gt=0)
+
+
+class TeamMemberTransfer(InputModel):
+    """Moves one active membership from the team in the path to this team."""
+
+    destination_team_id: int = Field(gt=0)
+
+
+class TeamMembershipQuery(ApiModel):
+    employee_id: int = Field(gt=0)
+
+
+class TeamMembershipItem(ApiModel):
+    """One team_member stint, including a closed transfer."""
+
+    team_id: int
+    team_name: str
+    role: Literal["Member"]
+    from_date: date
+    to_date: date | None
+    status: Literal["Active", "Closed"]
+
+
 class TeamEmployeeOptionQuery(ApiModel):
     branch_id: int = Field(gt=0)
     search: str | None = Field(None, max_length=100)
@@ -74,6 +101,10 @@ class TeamEmployeeOption(ApiModel):
     name: str
     designation: str | None
     designation_code: str | None
+    assigned_teams: list[str] = Field(
+        default_factory=list,
+        description="Names of the active teams this employee already belongs to, as member or lead.",
+    )
 
 
 class TeamDepartmentOption(ApiModel):

@@ -103,6 +103,7 @@ export class SalaryTemplateDialog {
   protected readonly effectiveFrom = signal('');
   protected readonly effectiveTo = signal('');
   protected readonly isActive = signal(true);
+  protected readonly approvalStatus = signal<'Approved' | 'Pending HR approval'>('Approved');
   protected readonly lines = signal<DraftLine[]>([]);
 
   protected readonly selected = computed(() => this.lines().filter((line) => line.included));
@@ -187,6 +188,7 @@ export class SalaryTemplateDialog {
     this.effectiveFrom.set(detail.effectiveFrom);
     this.effectiveTo.set(detail.effectiveTo ?? '');
     this.isActive.set(detail.isActive);
+    this.approvalStatus.set(detail.approvalStatus ?? 'Approved');
     this.lines.update((current) => mergeDrafts(current, detail.lines.map((line) => ({
       salaryComponentId: line.salaryComponentId,
       code: line.code,
@@ -215,10 +217,15 @@ export class SalaryTemplateDialog {
 
   private lineError(): string {
     if (this.selected().length === 0) return 'Select at least one salary component.';
+    if (this.approvalStatus() === 'Pending HR approval') return '';
     for (const line of this.selected()) {
       if (line.calculationMethod === 'Fixed Amount' && !line.monthlyAmount.trim()) return `Enter the amount for ${line.name}.`;
-      if (line.calculationMethod === 'Percentage' && !line.percentage.trim()) return `Enter the percentage for ${line.name}.`;
-      if (line.calculationMethod === 'Formula' && !line.formula.trim()) return `Enter the formula for ${line.name}.`;
+      if (line.calculationMethod === 'Percentage' && !line.percentage.trim() && !line.monthlyAmount.trim()) {
+        return `Enter the percentage or monthly amount for ${line.name}.`;
+      }
+      if (line.calculationMethod === 'Formula' && !line.formula.trim() && !line.monthlyAmount.trim()) {
+        return `Enter the formula or monthly amount for ${line.name}.`;
+      }
     }
     return '';
   }
@@ -237,6 +244,7 @@ export class SalaryTemplateDialog {
       effectiveFrom: this.effectiveFrom(),
       effectiveTo: this.effectiveTo() || null,
       isActive: this.isActive(),
+      approvalStatus: this.approvalStatus(),
       lines: this.selected().map((line, index) => ({
         salaryComponentId: line.salaryComponentId,
         monthlyAmount: line.monthlyAmount.trim() || null,
@@ -272,10 +280,11 @@ function mergeDrafts(catalog: DraftLine[], saved: DraftLine[]): DraftLine[] {
 }
 
 function amount(line: DraftLine, lines: DraftLine[]): number | null {
-  if (line.calculationMethod === 'Fixed Amount') {
+  if (line.monthlyAmount.trim()) {
     const value = Number(line.monthlyAmount);
     return Number.isFinite(value) ? value : null;
   }
+  if (line.calculationMethod === 'Fixed Amount') return null;
   if (line.calculationMethod === 'Percentage' && line.calculationBasis === 'Basic Salary') {
     const basic = lines.find((item) => item.included && item.code === 'BASIC' && item.calculationMethod === 'Fixed Amount');
     const base = basic ? Number(basic.monthlyAmount) : Number.NaN;

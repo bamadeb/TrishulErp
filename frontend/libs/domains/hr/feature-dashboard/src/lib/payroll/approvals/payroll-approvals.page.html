@@ -1,40 +1,256 @@
-<trishul-page-header title="Payroll Approvals" subtitle="Review payroll submitted for the selected month." />
+<trishul-page-header title="Payroll Approval" subtitle="Review and approve the monthly payroll before payment release.">
+  <label class="cycle">
+    <mat-icon>calendar_month</mat-icon>
+    <span>{{ monthText() }}</span>
+    @if (page(); as current) {
+      <small>{{ periodText(current.periodStart) }} – {{ periodText(current.periodEnd) }}</small>
+    }
+    <select [value]="month()" (change)="onMonth($any($event.target).value)" aria-label="Payroll month">
+      @for (cycle of cycles(); track cycle) { <option [value]="cycle">{{ monthText(cycle) }}</option> }
+    </select>
+  </label>
+</trishul-page-header>
 
-<section class="table-card">
-  <div class="section-head">
-    <div>
-      <h2>Approvals ({{ list.filtered().length }})</h2>
-      <p>Pending rows can be approved or rejected here.</p>
+<section class="workspace">
+  <div class="progress">@if (loading() || deciding()) { <mat-progress-bar mode="indeterminate" /> }</div>
+  <ol class="stages">
+    @for (stage of stages; track stage.label; let index = $index; let last = $last) {
+      <li [attr.data-state]="stageState(index + 1)">
+        <span class="node"><mat-icon>{{ stageState(index + 1) === 'done' ? 'check' : stage.icon }}</mat-icon></span>
+        <span><strong>{{ index + 1 }}. {{ stage.label }}</strong><small>{{ stageState(index + 1) === 'done' ? 'Completed' : stageState(index + 1) === 'current' ? 'In progress' : stageState(index + 1) === 'blocked' ? 'Blocked' : 'Pending' }}</small></span>
+        @if (!last) { <span class="join"></span> }
+      </li>
+    }
+  </ol>
+
+  @if (page(); as current) {
+    <div class="cards">
+      <button type="button" [class.selected]="card() === ''" (click)="filterCard('')">
+        <mat-icon>groups</mat-icon><span>Total Employees<strong>{{ current.summary.totalEmployees }}</strong></span>
+      </button>
+      <button type="button" [class.selected]="card() === 'Ready'" (click)="filterCard('Ready')">
+        <mat-icon>check_circle</mat-icon><span>Ready for Approval<strong>{{ current.summary.ready }}</strong></span>
+      </button>
+      <button type="button" [class.selected]="card() === 'On Hold'" (click)="filterCard('On Hold')">
+        <mat-icon>pause_circle</mat-icon><span>On Hold<strong>{{ current.summary.onHold }}</strong></span>
+      </button>
+      <button type="button" class="net" (click)="filterCard('')">
+        <mat-icon>payments</mat-icon><span>Net Payable<strong>{{ inr(+current.summary.netPayable, 2) }}</strong></span>
+      </button>
+      <div class="actions">
+        @if (current.runStatus === 'Draft' || current.runStatus === 'Not Processed') {
+          <a mat-stroked-button routerLink="/hr/payroll/processing">Open Payroll Processing</a>
+          <button mat-flat-button color="primary" type="button" [disabled]="!canManage || !checks()?.canProceed || deciding()" [attr.title]="checks()?.blockedReasons?.join(' ') || 'Submit after validation passes'" (click)="submitForApproval()">
+            Submit for Approval
+          </button>
+        }
+        <button mat-flat-button color="primary" type="button" class="approve" [disabled]="!!approveDisabledReason()" [attr.title]="approveDisabledReason()" (click)="askApproveEligible()">
+          <mat-icon>check</mat-icon>
+          Approve eligible ({{ current.summary.ready }})
+        </button>
+        <button mat-stroked-button type="button" [disabled]="!!returnDisabledReason()" [attr.title]="returnDisabledReason()" (click)="askReturn()">
+          <mat-icon>undo</mat-icon>
+          Return for correction
+        </button>
+      </div>
     </div>
-    <mat-form-field class="search" appearance="outline" subscriptSizing="dynamic">
-      <mat-icon matPrefix>search</mat-icon>
-      <input matInput placeholder="Search by employee, month or submitter" [value]="list.search()" (input)="list.onSearch($any($event.target).value)" />
-    </mat-form-field>
-  </div>
-  <div class="table-scroll">
-    <table>
-      <thead>
-        <tr>
-          <th>#</th><th>Employee</th><th>Payroll month</th><th>Net payable</th><th>Submitted by</th><th>Status</th><th>Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (row of list.pageRows(); track row.id; let i = $index) {
-          <tr>
-            <td>{{ list.rowNumber(i) }}</td>
-            <td>{{ row.employee }}</td>
-            <td>{{ row.month }}</td>
-            <td>{{ inr(row.net) }}</td>
-            <td>{{ row.submittedBy }}</td>
-            <td><trishul-status-badge [status]="row.status" [severities]="status" /></td>
-            <td>
-              <button mat-button type="button" color="primary" [disabled]="row.status !== 'Pending'" (click)="decide(row.id, row.employee, 'Approved')">Approve</button>
-              <button mat-button type="button" [disabled]="row.status !== 'Pending'" (click)="decide(row.id, row.employee, 'Rejected')">Reject</button>
-            </td>
-          </tr>
-        } @empty { <tr><td class="empty" colspan="7">No matching records.</td></tr> }
-      </tbody>
-    </table>
-  </div>
-  <trishul-payroll-pager [pageIndex]="list.pageIndex()" [pageSize]="list.pageSize()" [pageCount]="list.pageCount()" [pages]="list.pages()" [rangeLabel]="list.rangeLabel()" (pageChange)="list.goTo($event)" (sizeChange)="list.onPageSize($event)" />
+    <p class="banner" [attr.data-tone]="current.canDecide ? 'ok' : 'warn'">
+      Payroll status: {{ runLabel() }}.
+      @if (current.runStatus === 'Draft') {
+        This draft has not been submitted, so employee rows stay Not processed and approval stays closed.
+        @for (reason of checks()?.blockedReasons ?? []; track reason) { {{ reason }} }
+      }
+      @if (current.runStatus === 'Approved') { Bank payment is the next step. No payment has been sent. }
+      @if (current.runStatus === 'Paid' || current.runStatus === 'Locked') { Paid payroll cannot be edited here. }
+    </p>
+
+    <div class="tabs">
+      <button type="button" [class.active]="tab() === 'employees'" (click)="tab.set('employees')">Employee List ({{ current.total }})</button>
+      <button type="button" [class.active]="tab() === 'summary'" (click)="tab.set('summary')">Summary</button>
+      <button type="button" [class.active]="tab() === 'validation'" (click)="tab.set('validation')">Validation</button>
+      <button type="button" [class.active]="tab() === 'history'" (click)="tab.set('history')">Approval History</button>
+    </div>
+
+    @if (tab() === 'employees') {
+      <div class="filters">
+        <input type="search" placeholder="Search by employee ID or name" [value]="search()" (input)="onSearch($any($event.target).value)" />
+        <select [value]="department()" (change)="department.set($any($event.target).value); applyFilter()" aria-label="Department">
+          <option value="">All departments</option>
+          @for (name of current.departments; track name) { <option [value]="name">{{ name }}</option> }
+        </select>
+        <select [value]="designation()" (change)="designation.set($any($event.target).value); applyFilter()" aria-label="Designation">
+          <option value="">All designations</option>
+          @for (name of current.designations; track name) { <option [value]="name">{{ name }}</option> }
+        </select>
+        <select [value]="status()" (change)="status.set($any($event.target).value); applyFilter()" aria-label="Approval status">
+          <option value="">All statuses</option>
+          <option value="Ready">Ready for Approval</option>
+          <option value="On Hold">On Hold</option>
+          <option value="Approved">Approved</option>
+          <option value="Rejected">Rejected</option>
+          <option value="Returned">Returned for Correction</option>
+          <option value="Draft">Not processed</option>
+        </select>
+        <details class="bulk" [attr.open]="selected().size && canManage && current.canDecide ? '' : null">
+          <summary [class.disabled]="!selected().size || !canManage || !current.canDecide">Bulk actions</summary>
+          @if (selected().size && canManage && current.canDecide) {
+            <div>
+              <button type="button" (click)="askSelected('approve')">Approve selected</button>
+              <button type="button" (click)="askSelected('hold')">Place on hold</button>
+              <button type="button" (click)="askSelected('return')">Return selected</button>
+            </div>
+          }
+        </details>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th><input type="checkbox" [checked]="pageChecked()" (change)="togglePage($any($event.target).checked)" aria-label="Select page" /></th>
+              <th><button type="button" (click)="sortBy('employeeCode')">Emp ID</button></th>
+              <th><button type="button" (click)="sortBy('fullName')">Employee Name</button></th>
+              <th><button type="button" (click)="sortBy('department')">Department</button></th>
+              <th><button type="button" (click)="sortBy('designation')">Designation</button></th>
+              <th><button type="button" (click)="sortBy('paidDays')">Paid Days</button></th>
+              <th><button type="button" (click)="sortBy('lopDays')">LOP Days</button></th>
+              <th class="money"><button type="button" (click)="sortBy('gross')">Gross Salary</button></th>
+              <th class="money"><button type="button" (click)="sortBy('deductions')">Deductions</button></th>
+              <th class="money"><button type="button" (click)="sortBy('tada')">TA/DA</button></th>
+              <th class="money"><button type="button" (click)="sortBy('netPay')">Net Payable</button></th>
+              <th><button type="button" (click)="sortBy('status')">Status</button></th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of current.items; track row.employeeId) {
+              <tr [class.selected]="detail()?.row?.employeeId === row.employeeId" (click)="open(row)">
+                <td (click)="$event.stopPropagation()"><input type="checkbox" [checked]="selected().has(row.employeeId)" (change)="toggle(row, $any($event.target).checked)" [attr.aria-label]="'Select ' + row.fullName" /></td>
+                <td>{{ row.employeeCode }}</td>
+                <td>{{ row.fullName }}</td>
+                <td>{{ row.department || '—' }}</td>
+                <td>{{ row.designation || '—' }}</td>
+                <td>{{ row.paidDays | number: '1.1-1' }}</td>
+                <td>{{ row.lopDays | number: '1.1-1' }}</td>
+                <td class="money">{{ inr(+row.gross, 2) }}</td>
+                <td class="money">{{ inr(+row.deductions, 2) }}</td>
+                <td class="money">{{ inr(+row.tada, 2) }}</td>
+                <td class="money net">{{ inr(+row.netPay, 2) }}</td>
+                <td><span class="status" [attr.data-status]="row.status">{{ row.statusLabel }}</span></td>
+                <td (click)="$event.stopPropagation()">
+                  <button type="button" class="more" aria-label="Employee actions" (click)="menu.set(menu() === row.employeeId ? null : row.employeeId)">⋮</button>
+                  @if (menu() === row.employeeId) {
+                    <div class="menu">
+                      <button type="button" (click)="open(row); menu.set(null)">Review</button>
+                      @if (canManage && current.canDecide && row.status === 'Ready') {
+                        <button type="button" (click)="ask(row, 'hold'); menu.set(null)">Place on hold</button>
+                      }
+                      @if (canManage && current.canDecide && row.status === 'On Hold') {
+                        <button type="button" (click)="ask(row, 'release'); menu.set(null)">Release hold</button>
+                      }
+                    </div>
+                  }
+                </td>
+              </tr>
+            } @empty { <tr><td class="empty" colspan="13">No payroll records match this filter.</td></tr> }
+          </tbody>
+        </table>
+      </div>
+      <footer class="pager">
+        <span>{{ rangeLabel() }}</span>
+        <label>Rows per page
+          <select [value]="pageSize()" (change)="changeSize($any($event.target).value)">
+            <option value="25">25</option>
+            <option value="50">50</option>
+            <option value="100">100</option>
+          </select>
+        </label>
+        <button type="button" [disabled]="pageIndex() <= 1" (click)="changePage(pageIndex() - 1)">Previous</button>
+        <span>{{ pageIndex() }} / {{ pageCount() }}</span>
+        <button type="button" [disabled]="pageIndex() >= pageCount()" (click)="changePage(pageIndex() + 1)">Next</button>
+      </footer>
+    }
+
+    @if (tab() === 'summary') {
+      <dl class="summary">
+        <div><dt>Payroll status</dt><dd>{{ current.runStatus }}</dd></div>
+        <div><dt>Employees in the run</dt><dd>{{ current.summary.totalEmployees }}</dd></div>
+        <div><dt>Ready for approval</dt><dd>{{ current.summary.ready }}</dd></div>
+        <div><dt>On hold</dt><dd>{{ current.summary.onHold }}</dd></div>
+        <div><dt>Approved</dt><dd>{{ current.summary.approved }}</dd></div>
+        <div><dt>Rejected</dt><dd>{{ current.summary.rejected }}</dd></div>
+        <div><dt>Returned</dt><dd>{{ current.summary.returned }}</dd></div>
+        <div><dt>Net payable</dt><dd>{{ inr(+current.summary.netPayable, 2) }}</dd></div>
+        <div><dt>Ready net payable</dt><dd>{{ inr(+current.summary.readyNet, 2) }}</dd></div>
+      </dl>
+    }
+
+    @if (tab() === 'validation') {
+      <p>On Hold, Rejected, and Returned employees stay out of Approve eligible. Their stored amounts are unchanged.</p>
+      <ul class="reasons">
+        @for (reason of checks()?.blockedReasons ?? []; track reason) {
+          <li>{{ reason }}</li>
+        } @empty {
+          <li>No blocking validation message is stored for this month.</li>
+        }
+      </ul>
+      <dl class="summary">
+        <div><dt>Ready and eligible</dt><dd>{{ current.summary.ready }}</dd></div>
+        <div><dt>On hold</dt><dd>{{ current.summary.onHold }}</dd></div>
+        <div><dt>Missing salary structure</dt><dd>{{ checks()?.missingSalaryStructure ?? 0 }}</dd></div>
+        <div><dt>Attendance not finalized</dt><dd>{{ checks()?.attendanceNotFinalized ?? 0 }}</dd></div>
+      </dl>
+    }
+
+    @if (tab() === 'history') {
+      <p>Open an employee to see that payslip’s approval decisions, earlier payroll runs, and salary-structure history.</p>
+    }
+  }
 </section>
+
+@if (detail(); as employee) {
+  <div class="backdrop" (click)="close()"></div>
+  <aside class="drawer" role="dialog" aria-label="Employee payroll approval">
+    <header>
+      <button type="button" [disabled]="!employee.previousEmployeeId" (click)="move(employee.previousEmployeeId)">Previous</button>
+      <h2>{{ employee.row.fullName }}</h2>
+      <button type="button" [disabled]="!employee.nextEmployeeId" (click)="move(employee.nextEmployeeId)">Next</button>
+      <button type="button" mat-icon-button aria-label="Close" (click)="close()"><mat-icon>close</mat-icon></button>
+    </header>
+    <p>{{ employee.row.employeeCode }} · {{ employee.row.designation || 'No designation' }} · {{ employee.row.department || 'No department' }}</p>
+    <p class="status" [attr.data-status]="employee.row.status">{{ employee.row.statusLabel }}</p>
+    <section>
+      <h3>Salary details</h3>
+      @for (line of employee.lines; track line.code) {
+        <div><span>{{ line.name }}</span><strong>{{ inr(+line.amount, 2) }}</strong></div>
+      } @empty { <p>No component lines are stored.</p> }
+      <div><span>Gross</span><strong>{{ inr(+employee.row.gross, 2) }}</strong></div>
+      <div><span>Deductions</span><strong>{{ inr(+employee.row.deductions, 2) }}</strong></div>
+      <div><span>TA/DA</span><strong>{{ inr(+employee.row.tada, 2) }}</strong></div>
+      <div><span>Net payable</span><strong>{{ inr(+employee.row.netPay, 2) }}</strong></div>
+    </section>
+    <section>
+      <h3>Attendance</h3>
+      <div><span>Period</span><strong>{{ periodText(employee.periodStart) }} – {{ periodText(employee.periodEnd) }}</strong></div>
+      <div><span>Paid days</span><strong>{{ employee.row.paidDays | number: '1.1-1' }}</strong></div>
+      <div><span>LOP days</span><strong>{{ employee.row.lopDays | number: '1.1-1' }}</strong></div>
+      <div><span>Present</span><strong>{{ employee.present }}</strong></div>
+      <div><span>Absent</span><strong>{{ employee.absent }}</strong></div>
+      <div><span>Half day</span><strong>{{ employee.halfDay }}</strong></div>
+      <div><span>Leave</span><strong>{{ employee.leave }}</strong></div>
+      @for (issue of employeeIssues(employee.row.employeeId); track issue) { <p>{{ issue }}</p> }
+    </section>
+    <section>
+      <h3>History</h3>
+      @for (item of employee.decisions; track item.changedAt) {
+        <p>{{ item.changedAt | date: 'dd MMM yyyy, HH:mm' }} · {{ item.fromStatus || 'New' }} → {{ item.toStatus }} · {{ item.changedBy }} {{ item.remarks || '' }}</p>
+      } @empty { <p>No approval decision is stored yet.</p> }
+      @for (item of employee.priorPayroll; track item.periodMonth) {
+        <p>{{ periodText(item.periodMonth) }} · {{ item.runStatus }} · {{ item.approvalStatus }} · {{ inr(+item.netPay, 2) }}</p>
+      }
+      @for (item of employee.structures; track item.effectiveFrom) {
+        <p>Structure {{ periodText(item.effectiveFrom) }} · {{ item.approvalStatus }} · {{ inr(+item.monthlyGross, 2) }}</p>
+      }
+    </section>
+  </aside>
+}
+

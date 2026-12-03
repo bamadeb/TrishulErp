@@ -11,6 +11,8 @@ export * from './lib/payroll/salary-structures.api';
 export * from './lib/payroll/salary-templates.api';
 export * from './lib/payroll/statutory.api';
 export * from './lib/payroll/payroll-runs.api';
+export * from './lib/payroll/payroll-dashboard.api';
+export * from './lib/payroll/bank-details.api';
 export * from './lib/leave/leave.api';
 export * from './lib/reporting/reporting.api';
 export * from './lib/biometric/biometric.api';

@@ -310,6 +310,8 @@ class RegularizationQuery(PageQuery):
     date_from: date = Field(alias="from")
     date_to: date = Field(alias="to")
     status_tab: RegularizationTab = "all"
+    # The daily board loads one day's requests in the same round-trip size as daily attendance.
+    page_size: int = Field(20, ge=1, le=1000, alias="pageSize")
     department: str | None = Field(None, max_length=120)
     location: str | None = Field(None, max_length=120)
     request_type: RegularizationRequestType | None = None
@@ -597,6 +599,9 @@ class FinalizationSummaryOut(ApiModel):
     leave: int = 0
     half_day: int = 0
     departments_covered: int = 0
+    period_start: date | None = None
+    period_end: date | None = None
+    lock_available_on: date | None = None
     is_finalized: bool
     finalized_at: UtcDateTime | None = None
     finalized_by_user_id: int | None = None
@@ -635,6 +640,7 @@ class FinalizationChecklistItemOut(ApiModel):
     id: str
     label: str
     done: bool
+    blocks_lock: bool = True
     detail: str = ""
     route: str = ""
     status: FollowupStatus = "Pending"
@@ -692,6 +698,14 @@ class FinalizationRemindResult(ApiModel):
     skipped: int
     failed: int
     message: str
+
+
+class FinalizationLockIn(InputModel):
+    cutoff_reason: str | None = Field(None, max_length=500)
+
+
+class FinalizationUnlockIn(InputModel):
+    reason: str = Field(min_length=10, max_length=500)
 
 
 class FinalizationLockOut(ApiModel):

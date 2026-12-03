@@ -8,6 +8,7 @@ export interface DesignationListItem {
   departmentName: (string | null);
   employeeCount: number;
   grade: (string | null);
+  hierarchyRank: (number | null);
   id: number;
   isActive: boolean;
   name: string;

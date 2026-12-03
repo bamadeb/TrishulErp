@@ -1,71 +1,149 @@
 <trishul-page-header
   title="Payroll Dashboard"
-  subtitle="Monthly payroll snapshot for the current pay cycle."
+  subtitle="Current month payroll. Approval follows role permissions, so HR and Admin can be separated later."
 />
 
-<section class="cards" aria-label="Payroll totals">
-  @for (card of cards(); track card.label) {
-    <article class="stat">
-      <span class="stat-icon"><mat-icon>{{ card.icon }}</mat-icon></span>
-      <span>
-        <span class="stat-label">{{ card.label }}</span>
-        <strong>{{ card.value }}</strong>
-      </span>
-    </article>
-  }
-</section>
+@if (loading()) {
+  <mat-progress-bar mode="indeterminate" />
+}
+@if (error()) {
+  <p class="banner">{{ error() }}</p>
+}
 
-<div class="panels">
-  <section class="panel" aria-label="Monthly payroll trend">
-    <h2>Monthly Payroll Trend</h2>
-    <div class="trend">
-      @for (point of trend(); track point.month) {
-        <div class="bar-col">
-          <div class="bar" [style.height.%]="point.height" [attr.title]="inr(point.net)"></div>
-          <span>{{ point.month }}</span>
-        </div>
-      }
-    </div>
+@if (board(); as board) {
+  <section class="kpis" aria-label="Payroll totals">
+    <a class="kpi blue" routerLink="/hr/payroll/salary-structure">
+      <span class="bubble"><mat-icon>groups</mat-icon></span>
+      <span><small>Total Employees</small><strong>{{ board.employees }}</strong></span>
+    </a>
+    <a class="kpi violet" routerLink="/hr/payroll/salary-approvals">
+      <span class="bubble"><mat-icon>fact_check</mat-icon></span>
+      <span><small>Pending Salary Approvals</small><strong>{{ board.pendingSalaryApprovals }}</strong></span>
+    </a>
+    <a class="kpi green" routerLink="/hr/payroll/salary-structure">
+      <span class="bubble"><mat-icon>check_circle</mat-icon></span>
+      <span><small>Approved Structures</small><strong>{{ board.approvedStructures }}</strong></span>
+    </a>
+    <a class="kpi orange" routerLink="/hr/payroll/processing">
+      <span class="bubble"><mat-icon>calendar_month</mat-icon></span>
+      <span><small>Payrolls In Progress</small><strong>{{ board.payrollsInProgress }}</strong></span>
+    </a>
+    <a class="kpi rose" routerLink="/hr/payroll/approvals">
+      <span class="bubble"><mat-icon>account_balance</mat-icon></span>
+      <span><small>Pending Bank Payments</small><strong>{{ board.pendingPayments }}</strong></span>
+    </a>
   </section>
-  <section class="panel" aria-label="Department-wise payroll distribution">
-    <h2>Department-wise Payroll Distribution</h2>
-    <div class="dist">
-      @for (row of distribution(); track row.name) {
-        <div class="dist-row">
-          <span>{{ row.name }}</span>
-          <span class="track"><span class="fill" [style.width.%]="row.width"></span></span>
-          <span>{{ inr(row.gross) }}</span>
-        </div>
-      }
-    </div>
-  </section>
-</div>
 
-<section class="table-card">
-  <div class="section-head">
-    <div>
-      <h2>Recent Payroll Activities</h2>
-      <p>Latest payroll, approval and import events.</p>
+  <div class="layout">
+    <div class="main">
+      <section class="panel" aria-label="My payroll tasks">
+        <header class="panel-head">
+          <h2>My Tasks (Payroll) <span class="count">{{ board.tasks.length }}</span></h2>
+        </header>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Task</th>
+                <th>Employee</th>
+                <th>Details</th>
+                <th>Submitted On</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              @if (!board.tasks.length) {
+                <tr><td class="empty" colspan="5">No payroll tasks are waiting.</td></tr>
+              }
+              @for (task of board.tasks; track key(task)) {
+                <tr>
+                  <td>{{ task.title }}</td>
+                  <td>{{ task.employeeName || '—' }}</td>
+                  <td>
+                    @if (task.kind === 'salary-approval') {
+                      <span>{{ task.designation || 'No designation' }}</span>
+                      <span>Monthly gross {{ money(task.monthlyGross) }}</span>
+                      <span>Annual CTC {{ money(task.annualCtc) }}</span>
+                    } @else if (task.periodMonth) {
+                      <span>{{ periodLabel(task.periodMonth) }}</span>
+                      <span>{{ task.details }}</span>
+                    } @else {
+                      <span>{{ task.details }}</span>
+                    }
+                    <small class="status">{{ task.status }}</small>
+                  </td>
+                  <td>{{ task.submittedAt ? (task.submittedAt | date: 'dd-MMM-yyyy HH:mm') : '—' }}</td>
+                  <td class="actions">
+                    <button mat-icon-button type="button" matTooltip="View" (click)="openTask(task)"><mat-icon>visibility</mat-icon></button>
+                    @if (task.canDecide && task.kind === 'salary-approval') {
+                      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="reason">
+                        <input matInput placeholder="Reason" [value]="note(task)" (input)="setNote(task, $any($event.target).value)" />
+                      </mat-form-field>
+                      <button mat-icon-button type="button" matTooltip="Approve" [disabled]="busy()" (click)="decide(task, 'approve')"><mat-icon class="ok">check</mat-icon></button>
+                      <button mat-icon-button type="button" matTooltip="Reject" [disabled]="busy()" (click)="decide(task, 'reject')"><mat-icon class="no">close</mat-icon></button>
+                      <button mat-icon-button type="button" matTooltip="Return for correction" [disabled]="busy()" (click)="decide(task, 'return')"><mat-icon>undo</mat-icon></button>
+                    }
+                    @if (task.kind === 'payroll-processing' && task.canDecide) {
+                      <button mat-button type="button" (click)="openTask(task)">Process</button>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel" aria-label="Payroll modules">
+        <h2>Payroll Management – Modules &amp; Access</h2>
+        <div class="modules">
+          @for (module of modules; track module.route) {
+            <a class="module" [routerLink]="module.route">
+              <span class="bubble"><mat-icon>{{ module.icon }}</mat-icon></span>
+              <span>
+                <strong>{{ module.name }}</strong>
+                <small>{{ module.description }}</small>
+              </span>
+              <em>{{ board.accessLabel }}</em>
+            </a>
+          }
+        </div>
+      </section>
     </div>
+
+    <aside>
+      <section class="panel" aria-label="Payroll summary">
+        <h2>Payroll Summary <small>({{ periodLabel(board.period) }})</small></h2>
+        <dl>
+          <div><dt>Total Employees</dt><dd>{{ board.summary.employees }}</dd></div>
+          <div><dt>Included in gross</dt><dd>{{ board.summary.includedInGross }}</dd></div>
+          <div><dt>Total Gross Salary</dt><dd>{{ money(board.summary.monthlyGross) }}</dd></div>
+          <div><dt>Total Employee Deductions</dt><dd>{{ money(board.summary.employeeDeductions) }}</dd></div>
+          <div><dt>Employer Contributions</dt><dd>{{ money(board.summary.employerContributions) }}</dd></div>
+          <div><dt>Annual CTC</dt><dd>{{ money(board.summary.annualCtc) }}</dd></div>
+          <div class="net"><dt>Estimated Net Pay</dt><dd>{{ money(board.summary.estimatedNetPay) }}</dd></div>
+          <div><dt>Payroll Status</dt><dd>{{ board.summary.payrollStatus }}</dd></div>
+        </dl>
+        <p class="note">
+          @if (board.summary.figuresFrom === 'payroll-run') {
+            Gross, employee deductions and net pay are the saved payroll run. Annual CTC is the stored CTC on approved salary structures. Employer contributions are summed from those structures and are separate from net pay.
+          } @else {
+            This month has no payroll run. Gross, employee deductions, employer contributions and estimated net pay come from approved salary structures. Annual CTC is the stored CTC, separate from monthly gross. Net pay is gross minus employee deductions.
+          }
+        </p>
+      </section>
+
+      <section class="panel" aria-label="Quick actions">
+        <h2>Quick Actions</h2>
+        <nav>
+          <a routerLink="/hr/payroll/templates"><mat-icon>add</mat-icon>Create Salary Template</a>
+          <a routerLink="/hr/payroll/salary-structure"><mat-icon>person_add</mat-icon>Assign Salary Structure</a>
+          <a routerLink="/hr/payroll/salary-approvals"><mat-icon>check</mat-icon>Approve Salary Structure</a>
+          <a routerLink="/hr/payroll/processing"><mat-icon>play_arrow</mat-icon>Process Payroll</a>
+          <a routerLink="/hr/payroll/approvals"><mat-icon>verified</mat-icon>Approve Payroll</a>
+          <a routerLink="/hr/payroll/approvals"><mat-icon>account_balance</mat-icon>Record Bank Payment</a>
+        </nav>
+      </section>
+    </aside>
   </div>
-  <div class="table-scroll">
-    <table>
-      <thead>
-        <tr>
-          <th>When</th>
-          <th>Activity</th>
-          <th>Status</th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (row of activities; track row.text) {
-          <tr>
-            <td>{{ row.when }}</td>
-            <td>{{ row.text }}</td>
-            <td><trishul-status-badge [status]="row.status" [severities]="status" /></td>
-          </tr>
-        }
-      </tbody>
-    </table>
-  </div>
-</section>
+}

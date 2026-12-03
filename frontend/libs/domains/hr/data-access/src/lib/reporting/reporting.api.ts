@@ -45,6 +45,7 @@ export interface ReportingAssignmentWrite {
   reportingManagerId: number;
   effectiveFrom: string;
   remarks: string | null;
+  hrOverride?: boolean;
 }
 
 export interface ReportingAssignmentSaved {
@@ -53,6 +54,7 @@ export interface ReportingAssignmentSaved {
   managerId: number | null;
   effectiveFrom: string;
   remarks: string | null;
+  isHrOverride?: boolean;
 }
 
 export interface ReportingRemovalWrite {
@@ -70,6 +72,7 @@ export interface ReportingHistoryItem {
   effectiveFrom: string;
   effectiveTo: string | null;
   remarks: string | null;
+  isHrOverride?: boolean;
   changedBy: string | null;
   status: 'Active' | 'Closed';
   createdAt: string;
@@ -105,6 +108,31 @@ export class ReportingApi {
   /** Existing team record, including the current member list and row version. */
   team(teamId: number): Observable<ReportingTeamRecord> {
     return this.http.get<ReportingTeamRecord>(`${this.config.rootUrl}/core/teams/${teamId}`);
+  }
+
+  /** Adds one membership. Other teams this employee belongs to stay. */
+  addMember(teamId: number, employeeId: number): Observable<ReportingTeamRecord> {
+    return this.http.post<ReportingTeamRecord>(
+      `${this.config.rootUrl}/core/teams/${teamId}/members`,
+      { employeeId },
+      { context: withoutErrorToast() },
+    );
+  }
+
+  /** Ends the source membership and starts the destination one in one transaction. */
+  transferMember(sourceTeamId: number, employeeId: number, destinationTeamId: number): Observable<ReportingTeamRecord> {
+    return this.http.post<ReportingTeamRecord>(
+      `${this.config.rootUrl}/core/teams/${sourceTeamId}/members/${employeeId}/transfer`,
+      { destinationTeamId },
+      { context: withoutErrorToast() },
+    );
+  }
+
+  membershipHistory(employeeId: number): Observable<{ teamName: string; role: string; fromDate: string; toDate: string | null; status: 'Active' | 'Closed' }[]> {
+    return this.http.get<{ teamName: string; role: string; fromDate: string; toDate: string | null; status: 'Active' | 'Closed' }[]>(
+      `${this.config.rootUrl}/core/teams/memberships`,
+      { params: { employeeId: String(employeeId) }, context: withoutErrorToast() },
+    );
   }
 
   /** Replaces the team's member list. The lead is not a member. */

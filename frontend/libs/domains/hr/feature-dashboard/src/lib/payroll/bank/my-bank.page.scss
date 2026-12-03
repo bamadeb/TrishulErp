@@ -1,0 +1,44 @@
+:host { display: block; }
+.progress { min-height: 4px; margin-bottom: 0.75rem; }
+.hint, .error, .remarks { margin: 0.75rem 0; }
+.error { color: #b91c1c; }
+.remarks { padding: 0.6rem 0.8rem; border-radius: 0.5rem; background: #fff7ed; color: #9a3412; }
+.sheet { background: #fff; border: 1px solid #e6ebf2; border-radius: 0.9rem; padding: 1rem 1.1rem 1.2rem; }
+.person { display: flex; align-items: center; gap: 0.8rem; margin-bottom: 1rem; }
+.person .avatar { display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border-radius: 999px; background: #e8eef8; color: #2458c5; }
+.person div { display: flex; flex-direction: column; flex: 1; }
+.person span { color: #64748b; font-size: 0.82rem; }
+.status { border-radius: 999px; padding: 0.25rem 0.7rem; font-size: 0.78rem; font-weight: 700; background: #f1f5f9; }
+.status[data-tone='ok'] { background: #dcfce7; color: #166534; }
+.status[data-tone='bad'] { background: #fee2e2; color: #b91c1c; }
+.status[data-tone='info'] { background: #dbeafe; color: #1d4ed8; }
+.status[data-tone='warn'] { background: #ffedd5; color: #c2410c; }
+h2 { margin: 0 0 0.7rem; font-size: 1rem; }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
+label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.8rem; font-weight: 600; color: #334155; }
+input, select { height: 2.4rem; border: 1px solid #d5deea; border-radius: 0.55rem; padding: 0 0.7rem; font: inherit; }
+.secret { display: flex; align-items: center; }
+.secret input { flex: 1; }
+.secret button[mat-icon-button] {
+  width: 2rem;
+  height: 2rem;
+  margin-left: -2.1rem;
+  color: #64748b;
+}
+.secret button[mat-icon-button] .mat-icon,
+.drop .mat-icon {
+  width: 18px;
+  height: 18px;
+  font-size: 18px;
+}
+.upload { margin-top: 1rem; }
+.drop { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.4rem; padding: 0.8rem; border: 1px dashed #93c5fd; border-radius: 0.7rem; color: #2563eb; cursor: pointer; }
+.drop input { display: none; }
+.confirm { flex-direction: row; align-items: flex-start; margin: 1rem 0; font-weight: 500; }
+.confirm input { width: auto; height: auto; margin-top: 0.15rem; }
+footer { display: flex; justify-content: flex-end; gap: 0.6rem; }
+footer button { height: 2.4rem; padding: 0 1rem; border-radius: 0.6rem; font-weight: 700; }
+.draft { border: 1px solid #cbd5e1; background: #fff; }
+.submit { border: 0; background: #2563eb; color: #fff; }
+button:disabled { opacity: 0.55; }
+@media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }

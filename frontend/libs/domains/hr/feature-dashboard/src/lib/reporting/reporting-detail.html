@@ -87,6 +87,7 @@
               <small>From {{ day(row.effectiveFrom) }} · To {{ day(row.effectiveTo) }}</small>
               <small>Changed by {{ row.changedBy || '—' }} · {{ day(row.createdAt) }}</small>
               <small>{{ row.remarks || 'No reason recorded' }}</small>
+              @if (row.isHrOverride) { <small>HR override</small> }
               <em [class.later]="scheduled(row)" [class.off]="row.status !== 'Active' && !scheduled(row)">{{ scheduled(row) ? 'Scheduled' : row.status }}</em>
             </li>
           }

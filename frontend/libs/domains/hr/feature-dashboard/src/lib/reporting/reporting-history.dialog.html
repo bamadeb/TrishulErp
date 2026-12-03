@@ -14,6 +14,7 @@
           <strong>{{ day(row.effectiveFrom) }}</strong>
           <span>{{ row.previousManagerName || 'Not assigned' }} → {{ row.managerName }}</span>
           @if (row.remarks) { <small>{{ row.remarks }}</small> }
+          @if (row.isHrOverride) { <small>HR override</small> }
         </li>
       }
     </ul>

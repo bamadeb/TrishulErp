@@ -9,6 +9,7 @@ import { MatPaginator, PageEvent } from '@angular/material/paginator';
 import { MatProgressBar } from '@angular/material/progress-bar';
 import { MatOption, MatSelect } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { MatTooltip } from '@angular/material/tooltip';
 import { Subject, debounceTime, distinctUntilChanged } from 'rxjs';
 import { HasPermission } from '@trishul/core-auth';
 import {
@@ -45,6 +46,7 @@ const EMPTY: SalaryTemplateSummary = {
     MatPrefix,
     MatProgressBar,
     MatSelect,
+    MatTooltip,
     PageHeader,
     StatusBadge,
   ],
@@ -63,6 +65,7 @@ export class SalaryTemplatesPage {
   protected readonly categories = ['Permanent', 'Contract', 'Trainee', 'Consultant'];
   protected readonly grades = ['E1', 'E2', 'E3', 'E4', 'E5', 'G1', 'G2', 'G3', 'G4', 'G5', 'G6'];
   protected readonly statusTones = { Active: 'success', Inactive: 'neutral' } as const;
+  protected readonly approvalTones = { Approved: 'success', 'Pending HR approval': 'warn' } as const;
   protected readonly summary = signal<SalaryTemplateSummary>(EMPTY);
   protected readonly rows = signal<SalaryTemplateListItem[]>([]);
   protected readonly total = signal(0);

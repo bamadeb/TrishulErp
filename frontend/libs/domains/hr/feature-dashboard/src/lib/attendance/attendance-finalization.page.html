@@ -33,6 +33,36 @@
     />
     <mat-datepicker #picker startView="year" (monthSelected)="onMonthPicked($event, picker)" />
   </div>
+  @if (canLockAttendance) {
+    @if (isFinalized()) {
+      <div class="locked-flag" role="status">
+        <mat-icon>lock</mat-icon>
+        <span>
+          <strong>Finalized &amp; Locked</strong>
+          <small>
+            {{ summary()?.finalizedAt | date: 'dd MMM yyyy, h:mm a' }}
+            @if (summary()?.finalizedByName) { · {{ summary()?.finalizedByName }} }
+          </small>
+        </span>
+      </div>
+      <button mat-stroked-button type="button" (click)="unlockAttendance()" [disabled]="locking()">
+        Unlock with reason
+      </button>
+    } @else {
+      <button
+        mat-flat-button
+        color="primary"
+        type="button"
+        class="header-lock"
+        (click)="finalizeAttendance()"
+        [disabled]="locking() || !canFinalize()"
+        [attr.title]="blockingReasons().join(' ')"
+      >
+        <mat-icon>lock</mat-icon>
+        Finalize &amp; Lock Attendance
+      </button>
+    }
+  }
 </trishul-page-header>
 
 @if (error()) {

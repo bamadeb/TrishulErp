@@ -832,6 +832,11 @@ export const navItems: NavItem[] = [
             route: '/hr/payroll/templates',
           },
           {
+            label: 'Salary Structure Approvals',
+            icon: 'rule',
+            route: '/hr/payroll/salary-approvals',
+          },
+          {
             label: 'Payroll Processing',
             icon: 'play_circle',
             route: '/hr/payroll/processing',
@@ -840,6 +845,11 @@ export const navItems: NavItem[] = [
             label: 'Payroll Approvals',
             icon: 'fact_check',
             route: '/hr/payroll/approvals',
+          },
+          {
+            label: 'Employee Bank Details',
+            icon: 'account_balance',
+            route: '/hr/payroll/bank-details',
           },
           {
             label: 'Payslips',
@@ -852,7 +862,7 @@ export const navItems: NavItem[] = [
             route: '/hr/payroll/claims',
           },
           {
-            label: 'Service Engineer TA/DA Management',
+            label: 'TA/DA Management',
             icon: 'two_wheeler',
             route: '/hr/payroll/tada',
           },
@@ -920,6 +930,29 @@ export const navItems: NavItem[] = [
           'hr.attendance.mark',
           'hr.attendance.view.team',
           EMPLOYEE_MANAGE_PERMISSION,
+        ],
+      },
+      {
+        label: 'My Profile',
+        icon: 'badge',
+        permissions: [
+          ...EMPLOYEE_VIEW_PERMISSIONS,
+          'hr.attendance.mark',
+          'hr.attendance.view.team',
+          ...LEAVE_VIEW_PERMISSIONS,
+        ],
+        children: [
+          {
+            label: 'Bank Details',
+            icon: 'account_balance',
+            route: '/hr/me/bank',
+            permissions: [
+              ...EMPLOYEE_VIEW_PERMISSIONS,
+              'hr.attendance.mark',
+              'hr.attendance.view.team',
+              ...LEAVE_VIEW_PERMISSIONS,
+            ],
+          },
         ],
       },
       {

@@ -4,11 +4,14 @@ import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { AuthStore } from '@trishul/core-auth';
 import { ReportingApi, ReportingPerson, ReportingTeam } from '@trishul/hr-data-access';
 import { confirmAction } from '@trishul/shared-ui';
 import { EMPTY, Observable, catchError, concatMap, from, last } from 'rxjs';
+import { MembershipHistoryDialog } from './reporting-membership-history.dialog';
 import { ReportingDemoStore, reportsThrough } from './reporting.store';
+import { ReportingTeamActionDialog, TeamActionResult, TeamChoice } from './reporting-team-action.dialog';
 
 export type ReportingDrawerMode = 'tree' | 'mapping' | 'team';
 
@@ -25,6 +28,7 @@ export class ReportingDrawer {
   private readonly api = inject(ReportingApi);
   private readonly auth = inject(AuthStore);
   private readonly dialog = inject(MatDialog);
+  private readonly snackBar = inject(MatSnackBar);
   private seenPerson = -1;
   private seenTeam = -1;
 
@@ -43,7 +47,6 @@ export class ReportingDrawer {
   protected readonly effective = signal(today());
   protected readonly remarks = signal('');
   protected readonly hierarchyView = signal<'chart' | 'list'>('chart');
-  protected readonly assignOpen = signal(false);
   protected readonly addTeamId = signal<number | null>(null);
   protected readonly removedTeamIds = signal<number[]>([]);
   protected readonly rowVersion = signal('');
@@ -66,7 +69,11 @@ export class ReportingDrawer {
     return 'Employee Mapping';
   });
 
-  protected readonly saveLabel = computed(() => (this.mode() === 'mapping' ? 'Save Mapping' : this.mode() === 'team' ? 'Save Team' : 'Save'));
+  protected readonly approveOverride = signal(false);
+  protected readonly saveLabel = computed(() => {
+    if (this.approveOverride()) return 'Confirm HR override';
+    return this.mode() === 'mapping' ? 'Save Mapping' : this.mode() === 'team' ? 'Save Team' : 'Save';
+  });
 
   protected readonly seats = computed(() => {
     const id = this.personId();
@@ -75,8 +82,6 @@ export class ReportingDrawer {
       (team) => team.status === 'Active' && (team.teamLeadEmployeeId === id || team.memberIds.includes(id)) && !this.removedTeamIds().includes(team.id),
     );
   });
-
-  protected readonly pendingTeam = computed(() => this.store.teams().find((team) => team.id === this.addTeamId()) ?? null);
 
   protected readonly reports = computed(() => {
     const id = this.personId();
@@ -222,6 +227,7 @@ export class ReportingDrawer {
   }
 
   protected pickManager(id: number): void {
+    this.approveOverride.set(false);
     this.managerId.set(id);
     const person = this.personById(id);
     this.managerQuery.set(person ? `${this.shown(person.name)} · ${person.code}` : '');
@@ -249,33 +255,132 @@ export class ReportingDrawer {
     }
   }
 
-  protected stageTeam(): void {
-    const teamId = this.addTeamId();
-    const person = this.person();
-    const team = this.pendingTeam();
-    if (!person || !team) return;
-    if (team.teamLeadEmployeeId === person.id) {
-      this.addTeamId.set(null);
-      this.error.set('This employee already leads that team.');
-      return;
-    }
-    const sameType = this.seats().some((seat) => seat.teamType === team.teamType);
-    if (sameType) {
-      this.addTeamId.set(null);
-      this.error.set('Remove the current team of this type before assigning another.');
-      return;
-    }
-    this.error.set('');
+  protected teamRole(team: ReportingTeam): string {
+    return team.teamLeadEmployeeId === this.personId() ? 'Team Lead' : 'Member';
   }
 
-  protected dropTeam(teamId: number): void {
-    const team = this.store.teams().find((row) => row.id === teamId);
-    if (team?.teamLeadEmployeeId === this.personId()) {
-      this.error.set('Change the team lead from the Teams drawer.');
+  protected addToAnotherTeam(): void {
+    const person = this.person();
+    if (!person || !this.canManageTeam()) return;
+    const destinations = this.joinableTeams(person);
+    if (!destinations.length) {
+      this.error.set(`${this.shown(person.name)} is already on every active team.`);
       return;
     }
-    this.removedTeamIds.update((ids) => [...ids, teamId]);
-    if (this.addTeamId() === teamId) this.addTeamId.set(null);
+    this.openTeamAction(person, 'add', [], destinations, null);
+  }
+
+  protected moveToAnotherTeam(team: ReportingTeam): void {
+    const person = this.person();
+    if (!person || !this.canManageTeam()) return;
+    if (!team.memberIds.includes(person.id)) {
+      this.error.set('Change the team lead before moving them.');
+      return;
+    }
+    const destinations = this.store.teams()
+      .filter((row) => row.status === 'Active' && row.teamLeadEmployeeId !== person.id)
+      .map((row) => ({ id: row.id, name: row.name }));
+    this.openTeamAction(person, 'move', [{ id: team.id, name: team.name }], destinations, team.id);
+  }
+
+  protected removeFromTeam(team: ReportingTeam): void {
+    const person = this.person();
+    if (!person || !this.canManageTeam()) return;
+    if (!team.memberIds.includes(person.id)) {
+      this.error.set('Change the team lead before removing them.');
+      return;
+    }
+    this.dialog
+      .open(ReportingTeamActionDialog, {
+        width: '32rem',
+        data: {
+          mode: 'remove',
+          employeeName: this.shown(person.name),
+          sourceTeams: [{ id: team.id, name: team.name }],
+          destinationTeams: [],
+          sourceTeamId: team.id,
+        },
+      })
+      .afterClosed()
+      .subscribe((result: TeamActionResult | null) => {
+        if (!result?.sourceTeamId) return;
+        this.endMembership(person, result.sourceTeamId, team.name);
+      });
+  }
+
+  protected showMembershipHistory(): void {
+    const person = this.person();
+    if (!person) return;
+    this.dialog.open(MembershipHistoryDialog, {
+      data: { employeeId: person.id, name: this.shown(person.name) },
+      width: '36rem',
+    });
+  }
+
+  protected otherTeams(personId: number): string {
+    const names = this.store.teams()
+      .filter((team) => team.status === 'Active' && (team.teamLeadEmployeeId === personId || team.memberIds.includes(personId)))
+      .map((team) => team.name);
+    return names.length ? `Already assigned to: ${names.join(', ')}` : '';
+  }
+
+  private openTeamAction(
+    person: ReportingPerson,
+    mode: 'add' | 'move',
+    sourceTeams: TeamChoice[],
+    destinationTeams: TeamChoice[],
+    sourceTeamId: number | null,
+  ): void {
+    this.dialog
+      .open(ReportingTeamActionDialog, {
+        width: '32rem',
+        data: { mode, employeeName: this.shown(person.name), sourceTeams, destinationTeams, sourceTeamId },
+      })
+      .afterClosed()
+      .subscribe((result: TeamActionResult | null) => {
+        if (!result) return;
+        const request = mode === 'add' || result.sourceTeamId == null
+          ? this.api.addMember(result.destinationTeamId, person.id)
+          : this.api.transferMember(result.sourceTeamId, person.id, result.destinationTeamId);
+        request.subscribe({
+          next: () => {
+            const destination = destinationTeams.find((team) => team.id === result.destinationTeamId)?.name ?? 'the selected team';
+            const source = sourceTeams.find((team) => team.id === result.sourceTeamId)?.name;
+            const message = mode === 'move' && source
+              ? `${this.shown(person.name)} was moved from ${source} to ${destination}. Reporting manager was not changed.`
+              : `${this.shown(person.name)} was added to ${destination}. Other team memberships and the reporting manager were not changed.`;
+            this.afterTeamChange(message);
+          },
+          error: (error: HttpErrorResponse) => this.error.set(problem(error)),
+        });
+      });
+  }
+
+  private endMembership(person: ReportingPerson, teamId: number, teamName: string): void {
+    this.api.team(teamId).subscribe({
+      next: (record) => {
+        const members = record.members.map((row) => row.employeeId).filter((id) => id !== person.id && id !== record.teamLeadEmployeeId);
+        this.api.setTeamMembers(teamId, record.rowVersion, members).subscribe({
+          next: () => this.afterTeamChange(`${this.shown(person.name)} was removed from ${teamName}. Other memberships and the reporting manager were not changed.`),
+          error: (error: HttpErrorResponse) => this.error.set(problem(error)),
+        });
+      },
+      error: (error: HttpErrorResponse) => this.error.set(problem(error)),
+    });
+  }
+
+  private afterTeamChange(message: string): void {
+    this.error.set('');
+    this.addTeamId.set(null);
+    this.removedTeamIds.set([]);
+    this.store.reload(this.api);
+    this.snackBar.open(message, 'Close', { duration: 2500 });
+  }
+
+  private joinableTeams(person: ReportingPerson): TeamChoice[] {
+    return this.store.teams()
+      .filter((team) => team.status === 'Active' && team.teamLeadEmployeeId !== person.id && !team.memberIds.includes(person.id))
+      .map((team) => ({ id: team.id, name: team.name }));
   }
 
   protected addMember(id: number): void {
@@ -321,6 +426,7 @@ export class ReportingDrawer {
           reportingManagerId: managerId,
           effectiveFrom: this.effective(),
           remarks: this.remarks().trim(),
+          hrOverride: this.approveOverride(),
         }),
       );
     }
@@ -373,7 +479,12 @@ export class ReportingDrawer {
         last(),
         catchError((error: HttpErrorResponse) => {
           this.saving.set(false);
-          this.error.set(problem(error));
+          if (wantsOverride(error)) {
+            this.approveOverride.set(true);
+            this.error.set('This manager is junior in the hierarchy. Save again to approve the HR override.');
+          } else {
+            this.error.set(problem(error));
+          }
           return EMPTY;
         }),
       )
@@ -449,6 +560,11 @@ function today(): string {
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
   return `${date.getFullYear()}-${month}-${day}`;
+}
+
+function wantsOverride(error: HttpErrorResponse): boolean {
+  const body = (error.error ?? {}) as { errors?: Record<string, string[]> };
+  return (body.errors?.['hrOverride']?.length ?? 0) > 0;
 }
 
 function problem(error: HttpErrorResponse): string {

@@ -1,18 +1,38 @@
 """Salary component routes, shown in Swagger under the payroll tag."""
 
+from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path, Query, Response
+from fastapi import APIRouter, Depends, File, Header, Path, Query, Response, UploadFile
 
-from trishul_api.auth import CurrentUserDep, DbSession, require_permission
+from trishul_api.auth import SIGNED_IN_USERS, CurrentUserDep, DbSession, require_permission
 from trishul_api.common.concurrency import if_match_row_version
 from trishul_api.common.errors import CONCURRENCY_RESPONSES, NOT_FOUND_RESPONSE
 from trishul_api.common.schemas import Page
+from trishul_api.modules.hr.payroll.bank_schemas import (
+    BankDecisionWrite,
+    BankDetailsWrite,
+    BankListItem,
+    BankListQuery,
+    BankMine,
+    BankReminderResult,
+    BankReview,
+    BankSummary,
+)
+from trishul_api.modules.hr.payroll.bank_service import BankDetailsService
+from trishul_api.modules.hr.payroll.dashboard_schemas import PayrollDashboard
+from trishul_api.modules.hr.payroll.dashboard_service import PayrollDashboardService
 from trishul_api.modules.hr.payroll.run_schemas import (
+    PayrollApprovalDecision,
+    PayrollApprovalDecisionIn,
+    PayrollApprovalDetail,
+    PayrollApprovalPage,
+    PayrollApprovalQuery,
     PayrollEmployeeDetail,
     PayrollPreview,
     PayrollRunItem,
     PayrollRunRequest,
+    PayrollValidation,
 )
 from trishul_api.modules.hr.payroll.run_service import PayrollRunService
 from trishul_api.modules.hr.payroll.schemas import (
@@ -41,6 +61,7 @@ from trishul_api.modules.hr.payroll.structure_schemas import (
     SalaryStructureQuery,
     SalaryStructureSummary,
     SalaryStructureWrite,
+    SalaryWorkflowWrite,
 )
 from trishul_api.modules.hr.payroll.structure_service import SalaryStructureService
 from trishul_api.modules.hr.payroll.template_schemas import (
@@ -162,8 +183,8 @@ def list_salary_structures(query: StructureQuery, structures: Structures) -> Pag
     dependencies=[CAN_VIEW],
     responses=NOT_FOUND_RESPONSE,
 )
-def get_salary_structure(employee_id: EmployeeId, structures: Structures) -> SalaryStructureDetail:
-    return structures.get_structure(employee_id)
+def get_salary_structure(employee_id: EmployeeId, actor: CurrentUserDep, structures: Structures) -> SalaryStructureDetail:
+    return structures.get_structure(actor, employee_id)
 
 
 @router.post(
@@ -199,6 +220,22 @@ def update_salary_structure(
     row_version: Match,
 ) -> SalaryStructureDetail:
     return structures.save_structure(actor, employee_id, row_version, data)
+
+
+@router.post(
+    "/salary-structures/{employeeId}/workflow",
+    summary="Submit, approve, reject or return an employee salary",
+    dependencies=[CAN_MANAGE],
+    responses={**NOT_FOUND_RESPONSE, **CONCURRENCY_RESPONSES},
+)
+def decide_salary_structure(
+    employee_id: EmployeeId,
+    data: SalaryWorkflowWrite,
+    actor: CurrentUserDep,
+    structures: Structures,
+    row_version: Match,
+) -> SalaryStructureDetail:
+    return structures.decide(actor, employee_id, row_version, data)
 
 
 def get_salary_template_service(db: DbSession) -> SalaryTemplateService:
@@ -334,6 +371,62 @@ def process_payroll_run(data: PayrollRunRequest, actor: CurrentUserDep, runs: Ru
     return runs.process(actor, data)
 
 
+@router.get("/payroll-runs/validation", summary="Pre-processing checks for a payroll month", dependencies=[CAN_VIEW])
+def payroll_validation(month: Annotated[date, Query()], runs: Runs) -> PayrollValidation:
+    return runs.validate(month)
+
+
+@router.post("/payroll-runs/validation", summary="Revalidate a payroll month", dependencies=[CAN_MANAGE])
+def recheck_payroll_validation(data: PayrollRunRequest, actor: CurrentUserDep, runs: Runs) -> PayrollValidation:
+    return runs.revalidate(actor, data.month)
+
+
+@router.post(
+    "/payroll-runs/validation/proceed",
+    summary="Open payroll calculation without creating a run",
+    dependencies=[CAN_MANAGE],
+)
+def open_payroll_calculation(data: PayrollRunRequest, actor: CurrentUserDep, runs: Runs) -> PayrollValidation:
+    return runs.open_calculation(actor, data.month)
+
+
+@router.get("/payroll-runs/approval", summary="Paged payroll approval for one month", dependencies=[CAN_VIEW])
+def payroll_approval(
+    month: Annotated[date, Query()],
+    query: Annotated[PayrollApprovalQuery, Query()],
+    runs: Runs,
+) -> PayrollApprovalPage:
+    return runs.approval_page(month, query)
+
+
+@router.post(
+    "/payroll-runs/approval/decide",
+    summary="Approve, hold, release, return or reject payslips in a processed run",
+    dependencies=[CAN_MANAGE],
+)
+def decide_payroll_approval(
+    month: Annotated[date, Query()],
+    body: PayrollApprovalDecisionIn,
+    actor: CurrentUserDep,
+    runs: Runs,
+) -> PayrollApprovalDecision:
+    return runs.decide_approval(actor, month, body)
+
+
+@router.get(
+    "/payroll-runs/approval/{employeeId}",
+    summary="One employee payroll approval detail",
+    dependencies=[CAN_VIEW],
+)
+def payroll_approval_detail(
+    employee_id: Annotated[int, Path(alias="employeeId", gt=0)],
+    month: Annotated[date, Query()],
+    query: Annotated[PayrollApprovalQuery, Query()],
+    runs: Runs,
+) -> PayrollApprovalDetail:
+    return runs.approval_detail(month, employee_id, query)
+
+
 RunId = Annotated[int, Path(alias="runId", gt=0)]
 
 
@@ -365,3 +458,102 @@ def preview_payroll_run(run_id: RunId, runs: Runs) -> PayrollPreview:
 )
 def recalculate_payroll_run(run_id: RunId, actor: CurrentUserDep, runs: Runs) -> PayrollRunItem:
     return runs.recalculate(actor, run_id)
+
+
+def get_payroll_dashboard_service(db: DbSession) -> PayrollDashboardService:
+    return PayrollDashboardService(db)
+
+
+Dashboard = Annotated[PayrollDashboardService, Depends(get_payroll_dashboard_service)]
+
+
+@router.get("/payroll-dashboard", summary="Payroll dashboard for the current month", dependencies=[CAN_VIEW])
+def payroll_dashboard(actor: CurrentUserDep, dashboard: Dashboard) -> PayrollDashboard:
+    return dashboard.dashboard(actor)
+
+
+def get_bank_service(db: DbSession) -> BankDetailsService:
+    return BankDetailsService(db)
+
+
+Banks = Annotated[BankDetailsService, Depends(get_bank_service)]
+BankQuery = Annotated[BankListQuery, Query()]
+_SIGNED = {"openapi_extra": SIGNED_IN_USERS}
+
+
+@router.get("/bank-details/me", summary="The signed-in employee's bank details", **_SIGNED)
+def my_bank_details(actor: CurrentUserDep, banks: Banks) -> BankMine:
+    return banks.mine(actor)
+
+
+def optional_row_version(if_match: Annotated[str | None, Header()] = None) -> bytes | None:
+    if not if_match:
+        return None
+    return if_match_row_version(if_match)
+
+
+@router.put("/bank-details/me", summary="Save the signed-in employee's bank details as a draft", **_SIGNED)
+def save_my_bank_details(
+    data: BankDetailsWrite,
+    actor: CurrentUserDep,
+    banks: Banks,
+    row_version: Annotated[bytes | None, Depends(optional_row_version)],
+) -> BankMine:
+    return banks.save(actor, data, row_version, False)
+
+
+@router.post("/bank-details/me/submit", summary="Submit the signed-in employee's bank details", **_SIGNED)
+def submit_my_bank_details(data: BankDetailsWrite, actor: CurrentUserDep, banks: Banks, row_version: Match) -> BankMine:
+    return banks.save(actor, data, row_version, True)
+
+
+@router.post("/bank-details/me/proof", summary="Upload a cancelled cheque or bank proof", **_SIGNED)
+async def upload_my_bank_proof(
+    actor: CurrentUserDep, banks: Banks, file: Annotated[UploadFile, File()]
+) -> BankMine:
+    raw = await file.read(storage_limit())
+    return banks.upload_proof(actor, file.filename or "", raw)
+
+
+def storage_limit() -> int:
+    from trishul_api.modules.core.documents.storage import MAX_BYTES
+
+    return MAX_BYTES + 1
+
+
+@router.get("/bank-details/summary", summary="Bank-detail workflow counts", dependencies=[CAN_VIEW])
+def bank_details_summary(banks: Banks) -> BankSummary:
+    return banks.summary()
+
+
+@router.get("/bank-details", summary="Employee bank details for HR review", dependencies=[CAN_VIEW])
+def list_bank_details(query: BankQuery, banks: Banks) -> Page[BankListItem]:
+    return banks.list_details(query)
+
+
+@router.post("/bank-details/initiate", summary="Ask employees who have not started to submit bank details", dependencies=[CAN_MANAGE])
+def initiate_bank_details(actor: CurrentUserDep, banks: Banks) -> BankSummary:
+    return banks.initiate(actor)
+
+
+@router.post("/bank-details/remind", summary="Queue a reminder for employees who still need to submit", dependencies=[CAN_MANAGE])
+def remind_bank_details(actor: CurrentUserDep, banks: Banks) -> BankReminderResult:
+    return banks.remind(actor)
+
+
+@router.get("/bank-details/{employeeId}", summary="Review one employee's bank details", dependencies=[CAN_VIEW])
+def review_bank_details(employee_id: EmployeeId, actor: CurrentUserDep, banks: Banks) -> BankReview:
+    return banks.review(employee_id, actor)
+
+
+@router.post("/bank-details/{employeeId}/decide", summary="Approve, reject or return bank details", dependencies=[CAN_MANAGE])
+def decide_bank_details(
+    employee_id: EmployeeId, data: BankDecisionWrite, actor: CurrentUserDep, banks: Banks
+) -> BankReview:
+    return banks.decide(employee_id, actor, data)
+
+
+@router.get("/bank-details/{employeeId}/proof", summary="Download the cancelled cheque or bank proof", **_SIGNED)
+def bank_proof(employee_id: EmployeeId, actor: CurrentUserDep, banks: Banks) -> Response:
+    file_name, content_type, raw = banks.proof(employee_id, actor)
+    return Response(content=raw, media_type=content_type, headers={"Content-Disposition": f'inline; filename="{file_name}"'})

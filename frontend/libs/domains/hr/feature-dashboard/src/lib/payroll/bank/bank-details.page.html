@@ -1,0 +1,93 @@
+<trishul-page-header title="Employee Bank Details" subtitle="Collect, review and verify employee bank account details for payroll processing." />
+
+<section class="cards">
+  <button type="button" [class.on]="status() === ''" (click)="filterStatus('')"><span>Employees</span><strong>{{ summary().employees }}</strong></button>
+  <button type="button" [class.on]="status() === 'Pending Initiation'" (click)="filterStatus('Pending Initiation')"><span>Pending Initiation</span><strong>{{ summary().pendingInitiation }}</strong></button>
+  <button type="button" [class.on]="status() === 'Pending Employee Action'" (click)="filterStatus('Pending Employee Action')"><span>Pending Employee Action</span><strong>{{ summary().pendingEmployeeAction }}</strong></button>
+  <button type="button" [class.on]="status() === 'To Be Reviewed'" (click)="filterStatus('To Be Reviewed')"><span>To Be Reviewed</span><strong>{{ summary().toBeReviewed }}</strong></button>
+  <button type="button" [class.on]="status() === 'Approved'" (click)="filterStatus('Approved')"><span>Approved</span><strong>{{ summary().approved }}</strong></button>
+  <button type="button" [class.on]="status() === 'Rejected'" (click)="filterStatus('Rejected')"><span>Rejected</span><strong>{{ summary().rejected }}</strong></button>
+</section>
+
+<div class="toolbar">
+  <input type="search" placeholder="Search by employee name or ID" [value]="search()" (input)="search.set($any($event.target).value)" />
+  <select [value]="department()" (change)="department.set($any($event.target).value)">
+    <option value="">All Departments</option>
+    @for (name of departments(); track name) {
+      <option [value]="name">{{ name }}</option>
+    }
+  </select>
+  <button type="button" *trishulHasPermission="manage" [disabled]="saving()" (click)="remind()">Send Reminder</button>
+  <button type="button" class="primary" *trishulHasPermission="manage" [disabled]="saving()" (click)="initiate()">Initiate Data Drive</button>
+</div>
+
+@if (error()) { <p class="error">{{ error() }}</p> }
+
+<div class="layout">
+  <section class="table-card">
+    <div class="progress">
+      @if (loading() || saving()) {
+        <mat-progress-bar mode="indeterminate" />
+      }
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Emp ID</th><th>Employee Name</th><th>Department</th><th>Bank Name</th><th>Account Number</th><th>IFSC Code</th><th>Submitted On</th><th>Status</th><th></th>
+        </tr>
+      </thead>
+      <tbody>
+        @if (!loading() && visible().length === 0) {
+          <tr><td colspan="9">No employees match these filters.</td></tr>
+        }
+        @for (row of visible(); track row.employeeId) {
+          <tr>
+            <td>{{ row.employeeCode }}</td>
+            <td>{{ row.fullName }}</td>
+            <td>{{ row.department || '—' }}</td>
+            <td>{{ row.bankName || '—' }}</td>
+            <td>{{ row.accountNumberMasked || '—' }}</td>
+            <td>{{ row.ifsc || '—' }}</td>
+            <td>{{ row.submittedAt ? (row.submittedAt | date: 'dd-MMM-yyyy') : '—' }}</td>
+            <td><span class="status" [attr.data-tone]="tone(row.status)">{{ row.status }}</span></td>
+            <td><button mat-icon-button type="button" aria-label="Review bank details" (click)="open(row)"><mat-icon>visibility</mat-icon></button></td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </section>
+
+  @if (review(); as current) {
+    <aside>
+      <header>
+        <h2>Review Bank Details</h2>
+        <button mat-icon-button type="button" (click)="close()" aria-label="Close review"><mat-icon>close</mat-icon></button>
+      </header>
+      <p><strong>{{ current.fullName }}</strong><span>{{ current.employeeCode }} · {{ current.designation || '—' }}</span></p>
+      <dl>
+        <div><dt>Account Holder Name</dt><dd>{{ current.accountHolderName || '—' }}</dd></div>
+        <div><dt>Bank Name</dt><dd>{{ current.bankName || '—' }}</dd></div>
+        <div><dt>Bank Branch</dt><dd>{{ current.bankBranch || '—' }}</dd></div>
+        <div><dt>Account Number</dt><dd>{{ current.accountNumberMasked || '—' }}</dd></div>
+        <div><dt>IFSC Code</dt><dd>{{ current.ifsc || '—' }}</dd></div>
+        <div><dt>Account Type</dt><dd>{{ current.accountType || '—' }}</dd></div>
+      </dl>
+      @if (proofUrl()) {
+        <a [href]="proofUrl()" target="_blank" rel="noopener">{{ current.proofFileName || 'View bank proof' }}</a>
+      } @else {
+        <p class="muted">{{ current.proofFileName || 'No bank proof uploaded.' }}</p>
+      }
+      <label>Remarks
+        <textarea maxlength="500" rows="3" placeholder="Enter remarks..." [value]="remarks()" (input)="remarks.set($any($event.target).value)"></textarea>
+        <span>{{ remarks().length }} / 500</span>
+      </label>
+      @if (current.canDecide) {
+        <footer *trishulHasPermission="manage">
+          <button type="button" class="return" [disabled]="saving()" (click)="decide('return')">Return for Correction</button>
+          <button type="button" class="reject" [disabled]="saving()" (click)="decide('reject')">Reject</button>
+          <button type="button" class="approve" [disabled]="saving()" (click)="decide('approve')">Approve</button>
+        </footer>
+      }
+    </aside>
+  }
+</div>

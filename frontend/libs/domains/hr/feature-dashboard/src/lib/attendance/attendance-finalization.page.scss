@@ -841,7 +841,12 @@ tbody tr:hover {
   background: #fff !important;
 }
 
-.finalize[disabled] {
+.header-lock {
+  height: 40px;
+}
+
+.finalize[disabled],
+.header-lock[disabled] {
   background: #e2e8f0 !important;
   color: #64748b !important;
 }
