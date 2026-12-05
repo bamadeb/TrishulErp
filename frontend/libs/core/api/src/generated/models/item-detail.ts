@@ -25,6 +25,12 @@ export interface ItemDetail {
   lastPurchaseCost: (string | null);
   leadTimeDays: (number | null);
   longDescription: (string | null);
+
+  /**
+   * The machine model this item is the machine of (pre-sales stock and price).
+   */
+  machineModelId: (number | null);
+  machineModelName: (string | null);
   mrp: (string | null);
   oemPartNumber: (string | null);
   principalCode: (string | null);

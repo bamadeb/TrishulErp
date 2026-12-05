@@ -12,7 +12,7 @@ import { HolidaySummary } from '../../models/holiday-summary';
 export interface HolidaySummary$Params {
   financialYear?: (number | null);
   calendarYear?: (number | null);
-  holidayCategory?: ('National' | 'Regional' | 'Optional' | null);
+  holidayCategory?: ('National' | 'Festival' | 'Regional' | 'Optional' | null);
   stateId?: (number | null);
   locationId?: (number | null);
   search?: (string | null);

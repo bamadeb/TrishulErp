@@ -16,7 +16,9 @@ import { Router, RouterLink } from '@angular/router';
 import {
   ApiClient,
   OrderDetail,
+  QuotationAcceptance,
   QuotationDetail,
+  QuotationSend,
   acceptQuotation,
   approveQuotation,
   convertQuotation,
@@ -24,6 +26,7 @@ import {
   rejectQuotation,
   reviseQuotation,
   sendBackQuotation,
+  sendQuotation,
   submitQuotation,
 } from '@trishul/core-api';
 import { AuthStore } from '@trishul/core-auth';
@@ -37,13 +40,30 @@ import { PageHeader, StatusBadge, confirmAction } from '@trishul/shared-ui';
 import { EMPTY, Observable, catchError, filter, switchMap } from 'rxjs';
 import { QUOTATION_STATE, rupees } from './sales.shared';
 
-type NoteAction = 'sendBack' | 'accept' | 'reject' | 'revise';
+const SENT_VIA = [
+  'Email',
+  'WhatsApp',
+  'Hand delivery',
+  'Courier',
+  'Portal',
+  'Other',
+] as const;
+const ACCEPTANCE_MODES = [
+  'Email',
+  'WhatsApp',
+  'Phone',
+  'Signed copy',
+  'Purchase order',
+  'In person',
+  'Other',
+] as const;
+
+type NoteAction = 'sendBack' | 'reject' | 'revise';
 const NOTE_TEXT: Record<
   NoteAction,
   { title: string; label: string; button: string; required: boolean }
 > = {
   sendBack: { title: 'Send back to draft', label: 'What needs changing', button: 'Send back', required: true },
-  accept: { title: 'Customer accepted', label: 'Note (PO received, by mail, ...)', button: 'Mark accepted', required: false },
   reject: { title: 'Customer rejected', label: 'Why the customer rejected it', button: 'Mark rejected', required: true },
   revise: { title: 'Revise', label: 'What this revision changes', button: 'Start revision', required: true },
 }; // prettier-ignore
@@ -93,11 +113,15 @@ const NOTE_TEXT: Record<
               <mat-icon>send</mat-icon>Submit
             </button>
           }
-          @if (q.state === 'Submitted') {
+          @if (q.state === 'Submitted' || q.state === 'Sent') {
+            <button mat-stroked-button (click)="markSent()">
+              <mat-icon>forward_to_inbox</mat-icon
+              >{{ q.state === 'Sent' ? 'Sent again' : 'Mark as sent' }}
+            </button>
             <button mat-stroked-button (click)="act('reject')">
               <mat-icon>thumb_down</mat-icon>Rejected
             </button>
-            <button mat-flat-button (click)="act('accept')">
+            <button mat-flat-button (click)="accept()">
               <mat-icon>thumb_up</mat-icon>Accepted
             </button>
           }
@@ -189,6 +213,31 @@ const NOTE_TEXT: Record<
               <dt>Discounts approved</dt>
               <dd>
                 {{ q.approvedBy }} · {{ q.approvedAt | date: 'dd MMM, HH:mm' }}
+              </dd>
+            </div>
+          }
+          @if (q.sentAt) {
+            <div>
+              <dt>Sent to the customer</dt>
+              <dd>
+                {{ q.sentAt | date: 'dd MMM, HH:mm' }} · {{ q.sentVia }}
+                {{ q.sentTo ? '· ' + q.sentTo : '' }}
+                <div class="muted">by {{ q.sentBy }}</div>
+              </dd>
+            </div>
+          }
+          @if (q.acceptanceMode || q.acceptedOn) {
+            <div>
+              <dt>Customer accepted</dt>
+              <dd>
+                {{ q.acceptedOn ? (q.acceptedOn | date: 'dd MMM yyyy') : '' }}
+                {{ q.acceptanceMode ? '· ' + q.acceptanceMode : '' }}
+                {{ q.acceptedByName ? '· ' + q.acceptedByName : '' }}
+                @if (q.customerReference) {
+                  <div class="muted">
+                    Their reference {{ q.customerReference }}
+                  </div>
+                }
               </dd>
             </div>
           }
@@ -365,6 +414,7 @@ export class QuotationDetailPage {
     return [
       'Pending approval',
       'Submitted',
+      'Sent',
       'Accepted',
       'Rejected',
       'Expired',
@@ -409,8 +459,6 @@ export class QuotationDetailPage {
     > = {
       sendBack: (note) =>
         this.api.call(sendBackQuotation, { quotationId: q.id, body: { note } }),
-      accept: (note) =>
-        this.api.call(acceptQuotation, { quotationId: q.id, body: { note } }),
       reject: (note) =>
         this.api.call(rejectQuotation, { quotationId: q.id, body: { note } }),
       revise: (note) =>
@@ -436,6 +484,99 @@ export class QuotationDetailPage {
         if (action === 'revise')
           void this.router.navigate(['/sales/quotations', updated.id, 'edit']);
       });
+  }
+
+  protected markSent(): void {
+    const q = this.q();
+    if (!q) return;
+    openFieldsDialog(this.dialog, {
+      title: `Sent to the customer: ${q.quotationNo}`,
+      submitText: 'Record',
+      value: { sentVia: q.sentVia ?? 'Email', sentTo: q.sentTo },
+      fields: [
+        {
+          key: 'sentVia',
+          label: 'How was it sent',
+          type: 'select',
+          required: true,
+          options: SENT_VIA.map((v) => ({ value: v, label: v })),
+        },
+        {
+          key: 'sentTo',
+          label: 'Sent to (name, e-mail or number)',
+          maxLength: 150,
+          wide: true,
+        },
+      ],
+      save: (v) =>
+        this.api.call(sendQuotation, {
+          quotationId: q.id,
+          body: {
+            sentVia: v['sentVia'] as QuotationSend['sentVia'],
+            sentTo: (v['sentTo'] as string | null) ?? null,
+          },
+        }),
+    })
+      .pipe(filter((updated): updated is QuotationDetail => !!updated))
+      .subscribe((updated) => this.q.set(updated));
+  }
+
+  protected accept(): void {
+    const q = this.q();
+    if (!q) return;
+    openFieldsDialog(this.dialog, {
+      title: `Customer accepted: ${q.quotationNo}`,
+      submitText: 'Mark accepted',
+      value: { acceptedOn: new Date().toISOString().slice(0, 10) },
+      fields: [
+        {
+          key: 'acceptanceMode',
+          label: 'How did they accept',
+          type: 'select',
+          required: true,
+          options: ACCEPTANCE_MODES.map((v) => ({ value: v, label: v })),
+        },
+        {
+          key: 'acceptedOn',
+          label: 'Accepted on',
+          type: 'date',
+          required: true,
+        },
+        {
+          key: 'acceptedByName',
+          label: 'Accepted by (at the customer)',
+          maxLength: 100,
+        },
+        {
+          key: 'customerReference',
+          label: 'Their PO or letter number',
+          maxLength: 60,
+        },
+        {
+          key: 'note',
+          label: 'Note',
+          type: 'textarea',
+          wide: true,
+          maxLength: 300,
+        },
+      ],
+      save: (v) =>
+        this.api.call(acceptQuotation, {
+          quotationId: q.id,
+          body: {
+            acceptanceMode: v[
+              'acceptanceMode'
+            ] as QuotationAcceptance['acceptanceMode'],
+            acceptedOn: (v['acceptedOn'] as string | null) ?? null,
+            acceptedByName: (v['acceptedByName'] as string | null) ?? null,
+            customerReference:
+              (v['customerReference'] as string | null) ?? null,
+            note: (v['note'] as string | null) ?? null,
+          },
+        }),
+    })
+      .pipe(filter((updated): updated is QuotationDetail => !!updated))
+      .subscribe((updated) => this.q.set(updated));
   }
 
   protected convert(): void {

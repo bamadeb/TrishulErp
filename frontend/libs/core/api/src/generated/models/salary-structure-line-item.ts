@@ -7,6 +7,7 @@ export interface SalaryStructureLineItem {
   code: string;
   componentType: 'Earning' | 'Employee Deduction' | 'Employer Contribution' | 'Reimbursement' | 'Informational';
   formula: (string | null);
+  includeInGross: boolean;
   includeInNetPay: boolean;
   included: boolean;
   monthlyAmount: (string | null);

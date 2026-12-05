@@ -20,7 +20,7 @@ export interface HolidayList$Params {
   search?: (string | null);
   financialYear?: (number | null);
   calendarYear?: (number | null);
-  holidayCategory?: ('National' | 'Regional' | 'Optional' | null);
+  holidayCategory?: ('National' | 'Festival' | 'Regional' | 'Optional' | null);
   stateId?: (number | null);
   locationId?: (number | null);
   activeOnly?: boolean;

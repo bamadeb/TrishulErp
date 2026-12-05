@@ -5,5 +5,5 @@ export interface BodyUploadDocument {
   category?: 'Document' | 'Invoice' | 'Photo' | 'Other';
   entityId: number;
   entityType: string;
-  file: Blob;
+  file: string;
 }

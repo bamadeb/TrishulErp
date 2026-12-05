@@ -5,6 +5,6 @@ export interface AttendanceHistoryOut {
   date: string;
   firstIn: (string | null);
   lastOut: (string | null);
-  status: 'Present' | 'Late' | 'Missing Punch' | 'Absent' | 'On Leave' | 'Off Day' | 'Holiday';
+  status: 'Present' | 'Late' | 'Half Day' | 'In Progress' | 'Missing Punch' | 'Absent' | 'On Leave' | 'Off Day' | 'Holiday';
   workingHours: (string | null);
 }

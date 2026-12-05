@@ -8,6 +8,7 @@
 export interface ReportingAssignmentCreate {
   effectiveFrom: string;
   employeeId: number;
+  hrOverride?: boolean;
   remarks?: (string | null);
   reportingManagerId: number;
 }

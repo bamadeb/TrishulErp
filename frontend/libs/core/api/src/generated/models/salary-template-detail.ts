@@ -6,6 +6,7 @@ import { SalaryTemplateHistoryItem } from '../models/salary-template-history-ite
 import { SalaryTemplateLineItem } from '../models/salary-template-line-item';
 export interface SalaryTemplateDetail {
   annualCtc: string;
+  approvalStatus: 'Approved' | 'Pending HR approval';
   assignedEmployees: number;
   code: string;
   department: (string | null);
@@ -30,4 +31,5 @@ export interface SalaryTemplateDetail {
   netSalary: string;
   rowVersion: string;
   templateType: 'Monthly';
+  updatedAt: (string | null);
 }

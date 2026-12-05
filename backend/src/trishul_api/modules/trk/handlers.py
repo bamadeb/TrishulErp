@@ -23,6 +23,7 @@ from trishul_api.db.models import (
     ServiceVisit,
     TrackableActivity,
 )
+from trishul_api.modules.presales.common import activity_target
 from trishul_api.modules.service.assignment import assignees
 from trishul_api.modules.service.contracts.visit_days import count_visit_day
 from trishul_api.modules.trk.schemas import ModuleCode
@@ -223,6 +224,9 @@ class PreSalesActivityHandler:
             sa.started_at = now
             _touch(sa, user_id, now)
         target_lat, target_lon = _site_coordinates(session, [], sa.customer_id)
+        if target_lat is None:  # a lead not yet a customer: where it was captured
+            target = activity_target(session, sa)
+            target_lat, target_lon = target if target is not None else (None, None)
         return _get_or_create_activity(
             session,
             module_code="PRE",

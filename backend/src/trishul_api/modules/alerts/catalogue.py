@@ -17,7 +17,16 @@ from trishul_api.modules.service.access import FINISHED_STATUSES
 
 ParamKind = Literal["integer", "multiselect", "boolean"]
 TriggerKind = Literal["Scheduled", "Event"]
-EntityType = Literal["svc.service_call", "core.machine_unit", "svc.service_contract", "core.complaint", "core.item"]
+EntityType = Literal[
+    "svc.service_call",
+    "core.machine_unit",
+    "svc.service_contract",
+    "core.complaint",
+    "core.item",
+    "pre.sales_activity",
+    "pre.opportunity",
+    "sal.quotation",
+]
 
 # Recipients that come from the record itself rather than from the rule.
 CALL_RECIPIENTS = ("Assigned engineer", "Call logged by")
@@ -202,6 +211,45 @@ CATALOGUE: dict[str, AlertTypeDef] = {
             module="Inventory",
             trigger="Scheduled",
             entity_type="core.item",
+        ),
+        AlertTypeDef(
+            code="PRE_FOLLOW_UP_OVERDUE",
+            name="Sales follow-up overdue",
+            description=(
+                "A call or visit set a follow-up date that has passed and nobody has followed up. "
+                "'Assigned engineer' means the salesperson who owns the activity."
+            ),
+            module="Pre-sales",
+            trigger="Scheduled",
+            entity_type="pre.sales_activity",
+            params=(ParamDef("afterHours", "Overdue by", "integer", True, 24, 0, 720, "hours"),),
+            dynamic_recipients=("Assigned engineer",),
+        ),
+        AlertTypeDef(
+            code="PRE_DEAL_LATE",
+            name="Deal late for its SOP stage",
+            description=(
+                "An open deal has stayed in its SOP stage longer than the stage allows. A new alert is raised "
+                "for each stage the deal is late in. 'Assigned engineer' means the deal's salesperson."
+            ),
+            module="Pre-sales",
+            trigger="Scheduled",
+            entity_type="pre.opportunity",
+            params=(ParamDef("graceDays", "Extra days allowed", "integer", True, 0, 0, 90, "days"),),
+            dynamic_recipients=("Assigned engineer",),
+        ),
+        AlertTypeDef(
+            code="PRE_QUOTE_EXPIRING",
+            name="Quotation of a deal about to expire",
+            description=(
+                "A quotation sent for an open deal expires soon (or already has) and the customer has not "
+                "answered. 'Assigned engineer' means the deal's salesperson."
+            ),
+            module="Pre-sales",
+            trigger="Scheduled",
+            entity_type="sal.quotation",
+            params=(ParamDef("withinDays", "Expiring within", "integer", True, 3, 0, 60, "days"),),
+            dynamic_recipients=("Assigned engineer",),
         ),
     )
 }

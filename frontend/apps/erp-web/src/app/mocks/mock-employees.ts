@@ -21,8 +21,8 @@ const departments: DepartmentOption[] = [
   { id: 2, code: 'SAL', name: 'Sales' },
 ];
 const designations: DesignationOption[] = [
-  { id: 1, code: 'TL', name: 'Team Lead', departmentId: 1 },
-  { id: 2, code: 'SE', name: 'Service Engineer', departmentId: 1 },
+  { id: 1, code: 'TL', name: 'Team Lead', departmentId: 1, grade: null },
+  { id: 2, code: 'SE', name: 'Service Engineer', departmentId: 1, grade: null },
 ];
 const branchNames: Record<number, string> = {
   1: 'Pune',
@@ -254,8 +254,8 @@ export const mockEmployeeRoutes: MockRoute[] = [
           (!designationId || s.designationId === Number(designationId)) &&
           (!employeeType || s.employeeType === employeeType) &&
           (!search ||
-            [s.employeeCode, s.firstName, s.lastName, s.mobile, s.email].some((v) =>
-              v?.toLowerCase().includes(search),
+            [s.employeeCode, s.firstName, s.lastName, s.mobile, s.email].some(
+              (v) => v?.toLowerCase().includes(search),
             )),
       );
       const visible = matched.filter((s) => {

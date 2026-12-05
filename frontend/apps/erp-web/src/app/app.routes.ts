@@ -97,6 +97,11 @@ export const appRoutes: Route[] = [
           import('@trishul/sales-feature').then((m) => m.salesRoutes),
       },
       {
+        path: 'presales',
+        loadChildren: () =>
+          import('@trishul/presales-feature').then((m) => m.presalesRoutes),
+      },
+      {
         path: 'accounts',
         loadChildren: () =>
           import('@trishul/accounts-feature').then((m) => m.accountsRoutes),

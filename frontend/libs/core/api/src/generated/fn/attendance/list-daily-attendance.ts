@@ -23,7 +23,7 @@ export interface ListDailyAttendance$Params {
   department?: (string | null);
   location?: (string | null);
   shift?: (string | null);
-  status?: ('Present' | 'Late' | 'Missing Punch' | 'Absent' | 'On Leave' | 'Off Day' | 'Holiday' | null);
+  status?: ('Present' | 'Late' | 'Half Day' | 'In Progress' | 'Missing Punch' | 'Absent' | 'On Leave' | 'Off Day' | 'Holiday' | null);
   employeeType?: (string | null);
   reportingManager?: (string | null);
   includeHistory?: boolean;

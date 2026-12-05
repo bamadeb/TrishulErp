@@ -12,7 +12,7 @@ export interface QuotationListItem {
   principalName: string;
   quotationDate: string;
   quotationNo: string;
-  state: 'Draft' | 'Pending approval' | 'Submitted' | 'Accepted' | 'Rejected' | 'Expired' | 'Converted';
+  state: 'Draft' | 'Pending approval' | 'Submitted' | 'Sent' | 'Accepted' | 'Rejected' | 'Expired' | 'Converted';
   status: string;
   total: string;
   validUntil: (string | null);

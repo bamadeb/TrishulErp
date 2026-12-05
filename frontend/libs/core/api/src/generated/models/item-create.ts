@@ -11,6 +11,11 @@ export interface ItemCreate {
   itemType?: 'Stock' | 'Non stock' | 'Service';
   leadTimeDays?: (number | null);
   longDescription?: (string | null);
+
+  /**
+   * For a machine: its model, so pre-sales deals for that model find its stock and price.
+   */
+  machineModelId?: (number | null);
   mrp?: (number | string | null);
   oemPartNumber?: (string | null);
 

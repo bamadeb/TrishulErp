@@ -4,6 +4,7 @@
 export interface DesignationOption {
   code: string;
   departmentId: (number | null);
+  grade: (string | null);
   id: number;
   name: string;
 }

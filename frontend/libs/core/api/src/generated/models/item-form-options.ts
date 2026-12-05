@@ -3,11 +3,13 @@
 
 import { CategoryOut } from '../models/category-out';
 import { HsnOption } from '../models/hsn-option';
+import { ItemModelOption } from '../models/item-model-option';
 import { PrincipalOption } from '../models/principal-option';
 import { UomOut } from '../models/uom-out';
 export interface ItemFormOptions {
   categories: Array<CategoryOut>;
   hsnCodes: Array<HsnOption>;
+  machineModels: Array<ItemModelOption>;
   principals: Array<PrincipalOption>;
   uoms: Array<UomOut>;
 }

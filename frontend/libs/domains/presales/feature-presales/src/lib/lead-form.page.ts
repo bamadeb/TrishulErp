@@ -1,0 +1,433 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnInit,
+  computed,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import {
+  FormControl,
+  FormGroup,
+  ReactiveFormsModule,
+  Validators,
+} from '@angular/forms';
+import { MatButton } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
+import {
+  MatError,
+  MatFormField,
+  MatHint,
+  MatLabel,
+} from '@angular/material/form-field';
+import { MatInput } from '@angular/material/input';
+import { MatProgressBar } from '@angular/material/progress-bar';
+import { MatOption, MatSelect } from '@angular/material/select';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { Router, RouterLink } from '@angular/router';
+import {
+  ApiClient,
+  DuplicateMatch,
+  LeadCreate,
+  createLead,
+  findLeadDuplicates,
+  getLead,
+  updateLead,
+  withRowVersion,
+  withoutErrorToast,
+} from '@trishul/core-api';
+import {
+  NO_PRESALES_OPTIONS,
+  PresalesLookups,
+} from '@trishul/presales-data-access';
+import { PageHeader, confirmAction } from '@trishul/shared-ui';
+import { currentFix } from './presales.shared';
+
+const PHONE = /^\+?[0-9]{8,14}$/;
+
+/** Capture or edit a lead. The same phone number on an open lead asks for confirmation before saving. */
+@Component({
+  selector: 'trishul-lead-form-page',
+  imports: [
+    ReactiveFormsModule,
+    RouterLink,
+    MatButton,
+    MatFormField,
+    MatLabel,
+    MatHint,
+    MatError,
+    MatInput,
+    MatSelect,
+    MatOption,
+    MatProgressBar,
+    PageHeader,
+  ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  styleUrl: './presales.scss',
+  template: `
+    <trishul-page-header
+      [title]="leadId() ? 'Edit lead' : 'New lead'"
+      subtitle="Who is asking, what they want and where the enquiry came from"
+    />
+    @if (loading()) {
+      <mat-progress-bar mode="indeterminate" />
+    }
+    <form [formGroup]="form" (ngSubmit)="save()">
+      <div class="card">
+        <h2>Prospect</h2>
+        <div class="form-grid">
+          <mat-form-field appearance="outline">
+            <mat-label>Name</mat-label>
+            <input matInput formControlName="prospectName" maxlength="120" />
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Firm</mat-label>
+            <input matInput formControlName="companyName" maxlength="200" />
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Phone</mat-label>
+            <input
+              matInput
+              formControlName="phone"
+              inputmode="tel"
+              maxlength="14"
+              (blur)="checkDuplicates()"
+            />
+            <mat-hint>8 to 14 digits, with + for a country code</mat-hint>
+            @if (form.controls.phone.touched && form.controls.phone.invalid) {
+              <mat-error>Enter a valid phone number.</mat-error>
+            }
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Alternate phone</mat-label>
+            <input
+              matInput
+              formControlName="alternatePhone"
+              inputmode="tel"
+              maxlength="14"
+            />
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Email</mat-label>
+            <input
+              matInput
+              type="email"
+              formControlName="email"
+              maxlength="120"
+            />
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>District</mat-label>
+            <mat-select formControlName="districtId">
+              <mat-option [value]="null">—</mat-option>
+              @for (d of options().districts; track d.id) {
+                <mat-option [value]="d.id">{{ d.name }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </div>
+        @if (duplicates().length) {
+          <p class="muted" role="status">
+            Already on file with this phone:
+            @for (d of duplicates(); track d.kind + d.id; let last = $last) {
+              {{ d.kind }} {{ d.name }}{{ d.detail ? ' (' + d.detail + ')' : ''
+              }}{{ last ? '' : ',' }}
+            }
+          </p>
+        }
+      </div>
+
+      <div class="card">
+        <h2>Interest</h2>
+        <div class="form-grid">
+          <mat-form-field appearance="outline">
+            <mat-label>Brand</mat-label>
+            <mat-select formControlName="principalId">
+              <mat-option [value]="null">—</mat-option>
+              @for (b of options().brands; track b.id) {
+                <mat-option [value]="b.id">{{ b.name }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Machine model</mat-label>
+            <mat-select formControlName="interestedModelId">
+              <mat-option [value]="null">—</mat-option>
+              @for (m of models(); track m.id) {
+                <mat-option [value]="m.id">{{ m.name }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Quantity</mat-label>
+            <input
+              matInput
+              type="number"
+              min="1"
+              max="999"
+              formControlName="quantity"
+            />
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Application</mat-label>
+            <mat-select formControlName="applicationLookupId">
+              <mat-option [value]="null">—</mat-option>
+              @for (a of options().applications; track a.id) {
+                <mat-option [value]="a.id">{{ a.label }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Expected purchase month</mat-label>
+            <input
+              matInput
+              type="month"
+              formControlName="expectedPurchaseMonth"
+            />
+          </mat-form-field>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Origin and ownership</h2>
+        <div class="form-grid">
+          <mat-form-field appearance="outline">
+            <mat-label>Lead source</mat-label>
+            <mat-select formControlName="leadSourceId">
+              @for (s of options().sources; track s.id) {
+                <mat-option [value]="s.id">{{ s.name }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Campaign</mat-label>
+            <mat-select formControlName="campaignId">
+              <mat-option [value]="null">—</mat-option>
+              @for (c of options().campaigns; track c.id) {
+                <mat-option [value]="c.id">{{ c.name }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+          @if (!leadId()) {
+            <mat-form-field appearance="outline">
+              <mat-label>Branch</mat-label>
+              <mat-select formControlName="branchId">
+                @for (b of options().branches; track b.id) {
+                  <mat-option [value]="b.id">{{ b.name }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+          }
+          <mat-form-field appearance="outline">
+            <mat-label>Assigned to</mat-label>
+            <mat-select formControlName="assignedToEmployeeId">
+              <mat-option [value]="null">Me</mat-option>
+              @for (e of options().employees; track e.id) {
+                <mat-option [value]="e.id">{{ e.name }}</mat-option>
+              }
+            </mat-select>
+            <mat-hint
+              >Giving a lead to someone else needs the assign
+              permission</mat-hint
+            >
+          </mat-form-field>
+        </div>
+        @if (!leadId()) {
+          <button mat-button type="button" (click)="useMyLocation()">
+            {{
+              located()
+                ? 'Location saved with the lead'
+                : 'Save my current location with the lead'
+            }}
+          </button>
+        }
+      </div>
+
+      <div class="form-actions">
+        <a mat-button routerLink="..">Cancel</a>
+        <button
+          mat-flat-button
+          type="submit"
+          [disabled]="saving() || form.invalid"
+        >
+          {{ leadId() ? 'Save changes' : 'Capture lead' }}
+        </button>
+      </div>
+    </form>
+  `,
+})
+export class LeadFormPage implements OnInit {
+  private readonly api = inject(ApiClient);
+  private readonly router = inject(Router);
+  private readonly snack = inject(MatSnackBar);
+  private readonly dialog = inject(MatDialog);
+  /** Route parameter `leadId` (edit); absent when capturing a new lead. */
+  readonly leadId = input<number | undefined, string | number | undefined>(
+    undefined,
+    { transform: (v) => (v === undefined ? undefined : Number(v)) },
+  );
+  protected readonly options = toSignal(inject(PresalesLookups).options(), {
+    initialValue: NO_PRESALES_OPTIONS,
+  });
+  protected readonly loading = signal(false);
+  protected readonly saving = signal(false);
+  protected readonly located = signal(false);
+  protected readonly duplicates = signal<DuplicateMatch[]>([]);
+  private rowVersion = '';
+  private coords: { latitude: number; longitude: number } | null = null;
+
+  protected readonly form = new FormGroup({
+    prospectName: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.maxLength(120)],
+    }),
+    companyName: new FormControl<string | null>(null),
+    phone: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.pattern(PHONE)],
+    }),
+    alternatePhone: new FormControl<string | null>(
+      null,
+      Validators.pattern(PHONE),
+    ),
+    email: new FormControl<string | null>(null, Validators.email),
+    districtId: new FormControl<number | null>(null),
+    principalId: new FormControl<number | null>(null),
+    interestedModelId: new FormControl<number | null>(null),
+    quantity: new FormControl<number | null>(null, [
+      Validators.min(1),
+      Validators.max(999),
+    ]),
+    applicationLookupId: new FormControl<number | null>(null),
+    expectedPurchaseMonth: new FormControl<string | null>(null),
+    leadSourceId: new FormControl<number | null>(null, Validators.required),
+    campaignId: new FormControl<number | null>(null),
+    branchId: new FormControl<number | null>(null),
+    assignedToEmployeeId: new FormControl<number | null>(null),
+  });
+  private readonly principal = toSignal(
+    this.form.controls.principalId.valueChanges,
+    {
+      initialValue: null,
+    },
+  );
+  /** Models of the chosen brand (all of them until a brand is chosen). */
+  protected readonly models = computed(() => {
+    const brand = this.principal();
+    const all = this.options().models;
+    return brand === null ? all : all.filter((m) => m.principalId === brand);
+  });
+
+  ngOnInit(): void {
+    const id = this.leadId();
+    if (id === undefined) {
+      const branches = this.options().branches;
+      if (branches.length === 1)
+        this.form.patchValue({ branchId: branches[0].id });
+      return;
+    }
+    this.loading.set(true);
+    this.api.call(getLead, { leadId: id }).subscribe({
+      next: (lead) => {
+        this.rowVersion = lead.rowVersion;
+        this.form.patchValue({
+          ...lead,
+          expectedPurchaseMonth:
+            lead.expectedPurchaseMonth?.slice(0, 7) ?? null,
+        });
+        this.loading.set(false);
+      },
+      error: () => this.loading.set(false),
+    });
+  }
+
+  protected checkDuplicates(): void {
+    const phone = this.form.controls.phone;
+    if (phone.invalid || !phone.value) return;
+    this.api
+      .call(findLeadDuplicates, {
+        phone: phone.value,
+        excludeLeadId: this.leadId() ?? null,
+      })
+      .subscribe((matches) => this.duplicates.set(matches));
+  }
+
+  protected useMyLocation(): void {
+    currentFix().subscribe({
+      next: (fix) => {
+        this.coords = { latitude: fix.latitude, longitude: fix.longitude };
+        this.located.set(true);
+      },
+      error: (e: Error) => this.snack.open(e.message, 'OK', { duration: 6000 }),
+    });
+  }
+
+  protected save(allowDuplicate = false): void {
+    if (this.form.invalid) return;
+    const v = this.form.getRawValue();
+    const body: LeadCreate = {
+      prospectName: v.prospectName,
+      companyName: v.companyName || null,
+      phone: v.phone,
+      alternatePhone: v.alternatePhone || null,
+      email: v.email || null,
+      districtId: v.districtId,
+      principalId: v.principalId,
+      interestedModelId: v.interestedModelId,
+      quantity: v.quantity,
+      applicationLookupId: v.applicationLookupId,
+      expectedPurchaseMonth: v.expectedPurchaseMonth
+        ? `${v.expectedPurchaseMonth}-01`
+        : null,
+      leadSourceId: v.leadSourceId as number,
+      campaignId: v.campaignId,
+      branchId: v.branchId,
+      assignedToEmployeeId: v.assignedToEmployeeId,
+      capturedLatitude: this.coords?.latitude ?? null,
+      capturedLongitude: this.coords?.longitude ?? null,
+      allowDuplicate,
+    };
+    this.saving.set(true);
+    const id = this.leadId();
+    const request = id
+      ? this.api.call(
+          updateLead,
+          { leadId: id, body },
+          withRowVersion(this.rowVersion),
+        )
+      : this.api.call(createLead, { body }, withoutErrorToast());
+    request.subscribe({
+      next: (lead) => {
+        this.saving.set(false);
+        this.snack.open(`Lead ${lead.leadNo} saved`, 'OK', { duration: 4000 });
+        void this.router.navigate(['/presales/leads', lead.id]);
+      },
+      error: (error: { status?: number; error?: { detail?: string } }) => {
+        this.saving.set(false);
+        const duplicate =
+          error.status === 409 &&
+          !id &&
+          error.error?.detail?.includes('phone number');
+        if (!duplicate && !id) {
+          this.snack.open(
+            error.error?.detail ?? 'The lead could not be saved.',
+            'OK',
+            {
+              duration: 8000,
+            },
+          );
+        }
+        if (duplicate) {
+          confirmAction(this.dialog, {
+            title: 'Same phone number',
+            message:
+              error.error?.detail ?? 'An open lead has this phone number.',
+            confirmText: 'Save anyway',
+          }).subscribe((yes) => yes && this.save(true));
+        }
+      },
+    });
+  }
+}

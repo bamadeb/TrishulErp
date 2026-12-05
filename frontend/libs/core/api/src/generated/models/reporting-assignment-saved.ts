@@ -4,6 +4,7 @@
 export interface ReportingAssignmentSaved {
   effectiveFrom: string;
   employeeId: number;
+  isHrOverride: boolean;
   managerId: (number | null);
   previousManagerId: (number | null);
   remarks: (string | null);

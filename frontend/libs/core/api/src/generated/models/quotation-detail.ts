@@ -4,6 +4,9 @@
 import { PricedLineOut } from '../models/priced-line-out';
 import { QuotationVersionOut } from '../models/quotation-version-out';
 export interface QuotationDetail {
+  acceptanceMode: ('Email' | 'WhatsApp' | 'Phone' | 'Signed copy' | 'Purchase order' | 'In person' | 'Other' | null);
+  acceptedByName: (string | null);
+  acceptedOn: (string | null);
 
   /**
    * e.g. SEVENTEEN THOUSAND ... RUPEES AND ZERO PAISE ONLY
@@ -47,6 +50,7 @@ export interface QuotationDetail {
    */
   customerOemCode: (string | null);
   customerPhone: (string | null);
+  customerReference: (string | null);
   customerSiteId: (number | null);
   customerSiteName: (string | null);
   deliveryAddress: (string | null);
@@ -76,8 +80,12 @@ export interface QuotationDetail {
   roundedTotal: string;
   rowVersion: string;
   salesOrderId: (number | null);
+  sentAt: (string | null);
+  sentBy: (string | null);
+  sentTo: (string | null);
+  sentVia: ('Email' | 'WhatsApp' | 'Hand delivery' | 'Courier' | 'Portal' | 'Other' | null);
   sgst: string;
-  state: 'Draft' | 'Pending approval' | 'Submitted' | 'Accepted' | 'Rejected' | 'Expired' | 'Converted';
+  state: 'Draft' | 'Pending approval' | 'Submitted' | 'Sent' | 'Accepted' | 'Rejected' | 'Expired' | 'Converted';
   status: string;
   submittedAt: (string | null);
   submittedBy: (string | null);

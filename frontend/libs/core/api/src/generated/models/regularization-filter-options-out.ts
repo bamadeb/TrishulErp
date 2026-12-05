@@ -4,5 +4,5 @@
 export interface RegularizationFilterOptionsOut {
   departments: Array<string>;
   locations: Array<string>;
-  requestTypes: Array<'Missed Punch' | 'Wrong Attendance' | 'Early Exit' | 'WFH Correction' | 'Late Arrival'>;
+  requestTypes: Array<'Missed Punch' | 'Wrong Attendance' | 'Early Exit' | 'WFH Correction' | 'Late Arrival' | 'Holiday Work' | 'Attendance Against Leave'>;
 }

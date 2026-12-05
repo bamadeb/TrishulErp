@@ -18,7 +18,7 @@ export interface ListAssignedSalesActivities$Params {
  */
   sort?: (string | null);
   search?: (string | null);
-  activityType?: Array<'Call' | 'Visit' | 'Demo' | 'Meeting' | 'WhatsApp' | 'Email'>;
+  activityType?: Array<'Call' | 'Visit' | 'Demo' | 'Meeting' | 'WhatsApp' | 'Email' | 'Task'>;
 }
 
 export function listAssignedSalesActivities(http: HttpClient, rootUrl: string, params?: ListAssignedSalesActivities$Params, context?: HttpContext): Observable<StrictHttpResponse<PageAssignedSalesActivityListItem>> {

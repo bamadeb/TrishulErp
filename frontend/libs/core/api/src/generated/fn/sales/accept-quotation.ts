@@ -7,12 +7,12 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
+import { QuotationAcceptance } from '../../models/quotation-acceptance';
 import { QuotationDetail } from '../../models/quotation-detail';
-import { QuotationNote } from '../../models/quotation-note';
 
 export interface AcceptQuotation$Params {
   quotationId: number;
-      body: QuotationNote
+      body: QuotationAcceptance
 }
 
 export function acceptQuotation(http: HttpClient, rootUrl: string, params: AcceptQuotation$Params, context?: HttpContext): Observable<StrictHttpResponse<QuotationDetail>> {

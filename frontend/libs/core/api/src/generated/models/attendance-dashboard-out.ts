@@ -4,6 +4,7 @@
 import { DashboardDepartmentRowOut } from '../models/dashboard-department-row-out';
 import { DashboardExceptionItemOut } from '../models/dashboard-exception-item-out';
 import { DashboardKpiOut } from '../models/dashboard-kpi-out';
+import { DashboardLocationRowOut } from '../models/dashboard-location-row-out';
 import { DashboardOverviewSliceOut } from '../models/dashboard-overview-slice-out';
 import { DashboardQuickActionOut } from '../models/dashboard-quick-action-out';
 import { DashboardTrendPointOut } from '../models/dashboard-trend-point-out';
@@ -12,11 +13,14 @@ export interface AttendanceDashboardOut {
   attendanceRate: number;
   date: string;
   dateLabel: string;
+  departmentOptions: Array<string>;
   departments: Array<DashboardDepartmentRowOut>;
   exceptions: Array<DashboardExceptionItemOut>;
   exceptionsTotal: number;
   isMonthFinalized: boolean;
   kpi: DashboardKpiOut;
+  locationOptions: Array<string>;
+  locations: Array<DashboardLocationRowOut>;
   overview: Array<DashboardOverviewSliceOut>;
   trend: Array<DashboardTrendPointOut>;
 }

@@ -4,19 +4,26 @@
 export interface RegularizationRowOut {
   attachmentName: (string | null);
   attendanceDate: string;
+  decidedOn: (string | null);
   department: string;
+  designation: string;
   employeeCode: string;
   employeeId: number;
   employeeName: string;
   id: number;
+  leaveRequestId: (number | null);
   location: string;
   originalIn: (string | null);
   originalOut: (string | null);
+  originalStatus: (string | null);
   reason: string;
   rejectionReason: (string | null);
-  requestType: 'Missed Punch' | 'Wrong Attendance' | 'Early Exit' | 'WFH Correction' | 'Late Arrival';
+  reportingManager: string;
+  requestType: 'Missed Punch' | 'Wrong Attendance' | 'Early Exit' | 'WFH Correction' | 'Late Arrival' | 'Holiday Work' | 'Attendance Against Leave';
   requestedIn: (string | null);
   requestedOut: (string | null);
+  requestedStatus: string;
+  shift: string;
   status: 'Pending' | 'Approved' | 'Rejected';
   submittedOn: string;
 }

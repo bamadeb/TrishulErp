@@ -96,12 +96,14 @@ from trishul_api.modules.sal.order_service import SalesOrderService
 from trishul_api.modules.sal.pick_list import PickList
 from trishul_api.modules.sal.quotation_schemas import (
     ConvertQuotation,
+    QuotationAcceptance,
     QuotationCreate,
     QuotationDetail,
     QuotationDownloadLink,
     QuotationListItem,
     QuotationNote,
     QuotationQuery,
+    QuotationSend,
 )
 from trishul_api.modules.sal.quotation_service import QuotationService
 
@@ -383,8 +385,16 @@ def send_back_quotation(quotation_id: QuotationId, data: QuotationNote, quotatio
     "/quotations/{quotationId}/accept", summary="Record that the customer accepted",
     dependencies=[CAN_MANAGE_QUOTATIONS], responses=ACTION_RESPONSES,
 )  # fmt: skip
-def accept_quotation(quotation_id: QuotationId, data: QuotationNote, quotations: Quotations) -> QuotationDetail:
+def accept_quotation(quotation_id: QuotationId, data: QuotationAcceptance, quotations: Quotations) -> QuotationDetail:
     return quotations.accept(quotation_id, data)
+
+
+@router.post(
+    "/quotations/{quotationId}/send", summary="Record that the quotation was sent to the customer",
+    dependencies=[CAN_MANAGE_QUOTATIONS], responses=ACTION_RESPONSES,
+)  # fmt: skip
+def send_quotation(quotation_id: QuotationId, data: QuotationSend, quotations: Quotations) -> QuotationDetail:
+    return quotations.mark_sent(quotation_id, data)
 
 
 @router.post(

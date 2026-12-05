@@ -4,6 +4,7 @@
 export interface AttendanceRulesWrite {
   autoAttendanceEnabled: boolean;
   earlyExitGraceMinutes: number;
+  graceDaysPerMonth?: number;
   lateArrivalGraceMinutes: number;
   manualAttendanceEnabled: boolean;
   otAfterHours: number;

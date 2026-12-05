@@ -5,8 +5,8 @@ import { BalanceRow } from '../models/balance-row';
 import { FilterOption } from '../models/filter-option';
 import { MinePanel } from '../models/mine-panel';
 import { MonthPoint } from '../models/month-point';
-import { Overview } from '../models/overview';
 import { RequestPage } from '../models/request-page';
+import { TrishulApiModulesHrLeaveDashboardSchemasOverview } from '../models/trishul-api-modules-hr-leave-dashboard-schemas-overview';
 export interface LeaveDashboard {
   activeEmployees: number;
   approvedRequests: number;
@@ -18,7 +18,7 @@ export interface LeaveDashboard {
   month: number;
   onLeaveToday: number;
   organisationWide: boolean;
-  overview: Overview;
+  overview: TrishulApiModulesHrLeaveDashboardSchemasOverview;
   pendingRequests: number;
   rejectedRequests: number;
   requests: RequestPage;

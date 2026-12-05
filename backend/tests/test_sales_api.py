@@ -216,6 +216,43 @@ def test_quotation_totals_revision_and_conversion_to_an_order(client: TestClient
     assert (after["state"], after["orderNo"]) == ("Converted", "SO/001")
 
 
+def test_a_quotation_is_recorded_as_sent_and_its_acceptance_is_kept(client: TestClient) -> None:
+    body = {"principalId": BRAND, "branchId": BRANCH, "customerId": CUSTOMER, "lines": LINES}
+    quote = ok(client.post(f"{API}/quotations", json=body), 201)
+    url = f"{API}/quotations/{quote['id']}"
+    assert client.post(f"{url}/send", json={"sentVia": "Email"}).status_code == 409  # still a draft
+    ok(client.post(f"{url}/submit"))
+    sent = ok(client.post(f"{url}/send", json={"sentVia": "Email", "sentTo": "buyer@abc.example"}))
+    assert (sent["status"], sent["state"], sent["sentVia"], sent["sentTo"]) == ("Sent", "Sent", "Email", "buyer@abc.example")
+    assert sent["sentAt"] is not None and sent["sentBy"] is not None
+    assert client.post(f"{url}/send", json={"sentVia": "Pigeon"}).status_code == 422
+    assert ok(client.post(f"{url}/send", json={"sentVia": "WhatsApp"}))["sentVia"] == "WhatsApp"  # sent again
+
+    tomorrow = (date.today() + timedelta(days=1)).isoformat()
+    assert client.post(f"{url}/accept", json={"acceptedOn": tomorrow}).status_code == 400
+    accepted = ok(
+        client.post(
+            f"{url}/accept",
+            json={"acceptanceMode": "Purchase order", "acceptedByName": "R. Das", "customerReference": "PO-991"},
+        )
+    )
+    assert accepted["state"] == "Accepted"
+    assert (accepted["acceptanceMode"], accepted["acceptedByName"], accepted["customerReference"]) == (
+        "Purchase order",
+        "R. Das",
+        "PO-991",
+    )
+    assert accepted["acceptedOn"] == date.today().isoformat()
+
+    revised = ok(client.post(f"{url}/revise", json={"note": "Price change"}))
+    assert (revised["state"], revised["sentAt"], revised["acceptanceMode"], revised["acceptedOn"]) == (
+        "Draft",
+        None,
+        None,
+        None,
+    )
+
+
 def test_discounts_need_approval_and_old_quotations_expire(client: TestClient, settings: Settings, db: Engine) -> None:
     body = {"principalId": BRAND, "branchId": BRANCH, "customerId": CUSTOMER, "lines": LINES}
     # Not entered with `with`: closing a second client would dispose the shared in-memory database.

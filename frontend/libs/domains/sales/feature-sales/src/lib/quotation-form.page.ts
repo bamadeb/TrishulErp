@@ -44,11 +44,14 @@ import {
   createQuotation,
   getCustomerAccount,
   getItem,
+  getOpportunityAvailability,
   getPartRequestQuotationDraft,
   getQuotation,
+  linkOpportunityQuotation,
   listCustomerBranches,
   updateQuotation,
   withRowVersion,
+  withoutErrorToast,
 } from '@trishul/core-api';
 import { AuthStore } from '@trishul/core-auth';
 import { fromIso, isoDate, num } from '@trishul/inventory-data-access';
@@ -67,6 +70,7 @@ import {
   forkJoin,
   map,
   of,
+  switchMap,
 } from 'rxjs';
 import { SaleLines } from './sale-lines';
 import {
@@ -151,7 +155,15 @@ type QuotationType = NonNullable<QuotationCreate['quotationType']>;
             <mat-label>Brand</mat-label>
             <mat-select formControlName="principalId">
               @for (b of options().brands; track b.id) {
-                <mat-option [value]="b.id"><span class="brand-option"><span class="brand-name">{{ b.name }}</span>@if (b.companyName) {<span class="brand-sep"> – </span><span class="brand-company">{{ b.companyName }}</span>}</span></mat-option>
+                <mat-option [value]="b.id"
+                  ><span class="brand-option"
+                    ><span class="brand-name">{{ b.name }}</span>
+                    @if (b.companyName) {
+                      <span class="brand-sep"> – </span
+                      ><span class="brand-company">{{ b.companyName }}</span>
+                    }
+                  </span></mat-option
+                >
               }
             </mat-select>
             <mat-error>Choose the brand.</mat-error>
@@ -263,6 +275,9 @@ export class QuotationFormPage {
   readonly quotationId = input<string>();
   /** ?customerId=… from a customer page. */
   readonly customerId = input<string>();
+  /** ?opportunityId=… and ?brandId=… from a pre-sales deal: the new quotation is linked to the deal when saved. */
+  readonly opportunityId = input<string>();
+  readonly brandId = input<string>();
   /** ?partRequests=1,2,3 from the parts requests page: filled in from those parts. */
   readonly partRequests = input<string>();
 
@@ -333,6 +348,11 @@ export class QuotationFormPage {
       if (id) untracked(() => this.load(id));
     });
     effect(() => {
+      const brand = Number(this.brandId());
+      if (brand && !this.quotationId())
+        untracked(() => this.form.controls.principalId.setValue(brand));
+    });
+    effect(() => {
       const customer = Number(this.customerId());
       if (customer && !this.quotationId())
         untracked(() =>
@@ -343,6 +363,11 @@ export class QuotationFormPage {
         );
     });
     effect(() => {
+      const deal = Number(this.opportunityId());
+      if (deal && !this.quotationId() && !this.partRequests())
+        untracked(() => this.loadDealMachines(deal));
+    });
+    effect(() => {
       const ids = (this.partRequests() ?? '')
         .split(',')
         .map(Number)
@@ -350,6 +375,44 @@ export class QuotationFormPage {
       if (ids.length && !this.quotationId())
         untracked(() => this.loadParts(ids));
     });
+  }
+
+  /** A quotation started from a deal: one line for each machine of the deal, from the stock item that matches it. */
+  private loadDealMachines(dealId: number): void {
+    this.api
+      .call(getOpportunityAvailability, { opportunityId: dealId })
+      .pipe(catchError(() => EMPTY))
+      .subscribe((availability) => {
+        const found: Parameters<QuotationFormPage['setLines']>[0] = [];
+        const missing: string[] = [];
+        let byCode = false;
+        for (const machine of availability.lines) {
+          const item = machine.items[0];
+          if (!item) {
+            missing.push(machine.machineModelName ?? 'a machine');
+            continue;
+          }
+          byCode ||= item.matchedBy === 'Code';
+          found.push({
+            itemId: item.itemId,
+            description: item.description,
+            quantity: machine.quantityNeeded,
+            unitPrice: item.price ?? 0,
+            discountPct: 0,
+            gstPct: item.gstPct ?? 0,
+          });
+        }
+        if (found.length) this.setLines(found);
+        const notes: string[] = [];
+        if (missing.length)
+          notes.push(
+            `No stock item is linked to ${missing.join(', ')}: add that line by hand.`,
+          );
+        if (byCode)
+          notes.push('Some items were matched by model code only: check them.');
+        if (notes.length)
+          this.snackBar.open(notes.join(' '), 'OK', { duration: 10000 });
+      });
   }
 
   private loadParts(ids: number[]): void {
@@ -517,8 +580,31 @@ export class QuotationFormPage {
             })
             .pipe(map((r) => r.quotationId))
         : this.api.call(createQuotation, { body }).pipe(map((q) => q.id));
+    const dealId = Number(this.opportunityId());
     request
       .pipe(
+        switchMap((id) =>
+          // A quotation made from a pre-sales deal is linked to it; if that fails the quotation is still saved.
+          existing || !dealId
+            ? of(id)
+            : this.api
+                .call(
+                  linkOpportunityQuotation,
+                  { opportunityId: dealId, quotationId: id },
+                  withoutErrorToast(),
+                )
+                .pipe(
+                  map(() => id),
+                  catchError(() => {
+                    this.snackBar.open(
+                      'The quotation was saved but could not be linked to the deal. Link it from the deal page.',
+                      'OK',
+                      { duration: 8000 },
+                    );
+                    return of(id);
+                  }),
+                ),
+        ),
         finalize(() => this.saving.set(false)),
         catchError(() => EMPTY),
       )

@@ -4,8 +4,10 @@
 import { SalaryStructureLineWrite } from '../models/salary-structure-line-write';
 export interface SalaryStructureWrite {
   annualCtc: (number | string);
+  applyTemplate?: boolean;
   effectiveFrom: string;
   effectiveTo?: (string | null);
   lines: Array<SalaryStructureLineWrite>;
   monthlyGross: (number | string);
+  salaryTemplateId?: (number | null);
 }

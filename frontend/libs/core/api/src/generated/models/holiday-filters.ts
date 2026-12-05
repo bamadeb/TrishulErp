@@ -7,5 +7,6 @@ export interface HolidayFilters {
   categories: Array<HolidayCategoryOption>;
   financialYears: Array<number>;
   locations: Array<HolidayOption>;
+  policyFestivals: Array<string>;
   states: Array<HolidayOption>;
 }

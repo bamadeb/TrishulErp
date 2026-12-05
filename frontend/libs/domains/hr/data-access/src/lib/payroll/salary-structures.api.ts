@@ -39,30 +39,10 @@ export interface SalaryStructureHistoryItem {
   createdAt: string | null;
 }
 
-export interface SalaryStructureRow extends SalaryStructureListItem {
-  grade?: string | null;
-  approvalStatus?: string | null;
-  salaryTemplateName?: string | null;
-  displayStatus?: string;
-}
+/** The generated client now carries the grade, template, workflow and history fields, so nothing is added here. */
+export type SalaryStructureRow = SalaryStructureListItem;
 
-export interface SalaryStructureView extends SalaryStructureDetail {
-  salaryTemplateId?: number | null;
-  salaryTemplateName?: string | null;
-  designationId?: number | null;
-  grade?: string | null;
-  approvalStatus?: string | null;
-  displayStatus?: string;
-  workflowNote?: string | null;
-  createdBy?: string | null;
-  createdAt?: string | null;
-  submittedBy?: string | null;
-  submittedAt?: string | null;
-  decidedBy?: string | null;
-  decidedAt?: string | null;
-  canDecide?: boolean;
-  history?: SalaryStructureHistoryItem[];
-}
+export type SalaryStructureView = SalaryStructureDetail;
 
 export type SalaryWorkflowAction = 'submit' | 'approve' | 'reject' | 'return';
 
@@ -85,7 +65,9 @@ export class SalaryStructuresApi {
     return this.api.call(salaryStructureSummary);
   }
 
-  list(query: SalaryStructureQuery): Observable<PageSalaryStructureListItem & { items: SalaryStructureRow[] }> {
+  list(
+    query: SalaryStructureQuery,
+  ): Observable<PageSalaryStructureListItem & { items: SalaryStructureRow[] }> {
     const search = query.search.trim();
     const params: Record<string, string | number> = {
       page: query.page,
@@ -94,18 +76,21 @@ export class SalaryStructuresApi {
       assignment: query.assignment,
     };
     if (search) params['search'] = search;
-    if (query.approval && query.approval !== 'all') params['approval'] = query.approval;
-    return this.http.get<PageSalaryStructureListItem & { items: SalaryStructureRow[] }>(
-      `${this.config.rootUrl}/hr/salary-structures`,
-      { params },
-    );
+    if (query.approval && query.approval !== 'all')
+      params['approval'] = query.approval;
+    return this.http.get<
+      PageSalaryStructureListItem & { items: SalaryStructureRow[] }
+    >(`${this.config.rootUrl}/hr/salary-structures`, { params });
   }
 
   get(employeeId: number): Observable<SalaryStructureView> {
     return this.api.call(getSalaryStructure, { employeeId });
   }
 
-  create(employeeId: number, body: SalaryStructureSave): Observable<SalaryStructureDetail> {
+  create(
+    employeeId: number,
+    body: SalaryStructureSave,
+  ): Observable<SalaryStructureDetail> {
     return this.api.call(createSalaryStructure, { employeeId, body });
   }
 
@@ -114,7 +99,11 @@ export class SalaryStructuresApi {
     rowVersion: string,
     body: SalaryStructureSave,
   ): Observable<SalaryStructureDetail> {
-    return this.api.call(updateSalaryStructure, { employeeId, body }, withRowVersion(rowVersion));
+    return this.api.call(
+      updateSalaryStructure,
+      { employeeId, body },
+      withRowVersion(rowVersion),
+    );
   }
 
   workflow(

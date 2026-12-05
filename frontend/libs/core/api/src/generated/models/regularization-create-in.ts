@@ -5,8 +5,9 @@ export interface RegularizationCreateIn {
   attachmentName?: (string | null);
   attendanceDate: string;
   employeeId: number;
+  leaveRequestId?: (number | null);
   reason: string;
-  requestType: 'Missed Punch' | 'Wrong Attendance' | 'Early Exit' | 'WFH Correction' | 'Late Arrival';
+  requestType: 'Missed Punch' | 'Wrong Attendance' | 'Early Exit' | 'WFH Correction' | 'Late Arrival' | 'Holiday Work' | 'Attendance Against Leave';
   requestedIn?: (string | null);
   requestedOut?: (string | null);
 }

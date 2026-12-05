@@ -8,6 +8,7 @@ export interface DashboardKpiOut {
   earlyExitPct: number;
   late: number;
   latePct: number;
+  onLeave: number;
   present: number;
   presentPct: number;
   shortHours: number;

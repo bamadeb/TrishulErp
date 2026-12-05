@@ -11,6 +11,7 @@ export interface ReportingHistoryItem {
   effectiveFrom: string;
   effectiveTo: (string | null);
   id: number;
+  isHrOverride: boolean;
   managerId: (number | null);
   managerName: (string | null);
   previousManagerId: (number | null);

@@ -110,10 +110,29 @@ V1_ROUTERS: list[APIRouter] = [
 ]
 
 
+def _lift_fastapi_field_cache_limit() -> None:
+    """FastAPI keeps the fields of query and body models in an lru_cache of 128 entries. With more models than that
+    (this API has several hundred) entries are evicted while the OpenAPI document is built and generation fails
+    with a KeyError. An unbounded cache is the same cache without the failure."""
+    import sys
+    from functools import cache
+
+    from fastapi._compat import v2
+
+    original = v2.get_cached_model_fields
+    if not hasattr(original, "cache_info") or original.cache_info().maxsize is None:
+        return
+    unbounded = cache(original.__wrapped__)  # type: ignore[attr-defined]
+    for module in list(sys.modules.values()):
+        if getattr(module, "get_cached_model_fields", None) is original:
+            module.get_cached_model_fields = unbounded  # type: ignore[attr-defined]
+
+
 def create_api_v1(settings: Settings) -> FastAPI:
     """Version 1 of the API, mounted at settings.api_prefix. Its OpenAPI paths are relative to that
     prefix (/me, /svc/service-calls), so the generated Angular client uses apiBaseUrl as its root.
     A breaking change goes into a v2 app mounted beside it."""
+    _lift_fastapi_field_cache_limit()
     api = FastAPI(
         title="Trishul ERP API",
         version="1.0.0",

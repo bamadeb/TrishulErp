@@ -11,12 +11,16 @@ import { AttendanceDashboardOut } from '../../models/attendance-dashboard-out';
 
 export interface AttendanceDashboard$Params {
   date?: (string | null);
+  department?: (string | null);
+  location?: (string | null);
 }
 
 export function attendanceDashboard(http: HttpClient, rootUrl: string, params?: AttendanceDashboard$Params, context?: HttpContext): Observable<StrictHttpResponse<AttendanceDashboardOut>> {
   const rb = new RequestBuilder(rootUrl, attendanceDashboard.PATH, 'get');
   if (params) {
     rb.query('date', params.date, {});
+    rb.query('department', params.department, {});
+    rb.query('location', params.location, {});
   }
 
   return http.request(

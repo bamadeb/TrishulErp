@@ -1,0 +1,10 @@
+{
+  "name": "presales-feature-presales",
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/domains/presales/feature-presales/src",
+  "prefix": "trishul",
+  "projectType": "library",
+  "tags": ["scope:presales", "type:feature"],
+  "// targets": "to see all targets run: nx show project presales-feature-presales --web",
+  "targets": {}
+}

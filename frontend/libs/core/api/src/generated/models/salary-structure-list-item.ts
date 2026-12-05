@@ -3,15 +3,19 @@
 
 export interface SalaryStructureListItem {
   annualCtc: (string | null);
+  approvalStatus: (string | null);
   department: (string | null);
   designation: (string | null);
+  displayStatus: string;
   effectiveFrom: (string | null);
   effectiveTo: (string | null);
   employeeCode: string;
   employeeId: number;
   fullName: string;
+  grade: (string | null);
   monthlyGross: (string | null);
   rowVersion: (string | null);
+  salaryTemplateName: (string | null);
   status: string;
   structureId: (number | null);
 }

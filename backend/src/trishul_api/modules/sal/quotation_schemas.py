@@ -9,7 +9,11 @@ from trishul_api.db.models import QuotationQuotationType
 from trishul_api.modules.sal.lines import MONEY, PricedLineIn, PricedLineOut
 
 #: What the screens show: the stored status, with a submitted quotation past its validity shown as Expired.
-QuotationState = Literal["Draft", "Pending approval", "Submitted", "Accepted", "Rejected", "Expired", "Converted"]
+QuotationState = Literal[
+    "Draft", "Pending approval", "Submitted", "Sent", "Accepted", "Rejected", "Expired", "Converted"
+]
+SentVia = Literal["Email", "WhatsApp", "Hand delivery", "Courier", "Portal", "Other"]
+AcceptanceMode = Literal["Email", "WhatsApp", "Phone", "Signed copy", "Purchase order", "In person", "Other"]
 
 
 class QuotationQuery(PageQuery):
@@ -36,6 +40,23 @@ class QuotationCreate(InputModel):
 
 class QuotationNote(InputModel):
     note: str | None = Field(None, max_length=300, description="Why (needed to reject or revise).")
+
+
+class QuotationSend(InputModel):
+    sent_via: SentVia = Field(description="How it reached the customer.")
+    sent_to: str | None = Field(None, max_length=150, description="Who received it (name, e-mail or number).")
+
+
+class QuotationAcceptance(InputModel):
+    """How the customer accepted: kept on the quotation, apart from the free note."""
+
+    acceptance_mode: AcceptanceMode | None = Field(None, description="Mail, phone, a purchase order ...")
+    accepted_on: dt.date | None = Field(None, description="The day the customer said yes. Default today.")
+    accepted_by_name: str | None = Field(None, max_length=100, description="Who at the customer accepted.")
+    customer_reference: str | None = Field(
+        None, max_length=60, description="The customer's purchase order or letter number."
+    )
+    note: str | None = Field(None, max_length=300)
 
 
 class ConvertQuotation(InputModel):
@@ -116,6 +137,14 @@ class QuotationDetail(QuotationListItem):
     responded_by: str | None
     responded_at: UtcDateTime | None
     response_note: str | None
+    sent_by: str | None
+    sent_at: UtcDateTime | None
+    sent_via: SentVia | None
+    sent_to: str | None
+    accepted_on: dt.date | None
+    accepted_by_name: str | None
+    acceptance_mode: AcceptanceMode | None
+    customer_reference: str | None
     sales_order_id: int | None
     order_no: str | None
     needs_discount_approval: bool
@@ -132,4 +161,3 @@ class QuotationDownloadLink(ApiModel):
     content_type: str = "application/pdf"
     expires_at: UtcDateTime
     expires_in_seconds: int
-

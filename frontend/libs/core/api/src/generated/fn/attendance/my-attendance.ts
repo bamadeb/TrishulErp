@@ -12,6 +12,7 @@ import { MineAttendancePageOut } from '../../models/mine-attendance-page-out';
 export interface MyAttendance$Params {
   year: number;
   month: number;
+  employeeId?: (number | null);
 }
 
 export function myAttendance(http: HttpClient, rootUrl: string, params: MyAttendance$Params, context?: HttpContext): Observable<StrictHttpResponse<MineAttendancePageOut>> {
@@ -19,6 +20,7 @@ export function myAttendance(http: HttpClient, rootUrl: string, params: MyAttend
   if (params) {
     rb.query('year', params.year, {});
     rb.query('month', params.month, {});
+    rb.query('employeeId', params.employeeId, {});
   }
 
   return http.request(

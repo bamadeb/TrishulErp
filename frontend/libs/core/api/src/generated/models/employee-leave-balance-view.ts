@@ -7,5 +7,6 @@ export interface EmployeeLeaveBalanceView {
   consumed: string;
   credited: string;
   expired: string;
+  nextExpiry: (string | null);
   opening: string;
 }

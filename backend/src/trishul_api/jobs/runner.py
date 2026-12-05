@@ -21,6 +21,8 @@ from trishul_api.db.engine import create_db_engine
 from trishul_api.db.models import AppUser
 from trishul_api.modules.alerts.engine import AlertEngine, RunSummary
 from trishul_api.modules.alerts.recipients import SYSTEM_USERNAME
+from trishul_api.modules.presales.rating_service import RatingService
+from trishul_api.modules.presales.snapshot_service import take_snapshot
 from trishul_api.secrets import create_secret_provider
 
 log = logging.getLogger("trishul_api.jobs")
@@ -50,6 +52,25 @@ def process_alerts(engine: Engine, user_id: int) -> RunSummary:
     return summary
 
 
+def pipeline_snapshot(engine: Engine, user_id: int) -> int:
+    """Today's pre-sales pipeline snapshot (replaces the day's rows if it ran before)."""
+    with user_session(engine, user_id) as session:
+        set_audit_context(session, user_id=user_id, source="System", ip_address=None)
+        rows = take_snapshot(session)
+        session.commit()
+    log.info("Pipeline snapshot: %d rows", rows)
+    return rows
+
+
+def pre_sales_ratings(engine: Engine, user_id: int) -> int:
+    """Works the rating of every open lead and deal, and this month's activity performance, out again."""
+    with user_session(engine, user_id) as session:
+        set_audit_context(session, user_id=user_id, source="System", ip_address=None)
+        count = RatingService(session).refresh_all()
+    log.info("Pre-sales ratings: %d rated", count)
+    return count
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Trishul background jobs (alert processing).")
     parser.add_argument("--once", action="store_true", help="run one pass and exit")
@@ -62,6 +83,8 @@ def main() -> None:
 
     if args.once:
         process_alerts(engine, user_id)
+        pipeline_snapshot(engine, user_id)
+        pre_sales_ratings(engine, user_id)
         return
 
     scheduler = BlockingScheduler(timezone="UTC")
@@ -75,7 +98,32 @@ def main() -> None:
         coalesce=True,
         next_run_time=None,
     )
-    log.info("TrishulJobs started: alerts every %ss", settings.alert_job_interval_seconds)
+    scheduler.add_job(
+        pipeline_snapshot,
+        "cron",
+        hour=18,
+        minute=45,  # 18:45 UTC = 00:15 IST: the day's closing pipeline
+        args=[engine, user_id],
+        id="pipeline-snapshot",
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=3600,
+    )
+    scheduler.add_job(
+        pre_sales_ratings,
+        "cron",
+        hour=19,
+        minute=0,  # 19:00 UTC = 00:30 IST, after the pipeline snapshot
+        args=[engine, user_id],
+        id="pre-sales-ratings",
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=3600,
+    )
+    log.info(
+        "TrishulJobs started: alerts every %ss, pipeline snapshot and ratings daily",
+        settings.alert_job_interval_seconds,
+    )
     process_alerts(engine, user_id)  # first pass straight away
     try:
         scheduler.start()

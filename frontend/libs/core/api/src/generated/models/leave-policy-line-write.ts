@@ -9,6 +9,7 @@ export interface LeavePolicyLineWrite {
   benefitClass?: 'STANDARD' | 'STATUTORY' | 'COMPANY';
   calculationMethod?: 'FIXED' | 'FORMULA' | 'ELIGIBILITY';
   carryForward?: boolean;
+  carryForwardMax?: (number | string | null);
   compensatoryBasis?: 'NONE' | 'STATUTORY_WEEKLY_REST' | 'COMPANY_COMP_OFF';
   compensatoryExpiryMonths?: (number | null);
   creditDays?: (number | string | null);
@@ -21,5 +22,6 @@ export interface LeavePolicyLineWrite {
   maxBackdateDays?: (number | null);
   minimumQualifyingDays?: (number | null);
   minimumServiceMonths?: (number | null);
+  proRata?: boolean;
   qualifyingDaysPerCredit?: (number | null);
 }

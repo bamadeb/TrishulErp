@@ -3,6 +3,7 @@
 
 export interface MineAttendanceSummaryOut {
   absent: number;
+  halfDay: number;
   holiday: number;
   late: number;
   missingPunch: number;

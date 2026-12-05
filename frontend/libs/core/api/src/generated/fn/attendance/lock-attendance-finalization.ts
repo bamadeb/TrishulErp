@@ -7,11 +7,13 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
+import { FinalizationLockIn } from '../../models/finalization-lock-in';
 import { FinalizationLockOut } from '../../models/finalization-lock-out';
 
 export interface LockAttendanceFinalization$Params {
   year: number;
   month: number;
+      body?: FinalizationLockIn
 }
 
 export function lockAttendanceFinalization(http: HttpClient, rootUrl: string, params: LockAttendanceFinalization$Params, context?: HttpContext): Observable<StrictHttpResponse<FinalizationLockOut>> {
@@ -19,6 +21,7 @@ export function lockAttendanceFinalization(http: HttpClient, rootUrl: string, pa
   if (params) {
     rb.query('year', params.year, {});
     rb.query('month', params.month, {});
+    rb.body(params.body, 'application/json');
   }
 
   return http.request(

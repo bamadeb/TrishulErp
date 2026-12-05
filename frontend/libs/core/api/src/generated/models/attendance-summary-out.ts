@@ -3,6 +3,7 @@
 
 export interface AttendanceSummaryOut {
   absent: number;
+  halfDay: number;
   holiday: number;
   late: number;
   missingPunch: number;

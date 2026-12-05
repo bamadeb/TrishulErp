@@ -3,7 +3,7 @@
 
 export interface AttendanceHolidayItem {
   appliesTo: string;
-  category: 'National' | 'Regional' | 'Optional';
+  category: 'National' | 'Festival' | 'Regional' | 'Optional';
   holidayDate: string;
   holidayType: 'National' | 'Festival' | 'Optional';
   id: number;

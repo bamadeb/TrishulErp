@@ -3,9 +3,11 @@
 
 export interface PunchListItemOut {
   attendanceDate: string;
+  branchName: (string | null);
   captureMode: 'Online' | 'Offline';
   challenge: (string | null);
   challengeResult: (string | null);
+  departmentName: (string | null);
   deviceScore: (string | null);
   distanceM: (string | null);
   effectiveAt: string;
@@ -20,6 +22,7 @@ export interface PunchListItemOut {
   isMockLocation: boolean;
   latitude: (string | null);
   longitude: (string | null);
+  platform: (string | null);
   punchType: 'In' | 'Out';
   reviewRemarks: (string | null);
   reviewedAt: (string | null);
@@ -29,7 +32,4 @@ export interface PunchListItemOut {
   statusReason: (string | null);
   timeTrust: string;
   workLocationName: (string | null);
-  platform?: (string | null);
-  departmentName?: (string | null);
-  branchName?: (string | null);
 }

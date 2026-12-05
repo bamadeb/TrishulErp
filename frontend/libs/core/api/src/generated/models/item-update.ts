@@ -16,6 +16,7 @@ export interface ItemUpdate {
   itemType?: ('Stock' | 'Non stock' | 'Service' | null);
   leadTimeDays?: (number | null);
   longDescription?: (string | null);
+  machineModelId?: (number | null);
   mrp?: (number | string | null);
   oemPartNumber?: (string | null);
   principalId?: (number | null);

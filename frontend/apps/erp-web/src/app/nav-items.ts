@@ -47,6 +47,15 @@ import {
   PUR_SUPPLIER_PERMISSIONS,
 } from '@trishul/purchases-data-access';
 import {
+  PRE_ACTIVITY_PERMISSIONS,
+  PRE_LEAD_PERMISSIONS,
+  PRE_MASTER_MANAGE,
+  PRE_OPPORTUNITY_PERMISSIONS,
+  PRE_RATING_MANAGE,
+  PRE_SOP_MANAGE,
+  PRE_USER_PERMISSIONS,
+} from '@trishul/presales-data-access';
+import {
   SAL_ACCOUNT_PERMISSIONS,
   SAL_DELIVERY_PERMISSIONS,
   SAL_ORDER_PERMISSIONS,
@@ -399,6 +408,78 @@ export const navItems: NavItem[] = [
         icon: 'local_shipping',
         route: '/purchases/suppliers',
         permissions: [...PUR_SUPPLIER_PERMISSIONS],
+      },
+    ],
+  },
+  {
+    label: 'Pre-sales',
+    icon: 'trending_up',
+    children: [
+      {
+        label: 'Dashboard',
+        icon: 'space_dashboard',
+        route: '/presales/dashboard',
+        permissions: [...PRE_USER_PERMISSIONS],
+      },
+      {
+        label: 'Leads',
+        icon: 'person_search',
+        route: '/presales/leads',
+        permissions: [...PRE_LEAD_PERMISSIONS],
+      },
+      {
+        label: 'Pipeline',
+        icon: 'view_kanban',
+        route: '/presales/pipeline',
+        permissions: [...PRE_OPPORTUNITY_PERMISSIONS],
+      },
+      {
+        label: 'Deals',
+        icon: 'handshake',
+        route: '/presales/opportunities',
+        permissions: [...PRE_OPPORTUNITY_PERMISSIONS],
+      },
+      {
+        label: 'Activities',
+        icon: 'event_available',
+        route: '/presales/activities',
+        permissions: [...PRE_ACTIVITY_PERMISSIONS],
+      },
+      {
+        label: 'Performance',
+        icon: 'leaderboard',
+        route: '/presales/performance',
+        permissions: [...PRE_USER_PERMISSIONS],
+      },
+      {
+        label: 'Performance rating',
+        icon: 'star_rate',
+        route: '/presales/sales-performance',
+        permissions: [...PRE_USER_PERMISSIONS],
+      },
+      {
+        label: 'Reports',
+        icon: 'insights',
+        route: '/presales/reports',
+        permissions: [...PRE_USER_PERMISSIONS],
+      },
+      {
+        label: 'Pre-sales lists',
+        icon: 'tune',
+        route: '/presales/masters',
+        permissions: [PRE_MASTER_MANAGE],
+      },
+      {
+        label: 'Rating criteria',
+        icon: 'star_rate',
+        route: '/presales/rating-criteria',
+        permissions: [PRE_RATING_MANAGE],
+      },
+      {
+        label: 'Sales SOP',
+        icon: 'checklist',
+        route: '/presales/sop',
+        permissions: [PRE_SOP_MANAGE],
       },
     ],
   },

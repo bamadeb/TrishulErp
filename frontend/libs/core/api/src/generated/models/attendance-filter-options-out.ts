@@ -7,5 +7,5 @@ export interface AttendanceFilterOptionsOut {
   locations: Array<string>;
   managers: Array<string>;
   shifts: Array<string>;
-  statuses: Array<'Present' | 'Late' | 'Missing Punch' | 'Absent' | 'On Leave' | 'Off Day' | 'Holiday'>;
+  statuses: Array<'Present' | 'Late' | 'Half Day' | 'In Progress' | 'Missing Punch' | 'Absent' | 'On Leave' | 'Off Day' | 'Holiday'>;
 }

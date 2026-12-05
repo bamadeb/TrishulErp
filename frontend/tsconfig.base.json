@@ -90,6 +90,12 @@
       ],
       "@trishul/sales-feature": [
         "./libs/domains/sales/feature-sales/src/index.ts"
+      ],
+      "@trishul/presales-data-access": [
+        "./libs/domains/presales/data-access/src/index.ts"
+      ],
+      "@trishul/presales-feature": [
+        "./libs/domains/presales/feature-presales/src/index.ts"
       ]
     }
   },

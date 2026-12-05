@@ -8,6 +8,10 @@ export interface DesignationDetail {
   departmentName: (string | null);
   employeeCount: number;
   grade: (string | null);
+
+  /**
+   * 1 is the most senior. Equal ranks may report to each other. Empty means seniority is not checked.
+   */
   hierarchyRank: (number | null);
   id: number;
   isActive: boolean;

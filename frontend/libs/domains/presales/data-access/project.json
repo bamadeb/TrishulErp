@@ -1,0 +1,10 @@
+{
+  "name": "presales-data-access",
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/domains/presales/data-access/src",
+  "prefix": "trishul",
+  "projectType": "library",
+  "tags": ["scope:presales", "type:data-access"],
+  "// targets": "to see all targets run: nx show project presales-data-access --web",
+  "targets": {}
+}

@@ -23,7 +23,8 @@ export interface ListRegularizations$Params {
   statusTab?: 'pending' | 'approved' | 'rejected' | 'all';
   department?: (string | null);
   location?: (string | null);
-  requestType?: ('Missed Punch' | 'Wrong Attendance' | 'Early Exit' | 'WFH Correction' | 'Late Arrival' | null);
+  requestType?: ('Missed Punch' | 'Wrong Attendance' | 'Early Exit' | 'WFH Correction' | 'Late Arrival' | 'Holiday Work' | 'Attendance Against Leave' | null);
+  scope?: 'all' | 'team' | 'self';
 }
 
 export function listRegularizations(http: HttpClient, rootUrl: string, params: ListRegularizations$Params, context?: HttpContext): Observable<StrictHttpResponse<RegularizationPageOut>> {
@@ -39,6 +40,7 @@ export function listRegularizations(http: HttpClient, rootUrl: string, params: L
     rb.query('department', params.department, {});
     rb.query('location', params.location, {});
     rb.query('requestType', params.requestType, {});
+    rb.query('scope', params.scope, {});
   }
 
   return http.request(

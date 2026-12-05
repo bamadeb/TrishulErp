@@ -3,6 +3,7 @@
 
 import { SalaryTemplateLineWrite } from '../models/salary-template-line-write';
 export interface SalaryTemplateWrite {
+  approvalStatus?: 'Approved' | 'Pending HR approval';
   code: string;
   departmentId?: (number | null);
   description?: (string | null);

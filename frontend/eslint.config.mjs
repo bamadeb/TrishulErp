@@ -132,6 +132,14 @@ export default [
                 'scope:core',
               ],
             },
+            {
+              sourceTag: 'scope:presales',
+              onlyDependOnLibsWithTags: [
+                'scope:presales',
+                'scope:shared',
+                'scope:core',
+              ],
+            },
           ],
         },
       ],

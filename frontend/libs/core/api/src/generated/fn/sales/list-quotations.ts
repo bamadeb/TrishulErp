@@ -18,7 +18,7 @@ export interface ListQuotations$Params {
  */
   sort?: (string | null);
   search?: (string | null);
-  state?: ('Draft' | 'Pending approval' | 'Submitted' | 'Accepted' | 'Rejected' | 'Expired' | 'Converted' | null);
+  state?: ('Draft' | 'Pending approval' | 'Submitted' | 'Sent' | 'Accepted' | 'Rejected' | 'Expired' | 'Converted' | null);
   customerId?: (number | null);
   branchId?: (number | null);
   fromDate?: (string | null);

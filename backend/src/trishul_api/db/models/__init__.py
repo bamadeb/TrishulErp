@@ -8,6 +8,8 @@ the SQL (a migration) or scripts/model_options.toml and re-run the generator.
 """
 
 # Hand-written until the generator is re-run against the migrated DB (see trk.py).
+from trishul_api.db.models import presales as _presales_columns  # noqa: F401  (extends generated tables)
+from trishul_api.db.models.presales import OpportunityItem
 from trishul_api.db.models.accounting import (
     ACCOUNT_ROLES,
     AccountRole,
@@ -61,6 +63,16 @@ from trishul_api.db.models.leave import (
 )
 from trishul_api.db.models.machine import MachineEngineer
 from trishul_api.db.models.price_import import ItemPriceHistory, PriceImport, PriceImportLine
+from trishul_api.db.models.rating import (
+    EntityRating,
+    PerformanceRating,
+    PerformanceRule,
+    RatingAssessment,
+    RatingCriterion,
+    RatingHistory,
+    TaskCategory,
+    TaskType,
+)
 from trishul_api.db.models.reporting import ReportingAssignment
 from trishul_api.db.models.salary_template import (
     SalaryTemplate,
@@ -172,5 +184,14 @@ __all__ = [
     "TrkTripTypeMaster",
     "TrkTripVehicleTypeMaster",
     "WorkLocation",
+    "EntityRating",
+    "OpportunityItem",
+    "PerformanceRating",
+    "RatingAssessment",
+    "PerformanceRule",
+    "RatingCriterion",
+    "RatingHistory",
+    "TaskCategory",
+    "TaskType",
     *_generated,
 ]

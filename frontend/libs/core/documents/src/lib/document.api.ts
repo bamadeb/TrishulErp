@@ -72,7 +72,8 @@ export class DocumentApi {
     category: DocumentCategory,
   ): Observable<DocumentOut> {
     return this.api.call(uploadDocument, {
-      body: { entityType, entityId, category, file },
+      // The generated client types an upload as a string; the browser sends the File as is.
+      body: { entityType, entityId, category, file: file as unknown as string },
     });
   }
 

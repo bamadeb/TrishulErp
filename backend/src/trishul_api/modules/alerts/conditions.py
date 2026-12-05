@@ -13,18 +13,24 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, and_, exists, func, or_, select
 from sqlalchemy.orm import Session
 
 from trishul_api.db.models import (
     CallStatusLog,
     Customer,
+    Employee,
     Item,
+    Lead,
     MachineModel,
     MachineUnit,
+    Opportunity,
+    Quotation,
+    SalesActivity,
     ServiceCall,
     ServiceContract,
     ServicePartRequest,
+    SopStage,
 )
 from trishul_api.modules.alerts.catalogue import OPEN_STATUSES
 from trishul_api.modules.service import sla
@@ -466,6 +472,186 @@ def _n(value: Any) -> str:
     return text.rstrip("0").rstrip(".") if "." in text else text
 
 
+# ------------------------------------------------------------------ pre-sales
+
+
+def _owner_scope(statement: Select[*tuple[Any, ...]], scope: Scope, branch_col: Any, company_col: Any) -> Any:
+    statement = statement.where(company_col == scope.company_id)
+    if scope.branch_id is not None:
+        statement = statement.where(branch_col == scope.branch_id)
+    return statement
+
+
+def follow_up_overdue(db: Session, scope: Scope, params: dict[str, Any], now: datetime) -> list[Candidate]:
+    """Finished activities whose follow-up date has passed and that no later activity has followed up."""
+    limit = now - timedelta(hours=int(params.get("afterHours", 24)))
+    later = SalesActivity.__table__.alias("later")
+    statement = (
+        select(
+            SalesActivity.id,
+            SalesActivity.employee_id,
+            SalesActivity.activity_type,
+            SalesActivity.next_follow_up_at,
+            Employee.company_id,
+            Employee.branch_id,
+            Lead.lead_no,
+            Lead.prospect_name,
+            Lead.principal_id,
+            Customer.name.label("customer_name"),
+        )
+        .join(Employee, Employee.id == SalesActivity.employee_id)
+        .outerjoin(Lead, Lead.id == SalesActivity.lead_id)
+        .outerjoin(Customer, Customer.id == SalesActivity.customer_id)
+        .outerjoin(Opportunity, Opportunity.id == SalesActivity.opportunity_id)
+        .where(
+            SalesActivity.is_active,
+            SalesActivity.ended_at.is_not(None),
+            SalesActivity.next_follow_up_at.is_not(None),
+            SalesActivity.next_follow_up_at < limit,
+            or_(Lead.id.is_(None), Lead.status.in_(("New", "Contacted", "Qualified"))),
+            or_(Opportunity.id.is_(None), Opportunity.status.in_(("Open", "On hold"))),
+            ~exists().where(
+                later.c.is_active,
+                later.c.id > SalesActivity.id,
+                or_(
+                    and_(later.c.lead_id.is_not(None), later.c.lead_id == SalesActivity.lead_id),
+                    and_(later.c.customer_id.is_not(None), later.c.customer_id == SalesActivity.customer_id),
+                    and_(later.c.opportunity_id.is_not(None), later.c.opportunity_id == SalesActivity.opportunity_id),
+                ),
+            ),
+        )
+    )
+    statement = _owner_scope(statement, scope, Employee.branch_id, Employee.company_id)
+    if scope.principal_id is not None:
+        statement = statement.where(Lead.principal_id == scope.principal_id)
+    out = []
+    for row in db.execute(statement.order_by(SalesActivity.next_follow_up_at).limit(500)):
+        who = row.prospect_name or row.customer_name or "the customer"
+        out.append(
+            Candidate(
+                entity_type="pre.sales_activity",
+                entity_id=row.id,
+                dedupe_key=f"pre.sales_activity:{row.id}:follow-up",
+                company_id=row.company_id,
+                principal_id=row.principal_id,
+                branch_id=row.branch_id,
+                title=f"Follow-up overdue: {who}",
+                message=(
+                    f"The {row.activity_type.lower()} with {who}"
+                    f"{' (' + row.lead_no + ')' if row.lead_no else ''} was to be followed up on "
+                    f"{row.next_follow_up_at:%d %b %Y}, {_duration(now - row.next_follow_up_at)} ago."
+                ),
+                assigned_engineer_id=row.employee_id,
+            )
+        )
+    return out
+
+
+def deal_late(db: Session, scope: Scope, params: dict[str, Any], now: datetime) -> list[Candidate]:
+    """Open deals that have been in their SOP stage longer than the stage's days plus the grace."""
+    grace = int(params.get("graceDays", 0))
+    statement = (
+        select(
+            Opportunity.id,
+            Opportunity.opportunity_no,
+            Opportunity.principal_id,
+            Opportunity.branch_id,
+            Opportunity.salesperson_employee_id,
+            Opportunity.stage_entered_at,
+            Opportunity.current_sop_stage_id,
+            SopStage.name.label("stage_name"),
+            SopStage.expected_days,
+            Customer.name.label("customer_name"),
+            Employee.company_id,
+        )
+        .join(SopStage, SopStage.id == Opportunity.current_sop_stage_id)
+        .join(Customer, Customer.id == Opportunity.customer_id)
+        .join(Employee, Employee.id == Opportunity.salesperson_employee_id)
+        .where(
+            Opportunity.is_active,
+            Opportunity.status == "Open",
+            Opportunity.stage_entered_at.is_not(None),
+            SopStage.expected_days.is_not(None),
+        )
+    )
+    statement = _owner_scope(statement, scope, Opportunity.branch_id, Employee.company_id)
+    if scope.principal_id is not None:
+        statement = statement.where(Opportunity.principal_id == scope.principal_id)
+    out = []
+    for row in db.execute(statement):
+        days = (now - row.stage_entered_at).days
+        if days <= row.expected_days + grace:
+            continue
+        out.append(
+            Candidate(
+                entity_type="pre.opportunity",
+                entity_id=row.id,
+                dedupe_key=f"pre.opportunity:{row.id}:stage:{row.current_sop_stage_id}",
+                company_id=row.company_id,
+                principal_id=row.principal_id,
+                branch_id=row.branch_id,
+                title=f"Deal late: {row.opportunity_no}",
+                message=(
+                    f"{row.customer_name}: {days} days in '{row.stage_name}' (the stage allows {row.expected_days})."
+                ),
+                assigned_engineer_id=row.salesperson_employee_id,
+            )
+        )
+    return out
+
+
+def quote_expiring(db: Session, scope: Scope, params: dict[str, Any], now: datetime) -> list[Candidate]:
+    """Sent quotations of open deals that expire within the window (or already have) without an answer."""
+    last_day = now.date() + timedelta(days=int(params.get("withinDays", 3)))
+    statement = (
+        select(
+            Quotation.id,
+            Quotation.quotation_no,
+            Quotation.valid_until,
+            Quotation.principal_id,
+            Quotation.branch_id,
+            Opportunity.opportunity_no,
+            Opportunity.salesperson_employee_id,
+            Customer.name.label("customer_name"),
+            Employee.company_id,
+        )
+        .join(Opportunity, Opportunity.id == Quotation.opportunity_id)
+        .join(Customer, Customer.id == Quotation.customer_id)
+        .join(Employee, Employee.id == Opportunity.salesperson_employee_id)
+        .where(
+            Quotation.is_active,
+            Quotation.status.in_(("Submitted", "Sent")),
+            Quotation.valid_until.is_not(None),
+            Quotation.valid_until <= last_day,
+            Opportunity.status.in_(("Open", "On hold")),
+        )
+    )
+    statement = _owner_scope(statement, scope, Quotation.branch_id, Employee.company_id)
+    if scope.principal_id is not None:
+        statement = statement.where(Quotation.principal_id == scope.principal_id)
+    out = []
+    for row in db.execute(statement):
+        gone = row.valid_until < now.date()
+        out.append(
+            Candidate(
+                entity_type="sal.quotation",
+                entity_id=row.id,
+                dedupe_key=f"sal.quotation:{row.id}:expiry",
+                company_id=row.company_id,
+                principal_id=row.principal_id,
+                branch_id=row.branch_id,
+                title=f"Quotation {'expired' if gone else 'expiring'}: {row.quotation_no}",
+                message=(
+                    f"{row.customer_name} (deal {row.opportunity_no}): the quotation "
+                    f"{'expired on' if gone else 'is valid until'} {row.valid_until:%d %b %Y} "
+                    "and the customer has not answered."
+                ),
+                assigned_engineer_id=row.salesperson_employee_id,
+            )
+        )
+    return out
+
+
 # ------------------------------------------------------------------ dispatch
 
 _SCHEDULED = {
@@ -475,6 +661,9 @@ _SCHEDULED = {
     "SVC_AWAITING_PARTS": awaiting_parts,
     "MACHINE_COVERAGE_EXPIRY": coverage_expiry,
     "INV_REORDER": reorder_due,
+    "PRE_FOLLOW_UP_OVERDUE": follow_up_overdue,
+    "PRE_DEAL_LATE": deal_late,
+    "PRE_QUOTE_EXPIRING": quote_expiring,
 }
 
 

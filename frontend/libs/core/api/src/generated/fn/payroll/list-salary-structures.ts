@@ -19,6 +19,7 @@ export interface ListSalaryStructures$Params {
   sort?: (string | null);
   search?: (string | null);
   assignment?: 'all' | 'assigned' | 'unassigned';
+  approval?: 'all' | 'pending';
 }
 
 export function listSalaryStructures(http: HttpClient, rootUrl: string, params?: ListSalaryStructures$Params, context?: HttpContext): Observable<StrictHttpResponse<PageSalaryStructureListItem>> {
@@ -29,6 +30,7 @@ export function listSalaryStructures(http: HttpClient, rootUrl: string, params?:
     rb.query('sort', params.sort, {});
     rb.query('search', params.search, {});
     rb.query('assignment', params.assignment, {});
+    rb.query('approval', params.approval, {});
   }
 
   return http.request(

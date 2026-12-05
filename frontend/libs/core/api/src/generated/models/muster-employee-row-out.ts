@@ -3,7 +3,7 @@
 
 export interface MusterEmployeeRowOut {
   absent: number;
-  days: Array<'P' | 'L' | 'A' | 'PL' | 'WFH' | 'OFF' | 'H'>;
+  days: Array<'P' | 'L' | 'HD' | 'A' | 'PL' | 'WFH' | 'OFF' | 'H'>;
   department: string;
   employeeCode: string;
   employeeId: number;

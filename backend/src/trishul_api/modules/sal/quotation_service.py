@@ -65,11 +65,13 @@ from trishul_api.modules.sal.order_schemas import OrderCreate, OrderDetail
 from trishul_api.modules.sal.order_service import SalesOrderService
 from trishul_api.modules.sal.quotation_schemas import (
     ConvertQuotation,
+    QuotationAcceptance,
     QuotationCreate,
     QuotationDetail,
     QuotationListItem,
     QuotationNote,
     QuotationQuery,
+    QuotationSend,
     QuotationState,
 )
 
@@ -86,10 +88,8 @@ def amount_in_words(amount: Decimal) -> str:
 
 
 def quotation_state(status: str, valid_until: date | None, today: date) -> QuotationState:
-    if status == "Submitted" and valid_until is not None and valid_until < today:
+    if status in ("Submitted", "Sent") and valid_until is not None and valid_until < today:
         return "Expired"
-    if status == "Sent":
-        return "Submitted"
     return status  # type: ignore[return-value]
 
 
@@ -132,12 +132,12 @@ class QuotationService:
     def search(self, query: QuotationQuery) -> Page[QuotationListItem]:
         statement = self._select()
         today = date.today()
-        expired = and_(Quotation.status == "Submitted", Quotation.valid_until < today)
+        expired = and_(Quotation.status.in_(("Submitted", "Sent")), Quotation.valid_until < today)
         if query.state == "Expired":
             statement = statement.where(expired)
-        elif query.state == "Submitted":
+        elif query.state in ("Submitted", "Sent"):
             statement = statement.where(
-                Quotation.status.in_(("Submitted", "Sent")),
+                Quotation.status == query.state,
                 or_(Quotation.valid_until.is_(None), Quotation.valid_until >= today),
             )
         elif query.state is not None:
@@ -179,7 +179,7 @@ class QuotationService:
 
     def get(self, quotation_id: int) -> QuotationDetail:
         quotation = self._visible(quotation_id)
-        created, submitted, approved, responded = (aliased(AppUser) for _ in range(4))
+        created, submitted, approved, responded, sender = (aliased(AppUser) for _ in range(5))
         # Contact person on the print: the salesperson, else the employee who made the quotation.
         salesperson, maker = aliased(Employee), aliased(Employee)
         oem_code = (
@@ -255,6 +255,14 @@ class QuotationService:
                     responded.username.label("responded_by"),
                     Quotation.responded_at,
                     Quotation.response_note,
+                    sender.username.label("sent_by"),
+                    Quotation.sent_at,
+                    Quotation.sent_via,
+                    Quotation.sent_to,
+                    Quotation.accepted_on,
+                    Quotation.accepted_by_name,
+                    Quotation.acceptance_mode,
+                    Quotation.customer_reference,
                     Quotation.row_version,
                 )
                 .join(Company, Company.id == Branch.company_id)
@@ -266,6 +274,7 @@ class QuotationService:
                 .outerjoin(submitted, submitted.id == Quotation.submitted_by_user_id)
                 .outerjoin(approved, approved.id == Quotation.approved_by_user_id)
                 .outerjoin(responded, responded.id == Quotation.responded_by_user_id)
+                .outerjoin(sender, sender.id == Quotation.sent_by_user_id)
                 .where(Quotation.id == quotation.id)
             )
             .mappings()
@@ -484,13 +493,35 @@ class QuotationService:
         quotation.response_note = f"Sent back: {data.note}"
         return self._touch(quotation)
 
-    def accept(self, quotation_id: int, data: QuotationNote) -> QuotationDetail:
-        """The customer accepted the quotation."""
+    def mark_sent(self, quotation_id: int, data: QuotationSend) -> QuotationDetail:
+        """The quotation went to the customer: when, by whom and how. It can be recorded again if it is sent again."""
+        quotation = self._visible(quotation_id)
+        self._expect(quotation, ("Submitted", "Sent"), "recorded as sent")
+        if quotation_state(quotation.status, quotation.valid_until, date.today()) == "Expired":
+            raise Conflict(f"Quotation {quotation.quotation_no} has expired; revise it first.")
+        quotation.status = "Sent"
+        quotation.sent_at = now()
+        quotation.sent_by_user_id = self._actor.id
+        quotation.sent_via = data.sent_via
+        quotation.sent_to = data.sent_to
+        return self._touch(quotation)
+
+    def accept(self, quotation_id: int, data: QuotationAcceptance) -> QuotationDetail:
+        """The customer accepted the quotation; how, who and when are kept with it."""
         quotation = self._visible(quotation_id)
         self._expect(quotation, ("Submitted", "Sent"), "accepted")
         if quotation_state(quotation.status, quotation.valid_until, date.today()) == "Expired":
             raise Conflict(f"Quotation {quotation.quotation_no} has expired; revise it first.")
+        accepted_on = data.accepted_on or date.today()
+        if accepted_on > date.today():
+            raise err("acceptedOn", "The customer cannot have accepted in the future.")
+        if quotation.sent_at is not None and accepted_on < quotation.sent_at.date():
+            raise err("acceptedOn", "The customer cannot have accepted before the quotation was sent.")
         quotation.status = "Accepted"
+        quotation.accepted_on = accepted_on
+        quotation.accepted_by_name = data.accepted_by_name
+        quotation.acceptance_mode = data.acceptance_mode
+        quotation.customer_reference = data.customer_reference
         return self._respond(quotation, data.note)
 
     def reject(self, quotation_id: int, data: QuotationNote) -> QuotationDetail:
@@ -500,6 +531,8 @@ class QuotationService:
         if not data.note:
             raise err("note", "Say why the customer rejected it.")
         quotation.status = "Rejected"
+        for column in ("accepted_on", "accepted_by_name", "acceptance_mode", "customer_reference"):
+            setattr(quotation, column, None)
         return self._respond(quotation, data.note)
 
     def _respond(self, quotation: Quotation, note: str | None) -> QuotationDetail:
@@ -537,7 +570,9 @@ class QuotationService:
             )
         quotation.status = "Draft"
         for column in ("submitted_at", "submitted_by_user_id", "approved_at", "approved_by_user_id",
-                       "responded_at", "responded_by_user_id", "response_note"):  # fmt: skip
+                       "responded_at", "responded_by_user_id", "response_note", "sent_at", "sent_by_user_id",
+                       "sent_via", "sent_to", "accepted_on", "accepted_by_name", "acceptance_mode",
+                       "customer_reference"):  # fmt: skip
             setattr(quotation, column, None)
         return self._touch(quotation)
 

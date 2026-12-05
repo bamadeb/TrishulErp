@@ -14,7 +14,6 @@ export interface ListAttendancePunches$Params {
   fromDate?: (string | null);
   toDate?: (string | null);
   employeeId?: (number | null);
-  /** ESS My Punch Logs: force the signed-in employee's punches only. */
   mineOnly?: boolean;
   limit?: number;
 }

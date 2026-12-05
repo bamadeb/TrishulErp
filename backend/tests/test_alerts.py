@@ -217,11 +217,25 @@ def test_support_engineers_receive_the_assigned_engineer_alert(db: Engine) -> No
     insert_row(db, "core.employee", id=301, company_id=COMPANY, branch_id=BBSR, employee_code="E301", first_name="Lead")
     insert_row(db, "core.app_user", id=15, username="lead", cognito_sub="sub-lead", employee_id=301)
     add_call(db, 1, sla_due_at=NOW + timedelta(hours=1), assigned_engineer_id=301, current_status="In progress")
-    insert_row(db, "svc.call_assignment", service_call_id=1, engineer_employee_id=ENGINEER_EMPLOYEE,
-               assignment_type="Support", assigned_by_user_id=TL_BBSR, is_current=True)
+    insert_row(
+        db,
+        "svc.call_assignment",
+        service_call_id=1,
+        engineer_employee_id=ENGINEER_EMPLOYEE,
+        assignment_type="Support",
+        assigned_by_user_id=TL_BBSR,
+        is_current=True,
+    )
     # Taken off the call: no longer told about it.
-    insert_row(db, "svc.call_assignment", service_call_id=1, engineer_employee_id=301,
-               assignment_type="Support", assigned_by_user_id=TL_BBSR, is_current=False)
+    insert_row(
+        db,
+        "svc.call_assignment",
+        service_call_id=1,
+        engineer_employee_id=301,
+        assignment_type="Support",
+        assigned_by_user_id=TL_BBSR,
+        is_current=False,
+    )
 
     assert run(db) == (1, 0)
     (alert,) = alerts(db)
@@ -457,6 +471,9 @@ def test_alert_types_catalogue(admin: TestClient) -> None:
         "CMP_COMPLAINT_RAISED",
         "CMP_COMPLAINT_UPDATED",
         "INV_REORDER",
+        "PRE_FOLLOW_UP_OVERDUE",
+        "PRE_DEAL_LATE",
+        "PRE_QUOTE_EXPIRING",
     }
     assert types["SVC_CALL_REOPENED"]["trigger"] == "Event"
     assert types["SVC_PART_REQUEST"]["trigger"] == "Event"
