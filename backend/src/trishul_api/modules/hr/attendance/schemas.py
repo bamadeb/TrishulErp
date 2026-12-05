@@ -93,7 +93,8 @@ class DailyAttendanceRowOut(ApiModel):
     """Sum of closed IN–OUT sessions (+ live open IN when currently punched in)."""
     working_hours_detail: str | None = None
     """e.g. '2h 21m + 0h 50m' for multi-session days."""
-    current_punch: Literal["IN", "OUT"] | None = None
+    current_punch: Literal["IN", "OUT", "MISSING_OUT", "MISSING_IN"] | None = None
+    """IN while the shift is open; OUT when both punches exist; MISSING_OUT / MISSING_IN after shift end."""
     current_punch_since: IndiaDateTime | None = None
     required_hours: str | None = None
     """Shift length after one configured break."""
@@ -675,6 +676,8 @@ class FinalizationPageOut(ApiModel):
     groups: list[FinalizationGroupRowOut]
     assignees: list[FinalizationAssigneeOut] = []
     can_finalize: bool
+    can_unlock: bool = True
+    unlock_block: str = ""
     is_finalized: bool
 
 
@@ -815,7 +818,7 @@ class MineAttendanceDayOut(ApiModel):
     working_hours: str | None = None
     """Sum of closed IN–OUT sessions (+ live open IN when currently punched in)."""
     working_hours_detail: str | None = None
-    current_punch: Literal["IN", "OUT"] | None = None
+    current_punch: Literal["IN", "OUT", "MISSING_OUT", "MISSING_IN"] | None = None
     current_punch_since: str | None = None
     required_hours: str | None = None
     shortfall: str | None = None

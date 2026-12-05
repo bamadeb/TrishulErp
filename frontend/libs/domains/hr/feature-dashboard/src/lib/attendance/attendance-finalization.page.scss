@@ -1,9 +1,11 @@
 :host {
   display: block;
   color: #1b2a4a;
-  background: #f3f6fb;
+  background:
+    radial-gradient(42rem 16rem at 100% -2rem, #e8f1ff 0%, transparent 70%),
+    #f4f7fb;
   margin: -1.25rem;
-  padding: 1rem 1.25rem 1.25rem;
+  padding: 0.75rem 1rem 1rem;
 }
 
 .banner.error {
@@ -110,9 +112,9 @@
 .crumbs {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.15rem;
+  gap: 0.1rem;
   align-items: center;
-  margin-bottom: 0.55rem;
+  margin-bottom: 0.35rem;
   color: #64748b;
   font-size: 0.72rem;
   font-weight: 500;
@@ -124,10 +126,137 @@
     color: #94a3b8;
   }
 
+  .home { color: #0754b8; }
+
   strong {
     color: #0754b8;
     font-weight: 600;
   }
+}
+
+.page-head {
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+  margin-bottom: 0.55rem;
+
+  h1 {
+    margin: 0;
+    color: #0f2744;
+    font-size: 1.35rem;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+
+  p {
+    margin: 0.1rem 0 0;
+    color: #64748b;
+    font-size: 0.78rem;
+  }
+}
+
+.page-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: 12px;
+  background: #e8f1ff;
+  color: #2563eb;
+
+  mat-icon { width: 1.25rem; height: 1.25rem; font-size: 1.25rem; }
+}
+
+.info-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  align-items: center;
+  margin-bottom: 0.65rem;
+  padding: 0.55rem 0.65rem;
+  background: #fff;
+  border: 1px solid #e3ebf6;
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgb(15 40 80 / 4%);
+}
+
+.info-field {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 9.5rem;
+  padding: 0.35rem 0.55rem;
+  border: 1px solid #e6edf5;
+  border-radius: 10px;
+  background: #f8fafc;
+
+  > span {
+    display: inline-flex;
+    gap: 0.25rem;
+    align-items: center;
+    color: #64748b;
+    font-size: 0.68rem;
+    font-weight: 600;
+  }
+
+  mat-icon {
+    width: 14px;
+    height: 14px;
+    font-size: 14px;
+    color: #2563eb;
+  }
+
+  > strong {
+    color: #0f2744;
+    font-size: 0.84rem;
+  }
+}
+
+.info-actions {
+  display: inline-flex;
+  gap: 0.15rem;
+  align-items: center;
+  margin-left: auto;
+}
+
+.unlock {
+  height: 36px;
+  border-radius: 10px !important;
+  color: #2563eb !important;
+  border-color: #bfdbfe !important;
+
+  mat-icon {
+    width: 16px;
+    height: 16px;
+    font-size: 16px;
+    margin-right: 0.2rem;
+  }
+}
+
+.hint { color: #94a3b8; }
+
+.status-chip {
+  display: flex;
+  gap: 0.45rem;
+  align-items: center;
+  min-width: 12rem;
+  margin-left: auto;
+  padding: 0.4rem 0.65rem;
+  border-radius: 12px;
+  background: #fff7ed;
+  color: #c2410c;
+
+  span { display: grid; }
+  strong { font-size: 0.82rem; }
+  small { color: inherit; font-size: 0.68rem; }
+  mat-icon { width: 18px; height: 18px; font-size: 18px; }
+  .ok { margin-left: auto; }
+}
+
+.status-chip.ready,
+.status-chip.locked {
+  background: #ecfdf3;
+  color: #15803d;
 }
 
 .month-hidden {
@@ -140,8 +269,15 @@
 
 .month-nav {
   display: inline-flex;
-  gap: 0.15rem;
+  gap: 0;
   align-items: center;
+
+  .mat-mdc-icon-button {
+    width: 28px;
+    height: 28px;
+    padding: 2px;
+    --mdc-icon-button-state-layer-size: 28px;
+  }
 }
 
 .month-btn {
@@ -174,8 +310,8 @@
 .kpis {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 0.65rem;
-  margin-bottom: 0.85rem;
+  gap: 0.5rem;
+  margin-bottom: 0.55rem;
 }
 
 .kpi {
@@ -183,7 +319,7 @@
   gap: 0.65rem;
   align-items: center;
   min-width: 0;
-  padding: 0.7rem 0.8rem;
+  padding: 0.55rem 0.65rem;
   border: 1px solid #e3ebf6;
   border-radius: 12px;
   background: #fff;
@@ -274,8 +410,8 @@
 
 .layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 22rem;
-  gap: 0.85rem;
+  grid-template-columns: minmax(0, 1fr) 20.5rem;
+  gap: 0.55rem;
   align-items: start;
 }
 
@@ -334,7 +470,7 @@
   flex-wrap: wrap;
   gap: 0.5rem;
   align-items: center;
-  padding: 0.7rem 0.85rem;
+  padding: 0.45rem 0.7rem;
   border-bottom: 1px solid #eef3f9;
 
   --mat-form-field-container-height: 34px;
@@ -523,8 +659,16 @@ tbody tr:hover {
 
 .side {
   display: grid;
-  gap: 0.75rem;
+  gap: 0.5rem;
+  align-content: start;
   min-width: 0;
+  max-height: calc(100vh - 16rem);
+  overflow: auto;
+  padding: 0.55rem;
+  background: #fff;
+  border: 1px solid #e3ebf6;
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgb(15 40 80 / 4%);
 }
 
 .side-card {
@@ -666,10 +810,10 @@ tbody tr:hover {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0.25rem;
-  padding: 0.2rem;
-  border-radius: 12px;
-  background: #fff;
-  border: 1px solid #e3ebf6;
+  padding: 0.15rem;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #e6edf5;
 
   button {
     border: 0;
@@ -873,9 +1017,15 @@ tbody tr:hover {
 }
 
 @media (max-width: 1100px) {
-  .layout {
+  .layout,
+  .info-bar {
     grid-template-columns: 1fr;
   }
+
+  .layout { grid-template-columns: 1fr; }
+  .info-actions,
+  .status-chip { margin-left: 0; }
+  .side { max-height: none; }
 
   .kpis {
     grid-template-columns: repeat(3, minmax(0, 1fr));

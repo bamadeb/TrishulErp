@@ -113,6 +113,7 @@ export class StatutoryPage {
     'Not applicable': 'neutral',
     'Not filed': 'neutral',
     'Not started': 'neutral',
+    Available: 'success',
   } as const;
   protected readonly summary = signal<StatutorySummary>(EMPTY_SUMMARY);
   protected readonly rows = signal<StatutoryContribution[]>([]);
@@ -156,7 +157,7 @@ export class StatutoryPage {
       { name: 'Challan generation', status: 'Not started' },
       { name: 'Payment tracking', status: 'Not started' },
       { name: 'Filing', status: summary.filingStatus },
-      { name: 'Reports', status: 'Not started' },
+      { name: 'Reports', status: summary.calculationStatus === 'Calculated' ? 'Available' : 'Not started' },
     ];
   });
 

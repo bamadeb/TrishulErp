@@ -16,6 +16,8 @@ import {
   SalaryWorkflowAction,
 } from '@trishul/hr-data-access';
 import { PageHeader } from '@trishul/shared-ui';
+import { PayrollMonthStore } from '../workflow/payroll-month.store';
+import { PayrollWorkflowTracker } from '../workflow/payroll-workflow.tracker';
 
 interface ModuleCard {
   name: string;
@@ -37,6 +39,8 @@ const MODULES: ModuleCard[] = [
   { name: 'TA/DA Management', description: 'Configure and process TA/DA', route: '/hr/payroll/tada', icon: 'two_wheeler' },
   { name: 'TA/DA Import', description: 'Import trip and TA/DA data', route: '/hr/payroll/tada-import', icon: 'upload_file' },
   { name: 'Statutory Compliance', description: 'PF, ESI, PT, TDS and other statutory', route: '/hr/payroll/compliance', icon: 'gavel' },
+  { name: 'Payroll Register', description: 'Reconcile payroll, bank payment and payslips', route: '/hr/payroll/register', icon: 'menu_book' },
+  { name: 'Payroll Closure', description: 'Close and lock a reconciled month', route: '/hr/payroll/closure', icon: 'lock_clock' },
   { name: 'Payroll Reports', description: 'Payroll registers and statutory reports', route: '/hr/payroll/reports', icon: 'assessment' },
   { name: 'Payroll Settings', description: 'Payroll configuration', route: '/hr/payroll/settings', icon: 'settings' },
 ];
@@ -44,12 +48,13 @@ const MODULES: ModuleCard[] = [
 /** Live payroll overview for the current month. */
 @Component({
   selector: 'trishul-payroll-dashboard-page',
-  imports: [DatePipe, MatButton, MatFormField, MatIcon, MatIconButton, MatInput, MatProgressBar, MatTooltip, PageHeader, RouterLink],
+  imports: [DatePipe, MatButton, MatFormField, MatIcon, MatIconButton, MatInput, MatProgressBar, MatTooltip, PageHeader, PayrollWorkflowTracker, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './payroll-dashboard.page.html',
   styleUrl: './payroll-dashboard.page.scss',
 })
 export class PayrollDashboardPage {
+  protected readonly payrollMonth = inject(PayrollMonthStore);
   private readonly api = inject(PayrollDashboardApi);
   private readonly structures = inject(SalaryStructuresApi);
   private readonly router = inject(Router);

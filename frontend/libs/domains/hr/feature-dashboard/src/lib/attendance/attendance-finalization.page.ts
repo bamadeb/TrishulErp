@@ -47,7 +47,7 @@ import {
   FinalizationSummary,
   FollowupStatus,
 } from '@trishul/hr-data-access';
-import { PageHeader, confirmAction } from '@trishul/shared-ui';
+import { confirmAction } from '@trishul/shared-ui';
 import { filter } from 'rxjs';
 import { FinalizationTab } from './attendance.models';
 
@@ -228,7 +228,6 @@ const EMPTY_KPI: FinalizationKpi = {
     MatProgressBar,
     MatSelect,
     MatTooltip,
-    PageHeader,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [provideNativeDateAdapter()],
@@ -273,6 +272,8 @@ export class AttendanceFinalizationPage implements OnInit {
   protected readonly sideTab = signal<'tasks' | 'history'>('tasks');
   protected readonly drafts = signal<Record<string, FollowupDraft>>({});
   protected readonly canFinalize = signal(false);
+  protected readonly canUnlock = signal(false);
+  protected readonly unlockBlock = signal('');
   protected readonly isFinalized = signal(false);
 
   protected readonly overrideRequired = computed(() => {
@@ -564,7 +565,7 @@ export class AttendanceFinalizationPage implements OnInit {
   }
 
   protected unlockAttendance(): void {
-    if (this.locking() || !this.canLockAttendance || !this.isFinalized()) return;
+    if (this.locking() || !this.canLockAttendance || !this.isFinalized() || !this.canUnlock()) return;
     this.dialog
       .open<UnlockAttendanceDialog, void, string | false>(UnlockAttendanceDialog, { width: '28rem' })
       .afterClosed()
@@ -802,6 +803,8 @@ export class AttendanceFinalizationPage implements OnInit {
             this.assignees.set(page.assignees ?? []);
             this.drafts.set(draftsFrom(page.checklist));
             this.canFinalize.set(page.canFinalize);
+            this.canUnlock.set(page.canUnlock);
+            this.unlockBlock.set(page.unlockBlock);
             this.isFinalized.set(page.isFinalized);
             this.loading.set(false);
             this.cdr.markForCheck();
@@ -817,6 +820,8 @@ export class AttendanceFinalizationPage implements OnInit {
             this.assignees.set([]);
             this.drafts.set({});
             this.canFinalize.set(false);
+            this.canUnlock.set(false);
+            this.unlockBlock.set('');
             this.isFinalized.set(false);
             this.error.set(problem(err, 'Attendance finalization could not be loaded.'));
             this.cdr.markForCheck();

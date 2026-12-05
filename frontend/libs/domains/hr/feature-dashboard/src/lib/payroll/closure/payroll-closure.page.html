@@ -1,0 +1,108 @@
+<trishul-page-header title="Payroll Closure & Lock" subtitle="Finalize the payroll for the selected month, close the payroll cycle, and lock the records." />
+<trishul-payroll-workflow [month]="month.month()" />
+
+@if (!loaded()) {
+  <p>Loading payroll closure…</p>
+} @else if (!book() || (book()!.runStatus !== 'Paid' && book()!.runStatus !== 'Locked')) {
+  <section class="table-card empty-card">
+    <h2>Closure is not open yet</h2>
+    <p>Mark the payroll register reconciled after payslips are generated.</p>
+    <a mat-stroked-button routerLink="/hr/payroll/register">Open Payroll Register</a>
+  </section>
+} @else if (book(); as current) {
+  <section class="meta">
+    <div><span>Payroll Month</span><strong>{{ current.periodMonth | date: 'MMMM y' }}</strong></div>
+    <div><span>Attendance Cycle</span><strong>{{ current.periodStart | date: 'dd MMM y' }} – {{ current.periodEnd | date: 'dd MMM y' }}</strong></div>
+    <div><span>Payroll Status</span><strong class="chip" [class.ok]="current.runStatus === 'Locked' || ready()">{{ current.runStatus === 'Locked' ? 'Closed & Locked' : (ready() ? 'Ready for Closure' : current.runStatus) }}</strong></div>
+    <div><span>Previous Step</span><strong class="chip" [class.ok]="current.summary.marked">{{ current.summary.marked ? 'Reconciled' : 'Register open' }}</strong></div>
+  </section>
+
+  <div class="board">
+    <div class="main">
+      <section class="kpis">
+        <article><span>Total Employees</span><strong>{{ current.summary.employees }}</strong></article>
+        <article><span>Total Net Payable</span><strong>{{ inr(+current.summary.netPayable, 2) }}</strong></article>
+        <article><span>Bank Paid Amount</span><strong>{{ inr(+current.summary.bankPaid, 2) }}</strong></article>
+        <article><span>Payslips Generated</span><strong>{{ current.summary.payslipsGenerated }} / {{ current.summary.payslipsGenerated + current.summary.payslipsPending }}</strong></article>
+      </section>
+
+      <section class="table-card">
+        <div class="slip-tabs">
+          <button type="button" [class.active]="tab() === 'checks'" (click)="tab.set('checks')">Closure Checklist</button>
+          <button type="button" [class.active]="tab() === 'summary'" (click)="tab.set('summary')">Payroll Summary</button>
+          <button type="button" [class.active]="tab() === 'history'" (click)="tab.set('history')">Closure History</button>
+        </div>
+        @if (tab() === 'checks') {
+          <div class="checks">
+            <p class="lead">{{ ready() || current.runStatus === 'Locked' ? 'All checks must be completed before closing the payroll.' : 'Finish the open checks before this month can be locked.' }}</p>
+            <table>
+              <thead><tr><th>#</th><th>Validation Check</th><th>Status</th><th>Details</th></tr></thead>
+              <tbody>
+                <tr><td>1</td><td>Attendance Finalized & Locked</td><td><span class="pill" [class.ok]="stepDone(2)">{{ stepDone(2) ? 'Completed' : 'Pending' }}</span></td><td>{{ current.summary.employees }} employees</td></tr>
+                <tr><td>2</td><td>Payroll Approved</td><td><span class="pill" [class.ok]="stepDone(4)">{{ stepDone(4) ? 'Completed' : 'Pending' }}</span></td><td>{{ current.summary.employees }} / {{ current.summary.employees }} employees</td></tr>
+                <tr><td>3</td><td>Bank Payment Reconciled</td><td><span class="pill" [class.ok]="current.summary.bankComplete">{{ current.summary.bankComplete ? 'Completed' : 'Pending' }}</span></td><td>{{ inr(+current.summary.bankPaid, 2) }}</td></tr>
+                <tr><td>4</td><td>Payslips Generated</td><td><span class="pill" [class.ok]="current.summary.payslipsPending === 0">{{ current.summary.payslipsPending === 0 ? 'Completed' : 'Pending' }}</span></td><td>{{ current.summary.payslipsGenerated }} / {{ current.summary.payslipsGenerated + current.summary.payslipsPending }}</td></tr>
+                <tr><td>5</td><td>No Pending Exceptions</td><td><span class="pill" [class.ok]="current.summary.exceptions === 0">{{ current.summary.exceptions === 0 ? 'Completed' : 'Pending' }}</span></td><td>{{ current.summary.exceptions }} pending</td></tr>
+                <tr><td>6</td><td>Payroll Data Ready for Closure</td><td><span class="pill" [class.ok]="current.summary.marked">{{ current.summary.marked ? 'Ready' : 'Pending' }}</span></td><td>{{ current.summary.marked ? 'Register reconciled' : 'Mark the register reconciled' }}</td></tr>
+              </tbody>
+            </table>
+          </div>
+        } @else if (tab() === 'summary') {
+          <div class="checks summary-grid">
+            <div><span>Attendance Period</span><strong>{{ current.periodStart | date: 'dd MMM y' }} – {{ current.periodEnd | date: 'dd MMM y' }}</strong></div>
+            <div><span>Total Employees</span><strong>{{ current.summary.employees }}</strong></div>
+            <div><span>Paid Days</span><strong>{{ current.summary.paidDays | number: '1.0-2' }}</strong></div>
+            <div><span>LOP Days</span><strong>{{ current.summary.lopDays | number: '1.0-2' }}</strong></div>
+            <div><span>Gross Salary</span><strong>{{ inr(+current.summary.gross, 2) }}</strong></div>
+            <div><span>Deductions</span><strong>{{ inr(+current.summary.deductions, 2) }}</strong></div>
+            <div><span>TA/DA</span><strong>{{ inr(+current.summary.tada, 2) }}</strong></div>
+            <div><span>Net Payable</span><strong>{{ inr(+current.summary.netPayable, 2) }}</strong></div>
+          </div>
+        } @else {
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>Payroll Month</th><th>Attendance</th><th>Locked On</th><th>By</th></tr></thead>
+              <tbody>
+                @for (item of current.history; track item.periodMonth) {
+                  <tr>
+                    <td>{{ item.periodMonth | date: 'MMMM y' }}</td>
+                    <td>{{ item.periodStart | date: 'dd MMM y' }} – {{ item.periodEnd | date: 'dd MMM y' }}</td>
+                    <td>{{ item.lockedAt ? (item.lockedAt | date: 'dd MMM y') : '—' }}</td>
+                    <td>{{ item.lockedBy || '—' }}</td>
+                  </tr>
+                } @empty {
+                  <tr><td class="empty" colspan="4">No payroll month has been locked yet.</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+    </div>
+
+    <aside>
+      <section class="side">
+        <h2>Close & Lock Payroll</h2>
+        <p>This closes {{ current.periodMonth | date: 'MMMM y' }} and locks attendance, salary, deductions, TA/DA and payslips.</p>
+        <ul>
+          <li [class.ok]="current.summary.marked">Register reconciled</li>
+          <li [class.ok]="current.summary.bankComplete">Bank payment completed</li>
+          <li [class.ok]="current.summary.payslipsPending === 0">Payslips generated</li>
+          <li [class.ok]="current.runStatus === 'Locked'">Records locked</li>
+        </ul>
+        <button type="button" class="primary" [disabled]="!canManage || working() || !ready()" (click)="lock()">
+          <mat-icon>lock</mat-icon> {{ current.runStatus === 'Locked' ? 'Closed & Locked' : 'Close & Lock Payroll' }}
+        </button>
+        <button type="button" (click)="exportRows()"><mat-icon>download</mat-icon> Download Closure Report</button>
+      </section>
+      @if (current.previous; as previous) {
+        <section class="side">
+          <h2>Last Closure</h2>
+          <p><strong>{{ previous.periodMonth | date: 'MMMM y' }}</strong></p>
+          <p>{{ previous.periodStart | date: 'dd MMM y' }} – {{ previous.periodEnd | date: 'dd MMM y' }}</p>
+          <p>Locked {{ previous.lockedAt ? (previous.lockedAt | date: 'dd MMM y') : '' }}{{ previous.lockedBy ? ' by ' + previous.lockedBy : '' }}</p>
+        </section>
+      }
+    </aside>
+  </div>
+}

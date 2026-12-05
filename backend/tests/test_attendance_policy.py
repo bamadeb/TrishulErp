@@ -15,6 +15,7 @@ from trishul_api.modules.hr.attendance.policy import (
     punch_counts_for_attendance,
     punch_sessions,
     punches_for_shift_day,
+    resolve_current_punch,
     session_worked_minutes,
     shift_gross_minutes,
 )
@@ -237,6 +238,68 @@ def test_completed_day_bands_follow_required_net_and_half_the_shift() -> None:
     assert classify_completed_day(4 * 60 + 1, required_minutes=required, half_cutoff_minutes=half) == "Half Day"
     assert classify_completed_day(required - 1, required_minutes=required, half_cutoff_minutes=half) == "Half Day"
     assert classify_completed_day(required, required_minutes=required, half_cutoff_minutes=half) == "Present"
+
+
+def test_open_in_stops_at_shift_end_and_does_not_carry_to_the_next_date() -> None:
+    """04 Dec IN 12:10, General 09:30–17:30, no OUT. 05 Dec has no punch of its own."""
+    day = date(2026, 12, 4)
+    nxt = date(2026, 12, 5)
+    start, end = time(9, 30), time(17, 30)
+    punches = [(datetime(2026, 12, 4, 12, 10), "IN")]
+
+    during = resolve_current_punch(punches, day, start, end, datetime(2026, 12, 4, 15, 0))
+    assert during[0] == "IN"
+    assert during[2] == punches[0][0]
+
+    after = resolve_current_punch(punches, day, start, end, datetime(2026, 12, 5, 10, 0))
+    assert after == ("MISSING_OUT", None, None)
+
+    account = account_for_day(punches, day, shift_start=start, shift_end=end, now=datetime(2026, 12, 5, 10, 0))
+    # 12:10 → 17:30 is 5h 20m, then the 30-minute lunch, and not through the next morning.
+    assert account.net_minutes == 4 * 60 + 50
+
+    assert punches_for_shift_day(punches, nxt, start, end) == []
+    assert resolve_current_punch([], nxt, start, end, datetime(2026, 12, 5, 12, 0))[0] is None
+    assert resolve_current_punch([], nxt, start, end, datetime(2026, 12, 5, 18, 0))[0] is None
+
+
+def test_out_without_in_is_missing_in_only_after_the_shift_ends() -> None:
+    day = date(2026, 12, 4)
+    punches = [(datetime(2026, 12, 4, 17, 0), "OUT")]
+    assert resolve_current_punch(punches, day, time(9, 30), time(17, 30), datetime(2026, 12, 4, 17, 10))[0] is None
+    assert (
+        resolve_current_punch(punches, day, time(9, 30), time(17, 30), datetime(2026, 12, 4, 17, 30))[0]
+        == "MISSING_IN"
+    )
+
+
+def test_closed_in_and_out_is_completed() -> None:
+    day = date(2026, 12, 4)
+    punches = [
+        (datetime(2026, 12, 4, 9, 30), "IN"),
+        (datetime(2026, 12, 4, 17, 30), "OUT"),
+    ]
+    code, since, live = resolve_current_punch(
+        punches, day, time(9, 30), time(17, 30), datetime(2026, 12, 4, 18, 0)
+    )
+    assert code == "OUT"
+    assert since == punches[1][0]
+    assert live is None
+
+
+def test_overnight_open_in_uses_the_next_morning_shift_end() -> None:
+    day = date(2026, 12, 4)
+    punches = [(datetime(2026, 12, 4, 22, 10), "IN")]
+    assert resolve_current_punch(punches, day, time(22, 0), time(6, 0), datetime(2026, 12, 5, 3, 0))[0] == "IN"
+    assert resolve_current_punch(punches, day, time(22, 0), time(6, 0), datetime(2026, 12, 5, 7, 0))[0] == "MISSING_OUT"
+    account = account_for_day(
+        punches,
+        day,
+        shift_start=time(22, 0),
+        shift_end=time(6, 0),
+        now=datetime(2026, 12, 5, 7, 0),
+    )
+    assert account.net_minutes == 7 * 60 + 50
 
 
 def test_rejected_and_pending_punches_are_not_attendance() -> None:

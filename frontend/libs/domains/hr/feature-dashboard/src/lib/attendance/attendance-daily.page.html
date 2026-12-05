@@ -420,39 +420,30 @@
                     }
                   </td>
                   <td class="punch-col">
-                    @if (row.currentPunch === 'IN') {
+                    @if (row.currentPunch) {
                       <button
                         type="button"
-                        class="punch-badge in"
+                        class="punch-badge"
+                        [class.in]="row.currentPunch === 'IN'"
+                        [class.out]="row.currentPunch === 'OUT'"
+                        [class.missing]="row.currentPunch === 'MISSING_OUT' || row.currentPunch === 'MISSING_IN'"
                         aria-label="View attendance details"
                         matTooltip="View attendance details"
                         (click)="openDetails(row)"
                       >
                         <i aria-hidden="true"></i>
-                        IN – In Progress
+                        {{ currentPunchText(row) }}
                       </button>
-                      @if (punchSinceLabel(row)) {
+                      @if (row.currentPunch === 'IN' && punchSinceLabel(row)) {
                         <small class="since">
                           {{ punchSinceLabel(row) }}
                           <mat-icon class="since-hint" matTooltip="Live session — worked hours update every minute">info</mat-icon>
                         </small>
-                      }
-                    } @else if (row.currentPunch === 'OUT') {
-                      <button
-                        type="button"
-                        class="punch-badge out"
-                        aria-label="View attendance details"
-                        matTooltip="View attendance details"
-                        (click)="openDetails(row)"
-                      >
-                        <i aria-hidden="true"></i>
-                        OUT – Checked Out
-                      </button>
-                      @if (punchSinceLabel(row)) {
+                      } @else if (row.currentPunch === 'OUT' && punchSinceLabel(row)) {
                         <small class="since">{{ punchSinceLabel(row) }}</small>
                       }
                     } @else {
-                      <span class="muted">—</span>
+                      <span class="punch-badge none">{{ currentPunchText(row) }}</span>
                     }
                   </td>
                   <td class="req-col">{{ row.requiredHours || '—' }}</td>

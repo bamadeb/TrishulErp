@@ -14,6 +14,17 @@ export type AttendanceStatus =
 
 export type ContentTab = 'records' | 'exceptions' | 'regularization' | 'punches';
 
+export type CurrentPunch = 'IN' | 'OUT' | 'MISSING_OUT' | 'MISSING_IN';
+
+/** Current Punch column. Attendance Status stays a separate field. */
+export function currentPunchLabel(code: CurrentPunch | null | undefined): string {
+  if (code === 'IN') return 'IN – In Progress';
+  if (code === 'OUT') return 'OUT – Completed';
+  if (code === 'MISSING_OUT') return 'Missing OUT';
+  if (code === 'MISSING_IN') return 'Missing IN';
+  return 'No Punch';
+}
+
 export interface AttendancePunch {
   kind: 'IN' | 'OUT';
   at: string;
@@ -55,7 +66,7 @@ export interface DailyAttendanceRow {
   firstInLate: boolean;
   workingHours: string | null;
   workingHoursDetail: string | null;
-  currentPunch: 'IN' | 'OUT' | null;
+  currentPunch: CurrentPunch | null;
   currentPunchSince: string | null;
   requiredHours: string | null;
   shortfall: string | null;

@@ -182,6 +182,10 @@ class FinalizationService:
             and total > 0
             and all(item.done for item in checklist if item.blocks_lock)
         )
+        from trishul_api.modules.hr.payroll.payment_ops import UNLOCK_AFTER_PAYMENT, payment_execution_started
+
+        payment_started = payment_execution_started(self._db, date(year, month, 1))
+        can_unlock = is_finalized and not payment_started
 
         return FinalizationPageOut(
             year=year,
@@ -199,6 +203,8 @@ class FinalizationService:
             groups=groups,
             assignees=self._assignees(contacts),
             can_finalize=can_finalize,
+            can_unlock=can_unlock,
+            unlock_block=UNLOCK_AFTER_PAYMENT if is_finalized and payment_started else "",
             is_finalized=is_finalized,
         )
 
@@ -283,6 +289,10 @@ class FinalizationService:
         )
         if row is None or self._load_lock(year, month) is None:
             raise ApiError(f"Attendance for {label} is not locked.")
+        from trishul_api.modules.hr.payroll.payment_ops import UNLOCK_AFTER_PAYMENT, payment_execution_started
+
+        if payment_execution_started(self._db, date(year, month, 1)):
+            raise ApiError(UNLOCK_AFTER_PAYMENT)
         self._db.execute(
             SystemSetting.__table__.update()
             .where(SystemSetting.id == row.id)

@@ -1,80 +1,129 @@
-<trishul-page-header title="Payroll Reports" subtitle="Registers and summaries from the current prototype." />
-
-<nav class="tabs" aria-label="Payroll reports">
-  @for (report of reports; track report.id) {
-    <button type="button" class="tab" [class.selected]="selected() === report.id" (click)="select(report.id)">
-      {{ report.label }}
-    </button>
-  }
+<nav class="crumbs" aria-label="Breadcrumb">
+  <span>Home</span>
+  <mat-icon>chevron_right</mat-icon>
+  <span>Payroll</span>
+  <mat-icon>chevron_right</mat-icon>
+  <strong>Payroll Reports</strong>
 </nav>
 
-<section class="table-card">
-  <div class="table-scroll">
-    @if (selected() === 'register') {
-      <table>
-        <thead><tr><th>Code</th><th>Employee</th><th>Department</th><th>Gross</th><th>Deductions</th><th>Net</th></tr></thead>
-        <tbody>
-          @for (row of salaries(); track row.id) {
-            <tr>
-              <td>{{ row.employeeCode }}</td><td>{{ row.name }}</td><td>{{ row.department }}</td>
-              <td>{{ inr(row.gross) }}</td><td>{{ inr(row.deductions) }}</td><td>{{ inr(netOf(row.gross, row.deductions)) }}</td>
-            </tr>
-          }
-        </tbody>
-      </table>
-    }
-    @if (selected() === 'employee') {
-      <table>
-        <thead><tr><th>Code</th><th>Employee</th><th>Designation</th><th>CTC</th><th>Basic</th><th>HRA</th><th>Allowances</th></tr></thead>
-        <tbody>
-          @for (row of salaries(); track row.id) {
-            <tr>
-              <td>{{ row.employeeCode }}</td><td>{{ row.name }}</td><td>{{ row.designation }}</td>
-              <td>{{ inr(row.ctc) }}</td><td>{{ inr(row.basic) }}</td><td>{{ inr(row.hra) }}</td><td>{{ inr(row.allowances) }}</td>
-            </tr>
-          }
-        </tbody>
-      </table>
-    }
-    @if (selected() === 'department') {
-      <table>
-        <thead><tr><th>Department</th><th>Employees</th><th>Gross</th><th>Deductions</th><th>Net</th></tr></thead>
-        <tbody>
-          @for (row of departments(); track row.name) {
-            <tr>
-              <td>{{ row.name }}</td><td>{{ row.employees }}</td><td>{{ inr(row.gross) }}</td>
-              <td>{{ inr(row.deductions) }}</td><td>{{ inr(netOf(row.gross, row.deductions)) }}</td>
-            </tr>
-          }
-        </tbody>
-      </table>
-    }
-    @if (selected() === 'deduction') {
-      <table>
-        <thead><tr><th>Code</th><th>Employee</th><th>Gross</th><th>Deductions</th><th>Deduction %</th></tr></thead>
-        <tbody>
-          @for (row of salaries(); track row.id) {
-            <tr>
-              <td>{{ row.employeeCode }}</td><td>{{ row.name }}</td><td>{{ inr(row.gross) }}</td>
-              <td>{{ inr(row.deductions) }}</td>
-              <td>{{ row.gross ? ((row.deductions / row.gross) * 100).toFixed(1) + '%' : '—' }}</td>
-            </tr>
-          }
-        </tbody>
-      </table>
-    }
-    @if (selected() === 'tada') {
-      <table>
-        <thead><tr><th>Code</th><th>Engineer</th><th>Ticket</th><th>Vehicle</th><th>KM</th><th>Payable</th><th>Status</th></tr></thead>
-        <tbody>
-          @for (row of tada(); track row.id) {
-            <tr>
-              <td>{{ row.code }}</td><td>{{ row.name }}</td><td>{{ row.ticket }}</td><td>{{ row.vehicle }}</td>
-              <td>{{ row.km }}</td><td>{{ inr(row.payable, 2) }}</td><td>{{ row.status }}</td>
-            </tr>
-          }
-        </tbody>
-      </table>
-    }
+<trishul-page-header title="Payroll Reports" subtitle="Payroll, payment, statutory and tax reports for the selected month.">
+  <div class="month-nav" aria-label="Payroll month">
+    <button type="button" (click)="shiftMonth(-1)" aria-label="Previous month"><mat-icon>chevron_left</mat-icon></button>
+    <strong>{{ monthText() }}</strong>
+    <button type="button" (click)="shiftMonth(1)" aria-label="Next month"><mat-icon>chevron_right</mat-icon></button>
   </div>
-</section>
+</trishul-page-header>
+
+<div class="library-layout">
+  <section class="card library">
+    <header class="library-head">
+      <div class="library-title">
+        <span class="lib-mark"><mat-icon>grid_view</mat-icon></span>
+        <h2>Report Library</h2>
+      </div>
+      <div class="tabs" role="tablist" aria-label="Report types">
+        @for (tab of reportTabs(); track tab.id) {
+          <button
+            type="button"
+            role="tab"
+            [class.on]="reportTab() === tab.id"
+            [attr.aria-selected]="reportTab() === tab.id"
+            (click)="reportTab.set(tab.id)"
+          >
+            {{ tab.label }} <span>{{ tab.count }}</span>
+          </button>
+        }
+      </div>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="search">
+        <mat-icon matPrefix>search</mat-icon>
+        <input
+          matInput
+          type="search"
+          placeholder="Search reports..."
+          aria-label="Search reports"
+          [ngModel]="reportSearch()"
+          (ngModelChange)="reportSearch.set($event)"
+        />
+      </mat-form-field>
+    </header>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Report Name</th>
+            <th>Description</th>
+            <th>Type</th>
+            <th class="actions-col">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (report of visibleReports(); track report.id) {
+            <tr>
+              <td>
+                <div class="report-name">
+                  <span class="mark" [attr.data-tone]="report.tone"><mat-icon>{{ report.icon }}</mat-icon></span>
+                  <strong>{{ report.name }}</strong>
+                </div>
+              </td>
+              <td class="desc">{{ report.description }}</td>
+              <td><span class="type" [attr.data-type]="report.type">{{ report.type }}</span></td>
+              <td class="actions-col">
+                <a class="open" [routerLink]="report.route">
+                  <mat-icon>open_in_new</mat-icon>
+                  Open
+                </a>
+                <button type="button" class="export" [matMenuTriggerFor]="exportMenu" [disabled]="exporting()">
+                  <mat-icon>download</mat-icon>
+                  Export
+                  <mat-icon class="chev">expand_more</mat-icon>
+                </button>
+                <mat-menu #exportMenu="matMenu">
+                  <button mat-menu-item type="button" (click)="exportReport(report, 'xlsx')">
+                    <mat-icon>table_chart</mat-icon>
+                    Excel (.xlsx)
+                  </button>
+                  <button mat-menu-item type="button" (click)="exportReport(report, 'csv')">
+                    <mat-icon>description</mat-icon>
+                    CSV (.csv)
+                  </button>
+                </mat-menu>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="4"><div class="empty">No reports match your search.</div></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <aside class="side">
+    <section class="help">
+      <h3><mat-icon>info</mat-icon> How it works?</h3>
+      <ol>
+        <li><span>1</span> Choose a report from the library</li>
+        <li><span>2</span> Click Open to view details</li>
+        <li><span>3</span> Export to Excel or CSV</li>
+      </ol>
+    </section>
+    <section class="links">
+      <h3><mat-icon>bolt</mat-icon> Quick Links</h3>
+      @for (link of quickLinks; track link.route) {
+        <a [routerLink]="link.route">
+          {{ link.label }}
+          <mat-icon>open_in_new</mat-icon>
+        </a>
+      }
+    </section>
+    <section class="formats">
+      <h3>Export Formats</h3>
+      <div>
+        <span class="chip xlsx"><mat-icon>table_chart</mat-icon> XLSX <small>Excel (.xlsx)</small></span>
+        <span class="chip csv"><mat-icon>description</mat-icon> CSV <small>CSV (.csv)</small></span>
+      </div>
+    </section>
+  </aside>
+</div>

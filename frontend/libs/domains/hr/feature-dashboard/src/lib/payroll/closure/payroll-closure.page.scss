@@ -1,0 +1,13 @@
+.checks { padding: 0.7rem 0.85rem 0.9rem; }
+.lead { margin: 0 0 0.55rem; color: #475569; }
+.checks table { min-width: 0; }
+.summary-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.55rem;
+}
+.summary-grid div { padding: 0.45rem 0.55rem; background: #f8fafc; border-radius: 8px; }
+.summary-grid span { display: block; color: #64748b; font-size: 12px; }
+.side ul { margin: 0.4rem 0 0.7rem; padding-left: 1.1rem; color: #64748b; }
+.side li.ok { color: #15803d; }
+.side p { margin: 0.25rem 0; color: #475569; }

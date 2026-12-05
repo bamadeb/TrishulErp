@@ -59,10 +59,12 @@ import {
   AttendancePunch,
   AttendanceStatus,
   ContentTab,
+  CurrentPunch,
   DailyAttendanceRow,
   RegularizationRequest,
+  currentPunchLabel,
 } from './attendance.models';
-import { displaySessionWorkingHours, displayWorkingHours, formatWorkedMinutes } from './live-working-hours';
+import { displaySessionWorkingHours, displayWorkingHours, formatWorkedMinutes, kolkataTodayIso } from './live-working-hours';
 
 const STATUS_ICON: Record<AttendanceStatus, string> = {
   Present: 'check_circle',
@@ -296,6 +298,7 @@ export class AttendanceDailyPage implements OnInit {
       return displaySessionWorkingHours({
         closedWorkedMinutes: row.closedWorkedMinutes,
         openInAt: row.openInAt,
+        attendanceDate: row.dateIso,
         frozenHours: row.workingHours,
         workingHoursDetail: row.workingHoursDetail,
       }).total;
@@ -309,6 +312,7 @@ export class AttendanceDailyPage implements OnInit {
       return displaySessionWorkingHours({
         closedWorkedMinutes: row.closedWorkedMinutes,
         openInAt: row.openInAt,
+        attendanceDate: row.dateIso,
         frozenHours: row.workingHours,
         workingHoursDetail: row.workingHoursDetail,
       }).detail;
@@ -318,6 +322,10 @@ export class AttendanceDailyPage implements OnInit {
 
   protected shortfallFor(row: DailyAttendanceRow): string | null {
     return row.shortfall ?? null;
+  }
+
+  protected currentPunchText(row: DailyAttendanceRow): string {
+    return currentPunchLabel(row.currentPunch);
   }
 
   protected punchSinceLabel(row: DailyAttendanceRow): string {
@@ -1061,10 +1069,11 @@ function normalizeRow(row: ApiDailyAttendanceRow, dateIso: string): DailyAttenda
   const day = Number(dateIso.replaceAll('-', ''));
   const punches = row.punches ?? [];
   const derived = deriveSessionBoard(punches, dateIso);
-  const currentPunch = row.currentPunch ?? derived.currentPunch;
-  const openInAt = row.openInAt ?? derived.openInAt;
+  const fromApi = row.currentPunch !== undefined || row.openInAt !== undefined;
+  const currentPunch = fromApi ? (row.currentPunch ?? null) : derived.currentPunch;
+  const openInAt = fromApi ? (row.openInAt ?? null) : derived.openInAt;
   const closedWorkedMinutes = row.closedWorkedMinutes ?? derived.closedWorkedMinutes;
-  const currentPunchSince = formatTime(row.currentPunchSince ?? derived.currentPunchSince);
+  const currentPunchSince = formatTime(fromApi ? (row.currentPunchSince ?? null) : derived.currentPunchSince);
   return {
     id: row.employeeId * 100_000_000 + day,
     dateIso,
@@ -1116,7 +1125,7 @@ function deriveSessionBoard(
   punches: AttendancePunch[],
   dateIso: string,
 ): {
-  currentPunch: 'IN' | 'OUT' | null;
+  currentPunch: CurrentPunch | null;
   currentPunchSince: string | null;
   openInAt: string | null;
   closedWorkedMinutes: number;
@@ -1136,11 +1145,12 @@ function deriveSessionBoard(
     }
   }
   const closedMinutes = closed.reduce((sum, session) => sum + clockMinutes(session.start, session.end), 0);
+  const previousDay = dateIso.slice(0, 10) < kolkataTodayIso();
   if (openIn) {
     return {
-      currentPunch: 'IN',
-      currentPunchSince: openIn,
-      openInAt: openIn,
+      currentPunch: previousDay ? 'MISSING_OUT' : 'IN',
+      currentPunchSince: previousDay ? null : openIn,
+      openInAt: previousDay ? null : openIn,
       closedWorkedMinutes: closedMinutes,
       workingHours: null,
       workingHoursDetail: null,
@@ -1160,7 +1170,18 @@ function deriveSessionBoard(
           : null,
     };
   }
-  void dateIso;
+  const hasOut = ordered.some((punch) => punch.kind === 'OUT');
+  const hasIn = ordered.some((punch) => punch.kind === 'IN');
+  if (hasOut && !hasIn && previousDay) {
+    return {
+      currentPunch: 'MISSING_IN',
+      currentPunchSince: null,
+      openInAt: null,
+      closedWorkedMinutes: closedMinutes,
+      workingHours: null,
+      workingHoursDetail: null,
+    };
+  }
   return {
     currentPunch: null,
     currentPunchSince: null,
@@ -1273,7 +1294,7 @@ function downloadCsv(
       row.firstIn ?? '',
       row.lastOut ?? '',
       row.workingHours ?? '',
-      row.currentPunch ?? '',
+      currentPunchLabel(row.currentPunch),
       row.requiredHours ?? '',
       row.shortfall ?? '',
       row.status,

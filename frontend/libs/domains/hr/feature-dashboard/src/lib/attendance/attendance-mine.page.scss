@@ -422,6 +422,21 @@ table {
     }
   }
 
+  &.missing {
+    background: #fff7ed;
+    color: #c2410c;
+
+    &:hover {
+      background: #ffedd5;
+    }
+  }
+
+  &.none {
+    background: #f8fafc;
+    color: #64748b;
+    cursor: default;
+  }
+
   &:focus-visible {
     outline: 2px solid #0754b8;
     outline-offset: 2px;

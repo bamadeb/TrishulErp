@@ -2,6 +2,7 @@ import { Route } from '@angular/router';
 import { permissionGuard } from '@trishul/core-auth';
 import { EMPLOYEE_VIEW_PERMISSIONS } from '@trishul/hr-data-access';
 import { PayrollApprovalsPage } from './approvals/payroll-approvals.page';
+import { PayrollPaymentsPage } from './payments/payroll-payments.page';
 import { ClaimsPage } from './claims/claims.page';
 import { SalaryComponentsPage } from './components/salary-components.page';
 import { SalaryTemplatesPage } from './salary-templates.page';
@@ -9,6 +10,8 @@ import { StatutoryPage } from './compliance/statutory.page';
 import { PayrollDashboardPage } from './dashboard/payroll-dashboard.page';
 import { PayslipsPage } from './payslips/payslips.page';
 import { PayrollProcessingPage } from './processing/payroll-processing.page';
+import { PayrollClosurePage } from './closure/payroll-closure.page';
+import { PayrollRegisterPage } from './register/payroll-register.page';
 import { PayrollReportsPage } from './reports/payroll-reports.page';
 import { BankDetailsPage } from './bank/bank-details.page';
 import { SalaryStructurePage } from './salary-structure/salary-structure.page';
@@ -69,6 +72,12 @@ export const payrollRoutes: Route[] = [
     component: PayrollApprovalsPage,
   },
   {
+    path: 'payments',
+    title: 'Bank Payment',
+    canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
+    component: PayrollPaymentsPage,
+  },
+  {
     path: 'payslips',
     title: 'Payslips',
     canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
@@ -97,6 +106,18 @@ export const payrollRoutes: Route[] = [
     title: 'Statutory Compliance',
     canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
     component: StatutoryPage,
+  },
+  {
+    path: 'register',
+    title: 'Payroll Register & Reconciliation',
+    canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
+    component: PayrollRegisterPage,
+  },
+  {
+    path: 'closure',
+    title: 'Payroll Closure & Lock',
+    canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
+    component: PayrollClosurePage,
   },
   {
     path: 'reports',

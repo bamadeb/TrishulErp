@@ -37,6 +37,10 @@ class StatutorySchemeStatus(ApiModel):
     configuration_status: SchemeConfigurationStatus
     calculation_status: CalculationStatus
     filing_status: FilingStatus
+    eligible_employees: int = 0
+    employee_contribution: Decimal | None = None
+    employer_contribution: Decimal | None = None
+    total_liability: Decimal | None = None
 
 
 class StatutorySummary(ApiModel):

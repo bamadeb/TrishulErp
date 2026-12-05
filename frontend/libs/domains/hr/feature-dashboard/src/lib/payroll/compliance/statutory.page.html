@@ -57,6 +57,10 @@
         <span>Configuration <trishul-status-badge [status]="scheme.configurationStatus" [severities]="tones" /></span>
         <span>Calculation <trishul-status-badge [status]="scheme.calculationStatus" [severities]="tones" /></span>
         <span>Filing <trishul-status-badge [status]="scheme.filingStatus" [severities]="tones" /></span>
+        <span>Eligible {{ scheme.eligibleEmployees ?? 0 }}</span>
+        <span>Employee {{ money(scheme.employeeContribution ?? null) }}</span>
+        <span>Employer {{ money(scheme.employerContribution ?? null) }}</span>
+        <span>Liability {{ money(scheme.totalLiability ?? null) }}</span>
       </button>
     }
   </section>

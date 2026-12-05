@@ -1,0 +1,237 @@
+<trishul-page-header title="Bank Payment" subtitle="Process salary payment to employees and track the transaction status.">
+  <label class="cycle">
+    <mat-icon>calendar_month</mat-icon>
+    <span>{{ monthText() }}</span>
+    @if (page(); as current) {
+      <small>{{ periodText(current.periodStart) }} – {{ periodText(current.periodEnd) }}</small>
+    }
+    <select [value]="month()" (change)="onMonth($any($event.target).value)" aria-label="Payroll month">
+      @for (cycle of cycles(); track cycle) { <option [value]="cycle">{{ monthText(cycle) }}</option> }
+    </select>
+  </label>
+</trishul-page-header>
+
+<section class="workspace">
+  <div class="progress">@if (loading() || working()) { <mat-progress-bar mode="indeterminate" /> }</div>
+  <trishul-payroll-workflow [month]="month()" />
+
+  @if (page(); as current) {
+    <div class="cards">
+      <article><mat-icon>groups</mat-icon><span>Total Employees<strong>{{ current.summary.totalEmployees }}</strong></span></article>
+      <article><mat-icon>check_circle</mat-icon><span>Eligible for Payment<strong>{{ current.summary.eligible }}</strong></span></article>
+      <article><mat-icon>pause_circle</mat-icon><span>On Hold / Excluded<strong>{{ current.summary.excluded }}</strong></span></article>
+      <article class="net"><mat-icon>payments</mat-icon><span>Total Payable<strong>{{ inr(+current.summary.totalPayable, 2) }}</strong></span></article>
+      <article data-tone="paid"><mat-icon>savings</mat-icon><span>Paid Amount<strong>{{ inr(+current.summary.paidAmount, 2) }}</strong></span></article>
+      <article data-tone="processing"><mat-icon>hourglass_top</mat-icon><span>Processing Amount<strong>{{ inr(+current.summary.processingAmount, 2) }}</strong></span></article>
+      <article data-tone="failed"><mat-icon>error</mat-icon><span>Failed Amount<strong>{{ inr(+current.summary.failedAmount, 2) }}</strong></span></article>
+    </div>
+    @if (current.simulation) {
+      <p class="banner">Development simulation. Synthetic bank details can be included. Generated files are marked TEST – NOT FOR BANK TRANSFER. No bank transfer is sent.</p>
+    }
+    @if (current.runStatus === 'Paid' || current.runStatus === 'Locked') {
+      <p class="banner" data-tone="ok">Bank payment is completed. <a routerLink="/hr/payroll/payslips">Open Payslip Generation</a></p>
+    }
+    @if (!current.canPay) {
+      <p class="banner">Payroll status: {{ current.runStatus }}. Bank payment opens after the run is approved. File generation does not mark anyone paid.
+        @if (current.runStatus === 'Processed' || current.runStatus === 'Draft' || current.runStatus === 'Not Processed') {
+          <a routerLink="/hr/payroll/approvals">Open Payroll Approval</a>
+        }
+      </p>
+    }
+
+    <div class="pay-layout">
+    <div class="pay-main">
+    <header class="section-title">
+      <h2>Bank Payment Processing</h2>
+      <p>Generate the bank file, release payment, upload the bank confirmation and reconcile the transactions.</p>
+    </header>
+    <div class="tabs">
+      <button type="button" [class.active]="tab() === 'processing'" (click)="showTab('processing')">Payment Processing</button>
+      <button type="button" [class.active]="tab() === 'history'" (click)="showTab('history')">Payment History</button>
+      <button type="button" [class.active]="tab() === 'failed'" (click)="showTab('failed')">Failed Transactions</button>
+      <button type="button" [class.active]="tab() === 'reconciliation'" (click)="showTab('reconciliation')">Reconciliation</button>
+    </div>
+
+    @if (batch(); as active) {
+      <ol class="substages">
+        @for (step of active.milestones; track step.label) {
+          <li [attr.data-state]="step.state">
+            <span class="node"><mat-icon>{{ step.state === 'done' ? 'check' : step.state === 'current' ? 'radio_button_checked' : 'radio_button_unchecked' }}</mat-icon></span>
+            <span><strong>{{ step.label }}</strong><small>{{ step.state === 'done' ? 'Completed' : step.state === 'current' ? 'Current' : 'Pending' }}@if (step.state === 'done' && step.at) { · {{ step.at | date: 'dd MMM yyyy, hh:mm a' }} }</small></span>
+          </li>
+        }
+      </ol>
+    }
+
+    @if (tab() === 'processing') {
+      <div class="toolbar">
+        <fieldset>
+          <legend>Payment method</legend>
+          <label><input type="radio" name="method" [checked]="method() === 'Bank File'" (change)="method.set('Bank File')" /> Bank File (Bulk Payment)</label>
+          <label><input type="radio" name="method" [checked]="method() === 'Manual'" (change)="method.set('Manual')" /> Manual Payment</label>
+        </fieldset>
+        <label>Bank file type
+          <select aria-label="Bank file type"><option>NPCI / NEFT</option></select>
+        </label>
+        <button mat-stroked-button type="button" [disabled]="!canManage || !current.canPay || method() !== 'Bank File' || working()" (click)="generate()">Generate Bank File</button>
+        <button mat-stroked-button type="button" [disabled]="!canManage || !current.latestBatchKey" (click)="download()">Download File</button>
+        <label class="upload" [class.disabled]="!canManage || !current.canPay || (batch()?.status !== 'Processing' && batch()?.status !== 'Confirming')">
+          Upload Bank Confirmation
+          <input type="file" accept=".csv,text/csv" [disabled]="!canManage || !current.canPay || working() || (batch()?.status !== 'Processing' && batch()?.status !== 'Confirming')" (change)="upload($event)" />
+        </label>
+        <button mat-stroked-button type="button" [disabled]="!canManage || batch()?.status !== 'Confirming' || working()" (click)="reconcile()">Reconcile</button>
+      </div>
+    }
+
+    <div class="filters">
+      <input type="search" placeholder="Search by employee ID or name" [value]="search()" (input)="onSearch($any($event.target).value)" />
+      <select [value]="department()" (change)="department.set($any($event.target).value); applyFilter()" aria-label="Department">
+        <option value="">All departments</option>
+        @for (name of current.departments; track name) { <option [value]="name">{{ name }}</option> }
+      </select>
+      <select [value]="status()" (change)="status.set($any($event.target).value); applyFilter()" aria-label="Payment status">
+        <option value="">Payment status</option>
+        <option>Eligible</option>
+        <option>Draft</option>
+        <option>Prepared</option>
+        <option>Pending</option>
+        <option>Processing</option>
+        <option>Success</option>
+        <option>Failed</option>
+        <option>Returned</option>
+        <option>Excluded</option>
+      </select>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th><input type="checkbox" [checked]="pageChecked()" (change)="togglePage($any($event.target).checked)" aria-label="Select eligible employees on this page" /></th>
+            <th>Emp ID</th>
+            <th>Employee Name</th>
+            <th>Department</th>
+            <th>Bank Account No.</th>
+            <th>IFSC Code</th>
+            <th class="money">Net Payable</th>
+            <th>Payment Status</th>
+            <th>Transaction Ref.</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of current.items; track row.employeeId) {
+            <tr (click)="open(row)">
+              <td (click)="$event.stopPropagation()"><input type="checkbox" [checked]="selected().has(row.employeeId)" [disabled]="!row.eligible" (change)="toggle(row, $any($event.target).checked)" [attr.aria-label]="'Select ' + row.fullName" /></td>
+              <td>{{ row.employeeCode }}</td>
+              <td>{{ row.fullName }}</td>
+              <td>{{ row.department || '—' }}</td>
+              <td>{{ row.accountMasked || '—' }}</td>
+              <td>{{ row.ifsc || '—' }}</td>
+              <td class="money">{{ inr(+row.netPay, 2) }}</td>
+              <td><span class="status" [attr.data-status]="row.status">{{ row.statusLabel }}</span></td>
+              <td>{{ row.reference || '—' }}</td>
+              <td (click)="$event.stopPropagation()">
+                <button type="button" class="more" aria-label="Payment actions" (click)="menu.set(menu() === row.employeeId ? null : row.employeeId)">⋮</button>
+                @if (menu() === row.employeeId) {
+                  <div class="menu">
+                    <button type="button" (click)="open(row); menu.set(null)">Review</button>
+                    @if (row.exclusion) {
+                      <button type="button" (click)="showReason(row)">View exclusion reason</button>
+                    }
+                    @if (canManage && (row.status === 'Failed' || row.status === 'Returned')) {
+                      <button type="button" (click)="retry(row)">Retry</button>
+                    }
+                  </div>
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr><td class="empty" colspan="10">No employees match this payment view.</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <div class="pager">
+      <span>Showing {{ rangeLabel() }}</span>
+      <label>Rows per page
+        <select [value]="pageSize()" (change)="changeSize($any($event.target).value)">
+          <option value="25">25</option>
+          <option value="50">50</option>
+          <option value="100">100</option>
+        </select>
+      </label>
+      <button type="button" [disabled]="pageIndex() <= 1" (click)="changePage(pageIndex() - 1)">‹</button>
+      <strong>{{ pageIndex() }}</strong>
+      <button type="button" [disabled]="pageIndex() >= pageCount()" (click)="changePage(pageIndex() + 1)">›</button>
+    </div>
+    <div class="footer-actions">
+      <button mat-stroked-button type="button" [disabled]="!canManage || !current.canPay || working()" (click)="saveDraft()">Save as Draft</button>
+      <button mat-flat-button color="primary" type="button" [disabled]="releaseDisabled(current)" [title]="releaseHint(current)" (click)="release()">Release Payment</button>
+    </div>
+    </div>
+    <aside class="batch-panel">
+      <header>
+        <h2>Payment Batch Details</h2>
+        @if (batch(); as active) { <span class="status" [attr.data-status]="active.status">{{ active.statusLabel }}</span> }
+      </header>
+      @if (current.batches.length > 1) {
+        <label>Batch
+          <select [value]="batch()?.batchKey" (change)="batchKey.set($any($event.target).value)">
+            @for (item of current.batches; track item.batchKey) { <option [value]="item.batchKey">{{ item.displayId }}</option> }
+          </select>
+        </label>
+      }
+      @if (batch(); as active) {
+        <dl>
+          <div><dt>Batch ID</dt><dd>{{ active.displayId }}</dd></div>
+          <div><dt>Bank File</dt><dd>{{ active.fileName || 'Not generated' }}</dd></div>
+          <div><dt>Payment Method</dt><dd>{{ active.method }}</dd></div>
+          <div><dt>Total Employees</dt><dd>{{ active.employeeCount }}</dd></div>
+          <div><dt>Total Amount</dt><dd>{{ inr(+active.totalAmount, 2) }}</dd></div>
+          <div><dt>Released On</dt><dd>{{ active.releasedAt ? (active.releasedAt | date: 'dd MMM yyyy, hh:mm a') : 'Not released' }}</dd></div>
+        </dl>
+      } @else {
+        <p class="empty">Generate a bank file or save a draft to open a payment batch.</p>
+      }
+    </aside>
+    </div>
+  } @else if (!loading()) {
+    <p class="banner">Bank payment for this month could not be loaded. Refresh the page after the payroll service is available.</p>
+  }
+</section>
+
+@if (detail(); as employee) {
+  <div class="backdrop" (click)="close()"></div>
+  <aside class="drawer">
+    <header>
+      <h2>{{ employee.row.fullName }}</h2>
+      <button mat-icon-button type="button" aria-label="Close" (click)="close()"><mat-icon>close</mat-icon></button>
+    </header>
+    <p>{{ employee.row.employeeCode }} · {{ employee.row.department || 'No department' }}</p>
+    <section>
+      <h3>Bank details</h3>
+      <div><span>Account</span><strong>{{ employee.row.accountMasked || '—' }}</strong></div>
+      <div><span>IFSC</span><strong>{{ employee.row.ifsc || '—' }}</strong></div>
+      <div><span>Holder</span><strong>{{ employee.accountHolder || '—' }}</strong></div>
+      <div><span>Bank</span><strong>{{ employee.bankName || '—' }}</strong></div>
+      <div><span>Verification</span><strong>{{ employee.bankStatus || 'Not recorded' }}</strong></div>
+    </section>
+    <section>
+      <h3>Payroll</h3>
+      @for (line of employee.lines; track line.code) {
+        <div><span>{{ line.name }}</span><strong>{{ inr(+line.amount, 2) }}</strong></div>
+      }
+      <div><span>Gross</span><strong>{{ inr(+employee.gross, 2) }}</strong></div>
+      <div><span>Deductions</span><strong>{{ inr(+employee.deductions, 2) }}</strong></div>
+      <div><span>Net payable</span><strong>{{ inr(+employee.row.netPay, 2) }}</strong></div>
+      @if (employee.row.exclusion) { <p>{{ employee.row.exclusion }}</p> }
+    </section>
+    <section>
+      <h3>Payment history</h3>
+      @for (item of employee.history; track item.changedAt + item.status) {
+        <p>{{ item.changedAt }} · {{ item.status }} · {{ item.method }} · {{ inr(+item.amount, 2) }} {{ item.reference || '' }} {{ item.reason || '' }}</p>
+      } @empty { <p>No payment transaction is stored yet.</p> }
+    </section>
+  </aside>
+}

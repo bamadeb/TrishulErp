@@ -5,15 +5,7 @@
     @if (checking() || processing()) { <mat-progress-bar mode="indeterminate" /> }
   </div>
 
-  <ol class="stages">
-    @for (stage of stages; track stage.id; let last = $last) {
-      <li [attr.data-state]="stageState(stage.id)">
-        <span class="node"><mat-icon>{{ stageState(stage.id) === 'done' ? 'check' : stage.icon }}</mat-icon></span>
-        <span class="stage-copy"><span>{{ stage.id }}. {{ stage.label }}</span></span>
-        @if (!last) { <span class="join"></span> }
-      </li>
-    }
-  </ol>
+  <trishul-payroll-workflow [month]="month()" />
 
   <p class="banner" [attr.data-tone]="banner().tone">
     <mat-icon>info</mat-icon>

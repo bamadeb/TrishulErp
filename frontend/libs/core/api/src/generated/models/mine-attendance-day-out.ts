@@ -11,7 +11,7 @@ export interface MineAttendanceDayOut {
   status: 'Present' | 'Late' | 'In Progress' | 'Missing Punch' | 'Absent' | 'On Leave' | 'Off Day' | 'Holiday';
   workingHours: (string | null);
   workingHoursDetail?: (string | null);
-  currentPunch?: ('IN' | 'OUT' | null);
+  currentPunch?: ('IN' | 'OUT' | 'MISSING_OUT' | 'MISSING_IN' | null);
   currentPunchSince?: (string | null);
   requiredHours?: (string | null);
   shortfall?: (string | null);

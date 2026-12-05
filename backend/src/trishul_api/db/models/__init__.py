@@ -60,6 +60,7 @@ from trishul_api.db.models.leave import (
     LeaveWeeklyRestGrant,
 )
 from trishul_api.db.models.machine import MachineEngineer
+from trishul_api.db.models.payroll_payment import PayrollPayment, PayrollPaymentBatch
 from trishul_api.db.models.price_import import ItemPriceHistory, PriceImport, PriceImportLine
 from trishul_api.db.models.reporting import ReportingAssignment
 from trishul_api.db.models.salary_template import (
@@ -142,6 +143,8 @@ __all__ = [
     "ItemImportLine",
     "ItemPriceHistory",
     "MachineEngineer",
+    "PayrollPayment",
+    "PayrollPaymentBatch",
     "PriceImport",
     "PriceImportLine",
     "ReportingAssignment",

@@ -1,4 +1,5 @@
 <nav class="crumbs" aria-label="Breadcrumb">
+  <mat-icon class="home">home</mat-icon>
   <span>HR</span>
   <mat-icon>chevron_right</mat-icon>
   <span>Attendance</span>
@@ -6,64 +7,97 @@
   <strong>Finalization</strong>
 </nav>
 
-<trishul-page-header
-  [title]="'Attendance Finalization – ' + monthLabel()"
-  subtitle="Review attendance, resolve exceptions and complete monthly closing for payroll."
->
-  <span class="overall" [class.ready]="overallStatus() === 'Ready'" [class.locked]="isFinalized()">
-    {{ overallStatus() }}
-  </span>
-  <div class="month-nav" aria-label="Finalization month">
-    <button mat-icon-button type="button" aria-label="Previous month" (click)="shiftMonth(-1)">
-      <mat-icon>chevron_left</mat-icon>
-    </button>
-    <button type="button" class="month-btn" (click)="openPicker()" aria-label="Choose month">
-      <mat-icon>calendar_month</mat-icon>
-      <span>{{ monthLabel() }}</span>
-    </button>
-    <button mat-icon-button type="button" aria-label="Next month" (click)="shiftMonth(1)">
-      <mat-icon>chevron_right</mat-icon>
-    </button>
-    <input
-      matInput
-      class="month-hidden"
-      [matDatepicker]="picker"
-      [ngModel]="pickedMonth()"
-      aria-label="Finalization month"
-    />
-    <mat-datepicker #picker startView="year" (monthSelected)="onMonthPicked($event, picker)" />
+<header class="page-head">
+  <span class="page-mark" aria-hidden="true"><mat-icon>calendar_month</mat-icon></span>
+  <div>
+    <h1>Attendance Finalization – {{ monthLabel() }}</h1>
+    <p>Review attendance, resolve exceptions and complete monthly closing for payroll.</p>
+  </div>
+</header>
+
+<section class="info-bar" aria-label="Payroll period and finalization status">
+  <label class="info-field">
+    <span><mat-icon>calendar_month</mat-icon> Payroll Month</span>
+    <div class="month-nav" aria-label="Finalization month">
+      <button type="button" class="month-btn" (click)="openPicker()" aria-label="Choose month">
+        <span>{{ monthLabel() }}</span>
+        <mat-icon>expand_more</mat-icon>
+      </button>
+      <button mat-icon-button type="button" aria-label="Previous month" (click)="shiftMonth(-1)">
+        <mat-icon>chevron_left</mat-icon>
+      </button>
+      <button mat-icon-button type="button" aria-label="Next month" (click)="shiftMonth(1)">
+        <mat-icon>chevron_right</mat-icon>
+      </button>
+      <input
+        matInput
+        class="month-hidden"
+        [matDatepicker]="picker"
+        [ngModel]="pickedMonth()"
+        aria-label="Finalization month"
+      />
+      <mat-datepicker #picker startView="year" (monthSelected)="onMonthPicked($event, picker)" />
+    </div>
+  </label>
+  <div class="info-field">
+    <span><mat-icon>date_range</mat-icon> Attendance Cycle</span>
+    <strong>{{ periodLabel() }}</strong>
+  </div>
+  <div class="status-chip" [class.ready]="overallStatus() === 'Ready'" [class.locked]="isFinalized()" role="status">
+    <mat-icon>{{ isFinalized() ? 'lock' : 'info' }}</mat-icon>
+    <span>
+      <strong>{{ isFinalized() ? 'Finalized & Locked' : overallStatus() }}</strong>
+      @if (isFinalized()) {
+        <small>
+          {{ summary()?.finalizedAt | date: 'dd MMM yyyy, h:mm a' }}
+          @if (summary()?.finalizedByName) { · {{ summary()?.finalizedByName }} }
+        </small>
+      }
+    </span>
+    @if (isFinalized() || overallStatus() === 'Ready') {
+      <mat-icon class="ok">check_circle</mat-icon>
+    }
   </div>
   @if (canLockAttendance) {
-    @if (isFinalized()) {
-      <div class="locked-flag" role="status">
-        <mat-icon>lock</mat-icon>
-        <span>
-          <strong>Finalized &amp; Locked</strong>
-          <small>
-            {{ summary()?.finalizedAt | date: 'dd MMM yyyy, h:mm a' }}
-            @if (summary()?.finalizedByName) { · {{ summary()?.finalizedByName }} }
-          </small>
-        </span>
-      </div>
-      <button mat-stroked-button type="button" (click)="unlockAttendance()" [disabled]="locking()">
-        Unlock with reason
-      </button>
-    } @else {
-      <button
-        mat-flat-button
-        color="primary"
-        type="button"
-        class="header-lock"
-        (click)="finalizeAttendance()"
-        [disabled]="locking() || !canFinalize()"
-        [attr.title]="blockingReasons().join(' ')"
-      >
-        <mat-icon>lock</mat-icon>
-        Finalize &amp; Lock Attendance
-      </button>
-    }
+    <div class="info-actions">
+      @if (isFinalized()) {
+        <button
+          mat-stroked-button
+          type="button"
+          class="unlock"
+          (click)="unlockAttendance()"
+          [disabled]="locking() || !canUnlock()"
+          [attr.title]="canUnlock() ? 'Unlock attendance before bank payment is released' : unlockBlock()"
+        >
+          <mat-icon>lock_open</mat-icon>
+          Unlock with reason
+        </button>
+        <button
+          mat-icon-button
+          type="button"
+          class="hint"
+          [matTooltip]="canUnlock() ? 'Unlock attendance before bank payment is released' : unlockBlock()"
+          aria-label="Unlock availability"
+        >
+          <mat-icon>info</mat-icon>
+        </button>
+      } @else {
+        <button
+          mat-flat-button
+          color="primary"
+          type="button"
+          class="header-lock"
+          (click)="finalizeAttendance()"
+          [disabled]="locking() || !canFinalize()"
+          [attr.title]="blockingReasons().join(' ')"
+        >
+          <mat-icon>lock</mat-icon>
+          Finalize &amp; Lock Attendance
+        </button>
+      }
+    </div>
   }
-</trishul-page-header>
+</section>
 
 @if (error()) {
   <p class="banner error" role="alert">{{ error() }}</p>
