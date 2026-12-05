@@ -2,7 +2,7 @@
 
 import json
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal
 
 from sqlalchemy.orm import Session
@@ -15,6 +15,7 @@ from trishul_api.db.models import StatutoryConfig
 from trishul_api.modules.hr.payroll.statutory_repository import (
     SCHEME_NAMES,
     PtEmployee,
+    RateEmployee,
     StatutoryRepository,
     closing_dates,
     month_end,
@@ -47,14 +48,17 @@ class StatutoryService:
         rules = [rule for rule in self._repo.rules() if rule.is_active and rule.effective_from <= month_end(month)]
         configured = {rule.config_type for rule in rules}
         pt_rows = self.professional_tax(month, None, None, None)
+        rated = {scheme: self._rate_rows(month, scheme, None, None, None) for scheme in ("PF", "ESI", "TDS")}
         schemes = [
             _pt_scheme(pt_rows, "PT" in configured)
             if scheme == "PT"
-            else _scheme(scheme, scheme in configured, self._repo.employee_contribution(month, scheme))
+            else _rated_scheme(scheme, scheme in configured, rated[scheme])
             for scheme in SCHEME_NAMES
         ]
         if query.scheme == "PT":
             employee, employer, total, eligible, calculation = _pt_totals(pt_rows)
+        elif query.scheme in rated:
+            employee, employer, total, eligible, calculation = _pt_totals(rated[query.scheme])
         else:
             employee = self._repo.employee_contribution(month, None)
             employer = None
@@ -129,9 +133,10 @@ class StatutoryService:
         return self._present(rule, closing_dates(self._repo.rules(data.config_type)).get(rule_id))
 
     def contributions(self, query: StatutoryContributionQuery) -> Page[StatutoryContribution]:
-        if query.scheme != "PT":
-            return self._repo.contributions(query)
-        rows = self.professional_tax(query.month, query.search, query.department_id, query.state_id)
+        if query.scheme == "PT":
+            rows = self.professional_tax(query.month, query.search, query.department_id, query.state_id)
+        else:
+            rows = self._rate_rows(query.month, query.scheme, query.search, query.department_id, query.state_id)
         start = (query.page - 1) * query.page_size
         return Page(
             items=rows[start : start + query.page_size],
@@ -139,6 +144,22 @@ class StatutoryService:
             page=query.page,
             page_size=query.page_size,
         )
+
+    def _rate_rows(
+        self,
+        month: date,
+        scheme: Scheme,
+        search: str | None,
+        department_id: int | None,
+        state_id: int | None,
+    ) -> list[StatutoryContribution]:
+        rules = self._repo.rules(scheme)
+        ends = closing_dates(rules)
+        chosen = _rule_on(rules, ends, None, month_start(month)) if scheme != "PT" else None
+        return [
+            _classify_rate(month_start(month), scheme, employee, chosen)
+            for employee in self._repo.rate_employees(month, search, department_id, state_id)
+        ]
 
     def professional_tax(
         self, month: date, search: str | None, department_id: int | None, state_id: int | None
@@ -178,6 +199,290 @@ class StatutoryService:
         )
 
 
+def _rated_scheme(scheme: Scheme, configured: bool, rows: list[StatutoryContribution]) -> StatutorySchemeStatus:
+    employee, employer, total, eligible, calculation = _pt_totals(rows)
+    return StatutorySchemeStatus(
+        scheme=scheme,
+        name=SCHEME_NAMES[scheme],
+        configuration_status="Configured" if configured else "Not configured",
+        calculation_status=calculation,
+        filing_status="Not filed",
+        eligible_employees=eligible,
+        employee_contribution=employee,
+        employer_contribution=employer,
+        total_liability=total,
+    )
+
+
+def _classify_rate(month: date, scheme: Scheme, employee: RateEmployee, rule: object) -> StatutoryContribution:
+    from trishul_api.db.models import StatutoryConfig
+
+    saved = rule if isinstance(rule, StatutoryConfig) else None
+    if scheme == "PF":
+        return _classify_pf(employee, saved)
+    if scheme == "ESI":
+        return _classify_esi(employee, saved)
+    return _classify_tds(month, employee, saved)
+
+
+def _classify_pf(employee: RateEmployee, rule: object) -> StatutoryContribution:
+    from trishul_api.db.models import StatutoryConfig
+
+    saved = rule if isinstance(rule, StatutoryConfig) else None
+    if employee.pf_applicable is False:
+        return _rate_row(employee, employee.pf_wages, None, None, None, "Not applicable", "PF is marked not applicable on the employee.")
+    if saved is None:
+        return _rate_row(employee, employee.pf_wages, None, None, None, "Not calculated", "No PF rule is saved for this month. A rate is not assumed.")
+    if employee.pf_applicable is None:
+        return _rate_row(
+            employee,
+            employee.pf_wages,
+            None,
+            None,
+            None,
+            "Not calculated",
+            "The employee statutory profile is missing, so PF applicability and UAN cannot be confirmed.",
+        )
+    if saved.employee_rate is None and saved.employer_rate is None:
+        return _rate_row(employee, employee.pf_wages, None, None, None, "Not calculated", "PF employee and employer rates are not saved.")
+    if employee.pf_wages is None:
+        return _rate_row(
+            employee,
+            None,
+            employee.stored_pf,
+            None,
+            employee.stored_pf,
+            "Calculated" if employee.stored_pf is not None else "Not calculated",
+            "No earning component is marked as a PF wage on the "
+            + ("payslip." if employee.wage_source == "payslip" else "salary structure.")
+            + (" The employee amount is the deduction already on the payslip." if employee.stored_pf is not None else ""),
+        )
+    options = _options(saved.slab_json)
+    capped = employee.pf_wages if saved.wage_ceiling is None else min(employee.pf_wages, saved.wage_ceiling)
+    employee_amount = employee.stored_pf if employee.stored_pf is not None else _percent(capped, saved.employee_rate, options)
+    employer_amount = _percent(capped, saved.employer_rate, options)
+    notes = [
+        f"PF wages from the {employee.wage_source}.",
+        "No wage ceiling is saved, so the rate applies to the full PF wages." if saved.wage_ceiling is None else f"PF wages are limited to the saved ceiling of {saved.wage_ceiling}.",
+    ]
+    if employee.uan is None:
+        notes.append("UAN is not recorded.")
+    if "epsRate" not in options:
+        notes.append("The EPF and EPS split is not saved, so the employer rate is applied as entered.")
+    else:
+        notes.append(f"Saved EPS rate {options['epsRate']} is recorded for review and is not used to invent a second deduction.")
+    total = None if employee_amount is None and employer_amount is None else (employee_amount or _zero()) + (employer_amount or _zero())
+    status: CalculationStatus = "Calculated" if employee_amount is not None or employer_amount is not None else "Not calculated"
+    return _rate_row(employee, _money(capped), employee_amount, employer_amount, total, status, " ".join(notes))
+
+
+def _classify_esi(employee: RateEmployee, rule: object) -> StatutoryContribution:
+    from trishul_api.db.models import StatutoryConfig
+
+    saved = rule if isinstance(rule, StatutoryConfig) else None
+    if employee.esi_applicable is False:
+        return _rate_row(employee, employee.esi_wages, None, None, None, "Not applicable", "ESI is marked not applicable on the employee.")
+    if saved is None:
+        return _rate_row(employee, employee.esi_wages, None, None, None, "Not calculated", "No ESI rule is saved for this month. A rate is not assumed.")
+    if employee.esi_applicable is None:
+        return _rate_row(
+            employee,
+            employee.esi_wages,
+            None,
+            None,
+            None,
+            "Not calculated",
+            "The employee statutory profile is missing, so ESI applicability cannot be confirmed.",
+        )
+    if saved.wage_ceiling is None:
+        return _rate_row(
+            employee,
+            employee.esi_wages,
+            None,
+            None,
+            None,
+            "Not calculated",
+            "The ESI wage ceiling is not saved, so eligibility is not decided from gross salary.",
+        )
+    if saved.employee_rate is None and saved.employer_rate is None:
+        return _rate_row(employee, employee.esi_wages, None, None, None, "Not calculated", "ESI employee and employer rates are not saved.")
+    if employee.esi_wages is None:
+        return _rate_row(
+            employee,
+            None,
+            None,
+            None,
+            None,
+            "Not calculated",
+            "No earning component is marked as an ESI wage on the "
+            + ("payslip." if employee.wage_source == "payslip" else "salary structure."),
+        )
+    if employee.esi_wages > saved.wage_ceiling:
+        return _rate_row(
+            employee,
+            _money(employee.esi_wages),
+            None,
+            None,
+            None,
+            "Not applicable",
+            f"ESI wages are above the saved monthly ceiling of {saved.wage_ceiling}.",
+        )
+    options = _options(saved.slab_json)
+    employee_amount = employee.stored_esi if employee.stored_esi is not None else _percent(employee.esi_wages, saved.employee_rate, options)
+    employer_amount = _percent(employee.esi_wages, saved.employer_rate, options)
+    notes = [f"ESI wages from the {employee.wage_source}. Eligibility uses those wages, not gross salary."]
+    if employee.esic_no is None:
+        notes.append("ESI number is not recorded.")
+    total = None if employee_amount is None and employer_amount is None else (employee_amount or _zero()) + (employer_amount or _zero())
+    status: CalculationStatus = "Calculated" if total is not None else "Not calculated"
+    return _rate_row(employee, _money(employee.esi_wages), employee_amount, employer_amount, total, status, " ".join(notes))
+
+
+def _classify_tds(month: date, employee: RateEmployee, rule: object) -> StatutoryContribution:
+    from trishul_api.db.models import StatutoryConfig
+
+    saved = rule if isinstance(rule, StatutoryConfig) else None
+    if not employee.pan:
+        return _rate_row(employee, employee.taxable_wages, None, None, None, "Not calculated", "PAN is not recorded. TDS is not calculated.")
+    if employee.tax_regime is None:
+        return _rate_row(employee, employee.taxable_wages, None, None, None, "Not calculated", "The tax regime is not recorded. A monthly slab is not applied to gross salary.")
+    if saved is None or not (saved.slab_json or "").strip():
+        return _rate_row(
+            employee,
+            employee.taxable_wages,
+            None,
+            None,
+            None,
+            "Not calculated",
+            f"TDS slabs for the {employee.tax_regime} regime are not saved for this financial year. HR/Finance must confirm the slabs before tax is calculated.",
+        )
+    options = _options(saved.slab_json)
+    if employee.taxable_wages is None:
+        return _rate_row(
+            employee,
+            None,
+            None,
+            None,
+            None,
+            "Not calculated",
+            "No taxable earning is saved on the " + ("payslip." if employee.wage_source == "payslip" else "salary structure."),
+        )
+    annual = _annual_income(month, employee)
+    tax = _annual_tax(annual, options, employee.tax_regime)
+    if tax is None:
+        return _rate_row(
+            employee,
+            _money(employee.taxable_wages),
+            None,
+            None,
+            None,
+            "Not calculated",
+            f"The saved TDS configuration has no annual slabs for the {employee.tax_regime} regime. A rate is not assumed.",
+        )
+    remaining = _remaining_months(month)
+    monthly = _money(tax / Decimal(remaining))
+    amount = employee.stored_tds if employee.stored_tds is not None else monthly
+    notes = [
+        f"Annual taxable estimate {annual} from {employee.wage_source} wages. Remaining tax is spread over {remaining} payroll months.",
+        "Previous employer income, declarations and proof are not stored, so they are not included.",
+        "This does not write a second deduction onto the payslip.",
+    ]
+    return _rate_row(employee, _money(employee.taxable_wages), amount, None, amount, "Calculated", " ".join(notes))
+
+
+def _annual_income(month: date, employee: RateEmployee) -> Decimal:
+    start_year = month.year if month.month >= 4 else month.year - 1
+    fy_start = date(start_year, 4, 1)
+    first = fy_start
+    if employee.joining is not None and employee.joining > fy_start:
+        first = employee.joining.replace(day=1)
+    months = _months_between(first, date(start_year + 1, 3, 1))
+    return _money((employee.taxable_wages or _zero()) * Decimal(months))
+
+
+def _annual_tax(annual: Decimal, options: dict[str, object], regime: str) -> Decimal | None:
+    slabs = options.get("slabs")
+    if not isinstance(slabs, list) or not slabs:
+        return None
+    chosen = [row for row in slabs if isinstance(row, dict) and (not row.get("regime") or row.get("regime") == regime)]
+    if not chosen or any("rate" not in row for row in chosen):
+        return None
+    taxable = annual
+    if "standardDeduction" in options:
+        taxable = max(annual - Decimal(str(options["standardDeduction"])), Decimal("0"))
+    tax = Decimal("0")
+    for row in chosen:
+        low = Decimal(str(row.get("min", row.get("from", 0))))
+        high_raw = row.get("max", row.get("to"))
+        high = None if high_raw in (None, "") else Decimal(str(high_raw))
+        if taxable <= low:
+            continue
+        upper = taxable if high is None else min(taxable, high)
+        if upper <= low:
+            continue
+        tax += (upper - low) * Decimal(str(row["rate"])) / Decimal("100")
+    if "rebateLimit" in options and "rebateAmount" in options and taxable <= Decimal(str(options["rebateLimit"])):
+        tax = max(tax - Decimal(str(options["rebateAmount"])), Decimal("0"))
+    if "cessRate" in options:
+        tax += tax * Decimal(str(options["cessRate"])) / Decimal("100")
+    return _money(tax)
+
+
+def _remaining_months(month: date) -> int:
+    start_year = month.year if month.month >= 4 else month.year - 1
+    return _months_between(month_start(month), date(start_year + 1, 3, 1))
+
+
+def _months_between(start: date, end: date) -> int:
+    return max(1, (end.year - start.year) * 12 + end.month - start.month + 1)
+
+
+def _percent(wages: Decimal, rate: Decimal | None, options: dict[str, object]) -> Decimal | None:
+    if rate is None:
+        return None
+    return _round_money(wages * rate / Decimal("100"), options)
+
+
+def _round_money(amount: Decimal, options: dict[str, object]) -> Decimal:
+    if options.get("rounding") == "rupee":
+        return amount.quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+    return amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def _options(slab_json: str | None) -> dict[str, object]:
+    if slab_json is None or not slab_json.strip():
+        return {}
+    try:
+        parsed = json.loads(slab_json)
+    except json.JSONDecodeError:
+        return {}
+    return parsed if isinstance(parsed, dict) else {}
+
+
+def _rate_row(
+    employee: RateEmployee,
+    wages: Decimal | None,
+    employee_amount: Decimal | None,
+    employer_amount: Decimal | None,
+    total: Decimal | None,
+    status: CalculationStatus,
+    reason: str | None,
+) -> StatutoryContribution:
+    return StatutoryContribution(
+        employee_id=employee.employee_id,
+        employee_code=employee.employee_code,
+        full_name=employee.full_name,
+        department=employee.department,
+        location=employee.location,
+        applicable_wages=_money(wages) if wages is not None else None,
+        employee_contribution=employee_amount,
+        employer_contribution=employer_amount,
+        total_contribution=total,
+        calculation_status=status,
+        reason=reason,
+    )
+
+
 def _scheme(scheme: Scheme, configured: bool, contribution: object) -> StatutorySchemeStatus:
     return StatutorySchemeStatus(
         scheme=scheme,
@@ -189,12 +494,17 @@ def _scheme(scheme: Scheme, configured: bool, contribution: object) -> Statutory
 
 
 def _pt_scheme(rows: list[StatutoryContribution], configured: bool) -> StatutorySchemeStatus:
+    employee, employer, total, eligible, calculation = _pt_totals(rows)
     return StatutorySchemeStatus(
         scheme="PT",
         name=SCHEME_NAMES["PT"],
         configuration_status="Configured" if configured else "Not configured",
-        calculation_status=_pt_calculation(rows),
+        calculation_status=calculation,
         filing_status="Not filed",
+        eligible_employees=eligible,
+        employee_contribution=employee,
+        employer_contribution=employer,
+        total_liability=total,
     )
 
 

@@ -43,7 +43,7 @@ import {
   RegularizeMonthSeed,
   regularizationViewLabel,
 } from './attendance-regularize-drawer';
-import { DailyAttendanceRow } from './attendance.models';
+import { DailyAttendanceRow, currentPunchLabel } from './attendance.models';
 import { displaySessionWorkingHours, displayWorkingHours } from './live-working-hours';
 
 const MONTHS = [
@@ -270,6 +270,7 @@ export class AttendanceMinePage implements OnInit {
       return displaySessionWorkingHours({
         closedWorkedMinutes: row.closedWorkedMinutes,
         openInAt: row.openInAt,
+        attendanceDate: row.date,
         frozenHours: row.workingHours,
         workingHoursDetail: row.workingHoursDetail,
       }).total;
@@ -283,6 +284,7 @@ export class AttendanceMinePage implements OnInit {
       return displaySessionWorkingHours({
         closedWorkedMinutes: row.closedWorkedMinutes,
         openInAt: row.openInAt,
+        attendanceDate: row.date,
         frozenHours: row.workingHours,
         workingHoursDetail: row.workingHoursDetail,
       }).detail;
@@ -298,10 +300,8 @@ export class AttendanceMinePage implements OnInit {
     return row.status;
   }
 
-  protected punchStatusLabel(row: MineAttendanceDay): string | null {
-    if (row.currentPunch === 'IN') return 'IN – In Progress';
-    if (row.currentPunch === 'OUT') return 'OUT – Checked Out';
-    return null;
+  protected punchStatusLabel(row: MineAttendanceDay): string {
+    return currentPunchLabel(row.currentPunch);
   }
 
   protected viewLabel(status: string): string {

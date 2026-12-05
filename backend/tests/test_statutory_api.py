@@ -26,6 +26,7 @@ TABLES = [
     "hr.department",
     "hr.employee_profile",
     "hr.salary_structure",
+    "hr.salary_structure_line",
     "hr.salary_component",
     "hr.payroll_run",
     "hr.payslip",
@@ -274,6 +275,70 @@ def test_odisha_professional_tax_stops_in_april_2026_and_other_states_use_slabs(
 
     only_odisha = client.get(f"{URL}/contributions", params={"month": "2026-11-01", "scheme": "PT", "stateId": 1})
     assert [item["employeeCode"] for item in only_odisha.json()["items"]] == ["EMP0003"]
+
+
+def test_pf_and_esi_use_marked_wages_and_saved_rates_only(client: TestClient, db: Engine) -> None:
+    insert_row(
+        db,
+        "hr.employee_profile",
+        id=1,
+        employee_id=5,
+        is_pf_applicable=True,
+        is_esi_applicable=True,
+        uan="100000000000",
+        pan="ABCDE1234F",
+        tax_regime="New",
+    )
+    insert_row(
+        db,
+        "hr.salary_component",
+        id=1,
+        code="BASIC",
+        name="Basic",
+        component_type="Earning",
+        calculation_type="Fixed",
+        is_pf_wage=True,
+        is_esi_wage=True,
+        is_taxable=True,
+    )
+    insert_row(
+        db,
+        "hr.salary_structure_line",
+        id=1,
+        salary_structure_id=1,
+        salary_component_id=1,
+        monthly_amount=12000,
+    )
+    client.post(
+        f"{URL}/rules",
+        json={"configType": "PF", "effectiveFrom": "2026-04-01", "employeeRate": "12.00", "employerRate": "12.00", "wageCeiling": "15000.00"},
+    )
+    client.post(
+        f"{URL}/rules",
+        json={"configType": "ESI", "effectiveFrom": "2026-04-01", "employeeRate": "0.75", "employerRate": "3.25", "wageCeiling": "21000.00"},
+    )
+
+    pf = client.get(f"{URL}/contributions", params={"month": "2026-11-01", "scheme": "PF"})
+    row = pf.json()["items"][0]
+    assert row["applicableWages"] == "12000.00"
+    assert row["employeeContribution"] == "1440.00"
+    assert row["employerContribution"] == "1440.00"
+    assert row["calculationStatus"] == "Calculated"
+    assert "UAN" not in (row["reason"] or "")
+
+    above = client.get(f"{URL}/contributions", params={"month": "2026-11-01", "scheme": "ESI"})
+    assert above.json()["items"][0]["calculationStatus"] == "Calculated"
+
+    with db.begin() as connection:
+        connection.execute(text("update hr.salary_structure_line set monthly_amount = 25000 where id = 1"))
+    high = client.get(f"{URL}/contributions", params={"month": "2026-11-01", "scheme": "ESI"})
+    assert high.json()["items"][0]["calculationStatus"] == "Not applicable"
+    assert "ceiling" in high.json()["items"][0]["reason"]
+
+    tax = client.get(f"{URL}/contributions", params={"month": "2026-11-01", "scheme": "TDS"})
+    assert tax.json()["items"][0]["calculationStatus"] == "Not calculated"
+    assert "slabs" in tax.json()["items"][0]["reason"]
+    assert tax.json()["items"][0]["employeeContribution"] is None
 
 
 def test_a_caller_without_permission_is_rejected(settings: Settings, db: Engine) -> None:

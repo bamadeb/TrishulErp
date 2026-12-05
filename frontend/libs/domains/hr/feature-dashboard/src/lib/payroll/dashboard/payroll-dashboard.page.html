@@ -3,6 +3,8 @@
   subtitle="Current month payroll. Approval follows role permissions, so HR and Admin can be separated later."
 />
 
+<trishul-payroll-workflow [month]="payrollMonth.month()" />
+
 @if (loading()) {
   <mat-progress-bar mode="indeterminate" />
 }
@@ -141,7 +143,7 @@
           <a routerLink="/hr/payroll/salary-approvals"><mat-icon>check</mat-icon>Approve Salary Structure</a>
           <a routerLink="/hr/payroll/processing"><mat-icon>play_arrow</mat-icon>Process Payroll</a>
           <a routerLink="/hr/payroll/approvals"><mat-icon>verified</mat-icon>Approve Payroll</a>
-          <a routerLink="/hr/payroll/approvals"><mat-icon>account_balance</mat-icon>Record Bank Payment</a>
+          <a routerLink="/hr/payroll/payments"><mat-icon>account_balance</mat-icon>Record Bank Payment</a>
         </nav>
       </section>
     </aside>

@@ -203,9 +203,12 @@ def account_for_day(
         ordered = sorted(punches, key=lambda item: item[0])
         intervals = [(ordered[0][0], ordered[-1][0])]
     _, shift_ended = shift_bounds(day, shift_start, shift_end)
+    # An open IN counts only until now, and never past the assigned shift end.
     live_until: datetime | None = None
-    if open_in is not None and now is not None and now > open_in and now < shift_ended:
-        live_until = now
+    if open_in is not None and now is not None and now > open_in:
+        live_until = shift_ended if now >= shift_ended else now
+        if live_until <= open_in:
+            live_until = None
     counted = list(intervals)
     if live_until is not None and open_in is not None:
         counted.append((open_in, live_until))
@@ -291,6 +294,40 @@ def _break_length(break_start: time, break_end: time) -> int:
     if break_end <= break_start:
         finish += timedelta(days=1)
     return _minutes(begin, finish)
+
+
+def resolve_current_punch(
+    punches: list[tuple[datetime, str]],
+    day: date,
+    start: time,
+    end: time,
+    now: datetime,
+) -> tuple[str | None, datetime | None, datetime | None]:
+    """Current punch for one attendance date, separate from attendance status.
+
+    Returns ``(code, since, live_open_in)``. ``live_open_in`` is set only while
+    the shift is still running, so worked hours stop ticking after shift end.
+    Codes: ``IN``, ``OUT``, ``MISSING_OUT``, ``MISSING_IN``, or ``None`` (no punch).
+    An unfinished punch is never carried onto the next attendance date; callers
+    must pass only punches that belong to this shift window.
+    """
+    intervals, open_in = punch_sessions(punches)
+    _, shift_ended = shift_bounds(day, start, end)
+    ongoing = now < shift_ended
+    has_in = any(kind == "IN" for _, kind in punches)
+    has_out = any(kind == "OUT" for _, kind in punches)
+
+    if open_in is not None:
+        if ongoing:
+            return "IN", open_in, open_in
+        return "MISSING_OUT", None, None
+    if has_out and not has_in:
+        if ongoing:
+            return None, None, None
+        return "MISSING_IN", None, None
+    if intervals:
+        return "OUT", intervals[-1][1], None
+    return None, None, None
 
 
 def net_worked_minutes(

@@ -14,6 +14,8 @@ import { PageHeader, StatusBadge, StatusSeverity } from '@trishul/shared-ui';
 import { forkJoin, of } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 import { PAYROLL_STATUS, inr } from '../payroll.format';
+import { PayrollMonthStore } from '../workflow/payroll-month.store';
+import { PayrollWorkflowTracker } from '../workflow/payroll-workflow.tracker';
 import { PayrollPagerBar } from '../payroll-pager.bar';
 import { payrollPager } from '../payroll.pager';
 import { PayrollProcessConfirm } from './payroll-process.dialog';
@@ -51,22 +53,13 @@ type PaySort = 'employeeCode' | 'fullName' | 'designation' | 'paidDays' | 'lopDa
 type TabId = 'employees' | 'summary' | 'deductions' | 'tada' | 'validation';
 type DrawerTab = 'salary' | 'attendance' | 'deductions' | 'history';
 
-const STAGES = [
-  { id: 1, label: 'Attendance Processed', icon: 'fact_check' },
-  { id: 2, label: 'Attendance Finalized & Locked', icon: 'lock' },
-  { id: 3, label: 'Payroll Processing', icon: 'calculate' },
-  { id: 4, label: 'Payroll Approval', icon: 'person' },
-  { id: 5, label: 'Bank Payment', icon: 'account_balance' },
-  { id: 6, label: 'Payslip Generation', icon: 'receipt_long' },
-] as const;
-
 const DEDUCTION_CODES = new Set(['PF', 'ESI', 'PT', 'IT', 'LOAN', 'SAL_ADV', 'OTH_DED']);
 const CLOSED = new Set(['Processed', 'Approved', 'Paid', 'Locked']);
 
 /** Payroll processing for one selected month. Figures come from the payroll APIs. */
 @Component({
   selector: 'trishul-payroll-processing-page',
-  imports: [DatePipe, DecimalPipe, MatButton, MatIconButton, MatFormField, MatPrefix, MatIcon, MatInput, MatProgressBar, PageHeader, RouterLink, StatusBadge, PayrollPagerBar],
+  imports: [DatePipe, DecimalPipe, MatButton, MatIconButton, MatFormField, MatPrefix, MatIcon, MatInput, MatProgressBar, PageHeader, PayrollWorkflowTracker, RouterLink, StatusBadge, PayrollPagerBar],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './payroll-processing.page.html',
   styleUrls: ['../payroll.shared.scss', './payroll-processing.page.scss'],
@@ -76,7 +69,7 @@ export class PayrollProcessingPage {
   private readonly tada = inject(TadaApi);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
-  protected readonly stages = STAGES;
+  private readonly months = inject(PayrollMonthStore);
   protected readonly status: Record<string, StatusSeverity> = { ...PAYROLL_STATUS, Locked: 'neutral', 'Not Processed': 'warn' };
   protected readonly inr = inr;
   protected readonly actionLabel: Record<string, string> = {
@@ -90,7 +83,7 @@ export class PayrollProcessingPage {
     attendance: '/hr/attendance/finalization',
   };
   protected readonly checks = signal<PayrollValidation | null>(null);
-  protected readonly month = signal(new Date().toISOString().slice(0, 7));
+  protected readonly month = signal(this.months.month());
   protected readonly tab = signal<TabId>('employees');
   protected readonly checking = signal(false);
   protected readonly processing = signal(false);
@@ -197,6 +190,7 @@ export class PayrollProcessingPage {
 
   protected onMonth(value: string): void {
     if (!value || value === this.month()) return;
+    this.months.select(value);
     this.month.set(value);
     this.tab.set('employees');
     this.selected.set(null);
@@ -204,23 +198,6 @@ export class PayrollProcessingPage {
     this.list.onSearch('');
     this.loadValidation();
     this.loadSettled();
-  }
-
-  protected stageState(id: number): 'done' | 'current' | 'warning' | 'upcoming' {
-    const checks = this.checks();
-    if (!checks) return 'upcoming';
-    const done = [
-      checks.attendanceProcessed || checks.attendanceFinalized || checks.processed,
-      checks.attendanceFinalized,
-      CLOSED.has(checks.runStatus),
-      ['Approved', 'Paid', 'Locked'].includes(checks.runStatus),
-      ['Paid', 'Locked'].includes(checks.runStatus),
-      false,
-    ];
-    if (done[id - 1]) return 'done';
-    if (id === 2 && checks.processed && !checks.attendanceFinalized) return 'warning';
-    if (id === checks.workflowStage) return 'current';
-    return 'upcoming';
   }
 
   protected sort(key: PaySort): void {
@@ -297,6 +274,7 @@ export class PayrollProcessingPage {
             this.processing.set(false);
             const count = rows.reduce((sum, row) => sum + row.employees, 0);
             this.snackBar.open(`${this.monthText()} payroll processed for ${count} employees. Status is Processed. No payment was sent.`, 'OK', { duration: 5000 });
+            this.months.touch();
             this.loadRuns();
             this.loadValidation();
           },

@@ -1,0 +1,13 @@
+@if (workflow(); as flow) {
+  <p class="cycle">Attendance cycle {{ flow.periodStart | date: 'dd-MMM-yyyy' }} – {{ flow.periodEnd | date: 'dd-MMM-yyyy' }}</p>
+  <ol class="payroll-steps">
+    @for (step of flow.steps; track step.number) {
+      <li [attr.data-state]="step.state">
+        <a [routerLink]="step.route">
+          <span class="node"><mat-icon>{{ step.state === 'done' ? 'check' : step.icon }}</mat-icon></span>
+          <span class="copy"><strong>{{ step.number }}. {{ step.label }}</strong><small>{{ step.statusLabel }}</small>@if (step.detail) { <small>{{ step.detail }}</small> }</span>
+        </a>
+      </li>
+    }
+  </ol>
+}

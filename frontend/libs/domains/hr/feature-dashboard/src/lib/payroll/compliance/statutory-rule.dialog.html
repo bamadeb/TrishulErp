@@ -4,8 +4,10 @@
     <p class="error">{{ error() }}</p>
   }
   <p class="note">
-    Rates are saved only when you enter them. This rule applies to every employee{{ stateId() ? ' in the selected state' : '' }}.
-    A new effective date keeps the earlier rule.
+    Rates, ceilings and slabs are saved only when you enter them. Nothing is assumed.
+    Professional tax applies only to the selected state, using the employee's professional-tax state or work location.
+    PF and ESI use earning components marked as PF or ESI wages. TDS needs annual slabs in the slabs field for the employee's regime, including any standard deduction, rebate and cess you confirm.
+    A new effective date keeps the earlier rule. Filing stays incomplete until a return reference is recorded.
   </p>
   <div class="grid">
     <mat-form-field appearance="outline" subscriptSizing="dynamic">

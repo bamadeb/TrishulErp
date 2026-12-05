@@ -4,18 +4,21 @@ import { MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { PageHeader } from '@trishul/shared-ui';
+import { PayrollMonthStore } from '../workflow/payroll-month.store';
+import { PayrollWorkflowTracker } from '../workflow/payroll-workflow.tracker';
 import { PayrollSettings } from '../payroll.mock';
 import { PayrollPrototype } from '../payroll.prototype';
 
 /** Payroll period, calculation, attendance, workflow and allowance rates. */
 @Component({
   selector: 'trishul-payroll-settings-page',
-  imports: [MatButton, MatFormField, MatLabel, MatInput, PageHeader],
+  imports: [MatButton, MatFormField, MatLabel, MatInput, PageHeader, PayrollWorkflowTracker],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './payroll-settings.page.html',
   styleUrl: '../payroll.shared.scss',
 })
 export class PayrollSettingsPage {
+  protected readonly month = inject(PayrollMonthStore);
   private readonly payroll = inject(PayrollPrototype);
   private readonly snackBar = inject(MatSnackBar);
   protected readonly draft = signal<PayrollSettings>({ ...this.payroll.settings() });

@@ -5,7 +5,7 @@ import { AttendancePunchOut } from '../models/attendance-punch-out';
 export interface MineAttendanceDayOut {
   breakHours: (string | null);
   closedWorkedMinutes: number;
-  currentPunch: ('IN' | 'OUT' | null);
+  currentPunch: ('IN' | 'OUT' | 'MISSING_OUT' | 'MISSING_IN' | null);
   currentPunchSince: (string | null);
   date: string;
   earlyExitMinutes: (number | null);

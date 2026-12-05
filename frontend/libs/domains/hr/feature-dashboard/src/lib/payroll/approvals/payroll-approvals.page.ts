@@ -19,24 +19,17 @@ import {
 import { PageHeader } from '@trishul/shared-ui';
 import { forkJoin } from 'rxjs';
 import { inr } from '../payroll.format';
+import { PayrollMonthStore } from '../workflow/payroll-month.store';
+import { PayrollWorkflowTracker } from '../workflow/payroll-workflow.tracker';
 import { PayrollApprovalConfirmDialog } from './payroll-approval-confirm.dialog';
 
 type SortKey = PayrollApprovalParams['sort'];
 type CardFilter = '' | 'Ready' | 'On Hold';
 
-const STAGES = [
-  { label: 'Attendance Processed', icon: 'fact_check' },
-  { label: 'Attendance Finalized & Locked', icon: 'lock' },
-  { label: 'Payroll Processing', icon: 'calculate' },
-  { label: 'Payroll Approval', icon: 'verified_user' },
-  { label: 'Bank Payment', icon: 'account_balance' },
-  { label: 'Payslip Generation', icon: 'receipt_long' },
-];
-
 /** Payroll approval for the selected month. Counts and rows come from the payroll run. */
 @Component({
   selector: 'trishul-payroll-approvals-page',
-  imports: [DatePipe, DecimalPipe, MatButton, MatIconButton, MatIcon, MatProgressBar, PageHeader, RouterLink],
+  imports: [DatePipe, DecimalPipe, MatButton, MatIconButton, MatIcon, MatProgressBar, PageHeader, PayrollWorkflowTracker, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './payroll-approvals.page.html',
   styleUrl: './payroll-approvals.page.scss',
@@ -46,15 +39,15 @@ export class PayrollApprovalsPage {
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
   private readonly auth = inject(AuthStore);
+  private readonly months = inject(PayrollMonthStore);
   protected readonly inr = inr;
-  protected readonly stages = STAGES;
   protected readonly canManage = this.auth.hasAnyPermission(['hr.salary_component.manage', 'core.employee.manage']);
   protected readonly page = signal<PayrollApprovalPage | null>(null);
   protected readonly checks = signal<PayrollValidation | null>(null);
   protected readonly detail = signal<PayrollApprovalDetail | null>(null);
   protected readonly loading = signal(false);
   protected readonly deciding = signal(false);
-  protected readonly month = signal(this.currentMonth());
+  protected readonly month = signal(this.months.month());
   protected readonly cycles = signal<string[]>([this.currentMonth()]);
   protected readonly tab = signal<'employees' | 'summary' | 'validation' | 'history'>('employees');
   protected readonly search = signal('');
@@ -92,13 +85,6 @@ export class PayrollApprovalsPage {
     return new Date(year, (mon || 1) - 1, day || 1).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
   }
 
-  protected stageState(index: number): 'done' | 'current' | 'upcoming' | 'blocked' {
-    const stage = this.page()?.workflowStage ?? 0;
-    if (index < stage) return 'done';
-    if (index === stage) return this.checks()?.canProceed === false && stage < 4 ? 'blocked' : 'current';
-    return 'upcoming';
-  }
-
   protected runLabel(): string {
     const current = this.page();
     if (!current) return '';
@@ -134,6 +120,7 @@ export class PayrollApprovalsPage {
   }
 
   protected onMonth(value: string): void {
+    this.months.select(value);
     this.month.set(value);
     this.pageIndex.set(1);
     this.selected.set(new Map());

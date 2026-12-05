@@ -69,13 +69,17 @@ export function liveWorkingHours(
 export function displaySessionWorkingHours(opts: {
   closedWorkedMinutes?: number | null;
   openInAt?: string | null;
+  /** Attendance date. An open IN from a previous date is not still in progress. */
+  attendanceDate?: string | null;
   frozenHours?: string | null;
   workingHoursDetail?: string | null;
   now?: Date;
 }): { total: string; detail: string | null } {
   const now = opts.now ?? nowInKolkata();
   const closed = Math.max(0, opts.closedWorkedMinutes ?? 0);
-  const openAt = opts.openInAt ? punchInAt(null, opts.openInAt) : null;
+  const day = opts.attendanceDate?.slice(0, 10);
+  const previousDay = !!day && day < kolkataTodayIso(now);
+  const openAt = !previousDay && opts.openInAt ? punchInAt(null, opts.openInAt) : null;
   if (openAt) {
     const live = Math.max(0, Math.floor((now.getTime() - openAt.getTime()) / 60_000));
     const totalMins = closed + live;

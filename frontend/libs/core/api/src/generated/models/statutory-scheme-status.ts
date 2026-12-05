@@ -4,7 +4,11 @@
 export interface StatutorySchemeStatus {
   calculationStatus: 'Calculated' | 'Not calculated' | 'Not applicable';
   configurationStatus: 'Configured' | 'Not configured';
+  eligibleEmployees: number;
+  employeeContribution: (string | null);
+  employerContribution: (string | null);
   filingStatus: 'Not filed';
   name: string;
   scheme: 'PF' | 'ESI' | 'PT' | 'TDS';
+  totalLiability: (string | null);
 }

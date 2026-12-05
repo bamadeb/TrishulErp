@@ -9,6 +9,7 @@ import { FinalizationSummaryOut } from '../models/finalization-summary-out';
 export interface FinalizationPageOut {
   assignees: Array<FinalizationAssigneeOut>;
   canFinalize: boolean;
+  canUnlock: boolean;
   checklist: Array<FinalizationChecklistItemOut>;
   groupBy: 'department' | 'location';
   groups: Array<FinalizationGroupRowOut>;
@@ -16,5 +17,6 @@ export interface FinalizationPageOut {
   kpi: FinalizationKpiOut;
   month: number;
   summary: FinalizationSummaryOut;
+  unlockBlock: string;
   year: number;
 }

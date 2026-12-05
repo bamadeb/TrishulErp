@@ -116,24 +116,25 @@
                 </span>
               </td>
               <td class="punch-status">
-                @if (punchStatusLabel(row); as punch) {
+                @if (row.currentPunch) {
                   <button
                     type="button"
                     class="punch-badge"
                     [class.in]="row.currentPunch === 'IN'"
                     [class.out]="row.currentPunch === 'OUT'"
+                    [class.missing]="row.currentPunch === 'MISSING_OUT' || row.currentPunch === 'MISSING_IN'"
                     aria-label="View punch details"
                     title="View punch details"
                     (click)="$event.stopPropagation(); openPunchDetails(row)"
                   >
                     <i aria-hidden="true"></i>
-                    {{ punch }}
+                    {{ punchStatusLabel(row) }}
                   </button>
                   @if (row.currentPunchSince) {
                     <small class="since">Since {{ formatClock(row.currentPunchSince) }}</small>
                   }
                 } @else {
-                  <span class="muted">—</span>
+                  <span class="punch-badge none">{{ punchStatusLabel(row) }}</span>
                 }
               </td>
               <td class="shift-cell">

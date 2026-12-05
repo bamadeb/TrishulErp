@@ -67,7 +67,7 @@ export interface DailyAttendanceRow {
   workingHours: string | null;
   /** e.g. "2h 21m + 0h 50m" when multiple IN–OUT sessions. */
   workingHoursDetail?: string | null;
-  currentPunch?: 'IN' | 'OUT' | null;
+  currentPunch?: 'IN' | 'OUT' | 'MISSING_OUT' | 'MISSING_IN' | null;
   currentPunchSince?: string | null;
   requiredHours?: string | null;
   shortfall?: string | null;
@@ -892,6 +892,8 @@ export interface FinalizationPage {
   groups: FinalizationGroupRow[];
   assignees: FinalizationAssignee[];
   canFinalize: boolean;
+  canUnlock: boolean;
+  unlockBlock: string;
   isFinalized: boolean;
 }
 
@@ -1020,7 +1022,7 @@ export interface MineAttendanceDay {
   /** Multi-session breakdown, e.g. `2h 21m + 0h 50m`. */
   workingHoursDetail?: string | null;
   /** Latest punch state — independent of attendance status. */
-  currentPunch?: 'IN' | 'OUT' | null;
+  currentPunch?: 'IN' | 'OUT' | 'MISSING_OUT' | 'MISSING_IN' | null;
   currentPunchSince?: string | null;
   requiredHours?: string | null;
   shortfall?: string | null;

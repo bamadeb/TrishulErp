@@ -21,7 +21,7 @@ import {
   CreditNoteDetail,
   GrnDetail,
   InvoiceDetail,
-  PaymentDetail,
+  TrishulApiModulesPurAccountSchemasPaymentDetail as PaymentDetail,
   getCreditNote,
   getGrn,
   getSupplierInvoice,

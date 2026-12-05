@@ -54714,6 +54714,662 @@
         ]
       }
     },
+    "/hr/payroll-runs/workflow": {
+      "get": {
+        "tags": [
+          "payroll"
+        ],
+        "summary": "Shared payroll workflow for one month",
+        "operationId": "payroll_workflow",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Month"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollWorkflow"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/hr/payroll-runs/payslips/generate": {
+      "post": {
+        "tags": [
+          "payroll"
+        ],
+        "summary": "Issue payslips after bank payment",
+        "operationId": "issue_payslips",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Month"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayslipGenerateIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollWorkflow"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/hr/payroll-runs/payslips": {
+      "get": {
+        "tags": [
+          "payroll"
+        ],
+        "summary": "Payslips for a reconciled payroll month",
+        "operationId": "list_month_payslips",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Month"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PayslipListItem"
+                  },
+                  "title": "Response List Month Payslips"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/hr/payroll-runs/register": {
+      "get": {
+        "tags": [
+          "payroll"
+        ],
+        "summary": "Payroll register for one month",
+        "operationId": "payroll_register",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Month"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollRegister"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/hr/payroll-runs/register/reconcile": {
+      "post": {
+        "tags": [
+          "payroll"
+        ],
+        "summary": "Mark a matched payroll register reconciled",
+        "operationId": "reconcile_payroll_register",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Month"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollWorkflow"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/hr/payroll-runs/lock": {
+      "post": {
+        "tags": [
+          "payroll"
+        ],
+        "summary": "Close and lock a reconciled payroll month",
+        "operationId": "close_payroll_month",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Month"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollWorkflow"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/hr/payroll-runs/payslips/{employeeId}/pdf": {
+      "get": {
+        "tags": [
+          "payroll"
+        ],
+        "summary": "Payslip PDF for one employee",
+        "operationId": "download_payslip_pdf",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "employeeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Employeeid"
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Month"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/hr/payroll-runs/payslips/{employeeId}": {
+      "get": {
+        "tags": [
+          "payroll"
+        ],
+        "summary": "Payslip preview for one employee",
+        "operationId": "read_payslip",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "employeeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Employeeid"
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Month"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayslipDocument"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/hr/payroll-runs/validation": {
       "get": {
         "tags": [
@@ -55349,6 +56005,870 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PayrollApprovalDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/hr/payroll-runs/payments": {
+      "get": {
+        "tags": [
+          "payroll"
+        ],
+        "summary": "Paged bank payment rows for one payroll month",
+        "operationId": "payroll_payments",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Month"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "title": "Pagesize"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Search"
+            }
+          },
+          {
+            "name": "department",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Department"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Status"
+            }
+          },
+          {
+            "name": "tab",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "processing",
+                "history",
+                "failed",
+                "reconciliation"
+              ],
+              "type": "string",
+              "default": "processing",
+              "title": "Tab"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "employeeCode",
+                "fullName",
+                "netPay",
+                "status"
+              ],
+              "type": "string",
+              "default": "employeeCode",
+              "title": "Sort"
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string",
+              "default": "asc",
+              "title": "Direction"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/hr/payroll-runs/payments/file": {
+      "get": {
+        "tags": [
+          "payroll"
+        ],
+        "summary": "Download a generated bank file",
+        "operationId": "download_payroll_payment_file",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Month"
+            }
+          },
+          {
+            "name": "batchKey",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Batchkey"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "payroll"
+        ],
+        "summary": "Generate a bank file for eligible employees",
+        "operationId": "generate_payroll_payment_file",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Month"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentPrepareIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentActionResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/hr/payroll-runs/payments/{employeeId}": {
+      "get": {
+        "tags": [
+          "payroll"
+        ],
+        "summary": "One employee bank payment detail",
+        "operationId": "payroll_payment_detail",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "employeeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Employeeid"
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Month"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/trishul_api__modules__hr__payroll__payment_schemas__PaymentDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/hr/payroll-runs/payments/draft": {
+      "post": {
+        "tags": [
+          "payroll"
+        ],
+        "summary": "Save a payment draft without releasing it",
+        "operationId": "save_payroll_payment_draft",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Month"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentPrepareIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentActionResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/hr/payroll-runs/payments/release": {
+      "post": {
+        "tags": [
+          "payroll"
+        ],
+        "summary": "Mark prepared payments as processing",
+        "operationId": "release_payroll_payment",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Month"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentPrepareIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentActionResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/hr/payroll-runs/payments/reconcile": {
+      "post": {
+        "tags": [
+          "payroll"
+        ],
+        "summary": "Complete bank payment when every payable employee succeeded",
+        "operationId": "reconcile_payroll_payment",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Month"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentActionResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/hr/payroll-runs/payments/confirmation": {
+      "post": {
+        "tags": [
+          "payroll"
+        ],
+        "summary": "Apply a verified bank confirmation",
+        "operationId": "confirm_payroll_payment",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Month"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_confirm_payroll_payment"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentConfirmResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/hr/payroll-runs/payments/{employeeId}/retry": {
+      "post": {
+        "tags": [
+          "payroll"
+        ],
+        "summary": "Return a failed payment to pending when no success exists",
+        "operationId": "retry_payroll_payment",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "employeeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Employeeid"
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Month"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentActionResult"
                 }
               }
             }
@@ -78392,7 +79912,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PaymentDetail"
+                  "$ref": "#/components/schemas/trishul_api__modules__pur__account_schemas__PaymentDetail"
                 }
               }
             }
@@ -78480,7 +80000,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PaymentDetail"
+                  "$ref": "#/components/schemas/trishul_api__modules__pur__account_schemas__PaymentDetail"
                 }
               }
             }
@@ -95349,6 +96869,20 @@
         ],
         "title": "Body_apply_service_contract_import"
       },
+      "Body_confirm_payroll_payment": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_confirm_payroll_payment"
+      },
       "Body_create_attendance_punch": {
         "properties": {
           "evidence": {
@@ -100216,6 +101750,57 @@
           "byClass"
         ],
         "title": "ClassificationResult"
+      },
+      "ClosureRecord": {
+        "properties": {
+          "periodMonth": {
+            "type": "string",
+            "format": "date",
+            "title": "Periodmonth"
+          },
+          "periodStart": {
+            "type": "string",
+            "format": "date",
+            "title": "Periodstart"
+          },
+          "periodEnd": {
+            "type": "string",
+            "format": "date",
+            "title": "Periodend"
+          },
+          "lockedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lockedat"
+          },
+          "lockedBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lockedby"
+          }
+        },
+        "type": "object",
+        "required": [
+          "periodMonth",
+          "periodStart",
+          "periodEnd",
+          "lockedAt",
+          "lockedBy"
+        ],
+        "title": "ClosureRecord"
       },
       "CompOffAuthorizationItem": {
         "properties": {
@@ -106577,7 +108162,9 @@
                 "type": "string",
                 "enum": [
                   "IN",
-                  "OUT"
+                  "OUT",
+                  "MISSING_OUT",
+                  "MISSING_IN"
                 ]
               },
               {
@@ -114465,6 +116052,16 @@
             "type": "boolean",
             "title": "Canfinalize"
           },
+          "canUnlock": {
+            "type": "boolean",
+            "title": "Canunlock",
+            "default": true
+          },
+          "unlockBlock": {
+            "type": "string",
+            "title": "Unlockblock",
+            "default": ""
+          },
           "isFinalized": {
             "type": "boolean",
             "title": "Isfinalized"
@@ -114481,6 +116078,8 @@
           "groups",
           "assignees",
           "canFinalize",
+          "canUnlock",
+          "unlockBlock",
           "isFinalized"
         ],
         "title": "FinalizationPageOut"
@@ -129513,7 +131112,9 @@
                 "type": "string",
                 "enum": [
                   "IN",
-                  "OUT"
+                  "OUT",
+                  "MISSING_OUT",
+                  "MISSING_IN"
                 ]
               },
               {
@@ -138150,6 +139751,216 @@
         "title": "PaymentAccountOption",
         "description": "A bank or cash account a payment can be made from (number masked)."
       },
+      "PaymentActionResult": {
+        "properties": {
+          "runId": {
+            "type": "integer",
+            "title": "Runid"
+          },
+          "runStatus": {
+            "type": "string",
+            "title": "Runstatus"
+          },
+          "batchKey": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batchkey"
+          },
+          "fileName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filename"
+          },
+          "changed": {
+            "type": "integer",
+            "title": "Changed"
+          },
+          "skipped": {
+            "type": "integer",
+            "title": "Skipped"
+          },
+          "totalAmount": {
+            "type": "string",
+            "title": "Totalamount"
+          },
+          "workflowStage": {
+            "type": "integer",
+            "title": "Workflowstage",
+            "default": 0
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "runId",
+          "runStatus",
+          "batchKey",
+          "fileName",
+          "changed",
+          "skipped",
+          "totalAmount",
+          "workflowStage",
+          "message"
+        ],
+        "title": "PaymentActionResult"
+      },
+      "PaymentBatchView": {
+        "properties": {
+          "batchKey": {
+            "type": "string",
+            "title": "Batchkey"
+          },
+          "displayId": {
+            "type": "string",
+            "title": "Displayid"
+          },
+          "fileName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filename"
+          },
+          "method": {
+            "type": "string",
+            "title": "Method"
+          },
+          "fileType": {
+            "type": "string",
+            "title": "Filetype"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "statusLabel": {
+            "type": "string",
+            "title": "Statuslabel"
+          },
+          "employeeCount": {
+            "type": "integer",
+            "title": "Employeecount"
+          },
+          "totalAmount": {
+            "type": "string",
+            "title": "Totalamount"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "releasedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Releasedat"
+          },
+          "substage": {
+            "type": "integer",
+            "title": "Substage"
+          },
+          "milestones": {
+            "items": {
+              "$ref": "#/components/schemas/PaymentMilestone"
+            },
+            "type": "array",
+            "title": "Milestones"
+          }
+        },
+        "type": "object",
+        "required": [
+          "batchKey",
+          "displayId",
+          "fileName",
+          "method",
+          "fileType",
+          "status",
+          "statusLabel",
+          "employeeCount",
+          "totalAmount",
+          "createdAt",
+          "releasedAt",
+          "substage",
+          "milestones"
+        ],
+        "title": "PaymentBatchView"
+      },
+      "PaymentConfirmResult": {
+        "properties": {
+          "runId": {
+            "type": "integer",
+            "title": "Runid"
+          },
+          "runStatus": {
+            "type": "string",
+            "title": "Runstatus"
+          },
+          "workflowStage": {
+            "type": "integer",
+            "title": "Workflowstage",
+            "default": 5
+          },
+          "success": {
+            "type": "integer",
+            "title": "Success"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "returned": {
+            "type": "integer",
+            "title": "Returned",
+            "default": 0
+          },
+          "skipped": {
+            "type": "integer",
+            "title": "Skipped"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "runId",
+          "runStatus",
+          "workflowStage",
+          "success",
+          "failed",
+          "returned",
+          "skipped",
+          "message"
+        ],
+        "title": "PaymentConfirmResult"
+      },
       "PaymentCreate": {
         "properties": {
           "supplierId": {
@@ -138272,85 +140083,37 @@
         ],
         "title": "PaymentCreate"
       },
-      "PaymentDetail": {
+      "PaymentHistoryItem": {
         "properties": {
-          "id": {
-            "type": "integer",
-            "title": "Id"
-          },
-          "paymentNo": {
+          "changedAt": {
             "type": "string",
-            "title": "Paymentno"
-          },
-          "paymentDate": {
-            "type": "string",
-            "format": "date",
-            "title": "Paymentdate"
-          },
-          "supplierId": {
-            "type": "integer",
-            "title": "Supplierid"
-          },
-          "supplierName": {
-            "type": "string",
-            "title": "Suppliername"
-          },
-          "branchName": {
-            "type": "string",
-            "title": "Branchname"
-          },
-          "paymentMode": {
-            "type": "string",
-            "enum": [
-              "NEFT",
-              "RTGS",
-              "Cheque",
-              "Cash",
-              "UPI"
-            ],
-            "title": "Paymentmode"
-          },
-          "referenceNo": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Referenceno"
-          },
-          "amount": {
-            "type": "string",
-            "title": "Amount"
-          },
-          "allocated": {
-            "type": "string",
-            "title": "Allocated"
-          },
-          "unallocated": {
-            "type": "string",
-            "title": "Unallocated"
+            "format": "date-time",
+            "title": "Changedat"
           },
           "status": {
             "type": "string",
             "title": "Status"
           },
-          "createdAt": {
+          "method": {
             "type": "string",
-            "format": "date-time",
-            "title": "Createdat"
+            "title": "Method"
           },
-          "companyName": {
+          "reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference"
+          },
+          "amount": {
             "type": "string",
-            "title": "Companyname"
+            "title": "Amount"
           },
-          "supplierCode": {
-            "type": "string",
-            "title": "Suppliercode"
-          },
-          "supplierAddress": {
+          "reason": {
             "anyOf": [
               {
                 "type": "string"
@@ -138359,103 +140122,42 @@
                 "type": "null"
               }
             ],
-            "title": "Supplieraddress"
-          },
-          "supplierGstin": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Suppliergstin"
-          },
-          "bankName": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Bankname"
-          },
-          "chequeDate": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Chequedate"
-          },
-          "remarks": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Remarks"
-          },
-          "postedBy": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Postedby"
-          },
-          "amountInWords": {
-            "type": "string",
-            "title": "Amountinwords"
-          },
-          "allocations": {
-            "items": {
-              "$ref": "#/components/schemas/AllocationOut"
-            },
-            "type": "array",
-            "title": "Allocations"
+            "title": "Reason"
           }
         },
         "type": "object",
         "required": [
-          "id",
-          "paymentNo",
-          "paymentDate",
-          "supplierId",
-          "supplierName",
-          "branchName",
-          "paymentMode",
-          "referenceNo",
-          "amount",
-          "allocated",
-          "unallocated",
+          "changedAt",
           "status",
-          "createdAt",
-          "companyName",
-          "supplierCode",
-          "supplierAddress",
-          "supplierGstin",
-          "bankName",
-          "chequeDate",
-          "remarks",
-          "postedBy",
-          "amountInWords",
-          "allocations"
+          "method",
+          "reference",
+          "amount",
+          "reason"
         ],
-        "title": "PaymentDetail"
+        "title": "PaymentHistoryItem"
+      },
+      "PaymentLine": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "amount"
+        ],
+        "title": "PaymentLine"
       },
       "PaymentListItem": {
         "properties": {
@@ -138545,6 +140247,397 @@
           "createdAt"
         ],
         "title": "PaymentListItem"
+      },
+      "PaymentMilestone": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "done",
+              "current",
+              "pending"
+            ],
+            "title": "State"
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "state",
+          "at"
+        ],
+        "title": "PaymentMilestone"
+      },
+      "PaymentPage": {
+        "properties": {
+          "runId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runid"
+          },
+          "periodMonth": {
+            "type": "string",
+            "format": "date",
+            "title": "Periodmonth"
+          },
+          "periodStart": {
+            "type": "string",
+            "format": "date",
+            "title": "Periodstart"
+          },
+          "periodEnd": {
+            "type": "string",
+            "format": "date",
+            "title": "Periodend"
+          },
+          "runStatus": {
+            "type": "string",
+            "title": "Runstatus"
+          },
+          "workflowStage": {
+            "type": "integer",
+            "title": "Workflowstage"
+          },
+          "canPay": {
+            "type": "boolean",
+            "title": "Canpay"
+          },
+          "simulation": {
+            "type": "boolean",
+            "title": "Simulation",
+            "default": false
+          },
+          "latestBatchKey": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latestbatchkey"
+          },
+          "latestFileName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latestfilename"
+          },
+          "preparedBatchKey": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preparedbatchkey"
+          },
+          "preparedCount": {
+            "type": "integer",
+            "title": "Preparedcount",
+            "default": 0
+          },
+          "batches": {
+            "items": {
+              "$ref": "#/components/schemas/PaymentBatchView"
+            },
+            "type": "array",
+            "title": "Batches"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/PaymentSummary"
+          },
+          "departments": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Departments"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "pageSize": {
+            "type": "integer",
+            "title": "Pagesize"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PaymentRow"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "runId",
+          "periodMonth",
+          "periodStart",
+          "periodEnd",
+          "runStatus",
+          "workflowStage",
+          "canPay",
+          "simulation",
+          "latestBatchKey",
+          "latestFileName",
+          "preparedBatchKey",
+          "preparedCount",
+          "batches",
+          "summary",
+          "departments",
+          "total",
+          "page",
+          "pageSize",
+          "items"
+        ],
+        "title": "PaymentPage"
+      },
+      "PaymentPrepareIn": {
+        "properties": {
+          "employeeIds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Employeeids"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "Bank File",
+              "Manual"
+            ],
+            "title": "Method",
+            "default": "Bank File"
+          },
+          "fileType": {
+            "type": "string",
+            "const": "NPCI / NEFT",
+            "title": "Filetype",
+            "default": "NPCI / NEFT"
+          },
+          "allEligible": {
+            "type": "boolean",
+            "title": "Alleligible",
+            "default": false
+          },
+          "batchKey": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batchkey"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PaymentPrepareIn"
+      },
+      "PaymentRow": {
+        "properties": {
+          "payslipId": {
+            "type": "integer",
+            "title": "Payslipid"
+          },
+          "employeeId": {
+            "type": "integer",
+            "title": "Employeeid"
+          },
+          "employeeCode": {
+            "type": "string",
+            "title": "Employeecode"
+          },
+          "fullName": {
+            "type": "string",
+            "title": "Fullname"
+          },
+          "department": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department"
+          },
+          "accountMasked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accountmasked"
+          },
+          "ifsc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ifsc"
+          },
+          "netPay": {
+            "type": "string",
+            "title": "Netpay"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "statusLabel": {
+            "type": "string",
+            "title": "Statuslabel"
+          },
+          "eligible": {
+            "type": "boolean",
+            "title": "Eligible"
+          },
+          "exclusion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exclusion"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference"
+          },
+          "paymentId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paymentid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "payslipId",
+          "employeeId",
+          "employeeCode",
+          "fullName",
+          "department",
+          "accountMasked",
+          "ifsc",
+          "netPay",
+          "status",
+          "statusLabel",
+          "eligible",
+          "exclusion",
+          "reference",
+          "paymentId"
+        ],
+        "title": "PaymentRow"
+      },
+      "PaymentSummary": {
+        "properties": {
+          "totalEmployees": {
+            "type": "integer",
+            "title": "Totalemployees"
+          },
+          "eligible": {
+            "type": "integer",
+            "title": "Eligible"
+          },
+          "excluded": {
+            "type": "integer",
+            "title": "Excluded"
+          },
+          "totalPayable": {
+            "type": "string",
+            "title": "Totalpayable"
+          },
+          "paidAmount": {
+            "type": "string",
+            "title": "Paidamount",
+            "default": "0"
+          },
+          "processingAmount": {
+            "type": "string",
+            "title": "Processingamount",
+            "default": "0"
+          },
+          "failedAmount": {
+            "type": "string",
+            "title": "Failedamount",
+            "default": "0"
+          }
+        },
+        "type": "object",
+        "required": [
+          "totalEmployees",
+          "eligible",
+          "excluded",
+          "totalPayable",
+          "paidAmount",
+          "processingAmount",
+          "failedAmount"
+        ],
+        "title": "PaymentSummary"
       },
       "PayrollApprovalDecision": {
         "properties": {
@@ -139398,6 +141491,76 @@
         ],
         "title": "PayrollPreview"
       },
+      "PayrollRegister": {
+        "properties": {
+          "periodMonth": {
+            "type": "string",
+            "format": "date",
+            "title": "Periodmonth"
+          },
+          "periodStart": {
+            "type": "string",
+            "format": "date",
+            "title": "Periodstart"
+          },
+          "periodEnd": {
+            "type": "string",
+            "format": "date",
+            "title": "Periodend"
+          },
+          "runStatus": {
+            "type": "string",
+            "title": "Runstatus"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/RegisterSummary"
+          },
+          "departments": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Departments"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/RegisterRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClosureRecord"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/ClosureRecord"
+            },
+            "type": "array",
+            "title": "History"
+          }
+        },
+        "type": "object",
+        "required": [
+          "periodMonth",
+          "periodStart",
+          "periodEnd",
+          "runStatus",
+          "summary",
+          "departments",
+          "rows",
+          "previous",
+          "history"
+        ],
+        "title": "PayrollRegister"
+      },
       "PayrollRunItem": {
         "properties": {
           "id": {
@@ -139886,6 +142049,71 @@
         ],
         "title": "PayrollValidation"
       },
+      "PayrollWorkflow": {
+        "properties": {
+          "periodMonth": {
+            "type": "string",
+            "format": "date",
+            "title": "Periodmonth"
+          },
+          "periodStart": {
+            "type": "string",
+            "format": "date",
+            "title": "Periodstart"
+          },
+          "periodEnd": {
+            "type": "string",
+            "format": "date",
+            "title": "Periodend"
+          },
+          "runStatus": {
+            "type": "string",
+            "title": "Runstatus"
+          },
+          "currentStep": {
+            "type": "integer",
+            "title": "Currentstep"
+          },
+          "payslipRequired": {
+            "type": "integer",
+            "title": "Paysliprequired",
+            "default": 0
+          },
+          "payslipGenerated": {
+            "type": "integer",
+            "title": "Payslipgenerated",
+            "default": 0
+          },
+          "generatedEmployeeIds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Generatedemployeeids",
+            "default": []
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowStep"
+            },
+            "type": "array",
+            "title": "Steps"
+          }
+        },
+        "type": "object",
+        "required": [
+          "periodMonth",
+          "periodStart",
+          "periodEnd",
+          "runStatus",
+          "currentStep",
+          "payslipRequired",
+          "payslipGenerated",
+          "generatedEmployeeIds",
+          "steps"
+        ],
+        "title": "PayrollWorkflow"
+      },
       "PayrollWorkflowStep": {
         "properties": {
           "key": {
@@ -139918,6 +142146,485 @@
           "route"
         ],
         "title": "PayrollWorkflowStep"
+      },
+      "PayslipAmountLine": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "master": {
+            "type": "string",
+            "title": "Master"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "master",
+          "amount"
+        ],
+        "title": "PayslipAmountLine"
+      },
+      "PayslipCompany": {
+        "properties": {
+          "companyId": {
+            "type": "integer",
+            "title": "Companyid"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "pinCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pincode"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "gstin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gstin"
+          },
+          "pan": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pan"
+          },
+          "logoUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logourl"
+          }
+        },
+        "type": "object",
+        "required": [
+          "companyId",
+          "name",
+          "address",
+          "city",
+          "state",
+          "pinCode",
+          "country",
+          "gstin",
+          "pan",
+          "logoUrl"
+        ],
+        "title": "PayslipCompany"
+      },
+      "PayslipDocument": {
+        "properties": {
+          "employeeId": {
+            "type": "integer",
+            "title": "Employeeid"
+          },
+          "employeeCode": {
+            "type": "string",
+            "title": "Employeecode"
+          },
+          "employeeName": {
+            "type": "string",
+            "title": "Employeename"
+          },
+          "joiningDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Joiningdate"
+          },
+          "designation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Designation"
+          },
+          "department": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "bankName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bankname"
+          },
+          "accountMasked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accountmasked"
+          },
+          "pan": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pan"
+          },
+          "pfNumber": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pfnumber"
+          },
+          "pfUan": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pfuan"
+          },
+          "paidDays": {
+            "type": "string",
+            "title": "Paiddays"
+          },
+          "lopDays": {
+            "type": "string",
+            "title": "Lopdays"
+          },
+          "periodMonth": {
+            "type": "string",
+            "format": "date",
+            "title": "Periodmonth"
+          },
+          "periodStart": {
+            "type": "string",
+            "format": "date",
+            "title": "Periodstart"
+          },
+          "periodEnd": {
+            "type": "string",
+            "format": "date",
+            "title": "Periodend"
+          },
+          "earnings": {
+            "items": {
+              "$ref": "#/components/schemas/PayslipAmountLine"
+            },
+            "type": "array",
+            "title": "Earnings"
+          },
+          "deductions": {
+            "items": {
+              "$ref": "#/components/schemas/PayslipAmountLine"
+            },
+            "type": "array",
+            "title": "Deductions"
+          },
+          "totalEarnings": {
+            "type": "string",
+            "title": "Totalearnings"
+          },
+          "totalDeductions": {
+            "type": "string",
+            "title": "Totaldeductions"
+          },
+          "netPay": {
+            "type": "string",
+            "title": "Netpay"
+          },
+          "netPayWords": {
+            "type": "string",
+            "title": "Netpaywords"
+          },
+          "company": {
+            "$ref": "#/components/schemas/PayslipCompany"
+          },
+          "generated": {
+            "type": "boolean",
+            "title": "Generated"
+          },
+          "generatedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generatedat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "employeeId",
+          "employeeCode",
+          "employeeName",
+          "joiningDate",
+          "designation",
+          "department",
+          "location",
+          "bankName",
+          "accountMasked",
+          "pan",
+          "pfNumber",
+          "pfUan",
+          "paidDays",
+          "lopDays",
+          "periodMonth",
+          "periodStart",
+          "periodEnd",
+          "earnings",
+          "deductions",
+          "totalEarnings",
+          "totalDeductions",
+          "netPay",
+          "netPayWords",
+          "company",
+          "generated",
+          "generatedAt"
+        ],
+        "title": "PayslipDocument"
+      },
+      "PayslipGenerateIn": {
+        "properties": {
+          "employeeIds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Employeeids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PayslipGenerateIn"
+      },
+      "PayslipListItem": {
+        "properties": {
+          "employeeId": {
+            "type": "integer",
+            "title": "Employeeid"
+          },
+          "employeeCode": {
+            "type": "string",
+            "title": "Employeecode"
+          },
+          "employeeName": {
+            "type": "string",
+            "title": "Employeename"
+          },
+          "companyId": {
+            "type": "integer",
+            "title": "Companyid"
+          },
+          "companyName": {
+            "type": "string",
+            "title": "Companyname"
+          },
+          "department": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department"
+          },
+          "designation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Designation"
+          },
+          "paidDays": {
+            "type": "string",
+            "title": "Paiddays"
+          },
+          "lopDays": {
+            "type": "string",
+            "title": "Lopdays"
+          },
+          "gross": {
+            "type": "string",
+            "title": "Gross"
+          },
+          "deductions": {
+            "type": "string",
+            "title": "Deductions"
+          },
+          "netPay": {
+            "type": "string",
+            "title": "Netpay"
+          },
+          "generated": {
+            "type": "boolean",
+            "title": "Generated"
+          },
+          "generatedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generatedat"
+          },
+          "eligible": {
+            "type": "boolean",
+            "title": "Eligible"
+          }
+        },
+        "type": "object",
+        "required": [
+          "employeeId",
+          "employeeCode",
+          "employeeName",
+          "companyId",
+          "companyName",
+          "department",
+          "designation",
+          "paidDays",
+          "lopDays",
+          "gross",
+          "deductions",
+          "netPay",
+          "generated",
+          "generatedAt",
+          "eligible"
+        ],
+        "title": "PayslipListItem"
       },
       "PdcCreate": {
         "properties": {
@@ -147094,6 +149801,186 @@
         ],
         "title": "RegisterDeviceInput",
         "description": "Sent by the Android app on sign-in. The user is the signed-in account, so it is not in the body."
+      },
+      "RegisterRow": {
+        "properties": {
+          "employeeId": {
+            "type": "integer",
+            "title": "Employeeid"
+          },
+          "employeeCode": {
+            "type": "string",
+            "title": "Employeecode"
+          },
+          "employeeName": {
+            "type": "string",
+            "title": "Employeename"
+          },
+          "department": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department"
+          },
+          "designation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Designation"
+          },
+          "paidDays": {
+            "type": "string",
+            "title": "Paiddays"
+          },
+          "lopDays": {
+            "type": "string",
+            "title": "Lopdays"
+          },
+          "gross": {
+            "type": "string",
+            "title": "Gross"
+          },
+          "deductions": {
+            "type": "string",
+            "title": "Deductions"
+          },
+          "tada": {
+            "type": "string",
+            "title": "Tada"
+          },
+          "netPay": {
+            "type": "string",
+            "title": "Netpay"
+          },
+          "approvalStatus": {
+            "type": "string",
+            "title": "Approvalstatus"
+          },
+          "paymentStatus": {
+            "type": "string",
+            "title": "Paymentstatus"
+          },
+          "payslipStatus": {
+            "type": "string",
+            "title": "Payslipstatus"
+          }
+        },
+        "type": "object",
+        "required": [
+          "employeeId",
+          "employeeCode",
+          "employeeName",
+          "department",
+          "designation",
+          "paidDays",
+          "lopDays",
+          "gross",
+          "deductions",
+          "tada",
+          "netPay",
+          "approvalStatus",
+          "paymentStatus",
+          "payslipStatus"
+        ],
+        "title": "RegisterRow"
+      },
+      "RegisterSummary": {
+        "properties": {
+          "employees": {
+            "type": "integer",
+            "title": "Employees"
+          },
+          "netPayable": {
+            "type": "string",
+            "title": "Netpayable"
+          },
+          "bankPaid": {
+            "type": "string",
+            "title": "Bankpaid"
+          },
+          "approvedNet": {
+            "type": "string",
+            "title": "Approvednet"
+          },
+          "difference": {
+            "type": "string",
+            "title": "Difference"
+          },
+          "payslipsGenerated": {
+            "type": "integer",
+            "title": "Payslipsgenerated"
+          },
+          "payslipsPending": {
+            "type": "integer",
+            "title": "Payslipspending"
+          },
+          "paidDays": {
+            "type": "string",
+            "title": "Paiddays"
+          },
+          "lopDays": {
+            "type": "string",
+            "title": "Lopdays"
+          },
+          "gross": {
+            "type": "string",
+            "title": "Gross"
+          },
+          "deductions": {
+            "type": "string",
+            "title": "Deductions"
+          },
+          "tada": {
+            "type": "string",
+            "title": "Tada"
+          },
+          "exceptions": {
+            "type": "integer",
+            "title": "Exceptions"
+          },
+          "marked": {
+            "type": "boolean",
+            "title": "Marked"
+          },
+          "locked": {
+            "type": "boolean",
+            "title": "Locked"
+          },
+          "bankComplete": {
+            "type": "boolean",
+            "title": "Bankcomplete"
+          }
+        },
+        "type": "object",
+        "required": [
+          "employees",
+          "netPayable",
+          "bankPaid",
+          "approvedNet",
+          "difference",
+          "payslipsGenerated",
+          "payslipsPending",
+          "paidDays",
+          "lopDays",
+          "gross",
+          "deductions",
+          "tada",
+          "exceptions",
+          "marked",
+          "locked",
+          "bankComplete"
+        ],
+        "title": "RegisterSummary"
       },
       "RegularizationCreateIn": {
         "properties": {
@@ -159014,6 +161901,44 @@
             "type": "string",
             "const": "Not filed",
             "title": "Filingstatus"
+          },
+          "eligibleEmployees": {
+            "type": "integer",
+            "title": "Eligibleemployees",
+            "default": 0
+          },
+          "employeeContribution": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employeecontribution"
+          },
+          "employerContribution": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employercontribution"
+          },
+          "totalLiability": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Totalliability"
           }
         },
         "type": "object",
@@ -159022,7 +161947,11 @@
           "name",
           "configurationStatus",
           "calculationStatus",
-          "filingStatus"
+          "filingStatus",
+          "eligibleEmployees",
+          "employeeContribution",
+          "employerContribution",
+          "totalLiability"
         ],
         "title": "StatutorySchemeStatus"
       },
@@ -169376,6 +172305,61 @@
         "type": "object",
         "title": "WorkLocationUpdate"
       },
+      "WorkflowStep": {
+        "properties": {
+          "number": {
+            "type": "integer",
+            "title": "Number"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "icon": {
+            "type": "string",
+            "title": "Icon"
+          },
+          "route": {
+            "type": "string",
+            "title": "Route"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "done",
+              "current",
+              "pending"
+            ],
+            "title": "State"
+          },
+          "statusLabel": {
+            "type": "string",
+            "title": "Statuslabel"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "number",
+          "label",
+          "icon",
+          "route",
+          "state",
+          "statusLabel",
+          "detail"
+        ],
+        "title": "WorkflowStep"
+      },
       "YieldRow": {
         "properties": {
           "name": {
@@ -169562,6 +172546,80 @@
         ],
         "title": "MineBalance"
       },
+      "trishul_api__modules__hr__payroll__payment_schemas__PaymentDetail": {
+        "properties": {
+          "row": {
+            "$ref": "#/components/schemas/PaymentRow"
+          },
+          "accountHolder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accountholder"
+          },
+          "bankName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bankname"
+          },
+          "bankStatus": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bankstatus"
+          },
+          "gross": {
+            "type": "string",
+            "title": "Gross"
+          },
+          "deductions": {
+            "type": "string",
+            "title": "Deductions"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/PaymentLine"
+            },
+            "type": "array",
+            "title": "Lines"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/PaymentHistoryItem"
+            },
+            "type": "array",
+            "title": "History"
+          }
+        },
+        "type": "object",
+        "required": [
+          "row",
+          "accountHolder",
+          "bankName",
+          "bankStatus",
+          "gross",
+          "deductions",
+          "lines",
+          "history"
+        ],
+        "title": "PaymentDetail"
+      },
       "trishul_api__modules__presales__report_schemas__Overview": {
         "properties": {
           "month": {
@@ -169583,6 +172641,191 @@
           "tiles"
         ],
         "title": "Overview"
+      },
+      "trishul_api__modules__pur__account_schemas__PaymentDetail": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "paymentNo": {
+            "type": "string",
+            "title": "Paymentno"
+          },
+          "paymentDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Paymentdate"
+          },
+          "supplierId": {
+            "type": "integer",
+            "title": "Supplierid"
+          },
+          "supplierName": {
+            "type": "string",
+            "title": "Suppliername"
+          },
+          "branchName": {
+            "type": "string",
+            "title": "Branchname"
+          },
+          "paymentMode": {
+            "type": "string",
+            "enum": [
+              "NEFT",
+              "RTGS",
+              "Cheque",
+              "Cash",
+              "UPI"
+            ],
+            "title": "Paymentmode"
+          },
+          "referenceNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Referenceno"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "allocated": {
+            "type": "string",
+            "title": "Allocated"
+          },
+          "unallocated": {
+            "type": "string",
+            "title": "Unallocated"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "companyName": {
+            "type": "string",
+            "title": "Companyname"
+          },
+          "supplierCode": {
+            "type": "string",
+            "title": "Suppliercode"
+          },
+          "supplierAddress": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplieraddress"
+          },
+          "supplierGstin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suppliergstin"
+          },
+          "bankName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bankname"
+          },
+          "chequeDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chequedate"
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          },
+          "postedBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Postedby"
+          },
+          "amountInWords": {
+            "type": "string",
+            "title": "Amountinwords"
+          },
+          "allocations": {
+            "items": {
+              "$ref": "#/components/schemas/AllocationOut"
+            },
+            "type": "array",
+            "title": "Allocations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "paymentNo",
+          "paymentDate",
+          "supplierId",
+          "supplierName",
+          "branchName",
+          "paymentMode",
+          "referenceNo",
+          "amount",
+          "allocated",
+          "unallocated",
+          "status",
+          "createdAt",
+          "companyName",
+          "supplierCode",
+          "supplierAddress",
+          "supplierGstin",
+          "bankName",
+          "chequeDate",
+          "remarks",
+          "postedBy",
+          "amountInWords",
+          "allocations"
+        ],
+        "title": "PaymentDetail"
       }
     },
     "securitySchemes": {

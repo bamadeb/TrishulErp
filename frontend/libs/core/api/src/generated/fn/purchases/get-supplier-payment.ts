@@ -7,13 +7,13 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { PaymentDetail } from '../../models/payment-detail';
+import { TrishulApiModulesPurAccountSchemasPaymentDetail } from '../../models/trishul-api-modules-pur-account-schemas-payment-detail';
 
 export interface GetSupplierPayment$Params {
   paymentId: number;
 }
 
-export function getSupplierPayment(http: HttpClient, rootUrl: string, params: GetSupplierPayment$Params, context?: HttpContext): Observable<StrictHttpResponse<PaymentDetail>> {
+export function getSupplierPayment(http: HttpClient, rootUrl: string, params: GetSupplierPayment$Params, context?: HttpContext): Observable<StrictHttpResponse<TrishulApiModulesPurAccountSchemasPaymentDetail>> {
   const rb = new RequestBuilder(rootUrl, getSupplierPayment.PATH, 'get');
   if (params) {
     rb.path('paymentId', params.paymentId, {});
@@ -24,7 +24,7 @@ export function getSupplierPayment(http: HttpClient, rootUrl: string, params: Ge
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaymentDetail>;
+      return r as StrictHttpResponse<TrishulApiModulesPurAccountSchemasPaymentDetail>;
     })
   );
 }

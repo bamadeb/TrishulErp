@@ -1,41 +1,179 @@
-<trishul-page-header title="Payslips" subtitle="View and download payslips for a payroll month." />
+<trishul-page-header title="Payslip Generation" subtitle="Generate, preview and download employee payslips for the approved payroll.">
+  <button mat-stroked-button type="button" (click)="showTab('history')">Generation History</button>
+  <button mat-flat-button color="primary" type="button" [disabled]="!canManage || working() || !rows().length" (click)="generate()">Bulk Generate</button>
+  <button mat-stroked-button type="button" [disabled]="working() || !filtered().length" (click)="downloadAll()">Download All</button>
+</trishul-page-header>
+<trishul-payroll-workflow [month]="month.month()" />
 
-<section class="table-card">
-  <div class="section-head">
-    <div>
-      <h2>Payslips ({{ list.filtered().length }})</h2>
-      <p>December 2026 payslips from the salary structures.</p>
-    </div>
-    <mat-form-field class="search" appearance="outline" subscriptSizing="dynamic">
-      <mat-icon matPrefix>search</mat-icon>
-      <input matInput placeholder="Search by name, code or month" [value]="list.search()" (input)="list.onSearch($any($event.target).value)" />
-    </mat-form-field>
+@if (!loaded()) {
+  <p>Loading payslips…</p>
+} @else if (!rows().length) {
+  <section class="table-card">
+    <h2>Payslip generation is not available yet</h2>
+    <p>Bank payment has to be completed for the payroll month before payslips can be generated. A draft, processed, or approved run stays closed here.</p>
+    <a mat-stroked-button routerLink="/hr/payroll/payments">Open Bank Payment</a>
+  </section>
+} @else {
+  @if (progress(); as flow) {
+    <section class="slip-meta">
+      <div><span>Payroll Month</span><strong>{{ flow.periodMonth | date: 'MMMM y' }}</strong></div>
+      <div><span>Attendance Cycle</span><strong>{{ flow.periodStart | date: 'dd MMM y' }} – {{ flow.periodEnd | date: 'dd MMM y' }}</strong></div>
+      <div><span>Payroll Status</span><strong>{{ flow.runStatus }}</strong></div>
+    </section>
+  }
+  <section class="slip-kpis">
+    <article><span>Total Employees</span><strong>{{ counts().total }}</strong></article>
+    <article><span>Eligible for Payslip</span><strong>{{ counts().eligible }}</strong></article>
+    <article><span>Generated</span><strong>{{ counts().generated }}</strong></article>
+    <article><span>Pending</span><strong>{{ counts().pending }}</strong></article>
+    <article><span>Failed</span><strong>{{ counts().failed }}</strong></article>
+  </section>
+  <div class="slip-layout">
+    <section class="table-card">
+      <div class="slip-tabs">
+        <button type="button" [class.active]="tab() === 'slips'" (click)="showTab('slips')">Employee Payslips</button>
+        <button type="button" [class.active]="tab() === 'history'" (click)="showTab('history')">Generation History</button>
+        <span>{{ filtered().length }} employees</span>
+      </div>
+      <div class="slip-filters">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Search by Employee ID or Name</mat-label>
+          <input matInput [ngModel]="query()" (ngModelChange)="setSearch($event)" />
+        </mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Department</mat-label>
+          <mat-select [ngModel]="department()" (ngModelChange)="setDepartment($event)">
+            <mat-option value="all">All Departments</mat-option>
+            @for (name of departments(); track name) {
+              <mat-option [value]="name">{{ name }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Status</mat-label>
+          <mat-select [ngModel]="status()" (ngModelChange)="setStatus($event)">
+            <mat-option value="all">All Status</mat-option>
+            <mat-option value="generated">Generated</mat-option>
+            <mat-option value="pending">Pending</mat-option>
+          </mat-select>
+        </mat-form-field>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Employee ID</th><th>Employee Name</th><th>Department</th><th>Designation</th>
+              <th>Paid Days</th><th>LOP Days</th><th>Gross Earnings (₹)</th><th>Deductions (₹)</th><th>Net Payable (₹)</th>
+              <th>Payslip Status</th><th>Generated On</th><th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of pageRows(); track row.employeeId) {
+              <tr [class.selected]="preview()?.employeeId === row.employeeId">
+                <td>{{ row.employeeCode }}</td>
+                <td>{{ row.employeeName }}</td>
+                <td>{{ row.department || '—' }}</td>
+                <td>{{ row.designation || '—' }}</td>
+                <td>{{ row.paidDays | number: '1.0-2' }}</td>
+                <td>{{ row.lopDays | number: '1.0-2' }}</td>
+                <td>{{ inr(+row.gross, 2) }}</td>
+                <td>{{ inr(+row.deductions, 2) }}</td>
+                <td>{{ inr(+row.netPay, 2) }}</td>
+                <td><span class="slip-status" [class.done]="row.generated">{{ row.generated ? 'Generated' : 'Pending' }}</span></td>
+                <td>{{ row.generatedAt ? (row.generatedAt | date: 'dd MMM y, HH:mm') : '—' }}</td>
+                <td class="slip-actions">
+                  <button mat-icon-button type="button" aria-label="Preview payslip" (click)="openPreview(row)"><mat-icon>visibility</mat-icon></button>
+                  @if (canManage && !row.generated) {
+                    <button mat-icon-button type="button" aria-label="Generate payslip" [disabled]="working()" (click)="generate([row.employeeId])"><mat-icon>play_arrow</mat-icon></button>
+                  }
+                  <button mat-icon-button type="button" aria-label="Download PDF" [disabled]="working()" (click)="download(row)"><mat-icon>download</mat-icon></button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <footer class="pager">
+        <span>{{ pageStart() }}–{{ pageEnd() }} of {{ filtered().length }}</span>
+        <label>Rows per page
+          <select [value]="pageSize()" (change)="pageSize.set(+$any($event.target).value); page.set(0)">
+            <option value="10">10</option>
+            <option value="25">25</option>
+          </select>
+        </label>
+        <button type="button" [disabled]="page() === 0" (click)="page.set(page() - 1)" aria-label="Previous page">‹</button>
+        <button type="button" [disabled]="page() + 1 >= pageCount()" (click)="page.set(page() + 1)" aria-label="Next page">›</button>
+      </footer>
+    </section>
   </div>
-  <div class="table-scroll">
-    <table>
-      <thead>
-        <tr>
-          <th>#</th><th>Employee</th><th>Code</th><th>Month</th><th>Gross</th><th>Deductions</th><th>Net salary</th><th>Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (row of list.pageRows(); track row.id; let i = $index) {
-          <tr>
-            <td>{{ list.rowNumber(i) }}</td>
-            <td>{{ row.name }}</td>
-            <td>{{ row.code }}</td>
-            <td>{{ row.month }}</td>
-            <td>{{ inr(row.gross) }}</td>
-            <td>{{ inr(row.deductions) }}</td>
-            <td>{{ inr(row.net) }}</td>
-            <td>
-              <button mat-button type="button" (click)="view(row)">View</button>
-              <button mat-button type="button" color="primary" (click)="download(row)">Download</button>
-            </td>
-          </tr>
-        } @empty { <tr><td class="empty" colspan="8">No matching records.</td></tr> }
-      </tbody>
-    </table>
-  </div>
-  <trishul-payroll-pager [pageIndex]="list.pageIndex()" [pageSize]="list.pageSize()" [pageCount]="list.pageCount()" [pages]="list.pages()" [rangeLabel]="list.rangeLabel()" (pageChange)="list.goTo($event)" (sizeChange)="list.onPageSize($event)" />
-</section>
+  @if (preview(); as slip) {
+    <div class="slip-backdrop" (click)="closePreview()"></div>
+    <aside class="slip-drawer" role="dialog" aria-modal="true" aria-label="Payslip preview">
+      <header>
+        <div>
+          <strong>Payslip Preview</strong>
+          <span>{{ slip.employeeName }} · {{ slip.employeeCode }}</span>
+        </div>
+        <button mat-icon-button type="button" aria-label="Close preview" (click)="closePreview()"><mat-icon>close</mat-icon></button>
+      </header>
+      <div class="slip-drawer-body">
+        <article id="payslip-sheet" class="sheet">
+          <div class="sheet-head">
+            <img class="sheet-logo" [src]="brandLogo" alt="Trishul · Tata Hitachi" />
+            <div>
+              <h2>{{ slip.company.name }}</h2>
+              @if (place(slip.company)) {
+                <p class="muted">{{ place(slip.company) }}</p>
+              }
+              @if (slip.company.gstin || slip.company.pan) {
+                <p class="muted">
+                  @if (slip.company.gstin) { <span>GSTIN: {{ slip.company.gstin }}</span> }
+                  @if (slip.company.pan) { <span>PAN: {{ slip.company.pan }}</span> }
+                </p>
+              }
+              <h3>Payslip for the month of {{ slip.periodMonth | date: 'MMMM y' }}</h3>
+            </div>
+          </div>
+          <table>
+            <tbody>
+              <tr><th>Name</th><td>{{ slip.employeeName }}</td><th>Employee No</th><td>{{ slip.employeeCode }}</td></tr>
+              <tr><th>Joining Date</th><td>{{ slip.joiningDate ? (slip.joiningDate | date: 'dd MMM y') : '—' }}</td><th>Bank Name</th><td>{{ slip.bankName || '—' }}</td></tr>
+              <tr><th>Designation</th><td>{{ slip.designation || '—' }}</td><th>Bank Account No</th><td>{{ slip.accountMasked || '—' }}</td></tr>
+              <tr><th>Department</th><td>{{ slip.department || '—' }}</td><th>PAN Number</th><td>{{ slip.pan || '—' }}</td></tr>
+              <tr><th>Location</th><td>{{ slip.location || '—' }}</td><th>PF No</th><td>{{ slip.pfNumber || '—' }}</td></tr>
+              <tr><th>Effective working days</th><td>{{ slip.paidDays | number: '1.0-2' }}</td><th>PF UAN</th><td>{{ slip.pfUan || '—' }}</td></tr>
+              <tr><th>Total LOP days</th><td>{{ slip.lopDays | number: '1.0-2' }}</td><th></th><td></td></tr>
+            </tbody>
+          </table>
+          <table>
+            <thead>
+              <tr><th>Earnings</th><th>Master</th><th>Amount</th><th>Deductions</th><th>Amount</th></tr>
+            </thead>
+            <tbody>
+              @for (line of slipRows(slip); track $index) {
+                <tr>
+                  <td>{{ line.earning?.name || '' }}</td>
+                  <td>{{ line.earning ? (+line.earning.master | number: '1.2-2') : '' }}</td>
+                  <td>{{ line.earning ? (+line.earning.amount | number: '1.2-2') : '' }}</td>
+                  <td>{{ line.deduction?.name || '' }}</td>
+                  <td>{{ line.deduction ? (+line.deduction.amount | number: '1.2-2') : '' }}</td>
+                </tr>
+              }
+              <tr>
+                <th>Total Earnings</th><td></td><th>{{ +slip.totalEarnings | number: '1.2-2' }}</th>
+                <th>Total Deductions</th><th>{{ +slip.totalDeductions | number: '1.2-2' }}</th>
+              </tr>
+            </tbody>
+          </table>
+          <p class="net"><span>Net Pay for the Month</span><strong>{{ +slip.netPay | number: '1.2-2' }}</strong></p>
+          <p class="muted">({{ slip.netPayWords }})</p>
+          <p class="sheet-note">This is a system generated payslip and does not require signature.</p>
+        </article>
+      </div>
+      <footer>
+        <button mat-stroked-button type="button" (click)="print()">Print</button>
+        <button mat-flat-button color="primary" type="button" [disabled]="working()" (click)="download(rowFor(slip))">Download PDF</button>
+      </footer>
+    </aside>
+  }
+}

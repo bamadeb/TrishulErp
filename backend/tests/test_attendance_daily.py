@@ -418,9 +418,48 @@ def test_open_shift_status_is_present_or_late_while_current_punch_is_in_progress
     missing_out = service._from_punches(day, shift, [PunchSource(1, datetime(2026, 11, 26, 9, 20), "IN", "Gate")])
     assert missing_out[4] == "Missing Punch"
     assert "Missing OUT punch" in missing_out[5]
+    # 09:20 → 17:30 minus the 30-minute lunch. Not through 18:00, and not dropped to zero.
+    assert missing_out[3] == "7h 40m"
 
     absent = service._from_punches(day, shift, [])
     assert absent[4] == "Absent"
+
+
+def test_session_board_marks_missing_out_after_the_shift_ends(monkeypatch):
+    from trishul_api.modules.hr.attendance import service as attendance_service
+
+    day = date(2026, 12, 4)
+    monkeypatch.setattr(attendance_service, "ist_now", lambda: datetime(2026, 12, 5, 9, 0))
+    service = AttendanceService.__new__(AttendanceService)
+    service._repo = None
+    service._approved_span = (day, day)
+    service._approved_clocks = {}
+    service._visits_by_day = {}
+    shift = ShiftAssignment(
+        shift_id=None,
+        shift_name="General",
+        start_time=time(9, 30),
+        end_time=time(17, 30),
+        grace_minutes=15,
+        weekly_off_days="SUN",
+    )
+    board = service._session_board(
+        1,
+        day,
+        shift,
+        [PunchSource(1, datetime(2026, 12, 4, 12, 10), "IN", "Gate")],
+    )
+    assert board["current_punch"] == "MISSING_OUT"
+    assert board["current_punch_since"] is None
+    assert board["open_in_at"] is None
+    assert board["working_hours"] == "4h 50m"
+
+    nxt = date(2026, 12, 5)
+    service._approved_span = (nxt, nxt)
+    empty = service._session_board(1, nxt, shift, [])
+    assert empty["current_punch"] is None
+    assert empty["open_in_at"] is None
+    assert empty["working_hours"] is None
 
 
 def test_muster_status_codes_and_hours_parse():

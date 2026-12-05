@@ -13,6 +13,10 @@ export interface StatutorySchemeStatus {
   configurationStatus: 'Configured' | 'Not configured';
   calculationStatus: 'Calculated' | 'Not calculated' | 'Not applicable';
   filingStatus: 'Not filed';
+  eligibleEmployees?: number;
+  employeeContribution?: string | null;
+  employerContribution?: string | null;
+  totalLiability?: string | null;
 }
 
 export interface StatutoryChoice {

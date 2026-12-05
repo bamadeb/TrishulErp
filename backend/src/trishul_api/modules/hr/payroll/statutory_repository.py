@@ -23,6 +23,7 @@ from trishul_api.db.models import (
     PayslipLine,
     SalaryComponent,
     SalaryStructure,
+    SalaryStructureLine,
     State,
     StatutoryConfig,
 )
@@ -54,6 +55,33 @@ class PtEmployee:
     state_name: str | None
     wages: Decimal | None
     stored_amount: Decimal | None
+
+
+@dataclass(frozen=True)
+class RateEmployee:
+    """One employee and the wage bases already stored on the payslip or salary structure."""
+
+    employee_id: int
+    employee_code: str
+    full_name: str
+    department: str | None
+    location: str | None
+    state_id: int | None
+    pf_applicable: bool | None
+    esi_applicable: bool | None
+    uan: str | None
+    esic_no: str | None
+    pan: str | None
+    tax_regime: str | None
+    gender: str | None
+    joining: date | None
+    pf_wages: Decimal | None
+    esi_wages: Decimal | None
+    taxable_wages: Decimal | None
+    wage_source: str
+    stored_pf: Decimal | None
+    stored_esi: Decimal | None
+    stored_tds: Decimal | None
 
 
 SCHEME_NAMES: dict[Scheme, str] = {
@@ -154,6 +182,141 @@ class StatutoryRepository:
                 PayslipLine.is_active == True,  # noqa: E712
             )
         )
+
+    def rate_employees(
+        self, month: date, search: str | None, department_id: int | None, state_id: int | None
+    ) -> list[RateEmployee]:
+        """Active employees covered by a salary structure, with PF, ESI and taxable wage bases.
+
+        A payslip for the month is used when one exists. Otherwise the approved salary
+        structure lines are used. Gross is not treated as a statutory wage.
+        """
+        branch_state = aliased(State)
+        applicable_state = func.coalesce(EmployeeProfile.pt_state_id, Branch.state_id)
+        statement = (
+            select(
+                Employee.id.label("employee_id"),
+                Employee.employee_code.label("employee_code"),
+                _full_name(),
+                Department.name.label("department"),
+                Branch.name.label("location"),
+                applicable_state.label("state_id"),
+                Employee.date_of_joining.label("joining"),
+                EmployeeProfile.is_pf_applicable.label("pf_applicable"),
+                EmployeeProfile.is_esi_applicable.label("esi_applicable"),
+                EmployeeProfile.uan.label("uan"),
+                EmployeeProfile.esic_no.label("esic_no"),
+                EmployeeProfile.pan.label("pan"),
+                EmployeeProfile.tax_regime.label("tax_regime"),
+                EmployeeProfile.gender.label("gender"),
+            )
+            .outerjoin(Department, Department.id == Employee.department_id)
+            .outerjoin(Branch, Branch.id == Employee.branch_id)
+            .outerjoin(branch_state, branch_state.id == Branch.state_id)
+            .outerjoin(EmployeeProfile, EmployeeProfile.employee_id == Employee.id)
+            .where(*_eligible(month_start(month), month_end(month)))
+        )
+        if department_id is not None:
+            statement = statement.where(Employee.department_id == department_id)
+        if state_id is not None:
+            statement = statement.where(applicable_state == state_id)
+        if search and search.strip():
+            term = f"%{search.strip()}%"
+            statement = statement.where(
+                or_(
+                    Employee.employee_code.ilike(term),
+                    _full_name().ilike(term),
+                    Department.name.ilike(term),
+                    Branch.name.ilike(term),
+                )
+            )
+        statement = statement.order_by(Employee.employee_code.asc(), Employee.id.asc())
+        payslip_pf = self._flag_wages(month, "payslip", SalaryComponent.is_pf_wage)
+        payslip_esi = self._flag_wages(month, "payslip", SalaryComponent.is_esi_wage)
+        payslip_tax = self._flag_wages(month, "payslip", SalaryComponent.is_taxable)
+        structure_pf = self._flag_wages(month, "structure", SalaryComponent.is_pf_wage)
+        structure_esi = self._flag_wages(month, "structure", SalaryComponent.is_esi_wage)
+        structure_tax = self._flag_wages(month, "structure", SalaryComponent.is_taxable)
+        on_payslip = self._payslip_employees(month)
+        stored_pf = self._stored_contributions(month, SCHEME_CODES["PF"])
+        stored_esi = self._stored_contributions(month, SCHEME_CODES["ESI"])
+        stored_tds = self._stored_contributions(month, SCHEME_CODES["TDS"])
+        employees: list[RateEmployee] = []
+        for row in self._session.execute(statement):
+            employee_id = int(row.employee_id)
+            source = "payslip" if employee_id in on_payslip else "structure"
+            wages = {
+                "payslip": (payslip_pf, payslip_esi, payslip_tax),
+                "structure": (structure_pf, structure_esi, structure_tax),
+            }[source]
+            employees.append(
+                RateEmployee(
+                    employee_id=employee_id,
+                    employee_code=row.employee_code,
+                    full_name=row.full_name,
+                    department=row.department,
+                    location=row.location,
+                    state_id=int(row.state_id) if row.state_id is not None else None,
+                    pf_applicable=None if row.pf_applicable is None else bool(row.pf_applicable),
+                    esi_applicable=None if row.esi_applicable is None else bool(row.esi_applicable),
+                    uan=row.uan,
+                    esic_no=row.esic_no,
+                    pan=row.pan,
+                    tax_regime=row.tax_regime,
+                    gender=row.gender,
+                    joining=row.joining,
+                    pf_wages=_decimal(wages[0].get(employee_id)),
+                    esi_wages=_decimal(wages[1].get(employee_id)),
+                    taxable_wages=_decimal(wages[2].get(employee_id)),
+                    wage_source=source if employee_id in wages[0] or employee_id in wages[1] or employee_id in wages[2] or source == "payslip" else "none",
+                    stored_pf=_decimal(stored_pf.get(employee_id)),
+                    stored_esi=_decimal(stored_esi.get(employee_id)),
+                    stored_tds=_decimal(stored_tds.get(employee_id)),
+                )
+            )
+        return employees
+
+    def _payslip_employees(self, month: date) -> set[int]:
+        rows = self._session.scalars(
+            select(Payslip.employee_id)
+            .join(PayrollRun, PayrollRun.id == Payslip.payroll_run_id)
+            .where(PayrollRun.period_month == month_start(month), Payslip.is_active == True)  # noqa: E712
+        )
+        return {int(employee_id) for employee_id in rows}
+
+    def _flag_wages(self, month: date, source: str, flag: Any) -> dict[int, Decimal]:
+        if source == "payslip":
+            rows = self._session.execute(
+                select(Payslip.employee_id, func.sum(PayslipLine.amount))
+                .join(PayslipLine, PayslipLine.payslip_id == Payslip.id)
+                .join(PayrollRun, PayrollRun.id == Payslip.payroll_run_id)
+                .join(SalaryComponent, SalaryComponent.id == PayslipLine.salary_component_id)
+                .where(
+                    PayrollRun.period_month == month_start(month),
+                    PayslipLine.is_active == True,  # noqa: E712
+                    SalaryComponent.component_type == "Earning",
+                    flag == True,  # noqa: E712
+                )
+                .group_by(Payslip.employee_id)
+            )
+            return {int(employee_id): amount for employee_id, amount in rows}
+        start = month_start(month)
+        end = month_end(month)
+        rows = self._session.execute(
+            select(SalaryStructure.employee_id, func.sum(SalaryStructureLine.monthly_amount))
+            .join(SalaryStructureLine, SalaryStructureLine.salary_structure_id == SalaryStructure.id)
+            .join(SalaryComponent, SalaryComponent.id == SalaryStructureLine.salary_component_id)
+            .where(
+                SalaryStructure.is_active == True,  # noqa: E712
+                SalaryStructure.effective_from <= end,
+                or_(SalaryStructure.effective_to.is_(None), SalaryStructure.effective_to >= start),
+                SalaryStructureLine.is_active == True,  # noqa: E712
+                SalaryComponent.component_type == "Earning",
+                flag == True,  # noqa: E712
+            )
+            .group_by(SalaryStructure.employee_id)
+        )
+        return {int(employee_id): amount for employee_id, amount in rows if amount is not None}
 
     def contributions(self, query: StatutoryContributionQuery) -> Page[StatutoryContribution]:
         start = month_start(query.month)

@@ -46,6 +46,7 @@ from trishul_api.modules.hr.attendance.policy import (
     ist_now,
     punch_sessions,
     punches_for_shift_day,
+    resolve_current_punch,
     shift_bounds,
     shift_gross_minutes,
 )
@@ -2234,7 +2235,6 @@ class AttendanceService:
         scoped = punches_for_shift_day(scoped, day, effective.start_time, effective.end_time)
         typed = [(p.punched_at, (p.punch_type or "").upper()) for p in sorted(scoped, key=lambda p: p.punched_at)]
         now = ist_now()
-        closed_pairs, open_in = punch_sessions(typed)
         break_start, break_end = self._break_clock()
         account = account_for_day(
             typed,
@@ -2244,22 +2244,16 @@ class AttendanceService:
             shift_end=effective.end_time,
             break_start=break_start,
             break_end=break_end,
-            now=now if open_in is not None else None,
+            now=now if typed else None,
         )
         parts = account.session_parts
         detail = " + ".join(self._format_hours(part) or "0h 00m" for part in parts) if len(parts) > 1 else None
         required_label = self._format_hours(account.required_minutes) or "0h 00m"
         shortfall = self._format_hours(account.shortfall_minutes) if typed and account.shortfall_minutes else None
         excess = self._format_hours(account.excess_minutes) if typed and account.excess_minutes else None
-        if open_in is not None:
-            current_punch: str | None = "IN"
-            current_since = open_in
-        elif closed_pairs:
-            current_punch = "OUT"
-            current_since = closed_pairs[-1][1]
-        else:
-            current_punch = None
-            current_since = None
+        current_punch, current_since, open_in = resolve_current_punch(
+            typed, day, effective.start_time, effective.end_time, now
+        )
         return {
             "working_hours": self._format_hours(account.net_minutes),
             "elapsed_hours": self._format_hours(account.elapsed_minutes) if typed else None,

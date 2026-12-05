@@ -22,6 +22,20 @@ from trishul_api.modules.hr.payroll.bank_schemas import (
 from trishul_api.modules.hr.payroll.bank_service import BankDetailsService
 from trishul_api.modules.hr.payroll.dashboard_schemas import PayrollDashboard
 from trishul_api.modules.hr.payroll.dashboard_service import PayrollDashboardService
+from trishul_api.modules.hr.payroll.payment_ops import PayrollPaymentService, excel_csv_bytes
+from trishul_api.modules.hr.payroll.payslip_doc import payslip_document, payslip_list, payslip_pdf
+from trishul_api.modules.hr.payroll.payslip_schemas import PayslipDocument, PayslipListItem
+from trishul_api.modules.hr.payroll.register_ops import load_register, lock_payroll, mark_register
+from trishul_api.modules.hr.payroll.workflow_ops import generate_payslips, load_workflow
+from trishul_api.modules.hr.payroll.workflow_schemas import PayrollRegister, PayrollWorkflow, PayslipGenerateIn
+from trishul_api.modules.hr.payroll.payment_schemas import (
+    PaymentActionResult,
+    PaymentConfirmResult,
+    PaymentDetail,
+    PaymentPage,
+    PaymentPrepareIn,
+    PaymentQuery,
+)
 from trishul_api.modules.hr.payroll.run_schemas import (
     PayrollApprovalDecision,
     PayrollApprovalDecisionIn,
@@ -371,6 +385,57 @@ def process_payroll_run(data: PayrollRunRequest, actor: CurrentUserDep, runs: Ru
     return runs.process(actor, data)
 
 
+@router.get("/payroll-runs/workflow", summary="Shared payroll workflow for one month", dependencies=[CAN_VIEW])
+def payroll_workflow(month: Annotated[date, Query()], db: DbSession) -> PayrollWorkflow:
+    return load_workflow(db, month)
+
+
+@router.post("/payroll-runs/payslips/generate", summary="Issue payslips after bank payment", dependencies=[CAN_MANAGE])
+def issue_payslips(
+    month: Annotated[date, Query()],
+    body: PayslipGenerateIn,
+    actor: CurrentUserDep,
+    db: DbSession,
+) -> PayrollWorkflow:
+    return generate_payslips(db, actor.id, month, body.employee_ids)
+
+
+@router.get("/payroll-runs/payslips", summary="Payslips for a reconciled payroll month", dependencies=[CAN_VIEW])
+def list_month_payslips(month: Annotated[date, Query()], db: DbSession) -> list[PayslipListItem]:
+    return payslip_list(db, month)
+
+
+@router.get("/payroll-runs/register", summary="Payroll register for one month", dependencies=[CAN_VIEW])
+def payroll_register(month: Annotated[date, Query()], db: DbSession) -> PayrollRegister:
+    return load_register(db, month)
+
+
+@router.post("/payroll-runs/register/reconcile", summary="Mark a matched payroll register reconciled", dependencies=[CAN_MANAGE])
+def reconcile_payroll_register(month: Annotated[date, Query()], actor: CurrentUserDep, db: DbSession) -> PayrollWorkflow:
+    return mark_register(db, actor.id, month)
+
+
+@router.post("/payroll-runs/lock", summary="Close and lock a reconciled payroll month", dependencies=[CAN_MANAGE])
+def close_payroll_month(month: Annotated[date, Query()], actor: CurrentUserDep, db: DbSession) -> PayrollWorkflow:
+    return lock_payroll(db, actor.id, month)
+
+
+@router.get("/payroll-runs/payslips/{employeeId}/pdf", summary="Payslip PDF for one employee", dependencies=[CAN_VIEW])
+def download_payslip_pdf(employee_id: Annotated[int, Path(alias="employeeId", gt=0)], month: Annotated[date, Query()], db: DbSession) -> Response:
+    document = payslip_document(db, month, employee_id)
+    filename = f"payslip-{document.employee_code}-{document.period_month:%Y-%m}.pdf"
+    return Response(
+        content=payslip_pdf(document),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/payroll-runs/payslips/{employeeId}", summary="Payslip preview for one employee", dependencies=[CAN_VIEW])
+def read_payslip(employee_id: Annotated[int, Path(alias="employeeId", gt=0)], month: Annotated[date, Query()], db: DbSession) -> PayslipDocument:
+    return payslip_document(db, month, employee_id)
+
+
 @router.get("/payroll-runs/validation", summary="Pre-processing checks for a payroll month", dependencies=[CAN_VIEW])
 def payroll_validation(month: Annotated[date, Query()], runs: Runs) -> PayrollValidation:
     return runs.validate(month)
@@ -425,6 +490,117 @@ def payroll_approval_detail(
     runs: Runs,
 ) -> PayrollApprovalDetail:
     return runs.approval_detail(month, employee_id, query)
+
+
+def get_payment_service(db: DbSession) -> PayrollPaymentService:
+    return PayrollPaymentService(db)
+
+
+Payments = Annotated[PayrollPaymentService, Depends(get_payment_service)]
+
+
+@router.get("/payroll-runs/payments", summary="Paged bank payment rows for one payroll month", dependencies=[CAN_VIEW])
+def payroll_payments(month: Annotated[date, Query()], query: Annotated[PaymentQuery, Query()], payments: Payments) -> PaymentPage:
+    return payments.page(month, query)
+
+
+@router.get(
+    "/payroll-runs/payments/file",
+    summary="Download a generated bank file",
+    dependencies=[CAN_MANAGE],
+)
+def download_payroll_payment_file(
+    month: Annotated[date, Query()],
+    batch_key: Annotated[str, Query(alias="batchKey")],
+    payments: Payments,
+) -> Response:
+    file_name, text = payments.download(month, batch_key)
+    return Response(
+        content=excel_csv_bytes(text),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{file_name}"'},
+    )
+
+
+@router.get(
+    "/payroll-runs/payments/{employeeId}",
+    summary="One employee bank payment detail",
+    dependencies=[CAN_VIEW],
+)
+def payroll_payment_detail(
+    employee_id: Annotated[int, Path(alias="employeeId", gt=0)],
+    month: Annotated[date, Query()],
+    payments: Payments,
+) -> PaymentDetail:
+    return payments.detail(month, employee_id)
+
+
+@router.post("/payroll-runs/payments/draft", summary="Save a payment draft without releasing it", dependencies=[CAN_MANAGE])
+def save_payroll_payment_draft(
+    month: Annotated[date, Query()],
+    body: PaymentPrepareIn,
+    actor: CurrentUserDep,
+    payments: Payments,
+) -> PaymentActionResult:
+    return payments.save_draft(actor, month, body)
+
+
+@router.post("/payroll-runs/payments/file", summary="Generate a bank file for eligible employees", dependencies=[CAN_MANAGE])
+def generate_payroll_payment_file(
+    month: Annotated[date, Query()],
+    body: PaymentPrepareIn,
+    actor: CurrentUserDep,
+    payments: Payments,
+) -> PaymentActionResult:
+    return payments.generate_file(actor, month, body)
+
+
+@router.post("/payroll-runs/payments/release", summary="Mark prepared payments as processing", dependencies=[CAN_MANAGE])
+def release_payroll_payment(
+    month: Annotated[date, Query()],
+    body: PaymentPrepareIn,
+    actor: CurrentUserDep,
+    payments: Payments,
+) -> PaymentActionResult:
+    return payments.release(actor, month, body)
+
+
+@router.post("/payroll-runs/payments/reconcile", summary="Complete bank payment when every payable employee succeeded", dependencies=[CAN_MANAGE])
+def reconcile_payroll_payment(
+    month: Annotated[date, Query()],
+    actor: CurrentUserDep,
+    payments: Payments,
+) -> PaymentActionResult:
+    return payments.reconcile(actor, month)
+
+
+@router.post("/payroll-runs/payments/confirmation", summary="Apply a verified bank confirmation", dependencies=[CAN_MANAGE])
+async def confirm_payroll_payment(
+    month: Annotated[date, Query()],
+    actor: CurrentUserDep,
+    payments: Payments,
+    file: Annotated[UploadFile, File()],
+) -> PaymentConfirmResult:
+    raw = await file.read()
+    if len(raw) > 1_000_000:
+        from trishul_api.common.errors import ApiError
+
+        raise ApiError("The confirmation file is too large.")
+    return payments.confirm(actor, month, raw.decode("utf-8-sig"))
+
+
+@router.post(
+    "/payroll-runs/payments/{employeeId}/retry",
+    summary="Return a failed payment to pending when no success exists",
+    dependencies=[CAN_MANAGE],
+)
+def retry_payroll_payment(
+    employee_id: Annotated[int, Path(alias="employeeId", gt=0)],
+    month: Annotated[date, Query()],
+    actor: CurrentUserDep,
+    payments: Payments,
+) -> PaymentActionResult:
+    return payments.retry(actor, month, employee_id)
 
 
 RunId = Annotated[int, Path(alias="runId", gt=0)]

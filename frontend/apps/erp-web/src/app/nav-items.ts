@@ -928,6 +928,11 @@ export const navItems: NavItem[] = [
             route: '/hr/payroll/approvals',
           },
           {
+            label: 'Bank Payment',
+            icon: 'account_balance',
+            route: '/hr/payroll/payments',
+          },
+          {
             label: 'Employee Bank Details',
             icon: 'account_balance',
             route: '/hr/payroll/bank-details',
@@ -956,6 +961,16 @@ export const navItems: NavItem[] = [
             label: 'Statutory Compliance',
             icon: 'gavel',
             route: '/hr/payroll/compliance',
+          },
+          {
+            label: 'Payroll Register',
+            icon: 'menu_book',
+            route: '/hr/payroll/register',
+          },
+          {
+            label: 'Payroll Closure',
+            icon: 'lock_clock',
+            route: '/hr/payroll/closure',
           },
           {
             label: 'Payroll Reports',

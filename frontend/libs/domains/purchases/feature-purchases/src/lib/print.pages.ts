@@ -10,7 +10,7 @@ import {
 } from '@angular/core';
 import {
   ApiClient,
-  PaymentDetail,
+  TrishulApiModulesPurAccountSchemasPaymentDetail as PaymentDetail,
   PoDetail,
   getPurchaseOrder,
   getSupplierPayment,

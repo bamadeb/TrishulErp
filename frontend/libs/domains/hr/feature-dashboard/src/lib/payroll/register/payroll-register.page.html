@@ -1,0 +1,128 @@
+<trishul-page-header title="Payroll Register & Reconciliation" subtitle="View the consolidated payroll register and reconcile payroll with bank payments and payslip records." />
+<trishul-payroll-workflow [month]="month.month()" />
+
+@if (!loaded()) {
+  <p>Loading the payroll register…</p>
+} @else if (!book() || (book()!.runStatus !== 'Paid' && book()!.runStatus !== 'Locked')) {
+  <section class="table-card empty-card">
+    <h2>The register is not open yet</h2>
+    <p>Payslips have to be generated after bank payment before this month can be reconciled.</p>
+    <a mat-stroked-button routerLink="/hr/payroll/payslips">Open Payslip Generation</a>
+  </section>
+} @else if (book(); as current) {
+  <section class="meta">
+    <div><span>Payroll Month</span><strong>{{ current.periodMonth | date: 'MMMM y' }}</strong></div>
+    <div><span>Attendance Cycle</span><strong>{{ current.periodStart | date: 'dd MMM y' }} – {{ current.periodEnd | date: 'dd MMM y' }}</strong></div>
+    <div><span>Payroll Status</span><strong class="chip ok">{{ current.runStatus }}</strong></div>
+    <div><span>Bank Payment</span><strong class="chip" [class.ok]="current.summary.bankComplete">{{ current.summary.bankComplete ? 'Completed' : 'Pending' }}</strong></div>
+    <div><span>Reconciliation</span><strong class="chip" [class.ok]="current.summary.marked || +current.summary.difference === 0">{{ current.summary.marked ? 'Reconciled' : (+current.summary.difference === 0 ? 'Matched' : 'Open') }}</strong></div>
+  </section>
+
+  <div class="board">
+    <div class="main">
+      <section class="kpis">
+        <article><span>Total Employees</span><strong>{{ current.summary.employees }}</strong></article>
+        <article><span>Total Net Payable</span><strong>{{ inr(+current.summary.netPayable, 2) }}</strong></article>
+        <article><span>Bank Paid Amount</span><strong>{{ inr(+current.summary.bankPaid, 2) }}</strong></article>
+        <article><span>Payslips Generated</span><strong>{{ current.summary.payslipsGenerated }} / {{ current.summary.payslipsGenerated + current.summary.payslipsPending }}</strong></article>
+      </section>
+
+      <section class="table-card">
+        <div class="slip-tabs">
+          <button type="button" [class.active]="tab() === 'register'" (click)="tab.set('register')">Payroll Register</button>
+          <button type="button" [class.active]="tab() === 'reconciliation'" (click)="tab.set('reconciliation')">Reconciliation</button>
+          <span>{{ filtered().length }} employees</span>
+        </div>
+        @if (tab() === 'register') {
+          <div class="filters">
+            <input [value]="query()" (input)="setSearch($any($event.target).value)" placeholder="Search by Employee ID / Name" aria-label="Search employees" />
+            <select [value]="department()" (change)="setDepartment($any($event.target).value)" aria-label="Department">
+              <option value="all">All Departments</option>
+              @for (name of current.departments; track name) { <option [value]="name">{{ name }}</option> }
+            </select>
+            <select [value]="status()" (change)="setStatus($any($event.target).value)" aria-label="Status">
+              <option value="all">All Status</option>
+              <option value="approved">Approved</option>
+              <option value="paid">Paid</option>
+              <option value="generated">Generated</option>
+              <option value="pending">Pending</option>
+            </select>
+            <button type="button" (click)="exportRows()"><mat-icon>download</mat-icon> Export</button>
+          </div>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Employee ID</th><th>Employee Name</th><th>Designation</th><th>Paid Days</th><th>LOP Days</th>
+                  <th>Gross (₹)</th><th>Deductions (₹)</th><th>TA/DA (₹)</th><th>Net Payable (₹)</th>
+                  <th>Approval</th><th>Payment</th><th>Payslip</th><th></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of pageRows(); track row.employeeId) {
+                  <tr>
+                    <td>{{ row.employeeCode }}</td>
+                    <td>{{ row.employeeName }}</td>
+                    <td>{{ row.designation || '—' }}</td>
+                    <td>{{ row.paidDays | number: '1.0-2' }}</td>
+                    <td>{{ row.lopDays | number: '1.0-2' }}</td>
+                    <td>{{ inr(+row.gross, 2) }}</td>
+                    <td>{{ inr(+row.deductions, 2) }}</td>
+                    <td>{{ inr(+row.tada, 2) }}</td>
+                    <td>{{ inr(+row.netPay, 2) }}</td>
+                    <td><span class="pill" [class.ok]="row.approvalStatus === 'Approved'">{{ row.approvalStatus }}</span></td>
+                    <td><span class="pill" [class.ok]="row.paymentStatus === 'Paid'">{{ row.paymentStatus }}</span></td>
+                    <td><span class="pill" [class.ok]="row.payslipStatus === 'Generated'">{{ row.payslipStatus }}</span></td>
+                    <td><button mat-icon-button type="button" aria-label="Download payslip" (click)="download(row)"><mat-icon>visibility</mat-icon></button></td>
+                  </tr>
+                } @empty {
+                  <tr><td class="empty" colspan="13">No employees match this register view.</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <footer class="pager">
+            <span>{{ pageStart() }}–{{ pageEnd() }} of {{ filtered().length }}</span>
+            <label>Rows per page
+              <select [value]="pageSize()" (change)="pageSize.set(+$any($event.target).value); page.set(0)">
+                <option value="10">10</option>
+                <option value="25">25</option>
+              </select>
+            </label>
+            <button type="button" [disabled]="page() === 0" (click)="page.set(page() - 1)" aria-label="Previous page">‹</button>
+            <button type="button" [disabled]="page() + 1 >= pageCount()" (click)="page.set(page() + 1)" aria-label="Next page">›</button>
+          </footer>
+        } @else {
+          <div class="reconcile-note">
+            <p>Approved payroll {{ inr(+current.summary.approvedNet, 2) }} · Bank payment {{ inr(+current.summary.bankPaid, 2) }} · Difference {{ inr(+current.summary.difference, 2) }}</p>
+            <p>{{ current.summary.payslipsGenerated }} of {{ current.summary.payslipsGenerated + current.summary.payslipsPending }} payslips generated. {{ current.summary.exceptions }} record{{ current.summary.exceptions === 1 ? '' : 's' }} still need a match.</p>
+          </div>
+        }
+      </section>
+    </div>
+
+    <aside>
+      <section class="side">
+        <h2>Payroll Reconciliation Summary</h2>
+        <dl>
+          <div><dt>Approved Payroll Amount</dt><dd>{{ inr(+current.summary.approvedNet, 2) }}</dd></div>
+          <div><dt>Bank Payment Amount</dt><dd>{{ inr(+current.summary.bankPaid, 2) }}</dd></div>
+          <div><dt>Difference</dt><dd [class.warn]="+current.summary.difference !== 0">{{ inr(+current.summary.difference, 2) }}</dd></div>
+          <div><dt>Payslips Generated</dt><dd>{{ current.summary.payslipsGenerated }}</dd></div>
+          <div><dt>Payslips Pending</dt><dd>{{ current.summary.payslipsPending }}</dd></div>
+        </dl>
+        @if (current.summary.marked || (+current.summary.difference === 0 && current.summary.payslipsPending === 0)) {
+          <p class="match">{{ current.summary.marked ? 'Reconciled' : 'Matched' }}. Payroll, bank payment and payslip records agree for {{ current.periodMonth | date: 'MMMM y' }}.</p>
+        }
+      </section>
+      <section class="side">
+        <h2>Actions</h2>
+        <button type="button" (click)="exportRows()"><mat-icon>picture_as_pdf</mat-icon> Download Payroll Register</button>
+        <button type="button" (click)="exportRows()"><mat-icon>table_chart</mat-icon> Export to Excel</button>
+        <button type="button" class="primary" [disabled]="!canManage || working() || current.summary.marked || current.runStatus === 'Locked'" (click)="reconcile()">
+          <mat-icon>fact_check</mat-icon> Mark as Reconciled
+        </button>
+      </section>
+    </aside>
+  </div>
+}
