@@ -8,8 +8,8 @@ per-line split into gross / discount / GST parts is worked out here, with the sa
 import io
 import re
 from dataclasses import dataclass
-from typing import Any
 from decimal import ROUND_HALF_UP, Decimal
+from typing import Any
 from xml.sax.saxutils import escape
 
 from reportlab.lib import colors

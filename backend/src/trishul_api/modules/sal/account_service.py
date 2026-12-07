@@ -676,8 +676,14 @@ class SalesAccountService:
 
     # ================================================================ receipts
 
-    def create_receipt(self, data: ReceiptCreate, *, cheque_id: int | None = None) -> ReceiptDetail:
-        """cheque_id: a post-dated cheque from the register being banked (Accounts > Cheques)."""
+    def create_receipt(
+        self, data: ReceiptCreate, *, cheque_id: int | None = None, opportunity_id: int | None = None
+    ) -> ReceiptDetail:
+        """cheque_id: a post-dated cheque from the register being banked (Accounts > Cheques).
+
+        opportunity_id: a pre-sales booking advance, taken before the sales order exists. The caller (pre-sales) has
+        checked the deal; the receipt is an ordinary Order advance that waits, unallocated, until the deal's order
+        takes it over."""
         customer = active_customer(self._db, data.customer_id)
         branch = active_branch(self._db, self._actor, data.branch_id)
         if data.receipt_date > date.today():
@@ -688,12 +694,15 @@ class SalesAccountService:
             check_not_post_dated(data.cheque_date, data.receipt_date)
         order = None
         if data.receipt_type == "Order advance":
-            if data.sales_order_id is None:
+            if data.sales_order_id is None and opportunity_id is None:
                 raise err("salesOrderId", "Say which sales order the advance is for.")
-            order = self._db.get(SalesOrder, data.sales_order_id)
-            if order is None or order.customer_id != customer.id or order.status in ("Cancelled", "Closed"):
-                raise err("salesOrderId", "That is not an open order of this customer.")
-        elif data.sales_order_id is not None:
+            if data.sales_order_id is not None and opportunity_id is not None:
+                raise err("salesOrderId", "An advance is for an order or for a deal, not both.")
+            if data.sales_order_id is not None:
+                order = self._db.get(SalesOrder, data.sales_order_id)
+                if order is None or order.customer_id != customer.id or order.status in ("Cancelled", "Closed"):
+                    raise err("salesOrderId", "That is not an open order of this customer.")
+        elif data.sales_order_id is not None or opportunity_id is not None:
             raise err("salesOrderId", "Only an order advance is linked to an order.")
         if data.bank_account_id is not None:
             check_receipt_account(self._db, branch.company_id, data.bank_account_id, data.payment_mode)
@@ -720,6 +729,7 @@ class SalesAccountService:
             confirmed_at=now(),
             created_by_user_id=self._actor.id,
         )
+        receipt.opportunity_id = opportunity_id  # type: ignore[attr-defined]
         self._db.add(receipt)
         self._db.flush()
         post_receipt(self._db, receipt, self._actor.id)
