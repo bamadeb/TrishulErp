@@ -398,7 +398,7 @@ const ENTITY = 'pre.opportunity';
       <div class="card">
         <h2>
           Quotations ({{ quotations().length }})
-          <span class="actions" style="float: right">
+          <span class="head-actions">
             @if (d.status === 'Open' || d.status === 'On hold') {
               <button
                 mat-button
