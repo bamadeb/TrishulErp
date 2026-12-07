@@ -27,6 +27,7 @@ from trishul_api.db.models import (
     ItemCategory,
     Location,
     LotBalance,
+    MachineModel,
     PriceList,
     PriceListItem,
     Principal,
@@ -52,6 +53,7 @@ from trishul_api.modules.inv.item_schemas import (
     ItemDetail,
     ItemFormOptions,
     ItemListItem,
+    ItemModelOption,
     ItemPrices,
     ItemQuery,
     ItemUpdate,
@@ -188,6 +190,8 @@ class ItemService:
                 Item.long_description,
                 Item.hsn_sac_id,
                 HsnSac.code.label("hsn_code"),
+                Item.machine_model_id,
+                MachineModel.model_name.label("machine_model_name"),
                 Item.last_purchase_cost,
                 Item.reorder_qty,
                 Item.lead_time_days,
@@ -195,6 +199,7 @@ class ItemService:
                 Item.row_version,
             )
             .outerjoin(HsnSac, HsnSac.id == Item.hsn_sac_id)
+            .outerjoin(MachineModel, MachineModel.id == Item.machine_model_id)
             .where(Item.id == item_id)
         )
         return self._without_costs(ItemDetail.model_validate(self._db.execute(statement).mappings().one()))
@@ -214,7 +219,13 @@ class ItemService:
         if self._actor.principal_ids is not None:
             principals = principals.where(Principal.id.in_(self._actor.principal_ids))
         hsn = self._db.scalars(select(HsnSac).where(HsnSac.is_active).order_by(HsnSac.code)).all()
+        models = self._db.scalars(select(MachineModel).where(MachineModel.is_active).order_by(MachineModel.model_name))
         return ItemFormOptions(
+            machine_models=[
+                ItemModelOption(id=m.id, name=m.model_name, principal_id=m.principal_id)
+                for m in models
+                if m.principal_id is None or self._actor.can_see_principal(m.principal_id)
+            ],
             categories=masters.categories("active"),
             uoms=masters.uoms("active"),
             principals=[
@@ -238,12 +249,14 @@ class ItemService:
         self._check_uom(uom_id)
         self._check_principal(data.principal_id)
         self._check_hsn(data.hsn_sac_id)
+        self._check_machine_model(data.machine_model_id, data.principal_id)
         item = Item(
             company_id=default_company(self._db, self._actor, scope),
             item_code=code,
             category_id=category.id,
             uom_id=uom_id,
             principal_id=data.principal_id,
+            machine_model_id=data.machine_model_id,
             hsn_sac_id=data.hsn_sac_id or category.default_hsn_sac_id,
             created_by_user_id=self._actor.id,
             **{field: getattr(data, field) for field in _PLAIN if field != "is_active"},
@@ -282,6 +295,11 @@ class ItemService:
         if "principal_id" in changed:
             self._check_principal(data.principal_id)
             item.principal_id = data.principal_id
+        if "machine_model_id" in changed:
+            self._check_machine_model(data.machine_model_id, item.principal_id)
+            item.machine_model_id = data.machine_model_id
+        elif "principal_id" in changed and item.machine_model_id is not None:
+            self._check_machine_model(item.machine_model_id, item.principal_id)
         if "hsn_sac_id" in changed:
             self._check_hsn(data.hsn_sac_id)
             item.hsn_sac_id = data.hsn_sac_id
@@ -536,6 +554,17 @@ class ItemService:
             return
         if self._db.get(Principal, principal_id) is None or not self._actor.can_see_principal(principal_id):
             raise ApiError("Choose one of your brands.", errors={"principalId": ["Unknown or not one of your brands."]})
+
+    def _check_machine_model(self, model_id: int | None, principal_id: int | None) -> None:
+        if model_id is None:
+            return
+        model = self._db.get(MachineModel, model_id)
+        if model is None or not model.is_active:
+            raise ApiError("Choose a machine model from the list.", errors={"machineModelId": ["Unknown model."]})
+        if principal_id is not None and model.principal_id != principal_id:
+            raise ApiError(
+                "The machine model belongs to another brand.", errors={"machineModelId": ["Not a model of this brand."]}
+            )
 
     def _check_hsn(self, hsn_id: int | None) -> None:
         if hsn_id is not None and self._db.get(HsnSac, hsn_id) is None:

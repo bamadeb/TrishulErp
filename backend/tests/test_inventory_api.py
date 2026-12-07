@@ -26,6 +26,7 @@ from .sqlite_db import insert_row, sqlite_engine
 TABLES = [
     "core.company",
     "core.principal",
+    "core.machine_model",
     "core.branch",
     "core.location",
     "core.uom",
@@ -728,3 +729,26 @@ def test_item_status_shows_stock_on_order_in_transit_and_demand_per_branch(
     assert (d(seen["qtyOnHand"]), seen["value"], seen["branches"][0]["locations"][0]["value"]) == (10, None, None)
     assert make_client(settings, db, {"inv.item.view"}).get(f"{API}/items/{FILTER_ITEM}/status").status_code == 403
     assert client.get(f"{API}/items/999/status").status_code == 404
+
+
+def test_a_machine_item_is_linked_to_its_model_of_the_same_brand(client: TestClient, db: Engine) -> None:
+    insert_row(db, "core.principal", id=7, code="TH", name="Tata Hitachi")
+    insert_row(db, "core.principal", id=8, code="AC", name="Atlas Copco")
+    insert_row(db, "core.machine_model", id=71, model_code="EX70", model_name="EX 70", principal_id=7, product_line="Excavator")
+    insert_row(db, "core.machine_model", id=81, model_code="GA30", model_name="GA 30", principal_id=8, product_line="Air compressor")
+    options = ok(client.get(f"{API}/items/form-options"))
+    assert {(m["name"], m["principalId"]) for m in options["machineModels"]} == {("EX 70", 7), ("GA 30", 8)}
+
+    body = {"itemCode": "MC-EX70", "description": "EX 70 excavator", "categoryId": SPARES, "uomId": NOS, "principalId": 7}
+    wrong = client.post(f"{API}/items", json={**body, "machineModelId": 81})
+    assert wrong.status_code == 400 and "machineModelId" in wrong.json()["errors"]  # another brand's model
+    item = ok(client.post(f"{API}/items", json={**body, "machineModelId": 71}), 201)
+    assert (item["machineModelId"], item["machineModelName"]) == (71, "EX 70")
+
+    url = f"{API}/items/{item['id']}"
+    cleared = ok(client.patch(url, json={"machineModelId": None}, headers={"If-Match": f'"{item["rowVersion"]}"'}))
+    assert cleared["machineModelId"] is None
+    relinked = ok(client.patch(url, json={"machineModelId": 71}, headers={"If-Match": f'"{cleared["rowVersion"]}"'}))
+    assert relinked["machineModelName"] == "EX 70"
+    moved = client.patch(url, json={"principalId": 8}, headers={"If-Match": f'"{relinked["rowVersion"]}"'})
+    assert moved.status_code == 400  # the brand can't change away from the model's

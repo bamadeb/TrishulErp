@@ -43,6 +43,10 @@ class ItemListItem(ApiModel):
 
 
 class ItemDetail(ItemListItem):
+    machine_model_id: int | None = Field(
+        description="The machine model this item is the machine of (pre-sales stock and price)."
+    )
+    machine_model_name: str | None
     long_description: str | None
     hsn_sac_id: int | None
     hsn_code: str | None
@@ -63,6 +67,9 @@ class ItemCreate(InputModel):
     hsn_sac_id: int | None = None
     item_type: ItemItemType = "Stock"
     principal_id: int | None = Field(None, description="Brand; leave out for a common item (e.g. lubricants).")
+    machine_model_id: int | None = Field(
+        None, description="For a machine: its model, so pre-sales deals for that model find its stock and price."
+    )
     is_serialized: bool = False
     is_batch_tracked: bool = False
     standard_cost: Decimal | None = _MONEY
@@ -84,6 +91,7 @@ class ItemUpdate(InputModel):
     hsn_sac_id: int | None = None
     item_type: ItemItemType | None = None
     principal_id: int | None = None
+    machine_model_id: int | None = None
     is_serialized: bool | None = None
     is_batch_tracked: bool | None = None
     standard_cost: Decimal | None = _MONEY
@@ -107,7 +115,14 @@ class HsnOption(ApiModel):
     description: str | None
 
 
+class ItemModelOption(ApiModel):
+    id: int
+    name: str
+    principal_id: int | None
+
+
 class ItemFormOptions(ApiModel):
+    machine_models: list[ItemModelOption]
     categories: list[CategoryOut]
     uoms: list[UomOut]
     principals: list[PrincipalOption]

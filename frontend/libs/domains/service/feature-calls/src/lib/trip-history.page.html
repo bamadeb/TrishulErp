@@ -1,9 +1,7 @@
 <trishul-page-header
-  title="Trip history"
+  [title]="callNoText() || 'Call #' + (store.callId() ?? '')"
   [subtitle]="
-    'Service call #' +
-    (store.callId() ?? '') +
-    ' · ' +
+    'Trip history · ' +
     store.items().length +
     ' trip' +
     (store.items().length === 1 ? '' : 's')
