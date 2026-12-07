@@ -440,6 +440,8 @@ def test_entity_types_name_the_modules_that_use_documents(admin: TestClient) -> 
         "core.complaint": "Complaint",
         "core.customer": "Customer",
         "core.employee": "Employee",
+        "pre.opportunity": "Sales deal",
+        "pre.sales_activity": "Sales task",
         "svc.checklist_template": "Inspection checklist",
         "svc.service_call": "Service call",
         "svc.service_report": "Service report",

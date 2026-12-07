@@ -19,6 +19,7 @@ import { DocumentApi, documentIcon } from '@trishul/core-documents';
 import {
   CallTripHistoryItem,
   ManualTravelOut,
+  ServiceCallApi,
   TRIP_ADJUST_PERMISSION,
   TRIP_MANAGE_PERMISSION,
   TripApi,
@@ -216,6 +217,9 @@ export class TripHistoryPage {
     };
   });
 
+  private readonly callApi = inject(ServiceCallApi);
+  /** Human call number, e.g. BHADRAK/SC/00059; empty until loaded. */
+  protected readonly callNoText = signal('');
   private readonly tripApi = inject(TripApi);
   private readonly documents = inject(DocumentApi);
   private readonly dialog = inject(MatDialog);
@@ -223,7 +227,13 @@ export class TripHistoryPage {
 
   constructor() {
     const callId = Number(inject(ActivatedRoute).snapshot.paramMap.get('callId'));
-    if (callId) this.store.load(callId);
+    if (callId) {
+      this.store.load(callId);
+      this.callApi.get(callId).subscribe({
+        next: (c) => this.callNoText.set(c.callNo),
+        error: () => undefined,
+      });
+    }
   }
 
   /** Draw every fix as sent (dashed), not only the cleaned trail. */
@@ -361,7 +371,7 @@ export class TripHistoryPage {
   }
 
   private callNo(): string {
-    return `#${this.store.callId() ?? ''}`;
+    return this.callNoText() || `#${this.store.callId() ?? ''}`;
   }
 
   private openManualDialog(data: {
