@@ -479,7 +479,7 @@ export class InstallationDialog {
       <div class="card">
         <h2>
           Sales order
-          <span class="actions" style="float: right">
+          <span class="head-actions">
             @if (o.status === 'Cancelled') {
               <button
                 mat-flat-button

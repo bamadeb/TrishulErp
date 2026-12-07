@@ -66,7 +66,7 @@ const ADVANCE_STATUS: Record<string, StatusSeverity> = {
       <h2>
         Loan applications ({{ applications().length }})
         @if (open()) {
-          <span class="actions" style="float: right">
+          <span class="head-actions">
             <button
               mat-flat-button
               *trishulHasPermission="manage"
@@ -295,7 +295,7 @@ export class DealFinanceCard implements OnInit {
           </span>
         }
         @if (open()) {
-          <span class="actions" style="float: right">
+          <span class="head-actions">
             <button
               mat-flat-button
               *trishulHasPermission="takePermission"
