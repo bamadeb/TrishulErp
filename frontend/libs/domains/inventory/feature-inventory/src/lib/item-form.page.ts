@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   effect,
   inject,
   input,
@@ -44,6 +45,7 @@ import { num } from '@trishul/inventory-data-access';
 type ItemItemType = NonNullable<ItemCreate['itemType']>;
 
 const EMPTY_OPTIONS: ItemFormOptions = {
+  machineModels: [],
   categories: [],
   uoms: [],
   principals: [],
@@ -147,9 +149,30 @@ const EMPTY_OPTIONS: ItemFormOptions = {
             <mat-select formControlName="principalId">
               <mat-option [value]="null">Common item (no brand)</mat-option>
               @for (p of options().principals; track p.id) {
-                <mat-option [value]="p.id"><span class="brand-option"><span class="brand-name">{{ p.name }}</span>@if (p.companyName) {<span class="brand-sep"> – </span><span class="brand-company">{{ p.companyName }}</span>}</span></mat-option>
+                <mat-option [value]="p.id"
+                  ><span class="brand-option"
+                    ><span class="brand-name">{{ p.name }}</span>
+                    @if (p.companyName) {
+                      <span class="brand-sep"> – </span
+                      ><span class="brand-company">{{ p.companyName }}</span>
+                    }
+                  </span></mat-option
+                >
               }
             </mat-select>
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Machine model</mat-label>
+            <mat-select formControlName="machineModelId">
+              <mat-option [value]="null">Not a machine</mat-option>
+              @for (m of modelsOfBrand(); track m.id) {
+                <mat-option [value]="m.id">{{ m.name }}</mat-option>
+              }
+            </mat-select>
+            <mat-hint
+              >For a machine: pre-sales deals for this model find its stock and
+              price.</mat-hint
+            >
           </mat-form-field>
           <mat-form-field appearance="outline">
             <mat-label>HSN / SAC</mat-label>
@@ -282,6 +305,7 @@ export class ItemFormPage {
     uomId: new FormControl<number | null>(null, Validators.required),
     itemType: this.fb.control<ItemItemType>('Stock'),
     principalId: new FormControl<number | null>(null),
+    machineModelId: new FormControl<number | null>(null),
     hsnSacId: new FormControl<number | null>(null),
     isSerialized: this.fb.control(false),
     isBatchTracked: this.fb.control(false),
@@ -294,6 +318,20 @@ export class ItemFormPage {
       Validators.min(0),
       Validators.max(999),
     ]),
+  });
+
+  private readonly brand = toSignal(
+    this.form.controls.principalId.valueChanges,
+    {
+      initialValue: null as number | null,
+    },
+  );
+  /** Machine models of the chosen brand (all of them for a common item). */
+  protected readonly modelsOfBrand = computed(() => {
+    const brand = this.brand();
+    return this.options().machineModels.filter(
+      (m) => brand === null || m.principalId === brand,
+    );
   });
 
   constructor() {
@@ -323,6 +361,7 @@ export class ItemFormPage {
           uomId: item.uomId,
           itemType: item.itemType,
           principalId: item.principalId,
+          machineModelId: item.machineModelId,
           hsnSacId: item.hsnSacId,
           isSerialized: item.isSerialized,
           isBatchTracked: item.isBatchTracked,
@@ -357,6 +396,7 @@ export class ItemFormPage {
       uomId: v.uomId as number,
       itemType: v.itemType,
       principalId: v.principalId,
+      machineModelId: v.machineModelId,
       hsnSacId: v.hsnSacId,
       isSerialized: v.isSerialized,
       isBatchTracked: v.isBatchTracked,
