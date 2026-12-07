@@ -406,6 +406,8 @@ class BankStatementLine(Base):
     # Added by migration 0066_acc_bank_statements (hand edit until the generator is re-run).
     value_date: Mapped[dt.date | None] = mapped_column(sa.Date(), doc="Value date")
     line_no: Mapped[int | None] = mapped_column(sa.Integer(), doc="Order in the file")
+    # Added by migration 0076_acc_bank_reconciliation (hand edit until the generator is re-run).
+    bank_match_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("acc.bank_match.id"), doc="Match")
 
 
 class BankTxn(Base):
@@ -427,6 +429,9 @@ class BankTxn(Base):
     is_reconciled: Mapped[bool] = mapped_column(sa.Boolean(), server_default=sa.FetchedValue(), doc="Reconciled")
     reconciled_on: Mapped[dt.date | None] = mapped_column(sa.Date(), doc="Reconciled date")
     bank_statement_line_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("acc.bank_statement_line.id"), doc="Matched statement line")
+    # Added by migration 0076_acc_bank_reconciliation (hand edit until the generator is re-run).
+    gl_entry_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("acc.gl_entry.id"), doc="Ledger entry")
+    bank_match_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("acc.bank_match.id"), doc="Match")
     created_at: Mapped[dt.datetime] = mapped_column(mssql.DATETIME2(0), server_default=sa.FetchedValue())
     created_by_user_id: Mapped[int | None] = mapped_column(sa.BigInteger())
     updated_at: Mapped[dt.datetime | None] = mapped_column(mssql.DATETIME2(0))

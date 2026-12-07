@@ -13,6 +13,10 @@ from trishul_api.db.models.presales import OpportunityItem
 from trishul_api.db.models.accounting import (
     ACCOUNT_ROLES,
     AccountRole,
+    BankMatch,
+    BankMatchType,
+    BankReconciliation,
+    BankReconciliationStatus,
     BankStatementImport,
     BankStatementImportStatus,
     CompanyAccount,
@@ -111,6 +115,10 @@ from trishul_api.db.models.trk import (
 __all__ = [
     "ACCOUNT_ROLES",
     "AccountRole",
+    "BankMatch",
+    "BankMatchType",
+    "BankReconciliation",
+    "BankReconciliationStatus",
     "BankStatementImport",
     "BankStatementImportStatus",
     "CompanyAccount",

@@ -32,6 +32,9 @@ class VoucherCreate(InputModel):
     tds_amount: Decimal = Field(Decimal(0), ge=0, max_digits=18, decimal_places=2, description="Payment only.")
     narration: str | None = Field(None, max_length=500)
     lines: list[VoucherLineIn] = Field(default_factory=list, max_length=100, description="Payment / receipt.")
+    statement_line_id: int | None = Field(
+        None, gt=0, description="Made from this bank statement line: matched with it when the voucher posts."
+    )
 
 
 class VoucherQuery(ApiModel):

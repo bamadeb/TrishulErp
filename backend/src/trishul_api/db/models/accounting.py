@@ -194,3 +194,48 @@ class BankStatementImport(Audited, _Standard, Base):
     balance_breaks: Mapped[int] = mapped_column(sa.Integer(), server_default=sa.FetchedValue())
     notes: Mapped[str | None] = mapped_column(sa.NVARCHAR(2000))
     status: Mapped[BankStatementImportStatus] = mapped_column(sa.NVARCHAR(20))
+
+
+BankMatchType = Literal["Auto", "Manual", "Voucher", "Pair"]
+BankReconciliationStatus = Literal["Closed", "Reopened"]
+
+
+class BankMatch(Audited, _Standard, Base):
+    """Statement line(s) matched with ledger entries of the bank ledger (migration 0076_acc_bank_reconciliation).
+
+    The statement lines point here through bank_statement_line.bank_match_id, the ledger entries through
+    bank_txn.bank_match_id. settled_date is the latest date on either side.
+    """
+
+    __tablename__ = "bank_match"
+    __table_args__ = _SCHEMA
+
+    id: Mapped[int] = mapped_column(sa.BigInteger(), primary_key=True)
+    company_id: Mapped[int] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.company.id"), doc="Company")
+    bank_account_id: Mapped[int] = mapped_column(sa.BigInteger(), sa.ForeignKey("acc.bank_account.id"), doc="Account")
+    match_type: Mapped[BankMatchType] = mapped_column(sa.NVARCHAR(20), doc="Auto, Manual, Voucher or Pair")
+    settled_date: Mapped[dt.date] = mapped_column(sa.Date(), doc="Latest date on either side")
+    amount: Mapped[Decimal] = mapped_column(sa.Numeric(18, 2), doc="Net amount (+ in / - out)")
+    note: Mapped[str | None] = mapped_column(sa.NVARCHAR(300))
+
+
+class BankReconciliation(Audited, _Standard, Base):
+    """A bank account reconciled up to a date (migration 0076_acc_bank_reconciliation)."""
+
+    __tablename__ = "bank_reconciliation"
+    __table_args__ = _SCHEMA
+
+    id: Mapped[int] = mapped_column(sa.BigInteger(), primary_key=True)
+    company_id: Mapped[int] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.company.id"), doc="Company")
+    bank_account_id: Mapped[int] = mapped_column(sa.BigInteger(), sa.ForeignKey("acc.bank_account.id"), doc="Account")
+    as_of_date: Mapped[dt.date] = mapped_column(sa.Date(), doc="Reconciled up to")
+    statement_balance: Mapped[Decimal] = mapped_column(sa.Numeric(18, 2))
+    book_balance: Mapped[Decimal] = mapped_column(sa.Numeric(18, 2))
+    uncleared_deposits: Mapped[Decimal] = mapped_column(sa.Numeric(18, 2), doc="In the books, not yet in the bank")
+    uncleared_payments: Mapped[Decimal] = mapped_column(sa.Numeric(18, 2), doc="Paid in the books, not yet in the bank")
+    previous_date: Mapped[dt.date | None] = mapped_column(sa.Date(), doc="Reconciled-up-to date before this one")
+    status: Mapped[BankReconciliationStatus] = mapped_column(sa.NVARCHAR(20))
+    notes: Mapped[str | None] = mapped_column(sa.NVARCHAR(500))
+    reopened_by_user_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.app_user.id"))
+    reopened_at: Mapped[dt.datetime | None] = mapped_column(mssql.DATETIME2(0))
+    reopen_reason: Mapped[str | None] = mapped_column(sa.NVARCHAR(300))

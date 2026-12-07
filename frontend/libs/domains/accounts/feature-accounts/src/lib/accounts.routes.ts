@@ -4,6 +4,7 @@ import { permissionGuard } from '@trishul/core-auth';
 import { AccountLedgerPage } from './account-ledger.page';
 import { ChequesPage } from './cheques.page';
 import { BankAccountsPage } from './bank-accounts.page';
+import { BankReconciliationPage } from './bank-reconciliation.page';
 import { BankStatementsPage } from './bank-statements.page';
 import { ChartOfAccountsPage } from './chart-of-accounts.page';
 import { CostCentresPage } from './cost-centres.page';
@@ -73,6 +74,12 @@ export const accountsRoutes: Route[] = [
     title: 'Bank statements',
     canActivate: [ACC_USERS],
     component: BankStatementsPage,
+  },
+  {
+    path: 'bank-reconciliation',
+    title: 'Bank reconciliation',
+    canActivate: [ACC_USERS],
+    component: BankReconciliationPage,
   },
   {
     path: 'journals',
