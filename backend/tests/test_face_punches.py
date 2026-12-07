@@ -1,14 +1,21 @@
 """Face attendance punches: challenge, online / offline punch, and the accept / review / reject rules."""
 
 import base64
+import itertools
 import json
+import time
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
+import cv2
+import httpx2 as httpx
 import numpy as np
 import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, select, update
 from sqlalchemy.orm import Session
@@ -18,12 +25,19 @@ from trishul_api.config import Settings
 from trishul_api.db import set_audit_context
 from trishul_api.db.models import AttendanceAudit, AttendancePunch, Employee, EmployeeAttendancePolicy
 from trishul_api.main import create_app
-from trishul_api.modules.hr.face_attendance.engine import FaceAnalysis
+from trishul_api.modules.hr.face_attendance.engine import FaceAnalysis, hash_distance, perceptual_hash
+from trishul_api.modules.hr.face_attendance.integrity import (
+    IntegrityResult,
+    PlayIntegrityChecker,
+    evaluate,
+    integrity_nonce,
+)
 from trishul_api.modules.hr.face_attendance.protect import FaceVault
 from trishul_api.modules.hr.face_attendance.punches import Facts, Thresholds, decide
-from trishul_api.modules.hr.face_attendance.router import get_face_engine, get_face_vault
+from trishul_api.modules.hr.face_attendance.router import get_face_engine, get_face_vault, get_integrity_checker
 from trishul_api.modules.hr.face_attendance.rules import india_date
 from trishul_api.modules.hr.face_attendance.service import utc_now
+from trishul_api.modules.hr.face_attendance.steps import check_steps, new_steps, parse_steps, steps_text, turn_ratio
 
 from .conftest import make_user
 from .sqlite_db import insert_row, sqlite_engine
@@ -32,6 +46,7 @@ TABLES = [
     "core.company",
     "core.branch",
     "core.employee",
+    "hr.department",
     "hr.face_model",
     "hr.employee_face",
     "hr.work_location",
@@ -67,8 +82,12 @@ class FakeEngine:
     def __init__(self) -> None:
         self.vector: np.ndarray | None = _vector(1)
         self.faces = 1
+        self.queue: list[FaceAnalysis] = []
+        """When set, the next photos get these results, in order."""
 
     def analyse(self, image: bytes) -> FaceAnalysis:
+        if self.queue:
+            return self.queue.pop(0)
         vector = self.vector if self.faces == 1 else None
         return FaceAnalysis(self.faces, 0.9, 150, 200.0, 120.0, vector, b"\xff\xd8\xffpunch")
 
@@ -307,7 +326,8 @@ def test_check_in_then_check_out_and_a_resend_is_not_saved_twice(client: TestCli
 
     wrong = _punch(client, "In")
     assert wrong.status_code == 409 and "check-out" in wrong.json()["detail"]
-    assert _punch(client, "Out").json()["status"] == "Present"
+    out = _punch(client, "Out").json()
+    assert out["status"] == "Present", out["statusReason"]
 
     today = client.get(f"{BASE}/me/today").json()
     assert [p["punchType"] for p in today["punches"]] == ["In", "Out"] and today["nextPunchType"] == "In"
@@ -408,7 +428,7 @@ def test_bad_evidence_and_frames(client: TestClient) -> None:
         files=[("frames", ("f.jpg", b"x", "image/jpeg"))],
     )
     assert half.status_code == 400
-    many = [("frames", (f"{i}.jpg", b"\xff\xd8\xff" + bytes([i]), "image/jpeg")) for i in range(4)]
+    many = [("frames", (f"{i}.jpg", b"\xff\xd8\xff" + bytes([i]), "image/jpeg")) for i in range(6)]
     body = {"clientUuid": "uuid-many-1", "punchType": "In", "nonce": "n"}
     assert client.post(f"{BASE}/punches", data={"evidence": json.dumps(body)}, files=many).status_code == 400
 
@@ -426,7 +446,8 @@ def _as(client: TestClient, **user: Any) -> None:
 def test_hr_reviews_a_pending_punch_and_the_employee_cannot(client: TestClient, db: Engine) -> None:
     pending = _punch(client, latitude=20.31, longitude=85.83).json()
     assert pending["status"] == "Pending"
-    assert client.get(f"{BASE}/punches?status=Pending").status_code == 403  # an employee has no queue
+    mine = client.get(f"{BASE}/punches?status=Pending")  # an employee sees only their own punches
+    assert mine.status_code == 200 and [p["id"] for p in mine.json()] == [pending["id"]]
 
     _as(client, id=9, employee_id=None, permissions=frozenset({"hr.attendance.manage", "hr.attendance.photo.view"}))
     queue = client.get(f"{BASE}/punches?status=Pending").json()
@@ -481,3 +502,246 @@ def test_my_face_template_is_my_own_vector_and_logged(client: TestClient, db: En
     assert body["modelCode"] == "sface" and float(body["matchThreshold"]) == pytest.approx(0.363)
     with Session(db) as s:
         assert s.scalars(select(AttendanceAudit.action)).all() == ["Template downloaded"]
+
+
+# --- against a replayed video: server-checked steps, near-copies, Play Integrity --------------------------
+
+
+# Eyes 60 px apart; the nose 12 px towards the picture's right is a turn to the person's left (ratio +0.2).
+_EYES = ((100.0, 100.0), (160.0, 100.0))
+_MOUTH = ((110.0, 170.0), (150.0, 170.0))
+
+
+def _seen(nose_dx: float = 0.0, eyes: float = 0.5, vector: np.ndarray | None = None, faces: int = 1) -> FaceAnalysis:
+    landmarks = (*_EYES, (130.0 + nose_dx, 140.0), *_MOUTH)
+    return FaceAnalysis(
+        faces,
+        0.9,
+        150,
+        200.0,
+        120.0,
+        (_vector(1) if vector is None else vector) if faces == 1 else None,
+        b"\xff\xd8\xffpunch",
+        landmarks=landmarks if faces == 1 else None,
+        eye_contrast=eyes,
+    )
+
+
+_POSE = {"Front": 0.0, "Left": 12.0, "Right": -12.0, "Blink": 0.0}
+
+
+def _step_punch(
+    client: TestClient,
+    engine: FakeEngine,
+    punch_type: str = "In",
+    seen: list[FaceAnalysis] | None = None,
+    frame_steps: list[str] | None = None,
+    turn: float = 1.0,
+    **evidence: Any,
+) -> Any:
+    """Start a step challenge, show the engine a face doing the asked steps, and punch with one photo each."""
+    started = client.post(f"{BASE}/challenges", json={"punchType": punch_type, "steps": True})
+    assert started.status_code == 201, started.text
+    steps = started.json()["steps"]
+    labels = frame_steps if frame_steps is not None else ["Front", *steps]
+    engine.queue = (
+        seen
+        if seen is not None
+        else [_seen(turn * _POSE[label], eyes=0.2 if label == "Blink" else 0.5) for label in labels]
+    )
+    body = {
+        "clientUuid": f"uuid-{next(_counter):06d}",
+        "punchType": punch_type,
+        "nonce": started.json()["nonce"],
+        "challengeResult": "Passed",
+        "frameSteps": labels,
+        "latitude": OFFICE[0],
+        "longitude": OFFICE[1],
+        "gpsAccuracyM": 12,
+    } | evidence
+    files = [
+        ("frames", (f"{i}.jpg", f"ÿØÿ-{body['clientUuid']}-{i}".encode("latin-1"), "image/jpeg"))
+        for i in range(max(1, len(engine.queue)))
+    ]
+    return client.post(f"{BASE}/punches", data={"evidence": json.dumps(body)}, files=files)
+
+
+def test_new_steps_are_random_with_a_blink_and_a_turn_and_no_repeat() -> None:
+    seen = set()
+    for _ in range(300):
+        for count in (2, 3):
+            steps = new_steps(count)
+            assert len(steps) == count and "Blink" in steps and {"Left", "Right"} & set(steps)
+            assert all(a != b for a, b in itertools.pairwise(steps))
+            assert parse_steps(steps_text(steps)) == steps
+            seen.add(tuple(steps))
+    assert len(seen) == 14  # 4 two-step and 10 three-step sequences
+    assert parse_steps("Blink") is None and parse_steps("Blink, then turn left") is None
+
+
+def test_turn_ratio_is_positive_for_a_turn_to_the_persons_left() -> None:
+    assert turn_ratio(_seen(12).landmarks or ()) == pytest.approx(0.2)
+    assert turn_ratio(_seen(-12).landmarks or ()) == pytest.approx(-0.2)
+    # A tilted head (the eye line at 90 degrees): the offset is measured along the eye line.
+    tilted = ((100.0, 100.0), (100.0, 160.0), (60.0, 142.0), (0.0, 0.0), (0.0, 0.0))
+    assert turn_ratio(tilted) == pytest.approx(0.2)
+
+
+def test_check_steps() -> None:
+    registered = _vector(1)
+    good = [_seen(), _seen(-12), _seen(eyes=0.2), _seen(12)]
+    result = check_steps(["Right", "Blink", "Left"], ["Front", "Right", "Blink", "Left"], good, registered)
+    assert result.result == "Verified" and result.problem is None
+    assert "2.Blink" in result.detail and "ratio=0.400" in result.detail
+
+    swapped = check_steps(["Left", "Blink", "Right"], ["Front", "Left", "Blink", "Right"], good, registered)
+    assert swapped.result == "Not verified" and "did not turn left" in (swapped.problem or "")
+
+    still = check_steps(["Left", "Blink"], ["Front", "Left", "Blink"], [_seen(), _seen(2), _seen()], registered)
+    assert "did not turn left" in (still.problem or "")
+    order = check_steps(["Left", "Blink"], ["Front", "Blink", "Left"], [_seen(), _seen(), _seen(12)], registered)
+    assert "did not follow the steps" in (order.problem or "")
+    other = check_steps(
+        ["Left", "Blink"], ["Front", "Left", "Blink"], [_seen(), _seen(12, vector=_vector(5)), _seen()], registered
+    )
+    assert "different face" in (other.problem or "")
+    sideways = check_steps(["Left", "Blink"], ["Front", "Left", "Blink"], [_seen(-12), _seen(12), _seen()], registered)
+    assert "not taken facing the camera" in (sideways.problem or "")
+    two = check_steps(["Left", "Blink"], ["Front", "Left", "Blink"], [_seen(), _seen(faces=2), _seen()], registered)
+    assert "exactly one face" in (two.problem or "")
+
+
+def test_perceptual_hash_finds_near_copies() -> None:
+    rng = np.random.default_rng(3)
+    picture = cv2.GaussianBlur(rng.integers(0, 255, (480, 360), dtype=np.uint8), (31, 31), 0)
+    same = perceptual_hash(picture)
+    assert len(same) == 16
+    brighter = np.clip(picture.astype(np.int16) + 12, 0, 255).astype(np.uint8)
+    smaller = cv2.resize(picture, (240, 320))
+    other = cv2.GaussianBlur(rng.integers(0, 255, (480, 360), dtype=np.uint8), (31, 31), 0)
+    assert hash_distance(same, perceptual_hash(brighter)) <= 5
+    assert hash_distance(same, perceptual_hash(smaller)) <= 5
+    assert hash_distance(same, perceptual_hash(other)) > 15
+
+
+@pytest.mark.usefixtures("registered")
+def test_step_challenge_checked_from_the_photos(client: TestClient, engine: FakeEngine, db: Engine) -> None:
+    started = client.post(f"{BASE}/challenges", json={"punchType": "In", "steps": True}).json()
+    assert len(started["steps"]) == 3 and started["challenge"] == ", ".join(started["steps"])
+    assert client.post(f"{BASE}/challenges", json={"punchType": "Out", "steps": True}).json()["steps"].__len__() == 2
+
+    ok = _step_punch(client, engine)
+    assert ok.status_code == 200, ok.text
+    assert ok.json()["status"] == "Present", ok.json()["statusReason"]
+    with Session(db) as s:
+        row = s.scalars(select(AttendancePunch).order_by(AttendancePunch.id.desc())).first()
+    assert row is not None and row.step_check == "Verified" and row.step_detail and "Front turn=" in row.step_detail
+
+    # A video that turns the other way, or photos not labelled as asked: sent to HR, not accepted.
+    wrong = _step_punch(client, engine, "Out", turn=-1.0)  # every turn the other way
+    assert wrong.json()["status"] == "Pending" and "did not turn" in wrong.json()["statusReason"]
+
+    missing = _step_punch(client, engine, "In", frame_steps=[], seen=[_seen()])
+    assert missing.json()["status"] == "Pending"
+
+
+@pytest.mark.usefixtures("registered")
+def test_a_photo_nearly_identical_to_an_earlier_one_goes_to_review(client: TestClient, engine: FakeEngine) -> None:
+    engine.queue = [replace(_seen(), phash="00ff00ff00ff00ff")]
+    assert _punch(client).json()["status"] == "Present"
+    engine.queue = [replace(_seen(), phash="00ff00ff00ff00fe")]  # 1 bit apart, different bytes
+    near = _punch(client, "Out").json()
+    assert near["status"] == "Pending" and "nearly identical" in near["statusReason"]
+    engine.queue = [replace(_seen(), phash="ff00ff00ff00ff00")]
+    assert _punch(client, "In").json()["status"] == "Present"
+
+
+class FakeIntegrity:
+    def __init__(self, result: IntegrityResult) -> None:
+        self.result = result
+        self.calls: list[tuple[str, str | None]] = []
+
+    def check(self, token: str, nonce: str | None) -> IntegrityResult:
+        self.calls.append((token, nonce))
+        return self.result
+
+
+@pytest.mark.usefixtures("registered")
+def test_play_integrity_and_the_switch_for_old_apps(client: TestClient, engine: FakeEngine) -> None:
+    api = client.app.state.api_v1  # type: ignore[attr-defined]
+    checker = FakeIntegrity(IntegrityResult("Device OK; app PLAY_RECOGNIZED"))
+    api.dependency_overrides[get_integrity_checker] = lambda: checker
+    ok = _step_punch(client, engine, integrityToken="token-1")
+    assert ok.json()["status"] == "Present" and checker.calls[0][0] == "token-1"
+
+    checker.result = IntegrityResult("Device failed; app UNEVALUATED", "The phone failed Google's device check.")
+    rooted = _step_punch(client, engine, "Out", integrityToken="token-2")
+    assert rooted.json()["status"] == "Pending" and "device check" in rooted.json()["statusReason"]
+
+    # Old app (no steps, no token): accepted until the switch is on, then sent to HR.
+    assert _punch(client, "In").json()["status"] == "Present"
+    api.state.settings = api.state.settings.model_copy(update={"face_attendance_require_new_app": True})
+    old = _punch(client, "Out").json()
+    assert old["status"] == "Pending"
+    assert "step photos" in old["statusReason"] and "app check" in old["statusReason"]
+
+
+def test_integrity_verdicts() -> None:
+    now = 1_800_000_000_000
+    payload = {
+        "requestDetails": {
+            "requestPackageName": "com.karma.loctrack",
+            "nonce": integrity_nonce("n" * 43),
+            "timestampMillis": now - 5000,
+        },
+        "appIntegrity": {"appRecognitionVerdict": "UNRECOGNIZED_VERSION"},
+        "deviceIntegrity": {"deviceRecognitionVerdict": ["MEETS_DEVICE_INTEGRITY"]},
+    }
+
+    def verdict(changes: dict[str, Any] | None = None, nonce: str = "n" * 43, play: bool = False) -> IntegrityResult:
+        body = json.loads(json.dumps(payload))
+        for path, value in (changes or {}).items():
+            group, key = path.split(".")
+            body[group][key] = value
+        return evaluate(body, "com.karma.loctrack", nonce, now, play)
+
+    assert verdict() == IntegrityResult("Device OK; app UNRECOGNIZED_VERSION")
+    assert "Google Play" in (verdict(play=True).problem or "")
+    assert "device check" in (verdict({"deviceIntegrity.deviceRecognitionVerdict": []}).problem or "")
+    assert "different app" in (verdict({"requestDetails.requestPackageName": "com.fake"}).problem or "")
+    assert "this punch" in (verdict(nonce="other").problem or "")
+    assert "too old" in (verdict({"requestDetails.timestampMillis": now - 3_600_000}).problem or "")
+
+
+def test_play_integrity_checker_signs_in_and_decodes() -> None:
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    pem = key.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+    ).decode()
+    seen: list[str] = []
+
+    def google(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url))
+        if request.url.host == "oauth2.googleapis.com":
+            return httpx.Response(200, json={"access_token": "access-1", "expires_in": 3600})
+        assert request.headers["Authorization"] == "Bearer access-1"
+        if json.loads(request.content)["integrity_token"] == "garbage":
+            return httpx.Response(400, json={"error": {"message": "bad token"}})
+        payload = {
+            "requestDetails": {
+                "requestPackageName": "com.karma.loctrack",
+                "nonce": integrity_nonce("abc"),
+                "timestampMillis": int(time.time() * 1000),
+            },
+            "deviceIntegrity": {"deviceRecognitionVerdict": ["MEETS_DEVICE_INTEGRITY"]},
+        }
+        return httpx.Response(200, json={"tokenPayloadExternal": payload})
+
+    checker = PlayIntegrityChecker(
+        "com.karma.loctrack",
+        {"client_email": "sa@example.iam.gserviceaccount.com", "private_key": pem},
+        client=httpx.Client(transport=httpx.MockTransport(google)),
+    )
+    assert checker.check("good", "abc").problem is None
+    assert checker.check("garbage", "abc").problem == "The app check could not be read."
+    assert sum("oauth2" in url for url in seen) == 1  # the sign-in is reused

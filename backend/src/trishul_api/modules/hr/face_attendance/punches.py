@@ -3,12 +3,18 @@
 The phone does its own face check (advisory, device_score); the server re-checks the photos against the
 registered face and decides. Every punch is kept, Rejected ones too, with its evidence.
 
+Against a replayed video (see steps.py and integrity.py): an app that asks for it gets a random sequence of
+steps and sends a photo per step, which the server checks itself; Google Play Integrity vouches for the app and
+the phone; and a photo nearly identical to one from an earlier punch is caught by its perceptual hash.
+
 Decision, in order:
   Rejected  fake GPS, no face / several faces, score below the review line, challenge failed,
-            nonce missing / expired / reused (online)
+            nonce missing / expired / reused (online), a photo byte-for-byte from an earlier punch
   Pending   score between the review and match lines, phone and server scores far apart, GPS weaker than
             the policy allows or missing, outside the office geofence, challenge not done when required,
-            offline punch the policy doesn't auto-accept, offline punch older than allowed, phone clock ahead
+            offline punch the policy doesn't auto-accept, offline punch older than allowed, phone clock ahead,
+            step photos not matching the steps asked, Play Integrity failed, a photo nearly identical to one
+            from an earlier punch; with require_new_app, step photos or the integrity token missing
   Present   everything passed
 """
 
@@ -40,8 +46,10 @@ from trishul_api.modules.hr.face_attendance.engine import (
     FaceEngine,
     FloatVector,
     ImageUnreadable,
+    hash_distance,
     similarity,
 )
+from trishul_api.modules.hr.face_attendance.integrity import IntegrityChecker
 from trishul_api.modules.hr.face_attendance.protect import FaceVault
 from trishul_api.modules.hr.face_attendance.rules import Geofence, india_date, nearest_geofence
 from trishul_api.modules.hr.face_attendance.schemas import (
@@ -50,14 +58,26 @@ from trishul_api.modules.hr.face_attendance.schemas import (
     PunchResultOut,
 )
 from trishul_api.modules.hr.face_attendance.service import FaceAttendanceService, utc_now
+from trishul_api.modules.hr.face_attendance.steps import (
+    check_steps,
+    instruction,
+    new_steps,
+    parse_steps,
+    steps_text,
+)
 
 logger = logging.getLogger(__name__)
 
 CHALLENGE_TTL = timedelta(minutes=2)
-MAX_FRAMES = 3
+# A photo facing the camera, then one per step (at most 3), and one spare.
+MAX_FRAMES = 5
 MAX_FRAME_BYTES = 3 * 1024 * 1024
 # A phone clock this far ahead of the server is not trusted for an offline punch.
 CLOCK_AHEAD_LIMIT = timedelta(minutes=5)
+# Photos whose perceptual hashes differ in at most this many of 64 bits count as nearly the same photo.
+NEAR_DUPLICATE_BITS = 5
+# How far back photos are compared (exact and near copies).
+REUSE_WINDOW = timedelta(days=30)
 
 _INSTRUCTIONS = {
     "None": "Look at the camera.",
@@ -97,6 +117,9 @@ class Facts:
     offline_auto_accept: bool = True
     offline_too_old: bool = False
     clock_ahead: bool = False
+    step_problem: str | None = None
+    integrity_problem: str | None = None
+    near_duplicate: bool = False
     reasons: list[str] = field(default_factory=list)
 
 
@@ -123,6 +146,13 @@ def decide(facts: Facts, limits: Thresholds) -> tuple[str, list[str]]:
         rejected.append("The blink / head-turn check failed.")
     elif facts.challenge_required and facts.challenge_result != "Passed":
         pending.append("The blink / head-turn check was not completed.")
+
+    if facts.step_problem:
+        pending.append(facts.step_problem)
+    if facts.integrity_problem:
+        pending.append(facts.integrity_problem)
+    if facts.near_duplicate:
+        pending.append("A photo was nearly identical to one from an earlier punch.")
 
     if (
         facts.device_score is not None
@@ -161,21 +191,35 @@ class Frame:
 
 
 class PunchService:
-    def __init__(self, db: Session, engine: FaceEngine, vault: FaceVault) -> None:
+    def __init__(
+        self,
+        db: Session,
+        engine: FaceEngine,
+        vault: FaceVault,
+        integrity: IntegrityChecker | None = None,
+        require_new_app: bool = False,
+    ) -> None:
         self._db = db
         self._engine = engine
         self._vault = vault
+        self._integrity = integrity
+        self._require_new_app = require_new_app
         self._setup = FaceAttendanceService(db)
 
     # --- challenge ----------------------------------------------------------------------
 
-    def challenge(self, actor: CurrentUser, punch_type: str) -> ChallengeOut:
+    def challenge(self, actor: CurrentUser, punch_type: str, steps: bool = False) -> ChallengeOut:
+        """``steps``: the app can do a step sequence; it then gets 3 random steps ("Blink and turn") or 2."""
         employee_id = self._ready_employee(actor)
         policy = self._policy(employee_id)
         kind = policy.challenge
         if punch_type == "Out" and not policy.challenge_on_check_out:
             kind = "Blink" if kind != "None" else "None"
-        if kind == "Blink and turn":
+        picked: list[str] | None = None
+        if steps and kind != "None":
+            picked = new_steps(3 if kind == "Blink and turn" else 2)
+            kind = steps_text(picked)
+        elif kind == "Blink and turn":
             kind = f"Blink, then turn {secrets.choice(['left', 'right'])}"
         now = utc_now()
         row = AttendanceChallenge(
@@ -192,7 +236,8 @@ class PunchService:
             nonce=row.nonce,
             punch_type=punch_type,
             challenge=kind,
-            instruction=_INSTRUCTIONS.get(kind, _INSTRUCTIONS["Blink"]),
+            steps=picked,
+            instruction=instruction(picked) if picked else _INSTRUCTIONS.get(kind, _INSTRUCTIONS["Blink"]),
             expires_at=row.expires_at,
             server_time=now,
         )
@@ -242,11 +287,13 @@ class PunchService:
         best: FaceAnalysis | None = None
         best_score: float | None = None
         counts: list[int] = []
+        analyses: list[FaceAnalysis] = []
         for frame in frames:
             try:
                 analysis = self._engine.analyse(frame.data)
             except ImageUnreadable as error:
                 raise ApiError(str(error), errors={"frames": [str(error)]}) from error
+            analyses.append(analysis)
             counts.append(analysis.face_count)
             if analysis.face_count == 1 and analysis.vector is not None:
                 score = similarity(analysis.vector, registered)
@@ -257,6 +304,32 @@ class PunchService:
         if reused:
             facts.nonce_problem = "A photo from an earlier punch was sent again."
         facts.device_score = float(evidence.device_score) if evidence.device_score is not None else None
+        phashes = [a.phash for a in analyses if a.phash]
+        facts.near_duplicate = not reused and self._near_duplicate(employee_id, phashes)
+
+        # Steps: checked from the photos when the challenge was a step sequence.
+        step_check, step_detail = "Not checked", None
+        asked = parse_steps(challenge_kind)
+        if asked is not None:
+            if evidence.frame_steps is None:
+                step_check, facts.step_problem = "Not verified", "The photos for the steps were not sent."
+            else:
+                checked = check_steps(asked, evidence.frame_steps, analyses, registered)
+                step_check, step_detail, facts.step_problem = checked.result, checked.detail, checked.problem
+        elif self._require_new_app and not offline and facts.challenge_required:
+            facts.step_problem = "This app version does not send the step photos. Update the app."
+
+        # The app and the phone (Google Play Integrity), online punches only: the token carries the nonce.
+        integrity_verdict: str | None = None
+        if self._integrity is not None and not offline:
+            if evidence.integrity_token:
+                result = self._integrity.check(evidence.integrity_token, evidence.nonce)
+                integrity_verdict, facts.integrity_problem = result.verdict, result.problem
+            elif self._require_new_app:
+                integrity_verdict = "No token"
+                facts.integrity_problem = "The app did not send Google's app check. Update the app."
+        elif evidence.integrity_token:
+            integrity_verdict = "Not checked"
 
         # Location.
         facts.is_mock_location = evidence.is_mock_location
@@ -306,6 +379,7 @@ class PunchService:
             photo_s3_key=self._vault.store_photo("punches", employee_id, best.jpeg) if best is not None else None,
             photo_sha256=frame_hashes[0],
             frame_hashes=",".join(frame_hashes)[:1000],
+            frame_phashes=",".join(phashes)[:200] or None,
             employee_face_id=self._active_face_id(employee_id),
             face_model_id=model.id,
             device_score=evidence.device_score,
@@ -314,6 +388,8 @@ class PunchService:
             challenge=challenge_kind or policy.challenge,
             challenge_nonce=evidence.nonce if not offline else None,
             challenge_result=evidence.challenge_result,
+            step_check=step_check,
+            step_detail=step_detail,
             latitude=evidence.latitude,
             longitude=evidence.longitude,
             gps_accuracy_m=evidence.gps_accuracy_m,
@@ -326,7 +402,7 @@ class PunchService:
             platform=evidence.platform,
             os_version=evidence.os_version,
             app_version=evidence.app_version,
-            integrity_verdict="Not checked" if evidence.integrity_token else None,
+            integrity_verdict=integrity_verdict,
             keystore_signature=evidence.keystore_signature,
             ip_address=ip_address,
             capture_mode="Offline" if offline else "Online",
@@ -416,11 +492,25 @@ class PunchService:
             select(AttendancePunch.frame_hashes).where(
                 AttendancePunch.employee_id == employee_id,
                 AttendancePunch.frame_hashes.is_not(None),
-                AttendancePunch.effective_at >= utc_now() - timedelta(days=30),
+                AttendancePunch.effective_at >= utc_now() - REUSE_WINDOW,
             )
         ).all()
         seen = {h for row in rows if row for h in row.split(",")}
         return any(h in seen for h in hashes)
+
+    def _near_duplicate(self, employee_id: int, phashes: list[str]) -> bool:
+        """A photo within a few bits of one from an earlier punch: a re-encoded copy or the same video frame."""
+        if not phashes:
+            return False
+        rows = self._db.scalars(
+            select(AttendancePunch.frame_phashes).where(
+                AttendancePunch.employee_id == employee_id,
+                AttendancePunch.frame_phashes.is_not(None),
+                AttendancePunch.effective_at >= utc_now() - REUSE_WINDOW,
+            )
+        ).all()
+        earlier = {h for row in rows if row for h in row.split(",") if h}
+        return any(hash_distance(new, old) <= NEAR_DUPLICATE_BITS for new in phashes for old in earlier)
 
     def _fences(self, location_ids: list[int] | None) -> list[Geofence]:
         query = select(WorkLocation).where(WorkLocation.is_active == True)  # noqa: E712
