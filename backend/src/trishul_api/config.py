@@ -93,6 +93,16 @@ class Settings(BaseSettings):
     face_data_key_secret_id: str | None = None
     face_data_key: SecretStr | None = None
     face_models_dir: str | None = None
+    # Face attendance, against fake punches. Google Play Integrity is checked when the Android package and a
+    # Google Cloud service account's JSON key are set: the key from this Secrets Manager secret, or (local
+    # development only) from a file. require_play_app also demands the APK installed from Google Play.
+    play_integrity_package: str | None = None
+    play_integrity_secret_id: str | None = None
+    play_integrity_credentials_file: str | None = None
+    play_integrity_require_play_app: bool = False
+    # Once every phone runs the app version that sends a photo per step (and, with Play Integrity on, its
+    # token), set this: a punch without them then goes to HR review instead of being accepted.
+    face_attendance_require_new_app: bool = False
 
     @property
     def cognito_issuer(self) -> str:

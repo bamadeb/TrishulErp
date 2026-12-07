@@ -18,6 +18,7 @@ from trishul_api.common.errors import CONCURRENCY_RESPONSES, NOT_FOUND_RESPONSE,
 from trishul_api.config import Settings, get_settings
 from trishul_api.modules.hr.face_attendance.engine import FaceEngine, FaceEngineUnavailable, load_engine
 from trishul_api.modules.hr.face_attendance.faces import MAX_PHOTO_BYTES, FaceRegistrationService
+from trishul_api.modules.hr.face_attendance.integrity import IntegrityChecker, load_checker
 from trishul_api.modules.hr.face_attendance.protect import FaceDataKeyMissing, FaceVault, load_key
 from trishul_api.modules.hr.face_attendance.punches import MAX_FRAME_BYTES, MAX_FRAMES, Frame, PunchService
 from trishul_api.modules.hr.face_attendance.review import PunchReviewService
@@ -361,17 +362,25 @@ def list_face_models(faces: FacesRead) -> list[FaceModelOut]:
 # --- punching (mobile) ---------------------------------------------------------------------
 
 
+def get_integrity_checker(request: Request) -> IntegrityChecker | None:
+    """Google Play Integrity, or None while it is not configured."""
+    return load_checker(_settings(request), getattr(request.app.state, "secret_provider", None))
+
+
 def get_punch_service(
+    request: Request,
     db: DbSession,
     engine: Annotated[FaceEngine, Depends(get_face_engine)],
     vault: Annotated[FaceVault, Depends(get_face_vault)],
+    integrity: Annotated[IntegrityChecker | None, Depends(get_integrity_checker)],
 ) -> PunchService:
-    return PunchService(db, engine, vault)
+    return PunchService(db, engine, vault, integrity, _settings(request).face_attendance_require_new_app)
 
 
 Punches = Annotated[PunchService, Depends(get_punch_service)]
 _EVIDENCE_HELP = (
-    "PunchEvidence as JSON: clientUuid, punchType, nonce, challengeResult, deviceScore, GPS, device details"
+    "PunchEvidence as JSON: clientUuid, punchType, nonce, challengeResult, frameSteps, deviceScore, GPS, "
+    "device details, integrityToken"
 )
 
 
@@ -396,7 +405,7 @@ def _evidence(raw: str) -> PunchEvidence:
     dependencies=[CAN_MARK],
 )
 def create_attendance_challenge(data: ChallengeRequest, actor: CurrentUserDep, punches: Punches) -> ChallengeOut:
-    return punches.challenge(actor, data.punch_type)
+    return punches.challenge(actor, data.punch_type, data.steps)
 
 
 @router.post(
@@ -406,7 +415,7 @@ def create_attendance_challenge(data: ChallengeRequest, actor: CurrentUserDep, p
 )
 def create_attendance_punch(
     evidence: Annotated[str, Form(description=_EVIDENCE_HELP)],
-    frames: Annotated[list[UploadFile], File(description="1 to 3 JPEG photos from the face check")],
+    frames: Annotated[list[UploadFile], File(description="1 to 5 JPEG photos from the face check")],
     request: Request,
     actor: CurrentUserDep,
     punches: Punches,
@@ -421,7 +430,7 @@ def create_attendance_punch(
 )
 def create_offline_attendance_punch(
     evidence: Annotated[str, Form(description=_EVIDENCE_HELP + "; deviceCapturedAt is required")],
-    frames: Annotated[list[UploadFile], File(description="1 to 3 JPEG photos from the face check")],
+    frames: Annotated[list[UploadFile], File(description="1 to 5 JPEG photos from the face check")],
     request: Request,
     actor: CurrentUserDep,
     punches: Punches,

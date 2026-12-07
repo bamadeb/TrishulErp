@@ -38,6 +38,7 @@ _MAX_SIDE = 1280
 _DETECT_MAX_SIDE = 640
 
 FloatVector = NDArray[np.float32]
+Point = tuple[float, float]
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,6 +53,15 @@ class FaceAnalysis:
     vector: FloatVector | None
     jpeg: bytes
     """The photo re-encoded as JPEG (rotation applied, metadata such as GPS stripped): what is stored."""
+    landmarks: tuple[Point, ...] | None = None
+    """YuNet's 5 points when one face was found: the person's right eye, left eye, nose tip, right and left
+    mouth corner, in pixels of the (scaled) photo. Used to tell which way the head is turned."""
+    eye_contrast: float | None = None
+    """How much detail the two eye areas hold compared with the whole face (open eyes: white, iris, pupil;
+    closed eyes: plain eyelid). Lower in a photo taken mid-blink than in one with the eyes open."""
+    phash: str | None = None
+    """A 64-bit perceptual hash of the whole photo (16 hex digits): near-identical photos have hashes a few
+    bits apart even after re-encoding or resizing."""
 
 
 class FaceEngine(Protocol):
@@ -97,6 +107,8 @@ class OpenCvFaceEngine:
         if not ok:
             raise ImageUnreadable("The photo could not be processed.")
         jpeg = encoded.tobytes()
+        whole_gray = cv2.cvtColor(picture, cv2.COLOR_BGR2GRAY)
+        phash = perceptual_hash(whole_gray)
 
         detect_scale = min(1.0, _DETECT_MAX_SIDE / max(height, width))
         small = picture
@@ -111,10 +123,10 @@ class OpenCvFaceEngine:
                 faces = np.array(faces, dtype=np.float32)
                 faces[:, :14] = faces[:, :14] / detect_scale  # box and 5 landmarks, back in full-size pixels
             if faces is None or len(faces) == 0:
-                return FaceAnalysis(0, None, None, None, None, None, jpeg)
+                return FaceAnalysis(0, None, None, None, None, None, jpeg, phash=phash)
             if len(faces) > 1:
                 best = float(max(face[-1] for face in faces))
-                return FaceAnalysis(len(faces), best, None, None, None, None, jpeg)
+                return FaceAnalysis(len(faces), best, None, None, None, None, jpeg, phash=phash)
             face = faces[0]
             aligned = self._recognizer.alignCrop(picture, face)
             feature = self._recognizer.feature(aligned)
@@ -127,6 +139,7 @@ class OpenCvFaceEngine:
         # close) scored as "blurred", because per-pixel detail falls as the face gets bigger.
         aligned_gray = cv2.cvtColor(aligned, cv2.COLOR_BGR2GRAY)
         vector = np.asarray(feature, dtype=np.float32).reshape(-1)
+        landmarks = tuple((float(face[4 + 2 * i]), float(face[5 + 2 * i])) for i in range(5))
         return FaceAnalysis(
             face_count=1,
             confidence=float(face[-1]),
@@ -135,7 +148,45 @@ class OpenCvFaceEngine:
             brightness=float(gray.mean()),
             vector=vector,
             jpeg=jpeg,
+            landmarks=landmarks,
+            eye_contrast=eye_contrast(whole_gray, landmarks, (x, y, w, h)),
+            phash=phash,
         )
+
+
+def perceptual_hash(gray: MatLike) -> str:
+    """pHash: the signs of the 8x8 lowest DCT frequencies of a 32x32 copy, against their median."""
+    small = cv2.resize(gray, (32, 32), interpolation=cv2.INTER_AREA).astype(np.float32)
+    low = cv2.dct(small)[:8, :8].flatten()
+    bits = low > np.median(low[1:])  # the DC term (overall brightness) would skew the median
+    return bytes(np.packbits(bits)).hex()
+
+
+def hash_distance(a: str, b: str) -> int:
+    """Number of differing bits between two perceptual hashes."""
+    return (int(a, 16) ^ int(b, 16)).bit_count()
+
+
+def eye_contrast(gray: MatLike, landmarks: tuple[Point, ...], box: tuple[int, int, int, int]) -> float | None:
+    """Mean spread of brightness in the two eye areas, divided by the spread over the whole face."""
+    (rx, ry), (lx, ly) = landmarks[0], landmarks[1]
+    eye_distance = float(np.hypot(lx - rx, ly - ry))
+    if eye_distance < 20:
+        return None
+    half_w, half_h = max(2, round(0.2 * eye_distance)), max(2, round(0.12 * eye_distance))
+    spreads = []
+    for ex, ey in ((rx, ry), (lx, ly)):
+        cx, cy = round(ex), round(ey)
+        patch = gray[max(0, cy - half_h) : cy + half_h, max(0, cx - half_w) : cx + half_w]
+        if patch.size < 16:
+            return None
+        spreads.append(float(patch.std()))
+    x, y, w, h = box
+    whole = gray[max(0, y) : max(0, y) + max(1, h), max(0, x) : max(0, x) + max(1, w)]
+    reference = float(whole.std()) if whole.size else 0.0
+    if reference <= 0:
+        return None
+    return float(np.mean(spreads)) / reference
 
 
 def _decode(image: bytes) -> MatLike:

@@ -200,17 +200,23 @@ class FaceRejectIn(InputModel):
 # --- punching (mobile) --------------------------------------------------------------
 
 ChallengeResult = Literal["Passed", "Failed", "Not done"]
+FrameStep = Literal["Front", "Left", "Right", "Blink"]
 
 
 class ChallengeRequest(InputModel):
     punch_type: PunchType
+    steps: bool = False
+    """The app can follow a random sequence of steps and send one photo per step (frameSteps)."""
 
 
 class ChallengeOut(ApiModel):
     nonce: str
     punch_type: PunchType
     challenge: str
-    """What the phone must ask for: "None", "Blink", "Blink, then turn left" or "Blink, then turn right"."""
+    """What the phone must ask for: "None", "Blink", "Blink, then turn left" or "Blink, then turn right"; for
+    an app that asked for steps, the steps themselves, e.g. "Right, Blink, Left"."""
+    steps: list[FrameStep] | None = None
+    """The steps in order (Left, Right, Blink) when the app asked for steps and the policy wants a check."""
     instruction: str
     expires_at: UtcDateTime
     server_time: UtcDateTime
@@ -236,6 +242,8 @@ class PunchEvidence(InputModel):
     platform: str | None = Field(None, max_length=20)
     os_version: str | None = Field(None, max_length=40)
     app_version: str | None = Field(None, max_length=40)
+    frame_steps: list[FrameStep] | None = Field(None, max_length=5)
+    """What each photo shows, in the order sent: "Front", then one per challenge step."""
     integrity_token: str | None = Field(None, max_length=8000)
     keystore_signature: str | None = Field(None, max_length=600)
 
