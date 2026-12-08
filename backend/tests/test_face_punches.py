@@ -34,7 +34,7 @@ from trishul_api.modules.hr.face_attendance.integrity import (
     integrity_nonce,
 )
 from trishul_api.modules.hr.face_attendance.protect import FaceVault
-from trishul_api.modules.hr.face_attendance.punches import Facts, Thresholds, decide
+from trishul_api.modules.hr.face_attendance.punches import Facts, Thresholds, decide, is_near_copy
 from trishul_api.modules.hr.face_attendance.router import get_face_engine, get_face_vault, get_integrity_checker
 from trishul_api.modules.hr.face_attendance.rules import india_date
 from trishul_api.modules.hr.face_attendance.service import utc_now
@@ -721,6 +721,22 @@ def test_up_and_down_only_for_an_app_that_asks(client: TestClient, engine: FakeE
         with Session(db) as s:
             row = s.scalars(select(AttendancePunch).order_by(AttendancePunch.id.desc())).first()
         assert row is not None and row.step_check == "Verified" and "tilt=" in (row.step_detail or "")
+
+
+def test_near_copy_needs_two_close_photos_from_one_earlier_punch() -> None:
+    a, b, c = "00ff00ff00ff00ff", "0f0f0f0f0f0f0f0f", "3333333333333333"
+    a1, b1, c4 = "00ff00ff00ff00fe", "0f0f0f0f0f0f0f0e", "333333333333333c"  # 1, 1 and 4 bits away
+    assert is_near_copy([a1, b1, "ffffffffffffffff"], [[a, b, c]])  # two photos match one earlier punch
+    assert not is_near_copy([a1, "ffffffffffffffff", "aaaaaaaaaaaaaaaa"], [[a, b, c]])  # only one does
+    assert not is_near_copy([a1, b1], [[a], [b]])  # each matches a different earlier punch
+    assert not is_near_copy([c4, b1], [[c, "ffffffffffffffff"]])  # 4 bits: a genuine punch at the same desk
+    assert is_near_copy([a1], [[a]])  # a one-photo punch (old app / offline): that photo is enough
+    assert not is_near_copy([], [[a]]) and not is_near_copy([a1, b1], [])
+    # Real punches 92 and 103 (2026-12-07/08), genuine but flagged by the old 5-bit rule (4 bits from 86 / 101).
+    p86 = ["867f98a2ef80b638", "877f98a0ef80b638", "c16e9c91ef8892ab"]
+    p101 = ["c136cdbab0483bb5", "c334cdbeb0492ab5", "c334cdbeb0492ab5"]
+    assert not is_near_copy(["c17f9c85eb80962b", "c37f9880ef80b639", "d12a9ed5e8ccd328"], [p86])
+    assert not is_near_copy(["d3348fb6305d22b5", "d3758bb6304f2691", "c334cfb6b04d22b5"], [p101])
 
 
 @pytest.mark.usefixtures("registered")
