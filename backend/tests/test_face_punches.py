@@ -25,6 +25,7 @@ from trishul_api.config import Settings
 from trishul_api.db import set_audit_context
 from trishul_api.db.models import AttendanceAudit, AttendancePunch, Employee, EmployeeAttendancePolicy
 from trishul_api.main import create_app
+from trishul_api.modules.hr.face_attendance import steps as steps_module
 from trishul_api.modules.hr.face_attendance.engine import FaceAnalysis, hash_distance, perceptual_hash
 from trishul_api.modules.hr.face_attendance.integrity import (
     IntegrityResult,
@@ -37,7 +38,14 @@ from trishul_api.modules.hr.face_attendance.punches import Facts, Thresholds, de
 from trishul_api.modules.hr.face_attendance.router import get_face_engine, get_face_vault, get_integrity_checker
 from trishul_api.modules.hr.face_attendance.rules import india_date
 from trishul_api.modules.hr.face_attendance.service import utc_now
-from trishul_api.modules.hr.face_attendance.steps import check_steps, new_steps, parse_steps, steps_text, turn_ratio
+from trishul_api.modules.hr.face_attendance.steps import (
+    check_steps,
+    new_steps,
+    parse_steps,
+    steps_text,
+    tilt_ratio,
+    turn_ratio,
+)
 
 from .conftest import make_user
 from .sqlite_db import insert_row, sqlite_engine
@@ -512,8 +520,15 @@ _EYES = ((100.0, 100.0), (160.0, 100.0))
 _MOUTH = ((110.0, 170.0), (150.0, 170.0))
 
 
-def _seen(nose_dx: float = 0.0, eyes: float = 0.5, vector: np.ndarray | None = None, faces: int = 1) -> FaceAnalysis:
-    landmarks = (*_EYES, (130.0 + nose_dx, 140.0), *_MOUTH)
+def _seen(
+    nose_dx: float = 0.0,
+    eyes: float = 0.5,
+    vector: np.ndarray | None = None,
+    faces: int = 1,
+    nose_dy: float = 0.0,
+) -> FaceAnalysis:
+    # Facing the camera the nose is 40 px below the eye line and the mouth 70 px: tilt ratio 0.571.
+    landmarks = (*_EYES, (130.0 + nose_dx, 140.0 + nose_dy), *_MOUTH)
     return FaceAnalysis(
         faces,
         0.9,
@@ -527,7 +542,8 @@ def _seen(nose_dx: float = 0.0, eyes: float = 0.5, vector: np.ndarray | None = N
     )
 
 
-_POSE = {"Front": 0.0, "Left": 12.0, "Right": -12.0, "Blink": 0.0}
+_POSE = {"Front": 0.0, "Left": 12.0, "Right": -12.0, "Blink": 0.0, "Up": 0.0, "Down": 0.0}
+_TILT = {"Up": -7.0, "Down": 7.0}  # tilt ratio -0.1 / +0.1 from the front photo
 
 
 def _step_punch(
@@ -537,17 +553,22 @@ def _step_punch(
     seen: list[FaceAnalysis] | None = None,
     frame_steps: list[str] | None = None,
     turn: float = 1.0,
+    tilt_steps: bool = False,
     **evidence: Any,
 ) -> Any:
     """Start a step challenge, show the engine a face doing the asked steps, and punch with one photo each."""
-    started = client.post(f"{BASE}/challenges", json={"punchType": punch_type, "steps": True})
+    request = {"punchType": punch_type, "steps": True} | ({"tiltSteps": True} if tilt_steps else {})
+    started = client.post(f"{BASE}/challenges", json=request)
     assert started.status_code == 201, started.text
     steps = started.json()["steps"]
     labels = frame_steps if frame_steps is not None else ["Front", *steps]
     engine.queue = (
         seen
         if seen is not None
-        else [_seen(turn * _POSE[label], eyes=0.2 if label == "Blink" else 0.5) for label in labels]
+        else [
+            _seen(turn * _POSE[label], eyes=0.2 if label == "Blink" else 0.5, nose_dy=turn * _TILT.get(label, 0.0))
+            for label in labels
+        ]
     )
     body = {
         "clientUuid": f"uuid-{next(_counter):06d}",
@@ -577,6 +598,44 @@ def test_new_steps_are_random_with_a_blink_and_a_turn_and_no_repeat() -> None:
             seen.add(tuple(steps))
     assert len(seen) == 14  # 4 two-step and 10 three-step sequences
     assert parse_steps("Blink") is None and parse_steps("Blink, then turn left") is None
+    assert not {"Up", "Down"} & {step for sequence in seen for step in sequence}
+
+
+def test_new_steps_with_tilt_add_up_and_down() -> None:
+    seen = set()
+    for _ in range(3000):
+        for count in (2, 3):
+            steps = new_steps(count, tilt=True)
+            assert len(steps) == count and "Blink" in steps and set(steps) - {"Blink"}
+            assert all(a != b for a, b in itertools.pairwise(steps))
+            assert parse_steps(steps_text(steps)) == steps
+            seen.add(tuple(steps))
+    assert len(seen) == 52  # 8 two-step and 44 three-step sequences
+    assert {"Up", "Down"} <= {step for sequence in seen for step in sequence}
+
+
+def test_tilt_ratio_is_smaller_looking_up() -> None:
+    assert tilt_ratio(_seen().landmarks or ()) == pytest.approx(40 / 70)
+    assert tilt_ratio(_seen(nose_dy=-7).landmarks or ()) == pytest.approx(33 / 70)
+    assert tilt_ratio(_seen(nose_dy=7).landmarks or ()) == pytest.approx(47 / 70)
+    # The whole face rolled 90 degrees: measured at right angles to the eye line, the same ratio.
+    rolled = ((100.0, 100.0), (100.0, 160.0), (60.0, 130.0), (30.0, 110.0), (30.0, 150.0))
+    assert tilt_ratio(rolled) == pytest.approx(40 / 70)
+
+
+def test_check_steps_records_tilts_and_can_decide_on_them(monkeypatch: pytest.MonkeyPatch) -> None:
+    registered = _vector(1)
+    labels = ["Front", "Up", "Blink", "Down"]
+    good = [_seen(), _seen(nose_dy=-7), _seen(eyes=0.2), _seen(nose_dy=7)]
+    result = check_steps(labels[1:], labels, good, registered)
+    assert result.result == "Verified", result.problem
+    assert "tilt=0.571" in result.detail and "1.Up" in result.detail and "moved=-0.100" in result.detail
+    swapped = [_seen(), _seen(nose_dy=7), _seen(eyes=0.2), _seen(nose_dy=-7)]
+    assert check_steps(labels[1:], labels, swapped, registered).result == "Verified"  # only recorded for now
+    monkeypatch.setattr(steps_module, "TILT_DECIDES", True)
+    assert check_steps(labels[1:], labels, good, registered).result == "Verified"
+    wrong = check_steps(labels[1:], labels, swapped, registered)
+    assert wrong.result == "Not verified" and "did not tilt up" in (wrong.problem or "")
 
 
 def test_turn_ratio_is_positive_for_a_turn_to_the_persons_left() -> None:
@@ -643,6 +702,25 @@ def test_step_challenge_checked_from_the_photos(client: TestClient, engine: Fake
 
     missing = _step_punch(client, engine, "In", frame_steps=[], seen=[_seen()])
     assert missing.json()["status"] == "Pending"
+
+
+@pytest.mark.usefixtures("registered")
+def test_up_and_down_only_for_an_app_that_asks(client: TestClient, engine: FakeEngine, db: Engine) -> None:
+    def asked(body: dict[str, Any]) -> set[str]:
+        started = client.post(f"{BASE}/challenges", json=body)
+        assert started.status_code == 201, started.text
+        return set(started.json()["steps"])
+
+    plain = set().union(*(asked({"punchType": "In", "steps": True}) for _ in range(12)))
+    assert not {"Up", "Down"} & plain
+    tilted = set().union(*(asked({"punchType": "In", "steps": True, "tiltSteps": True}) for _ in range(12)))
+    assert {"Up", "Down"} & tilted
+    for punch_type in ("In", "Out", "In", "Out"):
+        ok = _step_punch(client, engine, punch_type, tilt_steps=True)
+        assert ok.status_code == 200 and ok.json()["status"] == "Present", ok.text
+        with Session(db) as s:
+            row = s.scalars(select(AttendancePunch).order_by(AttendancePunch.id.desc())).first()
+        assert row is not None and row.step_check == "Verified" and "tilt=" in (row.step_detail or "")
 
 
 @pytest.mark.usefixtures("registered")

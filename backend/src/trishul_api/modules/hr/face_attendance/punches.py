@@ -208,8 +208,9 @@ class PunchService:
 
     # --- challenge ----------------------------------------------------------------------
 
-    def challenge(self, actor: CurrentUser, punch_type: str, steps: bool = False) -> ChallengeOut:
-        """``steps``: the app can do a step sequence; it then gets 3 random steps ("Blink and turn") or 2."""
+    def challenge(self, actor: CurrentUser, punch_type: str, steps: bool = False, tilt: bool = False) -> ChallengeOut:
+        """``steps``: the app can do a step sequence; it then gets 3 random steps ("Blink and turn") or 2.
+        ``tilt``: the app can also do Up / Down steps."""
         employee_id = self._ready_employee(actor)
         policy = self._policy(employee_id)
         kind = policy.challenge
@@ -217,7 +218,7 @@ class PunchService:
             kind = "Blink" if kind != "None" else "None"
         picked: list[str] | None = None
         if steps and kind != "None":
-            picked = new_steps(3 if kind == "Blink and turn" else 2)
+            picked = new_steps(3 if kind == "Blink and turn" else 2, tilt=tilt)
             kind = steps_text(picked)
         elif kind == "Blink and turn":
             kind = f"Blink, then turn {secrets.choice(['left', 'right'])}"

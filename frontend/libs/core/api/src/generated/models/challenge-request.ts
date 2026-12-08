@@ -3,4 +3,6 @@
 
 export interface ChallengeRequest {
   punchType: 'In' | 'Out';
+  steps?: boolean;
+  tiltSteps?: boolean;
 }

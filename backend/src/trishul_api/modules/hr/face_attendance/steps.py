@@ -1,7 +1,8 @@
 """The step challenge, checked on the server from the photos (a defence against a replayed video).
 
-The server picks a random sequence of steps (``Left``, ``Right``, ``Blink``), e.g. "Right, Blink, Left". The
-phone takes one photo facing the camera, then one photo at each step: with the head turned, or mid-blink.
+The server picks a random sequence of steps (``Left``, ``Right``, ``Blink``; and ``Up``, ``Down`` for an app
+that can do them), e.g. "Right, Blink, Down". The phone takes one photo facing the camera, then one photo at
+each step: with the head turned or tilted, or mid-blink.
 The server then checks each photo itself instead of trusting the phone's "Passed":
 
   * the photos are labelled in the order asked for (Front, then the steps);
@@ -10,6 +11,9 @@ The server then checks each photo itself instead of trusting the phone's "Passed
     Ratio = nose offset from the eyes' midpoint along the eye line, / the eye distance; about 0.3 x tan(yaw):
     ~0.11 at a 20 degree turn. The photo is not mirrored: a turn to the person's left moves the nose to the
     right of the picture (a positive ratio);
+  * a tilt photo (Up / Down) shows the nose moved towards the eyes (up) or the mouth (down), compared with the
+    front photo. Ratio = nose distance below the eye line / mouth distance below the eye line (~0.5 facing the
+    camera). Only recorded for now (``TILT_DECIDES``): the line is set from real punches before it counts;
   * a blink photo should show less detail around the eyes than the front photo. This is only recorded for now
     (``BLINK_DECIDES``): it is a brightness measure, and the line is set from real punches before it counts.
 
@@ -29,6 +33,9 @@ import numpy as np
 from trishul_api.modules.hr.face_attendance.engine import FaceAnalysis, FloatVector, Point, similarity
 
 STEPS = ("Left", "Right", "Blink")
+# Head tilts, only for an app that asks for them (it can tell up from down).
+TILT_STEPS = ("Up", "Down")
+ALL_STEPS = (*STEPS, *TILT_STEPS)
 FRONT = "Front"
 
 # Front photo: the nose must sit within this ratio of the eyes' midpoint (about 25 degrees).
@@ -40,12 +47,17 @@ SAME_PERSON_MIN = 0.20
 # Blink photo: eye contrast at most this share of the front photo's.
 BLINK_MAX_RATIO = 0.80
 BLINK_DECIDES = False
+# Tilt photo: the nose must move at least this far (tilt ratio) towards the asked side, compared with the front.
+TILT_MIN = 0.06
+TILT_DECIDES = False
 
 
-def new_steps(count: int) -> list[str]:
-    """``count`` (2 or 3) random steps: at least one blink and one turn, no step twice in a row."""
+def new_steps(count: int, tilt: bool = False) -> list[str]:
+    """``count`` (2 or 3) random steps: at least one blink and one head move, no step twice in a row.
+    ``tilt``: Up and Down may be picked too."""
+    choices = ALL_STEPS if tilt else STEPS
     while True:
-        picked = [secrets.choice(STEPS) for _ in range(count)]
+        picked = [secrets.choice(choices) for _ in range(count)]
         if "Blink" in picked and any(step != "Blink" for step in picked) and all(a != b for a, b in pairwise(picked)):
             return picked
 
@@ -61,11 +73,17 @@ def parse_steps(challenge: str | None) -> list[str] | None:
     if not challenge:
         return None
     parts = [part.strip() for part in challenge.split(",")]
-    return parts if len(parts) >= 2 and all(part in STEPS for part in parts) else None
+    return parts if len(parts) >= 2 and all(part in ALL_STEPS for part in parts) else None
 
 
 def instruction(steps: Sequence[str]) -> str:
-    words = {"Left": "turn your head to the left", "Right": "turn your head to the right", "Blink": "blink"}
+    words = {
+        "Left": "turn your head to the left",
+        "Right": "turn your head to the right",
+        "Up": "look up",
+        "Down": "look down",
+        "Blink": "blink",
+    }
     said = [words[step] for step in steps]
     return "Look at the camera, then " + ", then ".join(said) + ". Follow the steps on the screen."
 
@@ -79,6 +97,23 @@ def turn_ratio(landmarks: tuple[Point, ...]) -> float | None:
         return None
     mx, my = (rx + lx) / 2, (ry + ly) / 2
     return ((nx - mx) * dx + (ny - my) * dy) / (distance * distance)
+
+
+def tilt_ratio(landmarks: tuple[Point, ...]) -> float | None:
+    """Nose distance below the eye line over the mouth's distance below it (smaller = looking up)."""
+    (rx, ry), (lx, ly), (nx, ny) = landmarks[0], landmarks[1], landmarks[2]
+    (mrx, mry), (mlx, mly) = landmarks[3], landmarks[4]
+    dx, dy = lx - rx, ly - ry
+    distance = float(np.hypot(dx, dy))
+    if distance <= 0:
+        return None
+    # Unit vector at right angles to the eye line, pointing down the face (eyes to mouth).
+    px, py = -dy / distance, dx / distance
+    ex, ey = (rx + lx) / 2, (ry + ly) / 2
+    mouth = ((mrx + mlx) / 2 - ex) * px + ((mry + mly) / 2 - ey) * py
+    if mouth <= 0:
+        return None
+    return ((nx - ex) * px + (ny - ey) * py) / mouth
 
 
 @dataclass(slots=True)
@@ -115,7 +150,8 @@ def check_steps(
     front_turn = turn_ratio(front.landmarks) if front.face_count == 1 and front.landmarks else None
     if front_turn is None:
         return StepCheck("Not verified", "The first photo did not show one face clearly.", ["Front: no face"])
-    check.notes.append(f"Front turn={front_turn:+.3f} eyes={_fmt(front.eye_contrast)}")
+    front_tilt = tilt_ratio(front.landmarks) if front.landmarks else None
+    check.notes.append(f"Front turn={front_turn:+.3f} tilt={_fmt(front_tilt)} eyes={_fmt(front.eye_contrast)}")
     if abs(front_turn) > FRONT_MAX:
         problems.append("The first photo was not taken facing the camera.")
 
@@ -133,6 +169,13 @@ def check_steps(
             note += f" eyes={_fmt(analysis.eye_contrast)} ratio={_fmt(ratio)}"
             if BLINK_DECIDES and ratio is not None and ratio > BLINK_MAX_RATIO:
                 problems.append("The blink photo did not show closed eyes.")
+        elif step in TILT_STEPS:
+            tilt = tilt_ratio(analysis.landmarks)
+            moved = None if tilt is None or front_tilt is None else tilt - front_tilt
+            note += f" tilt={_fmt(tilt)} moved={_fmt(moved, signed=True)}"
+            wanted = -1 if step == "Up" else 1
+            if TILT_DECIDES and (moved is None or moved * wanted < TILT_MIN):
+                problems.append(f"The head did not tilt {step.lower()} as asked.")
         else:
             turn = turn_ratio(analysis.landmarks)
             moved = None if turn is None else turn - front_turn

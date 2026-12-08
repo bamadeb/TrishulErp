@@ -98328,7 +98328,7 @@
           "evidence": {
             "type": "string",
             "title": "Evidence",
-            "description": "PunchEvidence as JSON: clientUuid, punchType, nonce, challengeResult, deviceScore, GPS, device details"
+            "description": "PunchEvidence as JSON: clientUuid, punchType, nonce, challengeResult, frameSteps, deviceScore, GPS, device details, integrityToken"
           },
           "frames": {
             "items": {
@@ -98337,7 +98337,7 @@
             },
             "type": "array",
             "title": "Frames",
-            "description": "1 to 3 JPEG photos from the face check"
+            "description": "1 to 5 JPEG photos from the face check"
           }
         },
         "type": "object",
@@ -98352,7 +98352,7 @@
           "evidence": {
             "type": "string",
             "title": "Evidence",
-            "description": "PunchEvidence as JSON: clientUuid, punchType, nonce, challengeResult, deviceScore, GPS, device details; deviceCapturedAt is required"
+            "description": "PunchEvidence as JSON: clientUuid, punchType, nonce, challengeResult, frameSteps, deviceScore, GPS, device details, integrityToken; deviceCapturedAt is required"
           },
           "frames": {
             "items": {
@@ -98361,7 +98361,7 @@
             },
             "type": "array",
             "title": "Frames",
-            "description": "1 to 3 JPEG photos from the face check"
+            "description": "1 to 5 JPEG photos from the face check"
           }
         },
         "type": "object",
@@ -101638,6 +101638,28 @@
             "type": "string",
             "title": "Challenge"
           },
+          "steps": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "Front",
+                    "Left",
+                    "Right",
+                    "Up",
+                    "Down",
+                    "Blink"
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps"
+          },
           "instruction": {
             "type": "string",
             "title": "Instruction"
@@ -101658,6 +101680,7 @@
           "nonce",
           "punchType",
           "challenge",
+          "steps",
           "instruction",
           "expiresAt",
           "serverTime"
@@ -101673,6 +101696,16 @@
               "Out"
             ],
             "title": "Punchtype"
+          },
+          "steps": {
+            "type": "boolean",
+            "title": "Steps",
+            "default": false
+          },
+          "tiltSteps": {
+            "type": "boolean",
+            "title": "Tiltsteps",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -123869,6 +123902,18 @@
             "title": "Principalid",
             "description": "Brand; leave out for a common item (e.g. lubricants)."
           },
+          "machineModelId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Machinemodelid",
+            "description": "For a machine: its model, so pre-sales deals for that model find its stock and price."
+          },
           "isSerialized": {
             "type": "boolean",
             "title": "Isserialized",
@@ -124166,6 +124211,29 @@
             "type": "boolean",
             "title": "Isactive"
           },
+          "machineModelId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Machinemodelid",
+            "description": "The machine model this item is the machine of (pre-sales stock and price)."
+          },
+          "machineModelName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Machinemodelname"
+          },
           "longDescription": {
             "anyOf": [
               {
@@ -124263,6 +124331,8 @@
           "qtyOnHand",
           "stockValue",
           "isActive",
+          "machineModelId",
+          "machineModelName",
           "longDescription",
           "hsnSacId",
           "hsnCode",
@@ -124276,6 +124346,13 @@
       },
       "ItemFormOptions": {
         "properties": {
+          "machineModels": {
+            "items": {
+              "$ref": "#/components/schemas/ItemModelOption"
+            },
+            "type": "array",
+            "title": "Machinemodels"
+          },
           "categories": {
             "items": {
               "$ref": "#/components/schemas/CategoryOut"
@@ -124307,6 +124384,7 @@
         },
         "type": "object",
         "required": [
+          "machineModels",
           "categories",
           "uoms",
           "principals",
@@ -124874,6 +124952,36 @@
           "isActive"
         ],
         "title": "ItemListItem"
+      },
+      "ItemModelOption": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "principalId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Principalid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "principalId"
+        ],
+        "title": "ItemModelOption"
       },
       "ItemOnOrderLine": {
         "properties": {
@@ -126066,6 +126174,17 @@
               }
             ],
             "title": "Principalid"
+          },
+          "machineModelId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Machinemodelid"
           },
           "isSerialized": {
             "anyOf": [

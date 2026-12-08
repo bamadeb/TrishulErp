@@ -200,13 +200,15 @@ class FaceRejectIn(InputModel):
 # --- punching (mobile) --------------------------------------------------------------
 
 ChallengeResult = Literal["Passed", "Failed", "Not done"]
-FrameStep = Literal["Front", "Left", "Right", "Blink"]
+FrameStep = Literal["Front", "Left", "Right", "Up", "Down", "Blink"]
 
 
 class ChallengeRequest(InputModel):
     punch_type: PunchType
     steps: bool = False
     """The app can follow a random sequence of steps and send one photo per step (frameSteps)."""
+    tilt_steps: bool = False
+    """The app can also do Up and Down (look up / look down) steps."""
 
 
 class ChallengeOut(ApiModel):
@@ -216,7 +218,7 @@ class ChallengeOut(ApiModel):
     """What the phone must ask for: "None", "Blink", "Blink, then turn left" or "Blink, then turn right"; for
     an app that asked for steps, the steps themselves, e.g. "Right, Blink, Left"."""
     steps: list[FrameStep] | None = None
-    """The steps in order (Left, Right, Blink) when the app asked for steps and the policy wants a check."""
+    """The steps in order (Left, Right, Up, Down, Blink) when the app asked for steps and the policy wants a check."""
     instruction: str
     expires_at: UtcDateTime
     server_time: UtcDateTime

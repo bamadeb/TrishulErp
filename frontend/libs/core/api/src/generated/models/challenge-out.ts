@@ -8,4 +8,5 @@ export interface ChallengeOut {
   nonce: string;
   punchType: 'In' | 'Out';
   serverTime: string;
+  steps: (Array<'Front' | 'Left' | 'Right' | 'Up' | 'Down' | 'Blink'> | null);
 }
