@@ -2,7 +2,7 @@
 
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
 
@@ -246,6 +246,8 @@ class PunchEvidence(InputModel):
     app_version: str | None = Field(None, max_length=40)
     frame_steps: list[FrameStep] | None = Field(None, max_length=5)
     """What each photo shows, in the order sent: "Front", then one per challenge step."""
+    step_millis: list[Annotated[int, Field(ge=0, le=120_000)]] | None = Field(None, max_length=4)
+    """Per challenge step: milliseconds from the step appearing on screen to its photo."""
     integrity_token: str | None = Field(None, max_length=8000)
     keystore_signature: str | None = Field(None, max_length=600)
 

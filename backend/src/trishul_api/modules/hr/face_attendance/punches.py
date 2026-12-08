@@ -320,7 +320,7 @@ class PunchService:
             if evidence.frame_steps is None:
                 step_check, facts.step_problem = "Not verified", "The photos for the steps were not sent."
             else:
-                checked = check_steps(asked, evidence.frame_steps, analyses, registered)
+                checked = check_steps(asked, evidence.frame_steps, analyses, registered, evidence.step_millis)
                 step_check, step_detail, facts.step_problem = checked.result, checked.detail, checked.problem
         elif self._require_new_app and not offline and facts.challenge_required:
             facts.step_problem = "This app version does not send the step photos. Update the app."

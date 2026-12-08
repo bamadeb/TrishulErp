@@ -50,6 +50,11 @@ BLINK_DECIDES = False
 # Tilt photo: the nose must move at least this far (tilt ratio) towards the asked side, compared with the front.
 TILT_MIN = 0.06
 TILT_DECIDES = False
+# Step timing (apps that send stepMillis): milliseconds from the step appearing on screen to its photo. A person
+# does the asked move within a few seconds; a looping video waits for its part of the loop, and a clip already
+# in position is caught at once, quicker than a head can move.
+STEP_MAX_MS = 6000
+STEP_MIN_MS = 250
 
 
 def new_steps(count: int, tilt: bool = False) -> list[str]:
@@ -134,8 +139,10 @@ def check_steps(
     frame_steps: Sequence[str],
     analyses: Sequence[FaceAnalysis],
     registered: FloatVector,
+    step_millis: Sequence[int] | None = None,
 ) -> StepCheck:
-    """Check the photos against the asked steps. ``analyses`` are in the order the photos were sent."""
+    """Check the photos against the asked steps. ``analyses`` are in the order the photos were sent.
+    ``step_millis``: per step, how long the phone took from showing the step to taking its photo (newer apps)."""
     expected = [FRONT, *steps]
     if list(frame_steps) != expected or len(analyses) != len(expected):
         return StepCheck(
@@ -185,10 +192,26 @@ def check_steps(
                 problems.append(f"The head did not turn {step.lower()} as asked.")
         check.notes.append(note)
 
+    problems.extend(_timing_problems(steps, step_millis, check.notes))
     if problems:
         check.result = "Not verified"
         check.problem = " ".join(dict.fromkeys(problems))
     return check
+
+
+def _timing_problems(steps: Sequence[str], step_millis: Sequence[int] | None, notes: list[str]) -> list[str]:
+    """Each step done in a time a person takes; nothing to check for an app that sends no times."""
+    if step_millis is None:
+        return []
+    notes.append("times=" + "/".join(str(ms) for ms in step_millis))
+    if len(step_millis) != len(steps):
+        return ["The step times did not match the steps."]
+    problems: list[str] = []
+    if any(ms > STEP_MAX_MS for ms in step_millis):
+        problems.append(f"A step took longer than {STEP_MAX_MS // 1000} seconds.")
+    if any(ms < STEP_MIN_MS for ms in step_millis):
+        problems.append("A step was done quicker than a head can move.")
+    return problems
 
 
 def _ratio(value: float | None, reference: float | None) -> float | None:

@@ -670,6 +670,24 @@ def test_check_steps() -> None:
     assert "exactly one face" in (two.problem or "")
 
 
+def test_check_steps_times_each_step() -> None:
+    registered = _vector(1)
+    labels = ["Front", "Left", "Blink"]
+    photos = [_seen(), _seen(12), _seen(eyes=0.2)]
+
+    def timed(millis: list[int] | None) -> Any:
+        return check_steps(labels[1:], labels, photos, registered, millis)
+
+    untimed = timed(None)  # an older app sends no times: nothing to check
+    assert untimed.result == "Verified" and "times=" not in untimed.detail
+    person = timed([1400, 900])
+    assert person.result == "Verified" and "times=1400/900" in person.detail
+    # A looping video waits for its part of the loop; a clip already in position is caught at once.
+    assert "longer than 6 seconds" in (timed([1400, 7200]).problem or "")
+    assert "quicker than a head can move" in (timed([120, 900]).problem or "")
+    assert "did not match the steps" in (timed([900]).problem or "")
+
+
 def test_perceptual_hash_finds_near_copies() -> None:
     rng = np.random.default_rng(3)
     picture = cv2.GaussianBlur(rng.integers(0, 255, (480, 360), dtype=np.uint8), (31, 31), 0)
@@ -702,6 +720,20 @@ def test_step_challenge_checked_from_the_photos(client: TestClient, engine: Fake
 
     missing = _step_punch(client, engine, "In", frame_steps=[], seen=[_seen()])
     assert missing.json()["status"] == "Pending"
+
+
+@pytest.mark.usefixtures("registered")
+def test_slow_steps_go_to_review(client: TestClient, engine: FakeEngine, db: Engine) -> None:
+    timely = _step_punch(client, engine, "In", stepMillis=[1200, 800, 1500])
+    assert timely.status_code == 200 and timely.json()["status"] == "Present", timely.text
+    slow = _step_punch(client, engine, "Out", stepMillis=[1200, 9000])
+    assert slow.status_code == 200, slow.text
+    assert slow.json()["status"] == "Pending" and "longer than 6 seconds" in slow.json()["statusReason"]
+    with Session(db) as s:
+        row = s.scalars(select(AttendancePunch).order_by(AttendancePunch.id.desc())).first()
+    assert row is not None and row.step_check == "Not verified" and "times=1200/9000" in (row.step_detail or "")
+    bad = _step_punch(client, engine, "Out", stepMillis=[1200, 200_000])
+    assert bad.status_code == 400, bad.text
 
 
 @pytest.mark.usefixtures("registered")
