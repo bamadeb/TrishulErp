@@ -187,12 +187,16 @@ interface LineQuery {
                   </td>
                   <td class="num">
                     {{
-                      i.openingBalance == null ? '' : money(i.openingBalance)
+                      (i.openingBalance ?? null) === null
+                        ? ''
+                        : money(i.openingBalance)
                     }}
                   </td>
                   <td class="num">
                     {{
-                      i.closingBalance == null ? '' : money(i.closingBalance)
+                      (i.closingBalance ?? null) === null
+                        ? ''
+                        : money(i.closingBalance)
                     }}
                   </td>
                   <td class="num">{{ i.linesAdded }}</td>
@@ -322,7 +326,7 @@ interface LineQuery {
                   <td class="num">{{ money(l.debit, true) }}</td>
                   <td class="num">{{ money(l.credit, true) }}</td>
                   <td class="num">
-                    {{ l.balance == null ? '' : money(l.balance) }}
+                    {{ (l.balance ?? null) === null ? '' : money(l.balance) }}
                   </td>
                 </tr>
               } @empty {

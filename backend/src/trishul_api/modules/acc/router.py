@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, Path, Query, Response, UploadFile
@@ -71,6 +72,21 @@ from trishul_api.modules.acc.gst_schemas import (
     GstinUpdate,
 )
 from trishul_api.modules.acc.gst_service import GstService
+from trishul_api.modules.acc.reconcile_schemas import (
+    AutoMatchRequest,
+    AutoMatchResult,
+    BankMatchCreate,
+    BankMatchDetail,
+    BankReconciliationItem,
+    BankReconciliationQuery,
+    RecoClose,
+    RecoEntryPage,
+    RecoLinePage,
+    RecoQuery,
+    RecoReopen,
+    RecoSummary,
+)
+from trishul_api.modules.acc.reconcile_service import ReconcileService
 from trishul_api.modules.acc.report_schemas import (
     AccountLedger,
     AccountLedgerQuery,
@@ -207,6 +223,15 @@ def get_statement_service(db: DbSession, actor: CurrentUserDep) -> StatementServ
 Statements = Annotated[StatementService, Depends(get_statement_service)]
 StatementImportId = Annotated[int, Path(alias="importId", gt=0)]
 StatementFile = Annotated[UploadFile, File(description="The bank statement (.xlsx, .xls or .csv)")]
+
+
+def get_reconcile_service(db: DbSession, actor: CurrentUserDep) -> ReconcileService:
+    return ReconcileService(db, actor)
+
+
+Reconcile = Annotated[ReconcileService, Depends(get_reconcile_service)]
+MatchId = Annotated[int, Path(alias="matchId", gt=0)]
+ReconciliationId = Annotated[int, Path(alias="reconciliationId", gt=0)]
 
 
 def _statement_format(value: str | None) -> StatementFormat | None:
@@ -914,3 +939,112 @@ def remove_statement_import(import_id: StatementImportId, statements: Statements
 )
 def get_statement_lines(query: Annotated[StatementLineQuery, Query()], statements: Statements) -> StatementLinePage:
     return statements.lines(query)
+
+
+# ---------------------------------------------------------------------- bank reconciliation
+@router.get(
+    "/bank-accounts/{bankAccountId}/reconciliation",
+    summary="Bank reconciliation statement of an account at a date (default: the last statement date)",
+    dependencies=[CAN_VIEW],
+    responses=NOT_FOUND_RESPONSE,
+)
+def get_bank_reconciliation(
+    bank_account_id: BankAccountId,
+    reconcile: Reconcile,
+    as_of: Annotated[date | None, Query(alias="asOf")] = None,
+) -> RecoSummary:
+    return reconcile.summary(bank_account_id, as_of)
+
+
+@router.get(
+    "/reconciliation-lines",
+    summary="Statement lines of an account (from the accounting start) with their matches",
+    dependencies=[CAN_VIEW],
+    responses=NOT_FOUND_RESPONSE,
+)
+def get_reconciliation_lines(query: Annotated[RecoQuery, Query()], reconcile: Reconcile) -> RecoLinePage:
+    return reconcile.lines(query)
+
+
+@router.get(
+    "/reconciliation-entries",
+    summary="Ledger entries on an account's bank ledger with their matches",
+    dependencies=[CAN_VIEW],
+    responses=NOT_FOUND_RESPONSE,
+)
+def get_reconciliation_entries(query: Annotated[RecoQuery, Query()], reconcile: Reconcile) -> RecoEntryPage:
+    return reconcile.entries(query)
+
+
+@router.post(
+    "/bank-accounts/{bankAccountId}/auto-match",
+    summary="Match open statement lines with ledger entries on amount + reference or amount + date",
+    dependencies=[CAN_RECONCILE],
+    responses=NOT_FOUND_RESPONSE,
+)
+def auto_match_bank_account(
+    bank_account_id: BankAccountId, data: AutoMatchRequest, reconcile: Reconcile
+) -> AutoMatchResult:
+    return reconcile.auto_match(bank_account_id, data)
+
+
+@router.post(
+    "/bank-matches",
+    status_code=201,
+    summary="Match statement lines with ledger entries by hand (the two sides must come to the same amount)",
+    dependencies=[CAN_RECONCILE],
+    responses=NOT_FOUND_RESPONSE,
+)
+def create_bank_match(data: BankMatchCreate, reconcile: Reconcile) -> BankMatchDetail:
+    return reconcile.match(data)
+
+
+@router.get(
+    "/bank-matches/{matchId}",
+    summary="One match with its statement lines and ledger entries",
+    dependencies=[CAN_VIEW],
+    responses=NOT_FOUND_RESPONSE,
+)
+def get_bank_match(match_id: MatchId, reconcile: Reconcile) -> BankMatchDetail:
+    return reconcile.get_match(match_id)
+
+
+@router.post(
+    "/bank-matches/{matchId}/undo",
+    summary="Undo a match (not inside a closed reconciliation)",
+    dependencies=[CAN_RECONCILE],
+    responses=NOT_FOUND_RESPONSE,
+)
+def undo_bank_match(match_id: MatchId, reconcile: Reconcile) -> RecoSummary:
+    return reconcile.undo(match_id)
+
+
+@router.post(
+    "/bank-accounts/{bankAccountId}/close-reconciliation",
+    summary="Close the reconciliation at a date: all statement lines up to it matched and no difference",
+    dependencies=[CAN_RECONCILE],
+    responses=NOT_FOUND_RESPONSE,
+)
+def close_bank_reconciliation(
+    bank_account_id: BankAccountId, data: RecoClose, reconcile: Reconcile
+) -> BankReconciliationItem:
+    return reconcile.close(bank_account_id, data)
+
+
+@router.get("/bank-reconciliations", summary="Closed reconciliations of an account", dependencies=[CAN_VIEW])
+def list_bank_reconciliations(
+    query: Annotated[BankReconciliationQuery, Query()], reconcile: Reconcile
+) -> Page[BankReconciliationItem]:
+    return reconcile.history(query)
+
+
+@router.post(
+    "/bank-reconciliations/{reconciliationId}/reopen",
+    summary="Reopen the latest closed reconciliation of an account",
+    dependencies=[CAN_RECONCILE],
+    responses=NOT_FOUND_RESPONSE,
+)
+def reopen_bank_reconciliation(
+    reconciliation_id: ReconciliationId, data: RecoReopen, reconcile: Reconcile
+) -> BankReconciliationItem:
+    return reconcile.reopen(reconciliation_id, data)

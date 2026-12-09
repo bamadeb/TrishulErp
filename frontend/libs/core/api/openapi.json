@@ -7554,6 +7554,1122 @@
         }
       }
     },
+    "/acc/bank-accounts/{bankAccountId}/reconciliation": {
+      "get": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Bank reconciliation statement of an account at a date (default: the last statement date)",
+        "operationId": "get_bank_reconciliation",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "bankAccountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Bankaccountid"
+            }
+          },
+          {
+            "name": "asOf",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Asof"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoSummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acc/reconciliation-lines": {
+      "get": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Statement lines of an account (from the accounting start) with their matches",
+        "operationId": "get_reconciliation_lines",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "bankAccountId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Bankaccountid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "Unmatched",
+                "Matched",
+                "All"
+              ],
+              "type": "string",
+              "default": "Unmatched",
+              "title": "Status"
+            }
+          },
+          {
+            "name": "dateFrom",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Datefrom"
+            }
+          },
+          {
+            "name": "dateTo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dateto"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 200,
+              "title": "Pagesize"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoLinePage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acc/reconciliation-entries": {
+      "get": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Ledger entries on an account's bank ledger with their matches",
+        "operationId": "get_reconciliation_entries",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "bankAccountId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Bankaccountid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "Unmatched",
+                "Matched",
+                "All"
+              ],
+              "type": "string",
+              "default": "Unmatched",
+              "title": "Status"
+            }
+          },
+          {
+            "name": "dateFrom",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Datefrom"
+            }
+          },
+          {
+            "name": "dateTo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dateto"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 200,
+              "title": "Pagesize"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoEntryPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acc/bank-accounts/{bankAccountId}/auto-match": {
+      "post": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Match open statement lines with ledger entries on amount + reference or amount + date",
+        "operationId": "auto_match_bank_account",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "bankAccountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Bankaccountid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutoMatchRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutoMatchResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acc/bank-matches": {
+      "post": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Match statement lines with ledger entries by hand (the two sides must come to the same amount)",
+        "operationId": "create_bank_match",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BankMatchCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankMatchDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/acc/bank-matches/{matchId}": {
+      "get": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "One match with its statement lines and ledger entries",
+        "operationId": "get_bank_match",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "matchId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Matchid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankMatchDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acc/bank-matches/{matchId}/undo": {
+      "post": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Undo a match (not inside a closed reconciliation)",
+        "operationId": "undo_bank_match",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "matchId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Matchid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoSummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acc/bank-accounts/{bankAccountId}/close-reconciliation": {
+      "post": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Close the reconciliation at a date: all statement lines up to it matched and no difference",
+        "operationId": "close_bank_reconciliation",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "bankAccountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Bankaccountid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecoClose"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankReconciliationItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acc/bank-reconciliations": {
+      "get": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Closed reconciliations of an account",
+        "operationId": "list_bank_reconciliations",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "bankAccountId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Bankaccountid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Pagesize"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_BankReconciliationItem_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acc/bank-reconciliations/{reconciliationId}/reopen": {
+      "post": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Reopen the latest closed reconciliation of an account",
+        "operationId": "reopen_bank_reconciliation",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "reconciliationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Reconciliationid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecoReopen"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankReconciliationItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/core/users": {
       "get": {
         "tags": [
@@ -93541,6 +94657,62 @@
         ],
         "title": "AttendanceSummaryOut"
       },
+      "AutoMatchRequest": {
+        "properties": {
+          "upTo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upto",
+            "description": "Only statement lines up to this date; default all."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AutoMatchRequest"
+      },
+      "AutoMatchResult": {
+        "properties": {
+          "byReference": {
+            "type": "integer",
+            "title": "Byreference",
+            "description": "Matched on amount and cheque / UTR reference."
+          },
+          "byAmount": {
+            "type": "integer",
+            "title": "Byamount",
+            "description": "Matched on amount and a close date, the only candidate on both sides."
+          },
+          "pairs": {
+            "type": "integer",
+            "title": "Pairs",
+            "description": "Ledger entries paired with their reversal."
+          },
+          "unmatchedLines": {
+            "type": "integer",
+            "title": "Unmatchedlines"
+          },
+          "unmatchedEntries": {
+            "type": "integer",
+            "title": "Unmatchedentries"
+          }
+        },
+        "type": "object",
+        "required": [
+          "byReference",
+          "byAmount",
+          "pairs",
+          "unmatchedLines",
+          "unmatchedEntries"
+        ],
+        "title": "AutoMatchResult"
+      },
       "BackStage": {
         "properties": {
           "remarks": {
@@ -94634,6 +95806,136 @@
         ],
         "title": "BankListItem"
       },
+      "BankMatchCreate": {
+        "properties": {
+          "bankAccountId": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Bankaccountid"
+          },
+          "statementLineIds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Statementlineids"
+          },
+          "glEntryIds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Glentryids"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "bankAccountId"
+        ],
+        "title": "BankMatchCreate"
+      },
+      "BankMatchDetail": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "bankAccountId": {
+            "type": "integer",
+            "title": "Bankaccountid"
+          },
+          "matchType": {
+            "type": "string",
+            "enum": [
+              "Auto",
+              "Manual",
+              "Voucher",
+              "Pair"
+            ],
+            "title": "Matchtype"
+          },
+          "settledDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Settleddate"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount",
+            "description": "Net amount (+ in / - out)."
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "matchedBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matchedby"
+          },
+          "matchedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Matchedat"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/RecoLine"
+            },
+            "type": "array",
+            "title": "Lines"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/RecoEntry"
+            },
+            "type": "array",
+            "title": "Entries"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "bankAccountId",
+          "matchType",
+          "settledDate",
+          "amount",
+          "note",
+          "matchedBy",
+          "matchedAt",
+          "lines",
+          "entries"
+        ],
+        "title": "BankMatchDetail"
+      },
       "BankMine": {
         "properties": {
           "employeeId": {
@@ -94818,6 +96120,144 @@
           "rowVersion"
         ],
         "title": "BankMine"
+      },
+      "BankReconciliationItem": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "bankAccountId": {
+            "type": "integer",
+            "title": "Bankaccountid"
+          },
+          "asOfDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Asofdate"
+          },
+          "previousDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previousdate"
+          },
+          "statementBalance": {
+            "type": "string",
+            "title": "Statementbalance"
+          },
+          "bookBalance": {
+            "type": "string",
+            "title": "Bookbalance"
+          },
+          "unclearedDeposits": {
+            "type": "string",
+            "title": "Uncleareddeposits"
+          },
+          "unclearedPayments": {
+            "type": "string",
+            "title": "Unclearedpayments"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Closed",
+              "Reopened"
+            ],
+            "title": "Status"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "closedBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closedby"
+          },
+          "closedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Closedat"
+          },
+          "reopenedBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reopenedby"
+          },
+          "reopenedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reopenedat"
+          },
+          "reopenReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reopenreason"
+          },
+          "canReopen": {
+            "type": "boolean",
+            "title": "Canreopen"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "bankAccountId",
+          "asOfDate",
+          "previousDate",
+          "statementBalance",
+          "bookBalance",
+          "unclearedDeposits",
+          "unclearedPayments",
+          "status",
+          "notes",
+          "closedBy",
+          "closedAt",
+          "reopenedBy",
+          "reopenedAt",
+          "reopenReason",
+          "canReopen"
+        ],
+        "title": "BankReconciliationItem"
       },
       "BankReminderResult": {
         "properties": {
@@ -96888,7 +98328,7 @@
           "evidence": {
             "type": "string",
             "title": "Evidence",
-            "description": "PunchEvidence as JSON: clientUuid, punchType, nonce, challengeResult, deviceScore, GPS, device details"
+            "description": "PunchEvidence as JSON: clientUuid, punchType, nonce, challengeResult, frameSteps, deviceScore, GPS, device details, integrityToken"
           },
           "frames": {
             "items": {
@@ -96897,7 +98337,7 @@
             },
             "type": "array",
             "title": "Frames",
-            "description": "1 to 3 JPEG photos from the face check"
+            "description": "1 to 5 JPEG photos from the face check"
           }
         },
         "type": "object",
@@ -96912,7 +98352,7 @@
           "evidence": {
             "type": "string",
             "title": "Evidence",
-            "description": "PunchEvidence as JSON: clientUuid, punchType, nonce, challengeResult, deviceScore, GPS, device details; deviceCapturedAt is required"
+            "description": "PunchEvidence as JSON: clientUuid, punchType, nonce, challengeResult, frameSteps, deviceScore, GPS, device details, integrityToken; deviceCapturedAt is required"
           },
           "frames": {
             "items": {
@@ -96921,7 +98361,7 @@
             },
             "type": "array",
             "title": "Frames",
-            "description": "1 to 3 JPEG photos from the face check"
+            "description": "1 to 5 JPEG photos from the face check"
           }
         },
         "type": "object",
@@ -100198,6 +101638,28 @@
             "type": "string",
             "title": "Challenge"
           },
+          "steps": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "Front",
+                    "Left",
+                    "Right",
+                    "Up",
+                    "Down",
+                    "Blink"
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps"
+          },
           "instruction": {
             "type": "string",
             "title": "Instruction"
@@ -100218,6 +101680,7 @@
           "nonce",
           "punchType",
           "challenge",
+          "steps",
           "instruction",
           "expiresAt",
           "serverTime"
@@ -100233,6 +101696,16 @@
               "Out"
             ],
             "title": "Punchtype"
+          },
+          "steps": {
+            "type": "boolean",
+            "title": "Steps",
+            "default": false
+          },
+          "tiltSteps": {
+            "type": "boolean",
+            "title": "Tiltsteps",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -136407,6 +137880,37 @@
         ],
         "title": "Page[BankListItem]"
       },
+      "Page_BankReconciliationItem_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BankReconciliationItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "pageSize": {
+            "type": "integer",
+            "title": "Pagesize"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ],
+        "title": "Page[BankReconciliationItem]"
+      },
       "Page_BinMoveOut_": {
         "properties": {
           "items": {
@@ -149702,6 +151206,607 @@
           "createdAt"
         ],
         "title": "ReceiptListItem"
+      },
+      "RecoClose": {
+        "properties": {
+          "asOfDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Asofdate"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "asOfDate"
+        ],
+        "title": "RecoClose"
+      },
+      "RecoEntry": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "entryDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Entrydate"
+          },
+          "journalId": {
+            "type": "integer",
+            "title": "Journalid"
+          },
+          "journalNo": {
+            "type": "string",
+            "title": "Journalno"
+          },
+          "journalType": {
+            "type": "string",
+            "title": "Journaltype"
+          },
+          "sourceType": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sourcetype"
+          },
+          "sourceId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sourceid"
+          },
+          "documentNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Documentno"
+          },
+          "party": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Party"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference"
+          },
+          "narration": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Narration"
+          },
+          "debit": {
+            "type": "string",
+            "title": "Debit"
+          },
+          "credit": {
+            "type": "string",
+            "title": "Credit"
+          },
+          "isReversal": {
+            "type": "boolean",
+            "title": "Isreversal"
+          },
+          "matchId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matchid"
+          },
+          "matchType": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "Auto",
+                  "Manual",
+                  "Voucher",
+                  "Pair"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matchtype"
+          },
+          "settledDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settleddate"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "entryDate",
+          "journalId",
+          "journalNo",
+          "journalType",
+          "sourceType",
+          "sourceId",
+          "documentNo",
+          "party",
+          "reference",
+          "narration",
+          "debit",
+          "credit",
+          "isReversal",
+          "matchId",
+          "matchType",
+          "settledDate"
+        ],
+        "title": "RecoEntry",
+        "description": "A ledger entry on the bank's ledger with its match. Debit = money in, credit = money out."
+      },
+      "RecoEntryPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RecoEntry"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "pageSize": {
+            "type": "integer",
+            "title": "Pagesize"
+          },
+          "totalDebit": {
+            "type": "string",
+            "title": "Totaldebit"
+          },
+          "totalCredit": {
+            "type": "string",
+            "title": "Totalcredit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "totalDebit",
+          "totalCredit"
+        ],
+        "title": "RecoEntryPage"
+      },
+      "RecoLine": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "statementDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Statementdate"
+          },
+          "valueDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valuedate"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference"
+          },
+          "debit": {
+            "type": "string",
+            "title": "Debit",
+            "description": "Withdrawal."
+          },
+          "credit": {
+            "type": "string",
+            "title": "Credit",
+            "description": "Deposit."
+          },
+          "balance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balance"
+          },
+          "matchId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matchid"
+          },
+          "matchType": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "Auto",
+                  "Manual",
+                  "Voucher",
+                  "Pair"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matchtype"
+          },
+          "settledDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settleddate"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "statementDate",
+          "valueDate",
+          "description",
+          "reference",
+          "debit",
+          "credit",
+          "balance",
+          "matchId",
+          "matchType",
+          "settledDate"
+        ],
+        "title": "RecoLine",
+        "description": "A bank statement line with its match."
+      },
+      "RecoLinePage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RecoLine"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "pageSize": {
+            "type": "integer",
+            "title": "Pagesize"
+          },
+          "totalDebit": {
+            "type": "string",
+            "title": "Totaldebit"
+          },
+          "totalCredit": {
+            "type": "string",
+            "title": "Totalcredit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "totalDebit",
+          "totalCredit"
+        ],
+        "title": "RecoLinePage"
+      },
+      "RecoReopen": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 3,
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "RecoReopen"
+      },
+      "RecoSummary": {
+        "properties": {
+          "bankAccountId": {
+            "type": "integer",
+            "title": "Bankaccountid"
+          },
+          "account": {
+            "type": "string",
+            "title": "Account"
+          },
+          "companyId": {
+            "type": "integer",
+            "title": "Companyid"
+          },
+          "asOfDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Asofdate"
+          },
+          "accountingStartDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accountingstartdate",
+            "description": "Statement lines before it are not reconciled."
+          },
+          "lastReconciledDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastreconcileddate"
+          },
+          "reconciledBalance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reconciledbalance"
+          },
+          "bookBalance": {
+            "type": "string",
+            "title": "Bookbalance",
+            "description": "Balance of the bank ledger at the date (+ = money in the bank)."
+          },
+          "unclearedDeposits": {
+            "type": "string",
+            "title": "Uncleareddeposits",
+            "description": "Received in the books, not yet credited by the bank."
+          },
+          "unclearedPayments": {
+            "type": "string",
+            "title": "Unclearedpayments",
+            "description": "Paid in the books, not yet debited by the bank."
+          },
+          "bankCreditsNotInBooks": {
+            "type": "string",
+            "title": "Bankcreditsnotinbooks"
+          },
+          "bankDebitsNotInBooks": {
+            "type": "string",
+            "title": "Bankdebitsnotinbooks"
+          },
+          "adjustedBalance": {
+            "type": "string",
+            "title": "Adjustedbalance",
+            "description": "Book balance - uncleared deposits + uncleared payments + bank credits - bank debits not in books."
+          },
+          "statementBalance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Statementbalance",
+            "description": "Bank balance at the date; null if the statement has none."
+          },
+          "statementBalanceDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Statementbalancedate",
+            "description": "Date of the statement line the balance comes from."
+          },
+          "difference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Difference",
+            "description": "Statement balance - adjusted balance; 0 when reconciled."
+          },
+          "lastStatementDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Laststatementdate"
+          },
+          "unmatchedLines": {
+            "type": "integer",
+            "title": "Unmatchedlines",
+            "description": "Statement lines (from the start date) not yet matched, all dates."
+          },
+          "unmatchedEntries": {
+            "type": "integer",
+            "title": "Unmatchedentries",
+            "description": "Ledger entries not yet matched, all dates."
+          },
+          "openLinesToDate": {
+            "type": "integer",
+            "title": "Openlinestodate",
+            "description": "Statement lines up to the date not matched by then."
+          },
+          "canClose": {
+            "type": "boolean",
+            "title": "Canclose"
+          },
+          "closeBlockers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Closeblockers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "bankAccountId",
+          "account",
+          "companyId",
+          "asOfDate",
+          "accountingStartDate",
+          "lastReconciledDate",
+          "reconciledBalance",
+          "bookBalance",
+          "unclearedDeposits",
+          "unclearedPayments",
+          "bankCreditsNotInBooks",
+          "bankDebitsNotInBooks",
+          "adjustedBalance",
+          "statementBalance",
+          "statementBalanceDate",
+          "difference",
+          "lastStatementDate",
+          "unmatchedLines",
+          "unmatchedEntries",
+          "openLinesToDate",
+          "canClose",
+          "closeBlockers"
+        ],
+        "title": "RecoSummary",
+        "description": "Bank reconciliation statement of one account at a date."
       },
       "RegisterDeviceInput": {
         "properties": {
@@ -170849,6 +172954,19 @@
             "maxItems": 100,
             "title": "Lines",
             "description": "Payment / receipt."
+          },
+          "statementLineId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Statementlineid",
+            "description": "Made from this bank statement line: matched with it when the voucher posts."
           }
         },
         "additionalProperties": false,

@@ -2,7 +2,7 @@
 
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
 
@@ -200,13 +200,15 @@ class FaceRejectIn(InputModel):
 # --- punching (mobile) --------------------------------------------------------------
 
 ChallengeResult = Literal["Passed", "Failed", "Not done"]
-FrameStep = Literal["Front", "Left", "Right", "Blink"]
+FrameStep = Literal["Front", "Left", "Right", "Up", "Down", "Blink"]
 
 
 class ChallengeRequest(InputModel):
     punch_type: PunchType
     steps: bool = False
     """The app can follow a random sequence of steps and send one photo per step (frameSteps)."""
+    tilt_steps: bool = False
+    """The app can also do Up and Down (look up / look down) steps."""
 
 
 class ChallengeOut(ApiModel):
@@ -216,7 +218,7 @@ class ChallengeOut(ApiModel):
     """What the phone must ask for: "None", "Blink", "Blink, then turn left" or "Blink, then turn right"; for
     an app that asked for steps, the steps themselves, e.g. "Right, Blink, Left"."""
     steps: list[FrameStep] | None = None
-    """The steps in order (Left, Right, Blink) when the app asked for steps and the policy wants a check."""
+    """The steps in order (Left, Right, Up, Down, Blink) when the app asked for steps and the policy wants a check."""
     instruction: str
     expires_at: UtcDateTime
     server_time: UtcDateTime
@@ -244,6 +246,8 @@ class PunchEvidence(InputModel):
     app_version: str | None = Field(None, max_length=40)
     frame_steps: list[FrameStep] | None = Field(None, max_length=5)
     """What each photo shows, in the order sent: "Front", then one per challenge step."""
+    step_millis: list[Annotated[int, Field(ge=0, le=120_000)]] | None = Field(None, max_length=4)
+    """Per challenge step: milliseconds from the step appearing on screen to its photo."""
     integrity_token: str | None = Field(None, max_length=8000)
     keystore_signature: str | None = Field(None, max_length=600)
 

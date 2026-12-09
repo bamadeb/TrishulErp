@@ -39,6 +39,11 @@ export interface VoucherCreate {
   referenceNo?: (string | null);
 
   /**
+   * Made from this bank statement line: matched with it when the voucher posts.
+   */
+  statementLineId?: (number | null);
+
+  /**
    * Payment only.
    */
   tdsAmount?: (number | string);

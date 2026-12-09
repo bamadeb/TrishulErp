@@ -74,8 +74,13 @@ MAX_FRAMES = 5
 MAX_FRAME_BYTES = 3 * 1024 * 1024
 # A phone clock this far ahead of the server is not trusted for an offline punch.
 CLOCK_AHEAD_LIMIT = timedelta(minutes=5)
-# Photos whose perceptual hashes differ in at most this many of 64 bits count as nearly the same photo.
-NEAR_DUPLICATE_BITS = 5
+# Photos whose perceptual hashes differ in at most this many of 64 bits count as nearly the same photo. Real
+# punches of one person at the same desk minutes apart came within 4 bits (2026-12-08); a re-encoded copy or
+# the same video frame is 0-2 bits.
+NEAR_DUPLICATE_BITS = 2
+# A punch is a near copy when this many of its photos (or all, if it has fewer) are near copies of photos
+# from ONE earlier punch: a replay repeats a whole sequence, a genuine punch may match one photo by chance.
+NEAR_DUPLICATE_PHOTOS = 2
 # How far back photos are compared (exact and near copies).
 REUSE_WINDOW = timedelta(days=30)
 
@@ -152,7 +157,7 @@ def decide(facts: Facts, limits: Thresholds) -> tuple[str, list[str]]:
     if facts.integrity_problem:
         pending.append(facts.integrity_problem)
     if facts.near_duplicate:
-        pending.append("A photo was nearly identical to one from an earlier punch.")
+        pending.append("The photos were nearly identical to those of an earlier punch.")
 
     if (
         facts.device_score is not None
@@ -208,8 +213,9 @@ class PunchService:
 
     # --- challenge ----------------------------------------------------------------------
 
-    def challenge(self, actor: CurrentUser, punch_type: str, steps: bool = False) -> ChallengeOut:
-        """``steps``: the app can do a step sequence; it then gets 3 random steps ("Blink and turn") or 2."""
+    def challenge(self, actor: CurrentUser, punch_type: str, steps: bool = False, tilt: bool = False) -> ChallengeOut:
+        """``steps``: the app can do a step sequence; it then gets 3 random steps ("Blink and turn") or 2.
+        ``tilt``: the app can also do Up / Down steps."""
         employee_id = self._ready_employee(actor)
         policy = self._policy(employee_id)
         kind = policy.challenge
@@ -217,7 +223,7 @@ class PunchService:
             kind = "Blink" if kind != "None" else "None"
         picked: list[str] | None = None
         if steps and kind != "None":
-            picked = new_steps(3 if kind == "Blink and turn" else 2)
+            picked = new_steps(3 if kind == "Blink and turn" else 2, tilt=tilt)
             kind = steps_text(picked)
         elif kind == "Blink and turn":
             kind = f"Blink, then turn {secrets.choice(['left', 'right'])}"
@@ -314,7 +320,7 @@ class PunchService:
             if evidence.frame_steps is None:
                 step_check, facts.step_problem = "Not verified", "The photos for the steps were not sent."
             else:
-                checked = check_steps(asked, evidence.frame_steps, analyses, registered)
+                checked = check_steps(asked, evidence.frame_steps, analyses, registered, evidence.step_millis)
                 step_check, step_detail, facts.step_problem = checked.result, checked.detail, checked.problem
         elif self._require_new_app and not offline and facts.challenge_required:
             facts.step_problem = "This app version does not send the step photos. Update the app."
@@ -509,8 +515,7 @@ class PunchService:
                 AttendancePunch.effective_at >= utc_now() - REUSE_WINDOW,
             )
         ).all()
-        earlier = {h for row in rows if row for h in row.split(",") if h}
-        return any(hash_distance(new, old) <= NEAR_DUPLICATE_BITS for new in phashes for old in earlier)
+        return is_near_copy(phashes, [[h for h in row.split(",") if h] for row in rows if row])
 
     def _fences(self, location_ids: list[int] | None) -> list[Geofence]:
         query = select(WorkLocation).where(WorkLocation.is_active == True)  # noqa: E712
@@ -571,3 +576,16 @@ def _naive_utc(value: datetime | None) -> datetime | None:
     if value.tzinfo is None:
         return value
     return value.astimezone(UTC).replace(tzinfo=None)
+
+
+def is_near_copy(phashes: list[str], earlier_punches: list[list[str]]) -> bool:
+    """Whether NEAR_DUPLICATE_PHOTOS of these photos (all of them, if fewer) are each within NEAR_DUPLICATE_BITS
+    of a photo from the same earlier punch."""
+    if not phashes:
+        return False
+    needed = min(NEAR_DUPLICATE_PHOTOS, len(phashes))
+    for earlier in earlier_punches:
+        close = sum(1 for new in phashes if any(hash_distance(new, old) <= NEAR_DUPLICATE_BITS for old in earlier))
+        if close >= needed:
+            return True
+    return False

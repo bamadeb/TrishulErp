@@ -272,7 +272,7 @@ function blankFormat(): StatementFormat {
                     <td class="num">{{ money(l.debit, true) }}</td>
                     <td class="num">{{ money(l.credit, true) }}</td>
                     <td class="num">
-                      {{ l.balance == null ? '' : money(l.balance) }}
+                      {{ (l.balance ?? null) === null ? '' : money(l.balance) }}
                     </td>
                   </tr>
                 }

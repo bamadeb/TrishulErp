@@ -33,9 +33,21 @@ import {
 import { finalize } from 'rxjs';
 import { inr } from './ledger.shared';
 
+/** A voucher made from a bank statement line (bank charges, interest ...): matched with the line when it posts. */
+export interface VoucherFromLine {
+  statementLineId: number;
+  bankAccountId: number;
+  date: string;
+  /** + deposit, - withdrawal. */
+  amount: number;
+  description: string | null;
+  reference: string | null;
+}
+
 export interface VoucherFormData {
   companyId: number;
   options: VoucherOptions;
+  fromLine?: VoucherFromLine;
 }
 
 type VoucherType = VoucherCreate['voucherType'];
@@ -125,6 +137,15 @@ function today(): string {
   template: `
     <h2 mat-dialog-title>New voucher</h2>
     <mat-dialog-content>
+      @if (fromLine; as f) {
+        <p class="muted">
+          From the statement line of {{ f.date }}: {{ f.description ?? '' }} ({{
+            money(abs(f.amount))
+          }}
+          {{ f.amount < 0 ? 'withdrawn' : 'deposited' }}). The voucher must come
+          to the same amount; it is matched with the line when it posts.
+        </p>
+      }
       <mat-button-toggle-group
         class="type"
         hideSingleSelectionIndicator
@@ -424,6 +445,8 @@ export class VoucherFormDialog {
   protected readonly ledgers = this.data.options.ledgers;
   protected readonly centres = this.data.options.costCentres;
   protected readonly limit = Number(this.data.options.approvalLimit);
+  protected readonly fromLine = this.data.fromLine ?? null;
+  protected readonly abs = Math.abs;
 
   private nextKey = 1;
   protected readonly type = signal<VoucherType>('Payment');
@@ -441,6 +464,18 @@ export class VoucherFormDialog {
   protected readonly narration = signal('');
   protected readonly lines = signal<LineDraft[]>([this.blank()]);
   protected readonly saving = signal(false);
+
+  constructor() {
+    const f = this.fromLine;
+    if (f) {
+      this.type.set(f.amount < 0 ? 'Payment' : 'Receipt');
+      this.date.set(f.date);
+      this.accountId.set(f.bankAccountId);
+      this.reference.set((f.reference ?? '').slice(0, 60));
+      this.narration.set((f.description ?? '').slice(0, 500));
+      this.lines.set([{ ...this.blank(), amount: String(Math.abs(f.amount)) }]);
+    }
+  }
 
   protected readonly isContra = computed(() => this.type() === 'Contra');
   protected readonly accountLabel = computed(() =>
@@ -523,6 +558,7 @@ export class VoucherFormDialog {
       isInterState: !contra && this.interState(),
       tdsAmount: this.type() === 'Payment' ? this.tds() || '0' : '0',
       narration: this.narration().trim() || null,
+      statementLineId: this.fromLine?.statementLineId ?? null,
       lines: contra
         ? []
         : this.lines().map((l) => ({

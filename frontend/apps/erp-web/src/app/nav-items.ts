@@ -572,6 +572,12 @@ export const navItems: NavItem[] = [
         permissions: [...ACC_USER_PERMISSIONS],
       },
       {
+        label: 'Bank reconciliation',
+        icon: 'rule',
+        route: '/accounts/bank-reconciliation',
+        permissions: [...ACC_USER_PERMISSIONS],
+      },
+      {
         label: 'Journals',
         icon: 'receipt_long',
         route: '/accounts/journals',

@@ -37,6 +37,7 @@ from trishul_api.db.models import (
     Voucher,
     VoucherLine,
 )
+from trishul_api.modules.acc.bank_match import check_line_for_voucher, match_journal_to_line
 from trishul_api.modules.acc.cheque_register import VOUCHER as CHEQUE_VOUCHER
 from trishul_api.modules.acc.cheque_register import register_cheque
 from trishul_api.modules.acc.common import VOUCHER_APPROVE, now, require_company, visible_company_ids
@@ -189,6 +190,13 @@ class VoucherService:
                 )
             if money(data.tds_amount) >= total:
                 raise ApiError("TDS must be less than the voucher total.", errors={"tdsAmount": ["Too high."]})
+        line_account = None
+        if data.statement_line_id is not None:
+            moved = total if data.voucher_type != "Payment" else total - money(data.tds_amount)
+            expected = {account.id: moved if data.voucher_type == "Receipt" else -moved}
+            if to_account is not None:
+                expected[to_account.id] = moved
+            line_account = check_line_for_voucher(self._db, data.statement_line_id, expected)
         year = self._year(company.id, data.voucher_date)
         document_type, letters = _SERIES[data.voucher_type]
         voucher = Voucher(
@@ -218,6 +226,10 @@ class VoucherService:
         self._db.flush()
         if voucher.status == "Posted":
             self._post(voucher)
+            if data.statement_line_id is not None and line_account is not None and voucher.journal_id:
+                match_journal_to_line(
+                    self._db, data.statement_line_id, voucher.journal_id, line_account, self._actor.id
+                )
         self._db.commit()
         return self.get(voucher.id)
 

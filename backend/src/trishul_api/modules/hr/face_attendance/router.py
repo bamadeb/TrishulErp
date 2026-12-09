@@ -405,7 +405,7 @@ def _evidence(raw: str) -> PunchEvidence:
     dependencies=[CAN_MARK],
 )
 def create_attendance_challenge(data: ChallengeRequest, actor: CurrentUserDep, punches: Punches) -> ChallengeOut:
-    return punches.challenge(actor, data.punch_type, data.steps)
+    return punches.challenge(actor, data.punch_type, data.steps, data.tilt_steps)
 
 
 @router.post(
@@ -440,9 +440,7 @@ def create_offline_attendance_punch(
 
 # --- review queue and photos (HR / team lead) ----------------------------------------------
 
-CAN_SEE_PUNCHES = Depends(
-    require_permission("hr.attendance.manage", "hr.attendance.view.team", "hr.attendance.mark")
-)
+CAN_SEE_PUNCHES = Depends(require_permission("hr.attendance.manage", "hr.attendance.view.team", "hr.attendance.mark"))
 
 
 def get_review_service(db: DbSession) -> PunchReviewService:
@@ -473,9 +471,7 @@ def list_attendance_punches(
     mine_only: Annotated[bool, Query(alias="mineOnly")] = False,
     limit: Annotated[int, Query(ge=1, le=1000)] = 200,
 ) -> list[PunchListItemOut]:
-    return reviews.list_punches(
-        actor, status, from_date, to_date, employee_id, limit, mine_only=mine_only
-    )
+    return reviews.list_punches(actor, status, from_date, to_date, employee_id, limit, mine_only=mine_only)
 
 
 @router.post(

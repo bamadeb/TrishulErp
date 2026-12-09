@@ -29,7 +29,6 @@ from trishul_api.db.models import (
     BankAccount,
     BankStatementImport,
     BankStatementLine,
-    BankTxn,
     FileImport,
 )
 from trishul_api.modules.acc.common import now, require_company, visible_company_ids
@@ -229,10 +228,9 @@ class StatementService:
         if record.status == "Removed":
             raise Conflict("This import is already removed.")
         matched = self._db.scalar(
-            select(func.count())
-            .select_from(BankTxn)
-            .join(BankStatementLine, BankStatementLine.id == BankTxn.bank_statement_line_id)
-            .where(BankStatementLine.file_import_id == record.file_import_id)
+            select(func.count(BankStatementLine.id)).where(
+                BankStatementLine.file_import_id == record.file_import_id, BankStatementLine.bank_match_id.is_not(None)
+            )
         )
         if matched:
             raise Conflict(f"{matched} line(s) of this statement are reconciled; undo those matches first.")

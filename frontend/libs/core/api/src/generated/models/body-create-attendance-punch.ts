@@ -4,12 +4,12 @@
 export interface BodyCreateAttendancePunch {
 
   /**
-   * PunchEvidence as JSON: clientUuid, punchType, nonce, challengeResult, deviceScore, GPS, device details
+   * PunchEvidence as JSON: clientUuid, punchType, nonce, challengeResult, frameSteps, deviceScore, GPS, device details, integrityToken
    */
   evidence: string;
 
   /**
-   * 1 to 3 JPEG photos from the face check
+   * 1 to 5 JPEG photos from the face check
    */
   frames: Array<string>;
 }
