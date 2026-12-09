@@ -12,6 +12,7 @@ import { CostCentresPage } from './cost-centres.page';
 import { FiscalYearsPage } from './fiscal-years.page';
 import { GoLivePage } from './go-live.page';
 import { OpeningBalancesPage } from './opening-balances.page';
+import { QuickEntriesPage } from './quick-entries.page';
 import { GstRegistrationsPage } from './gst-registrations.page';
 import { JournalsPage } from './journals.page';
 import { PostingSetupPage } from './posting-setup.page';
@@ -64,6 +65,12 @@ export const accountsRoutes: Route[] = [
     title: 'Vouchers',
     canActivate: [ACC_USERS],
     component: VouchersPage,
+  },
+  {
+    path: 'quick-entries',
+    title: 'Quick entries',
+    canActivate: [ACC_USERS],
+    component: QuickEntriesPage,
   },
   {
     path: 'cheques',

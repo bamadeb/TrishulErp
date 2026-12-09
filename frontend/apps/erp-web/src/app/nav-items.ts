@@ -560,6 +560,12 @@ export const navItems: NavItem[] = [
         permissions: [...ACC_USER_PERMISSIONS],
       },
       {
+        label: 'Quick entries',
+        icon: 'bookmarks',
+        route: '/accounts/quick-entries',
+        permissions: [...ACC_USER_PERMISSIONS],
+      },
+      {
         label: 'Cheques',
         icon: 'money',
         route: '/accounts/cheques',

@@ -180,6 +180,47 @@ class VoucherLine(Audited, _Standard, Base):
     supplier_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.supplier.id"), doc="0079")
 
 
+class VoucherTemplate(Audited, _Standard, Base):
+    """A quick entry: a saved voucher or journal that fills in the form (migration 0081_acc_voucher_templates)."""
+
+    __tablename__ = "voucher_template"
+    __table_args__ = _SCHEMA
+
+    id: Mapped[int] = mapped_column(sa.BigInteger(), primary_key=True)
+    company_id: Mapped[int] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.company.id"), doc="Company")
+    name: Mapped[str] = mapped_column(sa.NVARCHAR(100), doc="Name")
+    voucher_type: Mapped[VoucherVoucherType] = mapped_column(sa.NVARCHAR(20), doc="Payment, Receipt, Contra, Journal")
+    bank_account_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("acc.bank_account.id"))
+    to_bank_account_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("acc.bank_account.id"))
+    branch_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.branch.id"))
+    payment_mode: Mapped[str | None] = mapped_column(sa.NVARCHAR(20))
+    party_name: Mapped[str | None] = mapped_column(sa.NVARCHAR(150))
+    is_inter_state: Mapped[bool] = mapped_column(sa.Boolean(), server_default=sa.FetchedValue())
+    amount: Mapped[Decimal | None] = mapped_column(sa.Numeric(18, 2), doc="Contra: fixed amount")
+    tds_pct: Mapped[Decimal] = mapped_column(sa.Numeric(5, 2), server_default=sa.FetchedValue(), doc="Payment TDS %")
+    reverse_next_month: Mapped[bool] = mapped_column(sa.Boolean(), server_default=sa.FetchedValue())
+    narration: Mapped[str | None] = mapped_column(sa.NVARCHAR(500), doc="May use {month} and {date}")
+
+
+class VoucherTemplateLine(Audited, _Standard, Base):
+    """A line of a quick entry; amount empty = typed each time."""
+
+    __tablename__ = "voucher_template_line"
+    __table_args__ = _SCHEMA
+
+    id: Mapped[int] = mapped_column(sa.BigInteger(), primary_key=True)
+    voucher_template_id: Mapped[int] = mapped_column(sa.BigInteger(), sa.ForeignKey("acc.voucher_template.id"))
+    line_no: Mapped[int] = mapped_column(sa.SmallInteger())
+    gl_account_id: Mapped[int] = mapped_column(sa.BigInteger(), sa.ForeignKey("acc.gl_account.id"))
+    entry_side: Mapped[VoucherLineEntrySide | None] = mapped_column(sa.NVARCHAR(2))
+    amount: Mapped[Decimal | None] = mapped_column(sa.Numeric(18, 2))
+    gst_pct: Mapped[Decimal] = mapped_column(sa.Numeric(5, 2), server_default=sa.FetchedValue())
+    cost_centre_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("acc.cost_centre.id"))
+    customer_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.customer.id"))
+    supplier_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.supplier.id"))
+    narration: Mapped[str | None] = mapped_column(sa.NVARCHAR(300))
+
+
 BankStatementImportStatus = Literal["Imported", "Removed"]
 
 

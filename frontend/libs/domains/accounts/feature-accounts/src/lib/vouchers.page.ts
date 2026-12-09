@@ -17,10 +17,12 @@ import {
 } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
+import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 import { MatPaginator, PageEvent } from '@angular/material/paginator';
 import { MatProgressBar } from '@angular/material/progress-bar';
 import { MatOption, MatSelect } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { RouterLink } from '@angular/router';
 import {
   ACC_VOUCHER_MANAGE,
   AccountsContext,
@@ -30,8 +32,10 @@ import {
   ListVouchers$Params,
   VoucherDetail,
   VoucherListItem,
+  VoucherTemplateItem,
   getJournalVoucherOptions,
   getVoucherOptions,
+  listVoucherTemplates,
   listVouchers,
 } from '@trishul/core-api';
 import { AuthStore } from '@trishul/core-auth';
@@ -41,6 +45,7 @@ import { inr, yearToDate } from './ledger.shared';
 import { VOUCHER_STATUS, VoucherDialog } from './voucher.dialog';
 import { JournalFormDialog } from './journal-form.dialog';
 import { VoucherFormDialog } from './voucher-form.dialog';
+import { useQuickEntry } from './quick-entry.open';
 
 type Query = Omit<ListVouchers$Params, 'companyId'>;
 
@@ -55,6 +60,10 @@ type Query = Omit<ListVouchers$Params, 'companyId'>;
     MatPrefix,
     MatIcon,
     MatInput,
+    MatMenu,
+    MatMenuItem,
+    MatMenuTrigger,
+    RouterLink,
     MatSelect,
     MatOption,
     MatPaginator,
@@ -85,6 +94,37 @@ type Query = Omit<ListVouchers$Params, 'companyId'>;
       subtitle="Expenses paid, other income received, money moved between bank and cash, and journals"
     >
       @if (canManage && ctx.companyId()) {
+        <button
+          mat-stroked-button
+          [disabled]="opening()"
+          [matMenuTriggerFor]="quick"
+          (menuOpened)="loadTemplates()"
+        >
+          <mat-icon>bookmarks</mat-icon>Quick entry
+        </button>
+        <mat-menu #quick="matMenu">
+          @for (t of templates(); track t.id) {
+            <button mat-menu-item (click)="useTemplate(t)">
+              <mat-icon>{{
+                t.voucherType === 'Journal'
+                  ? 'swap_horiz'
+                  : t.voucherType === 'Contra'
+                    ? 'sync_alt'
+                    : t.voucherType === 'Receipt'
+                      ? 'call_received'
+                      : 'call_made'
+              }}</mat-icon>
+              <span>{{ t.name }}</span>
+            </button>
+          } @empty {
+            <button mat-menu-item disabled>
+              {{ templates() ? 'No quick entries yet' : 'Loading…' }}
+            </button>
+          }
+          <a mat-menu-item routerLink="/accounts/quick-entries">
+            <mat-icon>settings</mat-icon>Manage quick entries
+          </a>
+        </mat-menu>
         <button
           mat-stroked-button
           [disabled]="opening()"
@@ -276,6 +316,7 @@ export class VouchersPage {
   protected readonly loading = signal(false);
   protected readonly opening = signal(false);
   protected readonly search$ = new Subject<string>();
+  protected readonly templates = signal<VoucherTemplateItem[] | null>(null);
 
   constructor() {
     this.search$
@@ -348,6 +389,28 @@ export class VouchersPage {
           .afterClosed()
           .subscribe((saved) => this.saved(saved));
       });
+  }
+
+  protected loadTemplates(): void {
+    const companyId = this.ctx.companyId();
+    if (!companyId) {
+      return;
+    }
+    this.templates.set(null);
+    this.api
+      .call(listVoucherTemplates, { companyId })
+      .subscribe((list) => this.templates.set(list));
+  }
+
+  protected useTemplate(t: VoucherTemplateItem): void {
+    const companyId = this.ctx.companyId();
+    if (!companyId) {
+      return;
+    }
+    this.opening.set(true);
+    useQuickEntry(this.dialog, this.api, companyId, t.id)
+      .pipe(finalize(() => this.opening.set(false)))
+      .subscribe((saved) => this.saved(saved));
   }
 
   protected open(voucherId: number): void {

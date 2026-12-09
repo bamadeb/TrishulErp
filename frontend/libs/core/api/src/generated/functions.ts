@@ -1685,3 +1685,15 @@ export type { PostOpeningBalances$Params as PostOpeningBalances$Params } from '.
 export { postOpeningBalances as postOpeningBalances } from './fn/accounting-setup/post-opening-balances';
 export type { UndoOpeningBalances$Params as UndoOpeningBalances$Params } from './fn/accounting-setup/undo-opening-balances';
 export { undoOpeningBalances as undoOpeningBalances } from './fn/accounting-setup/undo-opening-balances';
+export type { ListVoucherTemplates$Params as ListVoucherTemplates$Params } from './fn/accounting-setup/list-voucher-templates';
+export { listVoucherTemplates as listVoucherTemplates } from './fn/accounting-setup/list-voucher-templates';
+export type { CreateVoucherTemplate$Params as CreateVoucherTemplate$Params } from './fn/accounting-setup/create-voucher-template';
+export { createVoucherTemplate as createVoucherTemplate } from './fn/accounting-setup/create-voucher-template';
+export type { GetVoucherTemplate$Params as GetVoucherTemplate$Params } from './fn/accounting-setup/get-voucher-template';
+export { getVoucherTemplate as getVoucherTemplate } from './fn/accounting-setup/get-voucher-template';
+export type { UpdateVoucherTemplate$Params as UpdateVoucherTemplate$Params } from './fn/accounting-setup/update-voucher-template';
+export { updateVoucherTemplate as updateVoucherTemplate } from './fn/accounting-setup/update-voucher-template';
+export type { DeleteVoucherTemplate$Params as DeleteVoucherTemplate$Params } from './fn/accounting-setup/delete-voucher-template';
+export { deleteVoucherTemplate as deleteVoucherTemplate } from './fn/accounting-setup/delete-voucher-template';
+export type { SaveVoucherAsTemplate$Params as SaveVoucherAsTemplate$Params } from './fn/accounting-setup/save-voucher-as-template';
+export { saveVoucherAsTemplate as saveVoucherAsTemplate } from './fn/accounting-setup/save-voucher-as-template';

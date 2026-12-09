@@ -142,6 +142,14 @@ from trishul_api.modules.acc.statement_schemas import (
     StatementPreview,
 )
 from trishul_api.modules.acc.statement_service import StatementService
+from trishul_api.modules.acc.template_schemas import (
+    VoucherTemplateCreate,
+    VoucherTemplateDetail,
+    VoucherTemplateFromVoucher,
+    VoucherTemplateItem,
+    VoucherTemplateUpdate,
+)
+from trishul_api.modules.acc.template_service import TemplateService
 from trishul_api.modules.acc.voucher_schemas import (
     JournalOptions,
     JournalParty,
@@ -233,6 +241,14 @@ def get_voucher_service(db: DbSession, actor: CurrentUserDep) -> VoucherService:
 
 Vouchers = Annotated[VoucherService, Depends(get_voucher_service)]
 VoucherId = Annotated[int, Path(alias="voucherId", gt=0)]
+
+
+def get_template_service(db: DbSession, actor: CurrentUserDep) -> TemplateService:
+    return TemplateService(db, actor)
+
+
+Templates = Annotated[TemplateService, Depends(get_template_service)]
+TemplateId = Annotated[int, Path(alias="templateId", gt=0)]
 
 
 def get_cheque_service(db: DbSession, actor: CurrentUserDep) -> ChequeService:
@@ -872,6 +888,72 @@ def reject_voucher(voucher_id: VoucherId, data: VoucherDecision, vouchers: Vouch
 )
 def cancel_voucher(voucher_id: VoucherId, data: VoucherCancel, vouchers: Vouchers) -> VoucherDetail:
     return vouchers.cancel(voucher_id, data)
+
+
+# ---------------------------------------------------------------------- quick entries (voucher templates)
+@router.get("/voucher-templates", summary="Quick entries (saved vouchers) of a company", dependencies=[CAN_VIEW])
+def list_voucher_templates(
+    company_id: Annotated[int, Query(alias="companyId", gt=0)], templates: Templates
+) -> list[VoucherTemplateItem]:
+    return templates.templates(company_id)
+
+
+@router.get(
+    "/voucher-templates/{templateId}",
+    summary="One quick entry with its lines",
+    dependencies=[CAN_VIEW],
+    responses=NOT_FOUND_RESPONSE,
+)
+def get_voucher_template(template_id: TemplateId, templates: Templates) -> VoucherTemplateDetail:
+    return templates.get(template_id)
+
+
+@router.post("/voucher-templates", status_code=201, summary="Save a quick entry", dependencies=[CAN_VOUCHER])
+def create_voucher_template(data: VoucherTemplateCreate, templates: Templates) -> VoucherTemplateDetail:
+    return templates.create(data)
+
+
+@router.put(
+    "/voucher-templates/{templateId}",
+    summary="Change a quick entry",
+    dependencies=[CAN_VOUCHER],
+    responses={**NOT_FOUND_RESPONSE, **CONCURRENCY_RESPONSES},
+)
+def update_voucher_template(
+    template_id: TemplateId,
+    data: VoucherTemplateUpdate,
+    templates: Templates,
+    row_version: Annotated[bytes, Depends(if_match_row_version)],
+) -> VoucherTemplateDetail:
+    return templates.update(template_id, row_version, data)
+
+
+@router.delete(
+    "/voucher-templates/{templateId}",
+    status_code=204,
+    summary="Remove a quick entry",
+    dependencies=[CAN_VOUCHER],
+    responses={**NOT_FOUND_RESPONSE, **CONCURRENCY_RESPONSES},
+)
+def delete_voucher_template(
+    template_id: TemplateId,
+    templates: Templates,
+    row_version: Annotated[bytes, Depends(if_match_row_version)],
+) -> Response:
+    templates.delete(template_id, row_version)
+    return Response(status_code=204)
+
+
+@router.post(
+    "/vouchers/{voucherId}/save-as-template",
+    summary="Save a voucher as a quick entry",
+    dependencies=[CAN_VOUCHER],
+    responses=NOT_FOUND_RESPONSE,
+)
+def save_voucher_as_template(
+    voucher_id: VoucherId, data: VoucherTemplateFromVoucher, templates: Templates
+) -> VoucherTemplateDetail:
+    return templates.from_voucher(voucher_id, data)
 
 
 # ---------------------------------------------------------------------- cheques

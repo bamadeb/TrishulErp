@@ -13,6 +13,7 @@ import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatCheckbox } from '@angular/material/checkbox';
 import {
   MAT_DIALOG_DATA,
+  MatDialog,
   MatDialogActions,
   MatDialogClose,
   MatDialogContent,
@@ -23,6 +24,7 @@ import { MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
 import { MatOption, MatSelect } from '@angular/material/select';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import {
   ApiClient,
   JournalOptionLedger,
@@ -30,15 +32,23 @@ import {
   JournalParty,
   JournalVoucherCreate,
   VoucherDetail,
+  VoucherTemplateDetail,
   createJournalVoucher,
   listJournalVoucherParties,
 } from '@trishul/core-api';
 import { finalize } from 'rxjs';
 import { inr } from './ledger.shared';
+import {
+  QuickEntryRef,
+  fillNarration,
+  saveQuickEntry,
+} from './quick-entry.shared';
 
 export interface JournalFormData {
   companyId: number;
   options: JournalOptions;
+  /** A quick entry to fill the form from. */
+  template?: VoucherTemplateDetail;
 }
 
 interface LineDraft {
@@ -51,6 +61,9 @@ interface LineDraft {
   parties: JournalParty[];
   costCentreId: number | null;
   narration: string;
+  /** Dr or Cr from a quick entry whose amount is typed each time. */
+  side: 'Dr' | 'Cr' | null;
+  problem?: string | null;
 }
 
 function round2(n: number): number {
@@ -135,10 +148,22 @@ function nextMonthStart(date: string): string {
     .warn {
       color: var(--mat-sys-error);
     }
+    .grow {
+      flex: 1;
+    }
   `,
   template: `
-    <h2 mat-dialog-title>New journal</h2>
+    <h2 mat-dialog-title>
+      {{ quickEntry() ? quickEntry()?.name : 'New journal' }}
+    </h2>
     <mat-dialog-content>
+      @if (templateProblems.length) {
+        <ul class="warn">
+          @for (p of templateProblems; track $index) {
+            <li>{{ p }}</li>
+          }
+        </ul>
+      }
       <div class="grid">
         <mat-form-field appearance="outline">
           <mat-label>Date</mat-label>
@@ -229,6 +254,9 @@ function nextMonthStart(date: string): string {
                       }
                     </mat-select>
                   </mat-form-field>
+                  @if (l.problem) {
+                    <div class="warn">{{ l.problem }}</div>
+                  }
                 </td>
                 <td class="party">
                   @if (partyOf(l); as kind) {
@@ -274,6 +302,7 @@ function nextMonthStart(date: string): string {
                       min="0"
                       step="0.01"
                       aria-label="Debit"
+                      [placeholder]="l.side === 'Dr' ? 'Dr' : ''"
                       [value]="l.debit"
                       (input)="setAmount(i, 'debit', $any($event.target).value)"
                     />
@@ -290,6 +319,7 @@ function nextMonthStart(date: string): string {
                       min="0"
                       step="0.01"
                       aria-label="Credit"
+                      [placeholder]="l.side === 'Cr' ? 'Cr' : ''"
                       [value]="l.credit"
                       (input)="
                         setAmount(i, 'credit', $any($event.target).value)
@@ -388,6 +418,14 @@ function nextMonthStart(date: string): string {
       }
     </mat-dialog-content>
     <mat-dialog-actions align="end">
+      <button
+        mat-button
+        [disabled]="!templateValid() || saving()"
+        (click)="saveTemplate()"
+      >
+        <mat-icon>bookmark_add</mat-icon>Save as quick entry
+      </button>
+      <span class="grow"></span>
       <button mat-button mat-dialog-close>Cancel</button>
       <button
         mat-flat-button
@@ -403,6 +441,8 @@ export class JournalFormDialog {
   private readonly data = inject<JournalFormData>(MAT_DIALOG_DATA);
   private readonly ref = inject(MatDialogRef<JournalFormDialog, VoucherDetail>);
   private readonly api = inject(ApiClient);
+  private readonly dialog = inject(MatDialog);
+  private readonly snack = inject(MatSnackBar);
   protected readonly money = inr;
   protected readonly ledgers = this.data.options.ledgers;
   protected readonly centres = this.data.options.costCentres;
@@ -422,6 +462,17 @@ export class JournalFormDialog {
   protected readonly narration = signal('');
   protected readonly lines = signal<LineDraft[]>([this.blank(), this.blank()]);
   protected readonly saving = signal(false);
+  /** The quick entry this form came from (or was saved as). */
+  protected readonly quickEntry = signal<QuickEntryRef | null>(null);
+  protected readonly templateProblems: string[] = [];
+  /** The quick entry's narration with {month} / {date}; refilled when the date changes. */
+  private narrationPattern: string | null = null;
+
+  constructor() {
+    if (this.data.template) {
+      this.fill(this.data.template);
+    }
+  }
 
   protected readonly debit = computed(() =>
     round2(this.lines().reduce((s, l) => s + (Number(l.debit) || 0), 0)),
@@ -463,6 +514,10 @@ export class JournalFormDialog {
   }
 
   protected setDate(value: string): void {
+    const pattern = this.narrationPattern;
+    if (pattern && this.narration() === fillNarration(pattern, this.date())) {
+      this.narration.set(fillNarration(pattern, value));
+    }
     this.date.set(value);
     if (this.reverse() && value) {
       this.reverseOn.set(nextMonthStart(value));
@@ -482,7 +537,7 @@ export class JournalFormDialog {
 
   protected setLedger(index: number, ledgerId: number): void {
     const was = this.partyOf(this.lines()[index]);
-    this.setLine(index, { ledgerId });
+    this.setLine(index, { ledgerId, problem: null });
     if (this.partyOf(this.lines()[index]) !== was) {
       this.setLine(index, { partyId: null, partyText: '', parties: [] });
     }
@@ -497,7 +552,9 @@ export class JournalFormDialog {
     const other = side === 'debit' ? 'credit' : 'debit';
     this.setLine(index, {
       [side]: value,
-      ...(Number(value) > 0 ? { [other]: '' } : {}),
+      ...(Number(value) > 0
+        ? { [other]: '', side: side === 'debit' ? 'Dr' : 'Cr' }
+        : {}),
     });
   }
 
@@ -529,6 +586,116 @@ export class JournalFormDialog {
 
   protected pickParty(index: number, p: JournalParty): void {
     this.setLine(index, { partyId: p.id, partyText: p.name });
+  }
+
+  /** Dr / Cr of a line: from its amount, else from the quick entry. */
+  private sideOf(l: LineDraft): 'Dr' | 'Cr' | null {
+    return Number(l.debit) > 0 ? 'Dr' : Number(l.credit) > 0 ? 'Cr' : l.side;
+  }
+
+  /** A quick entry needs a ledger and a side on every line; amounts may stay empty. */
+  protected readonly templateValid = computed(() => {
+    const sides = this.lines().map((l) => this.sideOf(l));
+    return (
+      this.lines().length >= 2 &&
+      this.lines().every((l) => !!l.ledgerId) &&
+      sides.includes('Dr') &&
+      sides.includes('Cr') &&
+      !sides.includes(null)
+    );
+  });
+
+  protected saveTemplate(): void {
+    if (!this.templateValid()) {
+      return;
+    }
+    const pattern = this.narrationPattern;
+    const narration =
+      pattern && this.narration() === fillNarration(pattern, this.date())
+        ? pattern
+        : this.narration().trim() || null;
+    saveQuickEntry(
+      this.dialog,
+      this.api,
+      this.data.companyId,
+      this.quickEntry(),
+      {
+        voucherType: 'Journal',
+        branchId: this.branchId(),
+        reverseNextMonth: this.reverse(),
+        narration,
+        lines: this.lines().map((l) => {
+          const party = this.partyOf(l);
+          const amount =
+            Number(l.debit) > 0
+              ? l.debit
+              : Number(l.credit) > 0
+                ? l.credit
+                : null;
+          return {
+            glAccountId: l.ledgerId as number,
+            entrySide: this.sideOf(l),
+            amount,
+            customerId: party === 'Customer' ? l.partyId : null,
+            supplierId: party === 'Supplier' ? l.partyId : null,
+            costCentreId: l.costCentreId,
+            narration: l.narration.trim() || null,
+          };
+        }),
+      },
+    ).subscribe((saved) => {
+      if (saved) {
+        this.quickEntry.set({
+          id: saved.id,
+          name: saved.name,
+          rowVersion: saved.rowVersion,
+        });
+        this.snack.open(`Quick entry “${saved.name}” saved.`, 'OK', {
+          duration: 3000,
+        });
+      }
+    });
+  }
+
+  private fill(t: VoucherTemplateDetail): void {
+    const byId = this.byId;
+    const centreIds = new Set(this.centres.map((c) => c.id));
+    this.quickEntry.set({ id: t.id, name: t.name, rowVersion: t.rowVersion });
+    this.templateProblems.push(...t.problems);
+    this.branchId.set(
+      t.branchId && this.branches.some((b) => b.id === t.branchId)
+        ? t.branchId
+        : null,
+    );
+    this.narrationPattern = t.narration;
+    this.narration.set(fillNarration(t.narration, this.date()));
+    this.setReverse(t.reverseNextMonth);
+    this.lines.set(
+      t.lines.map((l) => {
+        const ledger = byId.get(l.glAccountId);
+        const usable =
+          !l.problem && !!ledger && (!ledger.automatic || this.canUseAutomatic);
+        const amount = l.amount ? String(Number(l.amount)) : '';
+        return {
+          ...this.blank(),
+          ledgerId: usable ? l.glAccountId : null,
+          debit: l.entrySide === 'Dr' ? amount : '',
+          credit: l.entrySide === 'Cr' ? amount : '',
+          side: l.entrySide,
+          partyId: l.customerId ?? l.supplierId ?? null,
+          partyText: l.party ?? '',
+          costCentreId:
+            l.costCentreId && centreIds.has(l.costCentreId)
+              ? l.costCentreId
+              : null,
+          narration: l.narration ?? '',
+          problem: usable
+            ? null
+            : (l.problem ??
+              `${l.accountCode} ${l.accountName} can no longer be used: pick another ledger.`),
+        };
+      }),
+    );
   }
 
   protected addLine(): void {
@@ -581,6 +748,7 @@ export class JournalFormDialog {
       parties: [],
       costCentreId: null,
       narration: '',
+      side: null,
     };
   }
 }
