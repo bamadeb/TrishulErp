@@ -1,4 +1,4 @@
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DatePipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -8,13 +8,13 @@ import {
   untracked,
 } from '@angular/core';
 import { MatButton } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
 import { MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { MatPaginator, PageEvent } from '@angular/material/paginator';
 import { MatOption, MatSelect } from '@angular/material/select';
 import {
   ApiClient,
-  SerialDetail,
   SerialOut,
   getSerial,
   listSerials,
@@ -22,6 +22,7 @@ import {
 import { pagedList } from '@trishul/inventory-data-access';
 import { PageHeader } from '@trishul/shared-ui';
 import { EMPTY, Subject, catchError, debounceTime } from 'rxjs';
+import { SerialHistoryDialog } from './serial-history.dialog';
 
 type SerialStatus =
   'In stock' | 'Reserved' | 'Issued' | 'Sold' | 'Returned' | 'Scrapped';
@@ -31,7 +32,6 @@ type SerialStatus =
   selector: 'trishul-serials-page',
   imports: [
     DatePipe,
-    DecimalPipe,
     MatButton,
     MatFormField,
     MatLabel,
@@ -53,9 +53,6 @@ type SerialStatus =
     }
     .bar mat-form-field {
       width: 16rem;
-    }
-    tr.picked td {
-      background: var(--mat-sys-secondary-container);
     }
   `,
   template: `
@@ -101,7 +98,7 @@ type SerialStatus =
           </thead>
           <tbody>
             @for (s of list.items(); track s.id) {
-              <tr [class.picked]="detail()?.id === s.id">
+              <tr>
                 <td>
                   <strong>{{ s.serialNo }}</strong>
                 </td>
@@ -140,46 +137,11 @@ type SerialStatus =
         (page)="onPage($event)"
       />
     </section>
-
-    @if (detail(); as d) {
-      <section class="card">
-        <h2>{{ d.serialNo }} · {{ d.itemCode }}</h2>
-        <table class="plain">
-          <thead>
-            <tr>
-              <th>When</th>
-              <th>Movement</th>
-              <th class="num">Qty</th>
-              <th>Location</th>
-              <th>Document</th>
-              <th>By</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (m of d.movements; track $index) {
-              <tr>
-                <td>{{ m.moveAt | date: 'dd MMM yyyy HH:mm' }}</td>
-                <td>{{ m.movement }}</td>
-                <td class="num">{{ m.quantity | number: '1.0-3' }}</td>
-                <td>
-                  {{ m.locationName }}{{ m.binCode ? ' · ' + m.binCode : '' }}
-                </td>
-                <td>{{ m.reference ?? m.documentType }}</td>
-                <td>{{ m.performedBy ?? '' }}</td>
-              </tr>
-            } @empty {
-              <tr>
-                <td colspan="6" class="empty">No movements recorded.</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </section>
-    }
   `,
 })
 export class SerialsPage {
   private readonly api = inject(ApiClient);
+  private readonly dialog = inject(MatDialog);
   protected readonly statuses: SerialStatus[] = [
     'In stock',
     'Issued',
@@ -191,7 +153,6 @@ export class SerialsPage {
   protected readonly searchText = signal<string | null>(null);
   protected readonly page = signal(1);
   protected readonly search$ = new Subject<string>();
-  protected readonly detail = signal<SerialDetail | null>(null);
   private readonly query = signal({
     page: 1,
     status: null as SerialStatus | null,
@@ -220,7 +181,13 @@ export class SerialsPage {
     this.api
       .call(getSerial, { serialId: serial.id })
       .pipe(catchError(() => EMPTY))
-      .subscribe((detail) => this.detail.set(detail));
+      .subscribe((detail) =>
+        this.dialog.open(SerialHistoryDialog, {
+          data: detail,
+          width: '60rem',
+          maxWidth: '95vw',
+        }),
+      );
   }
 
   protected onPage(event: PageEvent): void {

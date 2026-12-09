@@ -38,10 +38,12 @@ import {
 import { PageHeader } from '@trishul/shared-ui';
 import {
   EMPTY,
+  Observable,
   Subject,
   catchError,
   debounceTime,
   finalize,
+  forkJoin,
   map,
   of,
   switchMap,
@@ -145,6 +147,7 @@ interface Line {
             />
             <mat-autocomplete
               #calls="matAutocomplete"
+              [displayWith]="callNumber"
               (optionSelected)="pickCall($event.option.value)"
             >
               @for (c of callOptions(); track c.id) {
@@ -199,7 +202,10 @@ interface Line {
     <section class="card">
       <h2>Parts</h2>
       @if (context()?.partRequests?.length) {
-        <p class="muted">The engineer's open part requests on this call:</p>
+        <p class="muted">
+          The engineer's open part requests on this call are listed below.
+          Remove any you are not issuing; click a request to add it back.
+        </p>
         <div class="requests">
           @for (r of context()!.partRequests; track r.id) {
             <button
@@ -303,6 +309,8 @@ export class StockIssueFormPage {
   protected readonly lines = signal<Line[]>([this.newLine()]);
   protected readonly busy = signal(false);
   private readonly call$ = new Subject<string>();
+  /** The chosen call; null drops a load still in flight. */
+  private readonly picked$ = new Subject<number | null>();
 
   constructor() {
     this.call$
@@ -318,6 +326,30 @@ export class StockIssueFormPage {
         ),
       )
       .subscribe((rows) => this.callOptions.set(rows));
+    this.picked$
+      .pipe(
+        switchMap((serviceCallId) =>
+          serviceCallId === null
+            ? EMPTY
+            : this.api.call(getIssueContext, { serviceCallId }).pipe(
+                switchMap((context) =>
+                  this.requestLines(context.partRequests).pipe(
+                    map((lines) => ({ context, lines })),
+                  ),
+                ),
+                catchError(() => EMPTY),
+              ),
+        ),
+      )
+      .subscribe(({ context, lines }) => {
+        this.context.set(context);
+        const lead = context.engineers.find((e) => e.isLead);
+        this.engineerId.set(lead?.employeeId ?? null);
+        // Lines typed by hand stay, after the requested parts.
+        const typed = this.lines().filter((l) => l.item.value);
+        const all = [...lines, ...typed];
+        this.lines.set(all.length ? all : [this.newLine()]);
+      });
   }
 
   protected setType(type: IssueType): void {
@@ -326,25 +358,26 @@ export class StockIssueFormPage {
       this.context.set(null);
       this.engineerId.set(null);
       this.callText.set('');
+      this.dropCall();
     }
   }
 
   protected onCallType(text: string): void {
     this.callText.set(text);
     this.context.set(null);
+    this.dropCall();
     this.call$.next(text.trim());
   }
 
+  protected readonly callNumber = (
+    call: ReservationOwner | string | null,
+  ): string => (typeof call === 'string' ? call : (call?.number ?? ''));
+
   protected pickCall(call: ReservationOwner): void {
     this.callText.set(call.number);
-    this.api
-      .call(getIssueContext, { serviceCallId: call.id })
-      .pipe(catchError(() => EMPTY))
-      .subscribe((context) => {
-        this.context.set(context);
-        const lead = context.engineers.find((e) => e.isLead);
-        this.engineerId.set(lead?.employeeId ?? null);
-      });
+    this.context.set(null);
+    this.dropCall();
+    this.picked$.next(call.id);
   }
 
   protected used(partRequestId: number): boolean {
@@ -352,20 +385,10 @@ export class StockIssueFormPage {
   }
 
   protected addFromRequest(request: IssuePartRequest): void {
-    if (!request.itemCode) return;
-    this.api
-      .call(listItems, { search: request.itemCode, pageSize: 10 })
-      .pipe(catchError(() => EMPTY))
-      .subscribe((page) => {
-        const item = page.items.find((i) => i.id === request.itemId);
-        if (!item) return;
-        const line = this.newLine();
-        line.item.setValue(item);
-        line.quantity = String(n0(request.quantity));
-        line.partRequestId = request.id;
-        const lines = this.lines().filter((l) => l.item.value);
-        this.lines.set([...lines, line]);
-      });
+    this.requestLines([request]).subscribe((added) => {
+      const lines = this.lines().filter((l) => l.item.value);
+      if (added.length) this.lines.set([...lines, ...added]);
+    });
   }
 
   protected add(): void {
@@ -423,6 +446,37 @@ export class StockIssueFormPage {
         (issue) =>
           void this.router.navigate(['/inventory/stock-issues', issue.id]),
       );
+  }
+
+  /** A line for each request that names an item from the item list. */
+  private requestLines(requests: IssuePartRequest[]): Observable<Line[]> {
+    const lines = requests.map((request) => {
+      if (!request.itemCode) return of(null);
+      return this.api
+        .call(listItems, { search: request.itemCode, pageSize: 10 })
+        .pipe(
+          map((page) => {
+            const item = page.items.find((i) => i.id === request.itemId);
+            if (!item) return null;
+            const line = this.newLine();
+            line.item.setValue(item);
+            line.quantity = String(n0(request.quantity));
+            line.partRequestId = request.id;
+            return line;
+          }),
+          catchError(() => of(null)),
+        );
+    });
+    return lines.length
+      ? forkJoin(lines).pipe(map((rows) => rows.filter((l) => l !== null)))
+      : of([]);
+  }
+
+  /** Forget the previous call: its requested parts can't be issued to another. */
+  private dropCall(): void {
+    this.picked$.next(null);
+    const kept = this.lines().filter((l) => !l.partRequestId);
+    this.lines.set(kept.length ? kept : [this.newLine()]);
   }
 
   private newLine(): Line {
