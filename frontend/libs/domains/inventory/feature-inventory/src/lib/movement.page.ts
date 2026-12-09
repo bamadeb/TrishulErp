@@ -48,23 +48,37 @@ import { EMPTY, Subject, catchError, debounceTime, finalize, of } from 'rxjs';
   styleUrl: '../../../data-access/src/lib/inventory.scss',
   styles: `
     .classes {
-      display: flex;
-      flex-wrap: wrap;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
       gap: 1rem;
-      align-items: flex-end;
     }
     .klass {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      padding: 0.9rem 1rem;
       border: 1px solid var(--mat-sys-outline-variant);
-      border-radius: 0.75rem;
-      padding: 0.75rem 1rem;
-      min-width: 13rem;
+      border-radius: var(--mat-sys-corner-medium);
+      background: var(--mat-sys-surface-container-low);
     }
-    .klass .count {
-      font-size: 1.6rem;
-      font-weight: 500;
+    .total {
+      display: flex;
+      align-items: baseline;
+      gap: 0.4rem;
     }
-    .klass mat-form-field {
-      width: 8rem;
+    .count {
+      font: var(--mat-sys-headline-medium);
+      font-weight: 600;
+    }
+    /* The threshold (or the rule's text) sits at the foot of every card. */
+    .rule {
+      display: flex;
+      align-items: center;
+      min-height: 3.5rem;
+      margin-top: auto;
+    }
+    .rule mat-form-field {
+      width: 100%;
     }
     .bar {
       display: flex;
@@ -107,22 +121,28 @@ import { EMPTY, Subject, catchError, debounceTime, finalize, of } from 'rxjs';
         @for (c of classes(); track c.id) {
           <div class="klass">
             <div [class]="c.code">{{ c.code }} · {{ c.name }}</div>
-            <div class="count">{{ c.itemCount }}</div>
-            <div class="muted">items</div>
-            @if (canManage && c.code !== 'N') {
-              <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                <mat-label>Min issues / year</mat-label>
-                <input
-                  matInput
-                  type="number"
-                  min="0"
-                  [value]="c.minIssuesPerYear"
-                  (change)="saveThreshold(c, $any($event.target).value)"
-                />
-              </mat-form-field>
-            } @else {
-              <div class="muted">{{ c.criteria }}</div>
-            }
+            <div class="total">
+              <span class="count">{{ c.itemCount }}</span>
+              <span class="muted">{{
+                c.itemCount === 1 ? 'item' : 'items'
+              }}</span>
+            </div>
+            <div class="rule">
+              @if (canManage && c.code !== 'N') {
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                  <mat-label>Min issues / year</mat-label>
+                  <input
+                    matInput
+                    type="number"
+                    min="0"
+                    [value]="c.minIssuesPerYear"
+                    (change)="saveThreshold(c, $any($event.target).value)"
+                  />
+                </mat-form-field>
+              } @else {
+                <div class="muted">{{ c.criteria }}</div>
+              }
+            </div>
           </div>
         }
       </div>

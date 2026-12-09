@@ -430,7 +430,8 @@ export class DisbursementDialog {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h2 mat-dialog-title>Booking advance · {{ deal.opportunityNo }}</h2>
-    <mat-dialog-content>
+    <!-- The padding keeps the first field's label from being clipped. -->
+    <mat-dialog-content style="padding-top: 0.5rem">
       <form [formGroup]="form" [style]="formStyle">
         <mat-form-field appearance="outline">
           <mat-label>Amount (₹)</mat-label>
@@ -482,11 +483,17 @@ export class DisbursementDialog {
         <mat-form-field appearance="outline">
           <mat-label>Into our account</mat-label>
           <mat-select formControlName="bankAccountId">
-            @for (a of accounts(); track a.id) {
+            @for (a of accounts() ?? []; track a.id) {
               <mat-option [value]="a.id">{{ a.label }}</mat-option>
             }
           </mat-select>
         </mat-form-field>
+        @if (accounts()?.length === 0) {
+          <p role="alert" style="color: var(--mat-sys-error); margin: 0">
+            No bank or cash account is set up for this company. Add one under
+            Accounts → Bank and cash accounts, then open this again.
+          </p>
+        }
         <mat-form-field appearance="outline">
           <mat-label>Remarks</mat-label>
           <input matInput maxlength="300" formControlName="remarks" />
@@ -522,9 +529,7 @@ export class AdvanceDialog {
   protected readonly saving = signal(false);
   protected readonly accounts = toSignal(
     this.api.call(listReceiptAccounts, { branchId: this.deal.branchId }),
-    {
-      initialValue: [] as ReceiptAccountOption[],
-    },
+    // Undefined while loading, so an empty list can be told apart.
   );
   protected readonly form = new FormGroup({
     amount: new FormControl<number | null>(null, [

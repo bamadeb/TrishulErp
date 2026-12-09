@@ -72,6 +72,20 @@ const EMPTY_OPTIONS: ItemFormOptions = {
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: '../../../data-access/src/lib/inventory.scss',
+  styles: `
+    /* A hint may wrap to two or three lines: the field grows to hold it. */
+    .hinted {
+      margin-bottom: 0.5rem;
+    }
+    .checks {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25rem 1.5rem;
+      margin-top: 0.5rem;
+      padding-top: 0.5rem;
+      border-top: 1px solid var(--mat-sys-outline-variant);
+    }
+  `,
   template: `
     <trishul-page-header
       [title]="item() ? 'Edit ' + item()!.itemCode : 'Add item'"
@@ -135,7 +149,11 @@ const EMPTY_OPTIONS: ItemFormOptions = {
             }
             <mat-error>Choose the unit stock is kept in.</mat-error>
           </mat-form-field>
-          <mat-form-field appearance="outline">
+          <mat-form-field
+            appearance="outline"
+            subscriptSizing="dynamic"
+            class="hinted"
+          >
             <mat-label>Type</mat-label>
             <mat-select formControlName="itemType">
               @for (t of itemTypes; track t) {
@@ -161,7 +179,11 @@ const EMPTY_OPTIONS: ItemFormOptions = {
               }
             </mat-select>
           </mat-form-field>
-          <mat-form-field appearance="outline">
+          <mat-form-field
+            appearance="outline"
+            subscriptSizing="dynamic"
+            class="hinted"
+          >
             <mat-label>Machine model</mat-label>
             <mat-select formControlName="machineModelId">
               <mat-option [value]="null">Not a machine</mat-option>
@@ -185,7 +207,7 @@ const EMPTY_OPTIONS: ItemFormOptions = {
               }
             </mat-select>
           </mat-form-field>
-          <div class="wide">
+          <div class="wide checks">
             <mat-checkbox formControlName="isSerialized"
               >Tracked by serial number</mat-checkbox
             >

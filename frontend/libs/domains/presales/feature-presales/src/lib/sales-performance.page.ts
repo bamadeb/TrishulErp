@@ -89,8 +89,18 @@ const iso = (d: Date): string => d.toISOString().slice(0, 10);
     }
     .two {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
+      /* Side by side only where each box can hold its five columns. */
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 34rem), 1fr));
       gap: 1rem;
+    }
+    .two > .card {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    /* The tables line up although one box has more figures than the other. */
+    .measures {
+      margin-top: auto;
     }
     .figures {
       display: grid;
@@ -462,28 +472,30 @@ const iso = (d: Date): string => d.toISOString().slice(0, 10);
     <trishul-sales-performance-rules (saved)="reload()" />
 
     <ng-template #metrics let-s="s">
-      <table class="plain wide">
-        <thead>
-          <tr>
-            <th>Measure</th>
-            <th class="num">Actual</th>
-            <th class="num">1 star → 5 stars</th>
-            <th class="num">Score</th>
-            <th class="num">Weight</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (m of s.metrics; track m.code) {
+      <div class="table-scroll measures">
+        <table class="plain">
+          <thead>
             <tr>
-              <td>{{ m.name }}</td>
-              <td class="num">{{ shown(m) }}</td>
-              <td class="num muted">{{ target(m) }}</td>
-              <td class="num">{{ m.score ?? 'not counted' }}</td>
-              <td class="num">{{ m.weight }}</td>
+              <th>Measure</th>
+              <th class="num">Actual</th>
+              <th class="num">1 star → 5 stars</th>
+              <th class="num">Score</th>
+              <th class="num">Weight</th>
             </tr>
-          }
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            @for (m of s.metrics; track m.code) {
+              <tr>
+                <td>{{ m.name }}</td>
+                <td class="num">{{ shown(m) }}</td>
+                <td class="num muted">{{ target(m) }}</td>
+                <td class="num">{{ m.score ?? 'not counted' }}</td>
+                <td class="num">{{ m.weight }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
     </ng-template>
   `,
 })
