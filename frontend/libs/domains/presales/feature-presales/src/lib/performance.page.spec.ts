@@ -141,6 +141,20 @@ function setup() {
 }
 
 describe('starsText', () => {
+  it('shows what predicts results on the insights tab, without the work tables', async () => {
+    setup();
+    const fixture = TestBed.createComponent(PerformancePage);
+    fixture.componentRef.setInput('section', 'insights');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Better rated deals win more often.');
+    expect(text).toContain('Cold call');
+    expect(text).not.toContain('Weakest stage');
+  });
+
   it('fills the stars it has and outlines the rest', () => {
     expect(starsText(3)).toBe('★★★☆☆');
     expect(starsText(null)).toBe('—');
@@ -162,8 +176,7 @@ describe('PerformancePage', () => {
     expect(text).toContain('Weakest stage');
     expect(text).toContain('Quotation');
     expect(text).toContain('Best lead quality');
-    expect(text).toContain('Better rated deals win more often.');
-    expect(text).toContain('Cold call');
+    expect(text).not.toContain('Better rated deals win more often.'); // that is the other tab
     expect(text).toContain('75.0%'); // task completion
     const done = [
       ...(fixture.nativeElement as HTMLElement).querySelectorAll('button.pick'),

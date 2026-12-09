@@ -4,25 +4,23 @@
 import { DealFigures } from '../models/deal-figures';
 import { LeadFigures } from '../models/lead-figures';
 import { MemberMix } from '../models/member-mix';
-import { SectionScore } from '../models/section-score';
+import { PerformanceScore } from '../models/performance-score';
 export interface PerformanceCard {
-  deal: SectionScore;
   dealFigures: DealFigures;
   id: number;
   kind: 'Person' | 'Team' | 'Manager' | 'All';
-  lead: SectionScore;
   leadFigures: LeadFigures;
 
   /**
-   * How the people of a team or manager rate overall.
+   * How the people of a team or manager are rated.
    */
   members: (MemberMix | null);
   name: string;
-  overall: SectionScore;
 
   /**
    * A person's team and manager.
    */
   parent: (string | null);
   people: number;
+  performance: PerformanceScore;
 }

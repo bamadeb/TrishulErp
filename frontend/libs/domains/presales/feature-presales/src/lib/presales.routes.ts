@@ -1,5 +1,6 @@
+import { inject } from '@angular/core';
 import { Route } from '@angular/router';
-import { permissionGuard } from '@trishul/core-auth';
+import { AuthStore, permissionGuard } from '@trishul/core-auth';
 import {
   PRE_ACTIVITY_PERMISSIONS,
   PRE_USER_PERMISSIONS,
@@ -8,6 +9,7 @@ import {
   PRE_LEAD_MANAGE,
   PRE_LEAD_PERMISSIONS,
   PRE_MASTER_MANAGE,
+  PRE_PERFORMANCE_VIEW,
   PRE_RATING_MANAGE,
 } from '@trishul/presales-data-access';
 import { ActivitiesPage } from './activities.page';
@@ -15,10 +17,11 @@ import { PresalesDashboardPage } from './dashboard.page';
 import { LeadDetailPage } from './lead-detail.page';
 import { LeadFormPage } from './lead-form.page';
 import { LeadListPage } from './lead-list.page';
+import { LeadTripsPage } from './lead-trips.page';
 import { PresalesMastersPage } from './masters.page';
 import { OpportunityDetailPage } from './opportunity-detail.page';
-import { LeadTripsPage } from './lead-trips.page';
 import { OpportunityListPage } from './opportunity-list.page';
+import { PerformanceHubPage } from './performance-hub.page';
 import { PerformancePage } from './performance.page';
 import { PipelinePage } from './pipeline.page';
 import { RatingCriteriaPage } from './rating-criteria.page';
@@ -63,14 +66,14 @@ export const presalesRoutes: Route[] = [
     component: LeadFormPage,
   },
   {
-    path: 'activities',
-    title: 'Sales activities',
-  {
     path: 'leads/:leadId/trips',
     title: 'Lead trips',
     canActivate: [LEADS],
     component: LeadTripsPage,
   },
+  {
+    path: 'activities',
+    title: 'Sales activities',
     canActivate: [permissionGuard(...PRE_ACTIVITY_PERMISSIONS)],
     component: ActivitiesPage,
   },
@@ -99,28 +102,56 @@ export const presalesRoutes: Route[] = [
     component: OpportunityDetailPage,
   },
   {
-    path: 'sop',
-    title: 'Sales SOP',
-  {
     path: 'opportunities/:opportunityId/trips',
     title: 'Deal trips',
     canActivate: [DEALS],
     component: LeadTripsPage,
   },
+  {
+    path: 'sop',
+    title: 'Sales SOP',
     canActivate: [permissionGuard(PRE_SOP_MANAGE)],
     component: SopPage,
   },
   {
     path: 'performance',
-    title: 'Sales performance',
+    title: 'Performance',
     canActivate: [permissionGuard(...PRE_USER_PERMISSIONS)],
-    component: PerformancePage,
+    component: PerformanceHubPage,
+    children: [
+      // Managers open on the ratings; a salesperson, who only sees their own figures, on their work.
+      {
+        path: '',
+        pathMatch: 'full',
+        redirectTo: () =>
+          inject(AuthStore).hasPermission(PRE_PERFORMANCE_VIEW)
+            ? 'ratings'
+            : 'work',
+      },
+      {
+        path: 'ratings',
+        title: 'Performance: ratings',
+        component: SalesPerformancePage,
+      },
+      {
+        path: 'work',
+        title: 'Performance: work and results',
+        component: PerformancePage,
+        data: { section: 'work' },
+      },
+      {
+        path: 'insights',
+        title: 'Performance: what leads to results',
+        component: PerformancePage,
+        data: { section: 'insights' },
+      },
+    ],
   },
+  // The old address of the rating screen.
   {
     path: 'sales-performance',
-    title: 'Sales performance rating',
-    canActivate: [permissionGuard(...PRE_USER_PERMISSIONS)],
-    component: SalesPerformancePage,
+    pathMatch: 'full',
+    redirectTo: 'performance/ratings',
   },
   {
     path: 'rating-criteria',

@@ -1,4 +1,3 @@
-import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -25,7 +24,6 @@ import {
   NO_PRESALES_OPTIONS,
   PresalesLookups,
 } from '@trishul/presales-data-access';
-import { PageHeader } from '@trishul/shared-ui';
 import { rupees } from './presales.shared';
 import { RatingChip } from './rating-chip.component';
 import { SalesPerformanceRules } from './sales-performance-rules.card';
@@ -43,11 +41,10 @@ const STATUSES: Status[] = ['Open', 'On hold', 'Won', 'Lost'];
 const NO_CHOICES: Choices = { teams: [], managers: [], people: [] };
 const iso = (d: Date): string => d.toISOString().slice(0, 10);
 
-/** Sales performance rating: lead generation and deal conversion, each rated 1-5 by configurable rules, plus an overall rating. */
+/** Sales performance rating: a score out of 100 per person, team and manager from eight measures with configurable points and targets. */
 @Component({
   selector: 'trishul-sales-performance-page',
   imports: [
-    NgTemplateOutlet,
     MatButton,
     MatFormField,
     MatLabel,
@@ -55,7 +52,6 @@ const iso = (d: Date): string => d.toISOString().slice(0, 10);
     MatSelect,
     MatOption,
     MatProgressBar,
-    PageHeader,
     RatingChip,
     SalesPerformanceRules,
   ],
@@ -125,11 +121,6 @@ const iso = (d: Date): string => d.toISOString().slice(0, 10);
     }
   `,
   template: `
-    <trishul-page-header
-      title="Sales performance rating"
-      subtitle="Lead generation and deal conversion, rated 1 to 5 by your own rules"
-    />
-
     <div class="filters">
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>From</mat-label>
@@ -207,29 +198,18 @@ const iso = (d: Date): string => d.toISOString().slice(0, 10);
         <h2>Overall</h2>
         <div class="summary">
           <div class="block">
-            <span class="label">Overall rating</span>
+            <span class="label">Overall score</span>
             <trishul-rating-chip
-              [rating]="d.everyone.overall.rating"
-              [indicator]="d.everyone.overall.indicator"
-              [score]="d.everyone.overall.score"
+              [score]="d.everyone.performance.score"
+              [band]="d.everyone.performance.band"
             />
           </div>
-          <div class="block">
-            <span class="label">Lead generation and follow-up</span>
-            <trishul-rating-chip
-              [rating]="d.everyone.lead.rating"
-              [indicator]="d.everyone.lead.indicator"
-              [score]="d.everyone.lead.score"
-            />
-          </div>
-          <div class="block">
-            <span class="label">Opportunity and deal conversion</span>
-            <trishul-rating-chip
-              [rating]="d.everyone.deal.rating"
-              [indicator]="d.everyone.deal.indicator"
-              [score]="d.everyone.deal.score"
-            />
-          </div>
+          @for (g of d.everyone.performance.groups; track g.group) {
+            <div class="block">
+              <span class="label">{{ g.name }}</span>
+              <strong>{{ g.points }} / {{ g.outOf }}</strong>
+            </div>
+          }
           <div class="block">
             <span class="label">People in view</span>
             <strong>{{ d.everyone.people }}</strong>
@@ -272,11 +252,14 @@ const iso = (d: Date): string => d.toISOString().slice(0, 10);
                 } @else {
                   <th class="num">People</th>
                 }
-                <th>Lead generation and follow-up</th>
-                <th>Deal conversion</th>
-                <th>Overall</th>
+                <th class="num">Activity</th>
+                <th class="num">Quality</th>
+                <th class="num">Results</th>
+                <th>Score</th>
                 @if (view() !== 'people') {
-                  <th>People rated good / average / poor</th>
+                  <th>
+                    People: excellent · good · average · needs improvement
+                  </th>
                 }
                 <th class="num">Leads</th>
                 <th class="num">Won</th>
@@ -296,31 +279,20 @@ const iso = (d: Date): string => d.toISOString().slice(0, 10);
                   } @else {
                     <td class="num">{{ c.people }}</td>
                   }
+                  @for (g of c.performance.groups; track g.group) {
+                    <td class="num">{{ g.points }} / {{ g.outOf }}</td>
+                  }
                   <td>
                     <trishul-rating-chip
-                      [rating]="c.lead.rating"
-                      [indicator]="c.lead.indicator"
-                      [score]="c.lead.score"
-                    />
-                  </td>
-                  <td>
-                    <trishul-rating-chip
-                      [rating]="c.deal.rating"
-                      [indicator]="c.deal.indicator"
-                      [score]="c.deal.score"
-                    />
-                  </td>
-                  <td>
-                    <trishul-rating-chip
-                      [rating]="c.overall.rating"
-                      [indicator]="c.overall.indicator"
-                      [score]="c.overall.score"
+                      [score]="c.performance.score"
+                      [band]="c.performance.band"
                     />
                   </td>
                   @if (view() !== 'people') {
                     <td class="mix">
                       @if (c.members; as m) {
-                        🟢 {{ m.green }} · 🟡 {{ m.yellow }} · 🔴 {{ m.red }}
+                        🟢 {{ m.excellent }} · 🔵 {{ m.good }} · 🟡
+                        {{ m.average }} · 🔴 {{ m.needsImprovement }}
                         @if (m.unrated) {
                           · ⚪ {{ m.unrated }}
                         }
@@ -333,7 +305,7 @@ const iso = (d: Date): string => d.toISOString().slice(0, 10);
                 </tr>
               } @empty {
                 <tr>
-                  <td colspan="9" class="empty">
+                  <td colspan="10" class="empty">
                     Nobody matches these filters.
                   </td>
                 </tr>
@@ -344,16 +316,58 @@ const iso = (d: Date): string => d.toISOString().slice(0, 10);
       </div>
 
       @if (selected(); as c) {
+        <div class="card">
+          <h2>
+            How {{ c.name }}'s score was worked out
+            <trishul-rating-chip
+              [score]="c.performance.score"
+              [band]="c.performance.band"
+            />
+          </h2>
+          <p class="note">
+            Each measure earns its points times (actual ÷ target), at most all
+            of them. The score is the points earned out of 100.
+            @if (c.performance.scaled) {
+              Measures marked "left out" have too little data yet, so the score
+              is scaled over the others.
+            }
+          </p>
+          <div class="table-scroll">
+            <table class="plain">
+              <thead>
+                <tr>
+                  <th>Measure</th>
+                  <th class="num">Actual</th>
+                  <th class="num">Target</th>
+                  <th class="num">Reached</th>
+                  <th class="num">Worth</th>
+                  <th class="num">Earned</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (m of c.performance.metrics; track m.code) {
+                  <tr>
+                    <td>
+                      {{ m.name }}
+                      <div class="muted">{{ groupName(m.group) }}</div>
+                    </td>
+                    <td class="num">{{ shown(m) }}</td>
+                    <td class="num muted">{{ target(m) }}</td>
+                    <td class="num">{{ pct(m.achievementPct) }}</td>
+                    <td class="num">{{ m.weight }}</td>
+                    <td class="num">
+                      {{ m.points ?? m.note ?? 'left out' }}
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+
         <div class="two">
           <div class="card">
-            <h2>
-              {{ c.name }}: lead generation and follow-up
-              <trishul-rating-chip
-                [rating]="c.lead.rating"
-                [indicator]="c.lead.indicator"
-                [score]="c.lead.score"
-              />
-            </h2>
+            <h2>{{ c.name }}: leads and follow-up</h2>
             <dl class="figures">
               <div>
                 <dt>Leads generated</dt>
@@ -395,21 +409,10 @@ const iso = (d: Date): string => d.toISOString().slice(0, 10);
                 <dd>{{ c.leadFigures.averageLeadRating ?? '—' }}</dd>
               </div>
             </dl>
-            <ng-container
-              [ngTemplateOutlet]="metrics"
-              [ngTemplateOutletContext]="{ s: c.lead }"
-            />
           </div>
 
           <div class="card">
-            <h2>
-              {{ c.name }}: opportunity and deal conversion
-              <trishul-rating-chip
-                [rating]="c.deal.rating"
-                [indicator]="c.deal.indicator"
-                [score]="c.deal.score"
-              />
-            </h2>
+            <h2>{{ c.name }}: deals</h2>
             <dl class="figures">
               <div>
                 <dt>Opportunities created</dt>
@@ -460,43 +463,12 @@ const iso = (d: Date): string => d.toISOString().slice(0, 10);
                 <dd>{{ c.dealFigures.averageDealRating ?? '—' }}</dd>
               </div>
             </dl>
-            <ng-container
-              [ngTemplateOutlet]="metrics"
-              [ngTemplateOutletContext]="{ s: c.deal }"
-            />
           </div>
         </div>
       }
     }
 
     <trishul-sales-performance-rules (saved)="reload()" />
-
-    <ng-template #metrics let-s="s">
-      <div class="table-scroll measures">
-        <table class="plain">
-          <thead>
-            <tr>
-              <th>Measure</th>
-              <th class="num">Actual</th>
-              <th class="num">1 star → 5 stars</th>
-              <th class="num">Score</th>
-              <th class="num">Weight</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (m of s.metrics; track m.code) {
-              <tr>
-                <td>{{ m.name }}</td>
-                <td class="num">{{ shown(m) }}</td>
-                <td class="num muted">{{ target(m) }}</td>
-                <td class="num">{{ m.score ?? 'not counted' }}</td>
-                <td class="num">{{ m.weight }}</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
-    </ng-template>
   `,
 })
 export class SalesPerformancePage {
@@ -595,7 +567,15 @@ export class SalesPerformancePage {
   }
 
   protected target(m: MetricScore): string {
-    const suffix = m.unit === 'pct' ? '%' : '';
-    return `${m.floorValue}${suffix} → ${m.targetValue}${suffix}`;
+    if (m.unit === 'pct') return `${m.targetValue}%`;
+    return m.unit === 'stars'
+      ? `${m.targetValue} / 5`
+      : `${m.targetValue} a month`;
+  }
+
+  protected groupName(group: MetricScore['group']): string {
+    return { ACTIVITY: 'Activity', QUALITY: 'Quality', RESULTS: 'Results' }[
+      group
+    ];
   }
 }

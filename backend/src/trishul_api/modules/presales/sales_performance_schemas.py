@@ -7,8 +7,8 @@ from pydantic import Field
 from trishul_api.common.schemas import ApiModel, InputModel, RowVersion
 
 OpportunityStatus = Literal["Open", "On hold", "Won", "Lost"]
-Indicator = Literal["Green", "Yellow", "Red"]
-RuleSection = Literal["LEAD", "DEAL", "OVERALL"]
+Band = Literal["Excellent", "Good", "Average", "Needs improvement"]
+RuleGroup = Literal["ACTIVITY", "QUALITY", "RESULTS"]
 
 
 class SalesPerformanceQuery(ApiModel):
@@ -18,46 +18,54 @@ class SalesPerformanceQuery(ApiModel):
     manager_id: int | None = Field(None, description="A sales manager: the people reporting to them.")
     employee_id: int | None = Field(None, description="Team viewers only; everyone else sees their own.")
     lead_source_id: int | None = None
-    opportunity_status: OpportunityStatus | None = Field(None, description="Narrows the deal section only.")
+    opportunity_status: OpportunityStatus | None = Field(None, description="Narrows the deals (the results) only.")
 
 
 class PerformanceRuleOut(ApiModel):
     id: int
-    section: RuleSection
+    group: RuleGroup
     code: str
     name: str
     description: str | None
-    unit: str = Field(description="count, pct, stars or weight.")
-    weight: Decimal
-    floor_value: Decimal | None = Field(description="The value that scores 1 star (or worse).")
-    target_value: Decimal | None = Field(description="The value that scores 5 stars (or better).")
+    unit: str = Field(description="count (a month), pct or stars.")
+    weight: Decimal = Field(description="Points the measure is worth; the active measures should total 100.")
+    target_value: Decimal = Field(description="The value that earns all the points; less earns a share of them.")
     is_active: bool
     row_version: RowVersion
 
 
 class PerformanceRuleIn(InputModel):
-    weight: Decimal = Field(ge=0, le=100, max_digits=5, decimal_places=2, description="Relative within its section.")
-    floor_value: Decimal | None = Field(None, ge=0, le=1_000_000, max_digits=12, decimal_places=2)
-    target_value: Decimal | None = Field(None, ge=0, le=1_000_000, max_digits=12, decimal_places=2)
+    weight: Decimal = Field(ge=0, le=100, max_digits=5, decimal_places=2, description="Points the measure is worth.")
+    target_value: Decimal = Field(gt=0, le=1_000_000, max_digits=12, decimal_places=2)
     is_active: bool = True
 
 
 class MetricScore(ApiModel):
     code: str
     name: str
+    group: RuleGroup
     unit: str
-    value: Decimal | None = Field(description="Empty when the records say nothing yet (the measure is then left out).")
-    score: Decimal | None = Field(description="1 to 5, worked out from the rule.")
-    weight: Decimal
-    floor_value: Decimal
+    value: Decimal | None = Field(description="Empty when the records say too little yet (left out).")
     target_value: Decimal
+    weight: Decimal = Field(description="Points the measure is worth, out of 100.")
+    points: Decimal | None = Field(description="Weight x achievement; empty when the measure is left out.")
+    achievement_pct: Decimal | None = Field(description="Actual as a share of the target, at most 100.")
+    note: str | None = Field(description="Why a measure is left out.")
 
 
-class SectionScore(ApiModel):
-    score: Decimal | None
-    rating: int | None = Field(description="1 to 5, or empty when there is nothing to rate.")
-    indicator: Indicator | None = Field(description="Green 4-5, Yellow 3, Red 1-2.")
+class GroupScore(ApiModel):
+    group: RuleGroup
+    name: str
+    points: Decimal
+    out_of: Decimal
+
+
+class PerformanceScore(ApiModel):
+    score: Decimal | None = Field(description="0 to 100, or empty when there is nothing to rate.")
+    band: Band | None = Field(description="Excellent 85+, Good 70+, Average 50+, else Needs improvement.")
     label: str
+    scaled: bool = Field(description="True when some measures are left out and the score is scaled over the others.")
+    groups: list[GroupScore]
     metrics: list[MetricScore]
 
 
@@ -90,9 +98,10 @@ class DealFigures(ApiModel):
 
 
 class MemberMix(ApiModel):
-    green: int
-    yellow: int
-    red: int
+    excellent: int
+    good: int
+    average: int
+    needs_improvement: int
     unrated: int
 
 
@@ -102,12 +111,10 @@ class PerformanceCard(ApiModel):
     name: str
     parent: str | None = Field(description="A person's team and manager.")
     people: int
-    lead: SectionScore
+    performance: PerformanceScore
     lead_figures: LeadFigures
-    deal: SectionScore
     deal_figures: DealFigures
-    overall: SectionScore
-    members: MemberMix | None = Field(description="How the people of a team or manager rate overall.")
+    members: MemberMix | None = Field(description="How the people of a team or manager are rated.")
 
 
 class SalesPerformanceOption(ApiModel):

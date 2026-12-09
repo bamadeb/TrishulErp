@@ -38,7 +38,7 @@ export interface GetSalesPerformance$Params {
   leadSourceId?: (number | null);
 
 /**
- * Narrows the deal section only.
+ * Narrows the deals (the results) only.
  */
   opportunityStatus?: ('Open' | 'On hold' | 'Won' | 'Lost' | null);
 }

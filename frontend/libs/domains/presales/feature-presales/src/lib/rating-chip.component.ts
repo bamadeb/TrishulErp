@@ -5,10 +5,16 @@ import {
   input,
 } from '@angular/core';
 
-const WORDS = { Green: 'Good', Yellow: 'Average', Red: 'Poor' } as const;
-const DOTS = { Green: '🟢', Yellow: '🟡', Red: '🔴' } as const;
+type Band = 'Excellent' | 'Good' | 'Average' | 'Needs improvement';
 
-/** A 1-5 rating with its traffic light: 4-5 green, 3 yellow, 1-2 red. The word is shown too, so colour is never the only cue. */
+const DOTS: Record<Band, string> = {
+  Excellent: '🟢',
+  Good: '🔵',
+  Average: '🟡',
+  'Needs improvement': '🔴',
+};
+
+/** A score out of 100 with its band: 85+ Excellent, 70+ Good, 50+ Average, else Needs improvement. The word is shown too, so colour is never the only cue. */
 @Component({
   selector: 'trishul-rating-chip',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -24,15 +30,19 @@ const DOTS = { Green: '🟢', Yellow: '🟡', Red: '🔴' } as const;
       background: var(--trishul-neutral-container);
       color: var(--trishul-neutral);
     }
-    .Green {
+    .Excellent {
       background: var(--trishul-success-container);
       color: var(--trishul-success);
     }
-    .Yellow {
+    .Good {
+      background: var(--mat-sys-primary-container);
+      color: var(--mat-sys-on-primary-container);
+    }
+    .Average {
       background: var(--trishul-warn-container);
       color: var(--trishul-warn);
     }
-    .Red {
+    .Needs-improvement {
       background: var(--trishul-danger-container);
       color: var(--trishul-danger);
     }
@@ -41,28 +51,26 @@ const DOTS = { Green: '🟢', Yellow: '🟡', Red: '🔴' } as const;
     }
   `,
   template: `
-    <span class="chip" [class]="indicator() ?? 'none'" [title]="title()">
+    <span class="chip" [class]="cssClass()" [title]="title()">
       <span aria-hidden="true">{{ dot() }}</span>
-      {{ rating() === null ? '—' : rating() + '/5' }}
-      <span class="word">{{ word() }}</span>
+      {{ score() === null ? '—' : score() + ' / 100' }}
+      <span class="word">{{ band() ?? 'Not rated' }}</span>
     </span>
   `,
 })
 export class RatingChip {
-  readonly rating = input<number | null>(null);
-  readonly indicator = input<'Green' | 'Yellow' | 'Red' | null>(null);
-  /** The exact score behind the rating, shown on hover. */
+  /** The score, 0 to 100, or null when there is nothing to rate. */
   readonly score = input<string | null>(null);
+  readonly band = input<Band | null>(null);
 
   protected readonly dot = computed(() => {
-    const i = this.indicator();
-    return i ? DOTS[i] : '⚪';
+    const b = this.band();
+    return b ? DOTS[b] : '⚪';
   });
-  protected readonly word = computed(() => {
-    const i = this.indicator();
-    return i ? WORDS[i] : 'Not rated';
-  });
+  protected readonly cssClass = computed(
+    () => 'chip ' + (this.band() ?? 'none').replace(' ', '-'),
+  );
   protected readonly title = computed(() =>
-    this.score() ? `Score ${this.score()} out of 5` : 'Nothing to rate yet',
+    this.score() ? `Score ${this.score()} out of 100` : 'Nothing to rate yet',
   );
 }

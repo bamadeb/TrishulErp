@@ -15,34 +15,39 @@ try {
   // already initialised
 }
 
-const section = (rating: number | null, indicator: string | null) => ({
-  score: rating === null ? null : `${rating}.00`,
-  rating,
-  indicator,
-  label: indicator ?? 'Not rated',
+const performance = (score: number | null, band: string | null) => ({
+  score: score === null ? null : score.toFixed(1),
+  band,
+  label: band ?? 'Not rated',
+  scaled: false,
+  groups: [
+    { group: 'ACTIVITY', name: 'Activity', points: '20.0', outOf: '40.0' },
+    { group: 'QUALITY', name: 'Quality', points: '10.0', outOf: '20.0' },
+    { group: 'RESULTS', name: 'Results', points: '30.0', outOf: '40.0' },
+  ],
   metrics: [
     {
       code: 'WIN_RATE_PCT',
       name: 'Deals won',
+      group: 'RESULTS',
       unit: 'pct',
       value: '50.0',
-      score: '5.00',
-      weight: '30',
-      floorValue: '10',
       targetValue: '50',
+      weight: '15.00',
+      points: '15.00',
+      achievementPct: '100.0',
+      note: null,
     },
   ],
 });
 
-const card = (id: number, name: string, lead: number, deal: number) => ({
+const card = (id: number, name: string, score: number, band: string) => ({
   kind: 'Person',
   id,
   name,
   parent: 'SALES / Chitra Das',
   people: 1,
-  lead: section(lead, lead >= 4 ? 'Green' : lead === 3 ? 'Yellow' : 'Red'),
-  deal: section(deal, deal >= 4 ? 'Green' : deal === 3 ? 'Yellow' : 'Red'),
-  overall: section(3, 'Yellow'),
+  performance: performance(score, band),
   members: null,
   leadFigures: {
     leadsGenerated: 8,
@@ -76,14 +81,20 @@ const DASHBOARD = {
   fromDate: '2026-12-01',
   toDate: '2026-12-05',
   months: '0.16',
-  everyone: card(0, 'Everyone in view', 4, 2),
-  people: [card(7, 'Asha Rao', 4, 2)],
-  teams: [{ ...card(1, 'SALES', 4, 2), kind: 'Team' }],
+  everyone: card(0, 'Everyone in view', 74, 'Good'),
+  people: [card(7, 'Asha Rao', 74, 'Good')],
+  teams: [{ ...card(1, 'SALES', 74, 'Good'), kind: 'Team' }],
   managers: [
     {
-      ...card(9, 'Chitra Das', 3, 3),
+      ...card(9, 'Chitra Das', 55, 'Average'),
       kind: 'Manager',
-      members: { green: 1, yellow: 0, red: 1, unrated: 0 },
+      members: {
+        excellent: 1,
+        good: 0,
+        average: 0,
+        needsImprovement: 1,
+        unrated: 0,
+      },
     },
   ],
   options: {
@@ -125,35 +136,36 @@ function setup(): {
 }
 
 describe('SalesPerformancePage', () => {
-  it('shows the overall rating and the teams with both section ratings', () => {
+  it('shows the overall score and the teams with the points of each group', () => {
     const { fixture } = setup();
     const text: string = fixture.nativeElement.textContent;
-    expect(text).toContain('Overall rating');
+    expect(text).toContain('Overall score');
     expect(text).toContain('SALES');
-    expect(text).toContain('4/5');
-    expect(text).toContain('2/5');
+    expect(text).toContain('74.0 / 100');
     expect(text).toContain('Good');
-    expect(text).toContain('Poor');
+    expect(text).toContain('20.0 / 40.0'); // activity points
   });
 
-  it('shows the green, yellow and red people of each manager', () => {
+  it('shows how many people of each manager are in each band', () => {
     const { fixture } = setup();
     fixture.nativeElement.querySelectorAll('.views button')[2].click();
     fixture.detectChanges();
     const text: string = fixture.nativeElement.textContent;
     expect(text).toContain('Chitra Das');
-    expect(text).toContain('🟢 1 · 🟡 0 · 🔴 1');
+    expect(text).toContain('🟢 1 · 🔵 0 · 🟡 0 · 🔴 1');
   });
 
-  it('opens the figures and how each rating was worked out for a picked row', () => {
+  it('opens the figures and how the score was worked out for a picked row', () => {
     const { fixture } = setup();
     fixture.nativeElement.querySelector('tr.pickable').click();
     fixture.detectChanges();
     const text: string = fixture.nativeElement.textContent;
-    expect(text).toContain('lead generation and follow-up');
+    expect(text).toContain("How SALES's score was worked out");
     expect(text).toContain('Under negotiation');
     expect(text).toContain('Actual revenue');
-    expect(text).toContain('10% → 50%');
+    expect(text).toContain('Deals won');
+    expect(text).toContain('50%'); // the target
+    expect(text).toContain('100.0%'); // reached
   });
 
   it('asks the server again when a filter changes', () => {
@@ -169,24 +181,26 @@ describe('SalesPerformancePage', () => {
 });
 
 describe('RatingChip', () => {
-  it('is green for 4-5, yellow for 3 and red for 1-2, with the word as well as the colour', () => {
-    const cases: [number, 'Green' | 'Yellow' | 'Red', string][] = [
-      [5, 'Green', 'Good'],
-      [4, 'Green', 'Good'],
-      [3, 'Yellow', 'Average'],
-      [2, 'Red', 'Poor'],
-      [1, 'Red', 'Poor'],
+  it('shows the score and the band as a word as well as a colour', () => {
+    const cases: [
+      string,
+      'Excellent' | 'Good' | 'Average' | 'Needs improvement',
+    ][] = [
+      ['90.0', 'Excellent'],
+      ['74.0', 'Good'],
+      ['55.0', 'Average'],
+      ['20.0', 'Needs improvement'],
     ];
-    for (const [rating, indicator, word] of cases) {
+    for (const [score, band] of cases) {
       const f = TestBed.createComponent(RatingChip);
-      f.componentRef.setInput('rating', rating);
-      f.componentRef.setInput('indicator', indicator);
+      f.componentRef.setInput('score', score);
+      f.componentRef.setInput('band', band);
       f.detectChanges();
       expect(f.nativeElement.querySelector('.chip').className).toContain(
-        indicator,
+        band.replace(' ', '-'),
       );
-      expect(f.nativeElement.textContent).toContain(`${rating}/5`);
-      expect(f.nativeElement.textContent).toContain(word);
+      expect(f.nativeElement.textContent).toContain(`${score} / 100`);
+      expect(f.nativeElement.textContent).toContain(band);
     }
   });
 

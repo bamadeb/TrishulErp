@@ -5,6 +5,7 @@ import {
   computed,
   effect,
   inject,
+  input,
   signal,
   untracked,
 } from '@angular/core';
@@ -35,7 +36,6 @@ import {
   PRE_TRACKING_VIEW_TEAM,
   PresalesLookups,
 } from '@trishul/presales-data-access';
-import { PageHeader } from '@trishul/shared-ui';
 import { rupees } from './presales.shared';
 import { starsText } from './rating-card.component';
 
@@ -84,7 +84,6 @@ const iso = (d: Date): string => d.toISOString().slice(0, 10);
     MatSelect,
     MatOption,
     MatProgressBar,
-    PageHeader,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './presales.scss',
@@ -128,11 +127,6 @@ const iso = (d: Date): string => d.toISOString().slice(0, 10);
     }
   `,
   template: `
-    <trishul-page-header
-      title="Sales performance"
-      subtitle="Input, output and quality of each salesperson's work"
-    />
-
     <div class="filters">
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>From</mat-label>
@@ -258,7 +252,7 @@ const iso = (d: Date): string => d.toISOString().slice(0, 10);
       <mat-progress-bar mode="indeterminate" />
     }
 
-    @if (dashboard(); as d) {
+    @if (section() === 'work' && dashboard(); as d) {
       @if (d.insights.length) {
         <div class="insights">
           @for (i of d.insights; track i.text) {
@@ -496,7 +490,7 @@ const iso = (d: Date): string => d.toISOString().slice(0, 10);
       </div>
     }
 
-    @if (analysis(); as a) {
+    @if (section() === 'insights' && analysis(); as a) {
       <div class="card">
         <h2>Does a better rating bring more business?</h2>
         <p>{{ a.answer }}</p>
@@ -673,6 +667,8 @@ const iso = (d: Date): string => d.toISOString().slice(0, 10);
   `,
 })
 export class PerformancePage {
+  /** Which half of the Performance screen this is: the work done and its results, or what predicts results. */
+  readonly section = input<'work' | 'insights'>('work');
   private readonly api = inject(ApiClient);
   private readonly auth = inject(AuthStore);
   protected readonly money = rupees;

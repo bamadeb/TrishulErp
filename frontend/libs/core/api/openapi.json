@@ -38368,10 +38368,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Narrows the deal section only.",
+              "description": "Narrows the deals (the results) only.",
               "title": "Opportunitystatus"
             },
-            "description": "Narrows the deal section only."
+            "description": "Narrows the deals (the results) only."
           }
         ],
         "responses": {
@@ -123448,6 +123448,39 @@
         ],
         "title": "GrnListItem"
       },
+      "GroupScore": {
+        "properties": {
+          "group": {
+            "type": "string",
+            "enum": [
+              "ACTIVITY",
+              "QUALITY",
+              "RESULTS"
+            ],
+            "title": "Group"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "points": {
+            "type": "string",
+            "title": "Points"
+          },
+          "outOf": {
+            "type": "string",
+            "title": "Outof"
+          }
+        },
+        "type": "object",
+        "required": [
+          "group",
+          "name",
+          "points",
+          "outOf"
+        ],
+        "title": "GroupScore"
+      },
       "GstBranchItem": {
         "properties": {
           "id": {
@@ -136068,17 +136101,21 @@
       },
       "MemberMix": {
         "properties": {
-          "green": {
+          "excellent": {
             "type": "integer",
-            "title": "Green"
+            "title": "Excellent"
           },
-          "yellow": {
+          "good": {
             "type": "integer",
-            "title": "Yellow"
+            "title": "Good"
           },
-          "red": {
+          "average": {
             "type": "integer",
-            "title": "Red"
+            "title": "Average"
+          },
+          "needsImprovement": {
+            "type": "integer",
+            "title": "Needsimprovement"
           },
           "unrated": {
             "type": "integer",
@@ -136087,9 +136124,10 @@
         },
         "type": "object",
         "required": [
-          "green",
-          "yellow",
-          "red",
+          "excellent",
+          "good",
+          "average",
+          "needsImprovement",
           "unrated"
         ],
         "title": "MemberMix"
@@ -136103,6 +136141,15 @@
           "name": {
             "type": "string",
             "title": "Name"
+          },
+          "group": {
+            "type": "string",
+            "enum": [
+              "ACTIVITY",
+              "QUALITY",
+              "RESULTS"
+            ],
+            "title": "Group"
           },
           "unit": {
             "type": "string",
@@ -136118,9 +136165,18 @@
               }
             ],
             "title": "Value",
-            "description": "Empty when the records say nothing yet (the measure is then left out)."
+            "description": "Empty when the records say too little yet (left out)."
           },
-          "score": {
+          "targetValue": {
+            "type": "string",
+            "title": "Targetvalue"
+          },
+          "weight": {
+            "type": "string",
+            "title": "Weight",
+            "description": "Points the measure is worth, out of 100."
+          },
+          "points": {
             "anyOf": [
               {
                 "type": "string"
@@ -136129,32 +136185,46 @@
                 "type": "null"
               }
             ],
-            "title": "Score",
-            "description": "1 to 5, worked out from the rule."
+            "title": "Points",
+            "description": "Weight x achievement; empty when the measure is left out."
           },
-          "weight": {
-            "type": "string",
-            "title": "Weight"
+          "achievementPct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Achievementpct",
+            "description": "Actual as a share of the target, at most 100."
           },
-          "floorValue": {
-            "type": "string",
-            "title": "Floorvalue"
-          },
-          "targetValue": {
-            "type": "string",
-            "title": "Targetvalue"
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note",
+            "description": "Why a measure is left out."
           }
         },
         "type": "object",
         "required": [
           "code",
           "name",
+          "group",
           "unit",
           "value",
-          "score",
+          "targetValue",
           "weight",
-          "floorValue",
-          "targetValue"
+          "points",
+          "achievementPct",
+          "note"
         ],
         "title": "MetricScore"
       },
@@ -149169,20 +149239,14 @@
             "type": "integer",
             "title": "People"
           },
-          "lead": {
-            "$ref": "#/components/schemas/SectionScore"
+          "performance": {
+            "$ref": "#/components/schemas/PerformanceScore"
           },
           "leadFigures": {
             "$ref": "#/components/schemas/LeadFigures"
           },
-          "deal": {
-            "$ref": "#/components/schemas/SectionScore"
-          },
           "dealFigures": {
             "$ref": "#/components/schemas/DealFigures"
-          },
-          "overall": {
-            "$ref": "#/components/schemas/SectionScore"
           },
           "members": {
             "anyOf": [
@@ -149193,7 +149257,7 @@
                 "type": "null"
               }
             ],
-            "description": "How the people of a team or manager rate overall."
+            "description": "How the people of a team or manager are rated."
           }
         },
         "type": "object",
@@ -149203,11 +149267,9 @@
           "name",
           "parent",
           "people",
-          "lead",
+          "performance",
           "leadFigures",
-          "deal",
           "dealFigures",
-          "overall",
           "members"
         ],
         "title": "PerformanceCard"
@@ -149521,36 +149583,17 @@
               }
             ],
             "title": "Weight",
-            "description": "Relative within its section."
-          },
-          "floorValue": {
-            "anyOf": [
-              {
-                "type": "number",
-                "maximum": 1000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Floorvalue"
+            "description": "Points the measure is worth."
           },
           "targetValue": {
             "anyOf": [
               {
                 "type": "number",
                 "maximum": 1000000.0,
-                "minimum": 0.0
+                "exclusiveMinimum": 0.0
               },
               {
                 "type": "string"
-              },
-              {
-                "type": "null"
               }
             ],
             "title": "Targetvalue"
@@ -149564,7 +149607,8 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "weight"
+          "weight",
+          "targetValue"
         ],
         "title": "PerformanceRuleIn"
       },
@@ -149574,14 +149618,14 @@
             "type": "integer",
             "title": "Id"
           },
-          "section": {
+          "group": {
             "type": "string",
             "enum": [
-              "LEAD",
-              "DEAL",
-              "OVERALL"
+              "ACTIVITY",
+              "QUALITY",
+              "RESULTS"
             ],
-            "title": "Section"
+            "title": "Group"
           },
           "code": {
             "type": "string",
@@ -149605,35 +149649,17 @@
           "unit": {
             "type": "string",
             "title": "Unit",
-            "description": "count, pct, stars or weight."
+            "description": "count (a month), pct or stars."
           },
           "weight": {
             "type": "string",
-            "title": "Weight"
-          },
-          "floorValue": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Floorvalue",
-            "description": "The value that scores 1 star (or worse)."
+            "title": "Weight",
+            "description": "Points the measure is worth; the active measures should total 100."
           },
           "targetValue": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
             "title": "Targetvalue",
-            "description": "The value that scores 5 stars (or better)."
+            "description": "The value that earns all the points; less earns a share of them."
           },
           "isActive": {
             "type": "boolean",
@@ -149647,18 +149673,84 @@
         "type": "object",
         "required": [
           "id",
-          "section",
+          "group",
           "code",
           "name",
           "description",
           "unit",
           "weight",
-          "floorValue",
           "targetValue",
           "isActive",
           "rowVersion"
         ],
         "title": "PerformanceRuleOut"
+      },
+      "PerformanceScore": {
+        "properties": {
+          "score": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score",
+            "description": "0 to 100, or empty when there is nothing to rate."
+          },
+          "band": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "Excellent",
+                  "Good",
+                  "Average",
+                  "Needs improvement"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Band",
+            "description": "Excellent 85+, Good 70+, Average 50+, else Needs improvement."
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "scaled": {
+            "type": "boolean",
+            "title": "Scaled",
+            "description": "True when some measures are left out and the score is scaled over the others."
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/GroupScore"
+            },
+            "type": "array",
+            "title": "Groups"
+          },
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/MetricScore"
+            },
+            "type": "array",
+            "title": "Metrics"
+          }
+        },
+        "type": "object",
+        "required": [
+          "score",
+          "band",
+          "label",
+          "scaled",
+          "groups",
+          "metrics"
+        ],
+        "title": "PerformanceScore"
       },
       "PermissionItem": {
         "properties": {
@@ -163550,70 +163642,6 @@
           "batches"
         ],
         "title": "ScanResult"
-      },
-      "SectionScore": {
-        "properties": {
-          "score": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Score"
-          },
-          "rating": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Rating",
-            "description": "1 to 5, or empty when there is nothing to rate."
-          },
-          "indicator": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "Green",
-                  "Yellow",
-                  "Red"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Indicator",
-            "description": "Green 4-5, Yellow 3, Red 1-2."
-          },
-          "label": {
-            "type": "string",
-            "title": "Label"
-          },
-          "metrics": {
-            "items": {
-              "$ref": "#/components/schemas/MetricScore"
-            },
-            "type": "array",
-            "title": "Metrics"
-          }
-        },
-        "type": "object",
-        "required": [
-          "score",
-          "rating",
-          "indicator",
-          "label",
-          "metrics"
-        ],
-        "title": "SectionScore"
       },
       "SerialDetail": {
         "properties": {

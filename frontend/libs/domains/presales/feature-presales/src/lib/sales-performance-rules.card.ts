@@ -21,15 +21,14 @@ import { PRE_RATING_MANAGE } from '@trishul/presales-data-access';
 
 interface Draft {
   weight: string;
-  floor: string;
   target: string;
   active: boolean;
 }
 
-const SECTIONS: { key: PerformanceRuleOut['section']; title: string }[] = [
-  { key: 'LEAD', title: 'Lead generation and follow-up' },
-  { key: 'DEAL', title: 'Opportunity and deal conversion' },
-  { key: 'OVERALL', title: 'Overall rating: how much each section counts' },
+const GROUPS: { key: PerformanceRuleOut['group']; title: string }[] = [
+  { key: 'ACTIVITY', title: 'Activity' },
+  { key: 'QUALITY', title: 'Quality' },
+  { key: 'RESULTS', title: 'Results' },
 ];
 
 /** The business rules the ratings are worked out from. Anyone may read them; the rating managers change them. */
@@ -45,6 +44,10 @@ const SECTIONS: { key: PerformanceRuleOut['section']; title: string }[] = [
       padding: 0.25rem 0.375rem;
       font: inherit;
     }
+    .warn {
+      margin: 0 0 1rem;
+      color: var(--trishul-warn);
+    }
     .how {
       margin: 0 0 1rem;
       color: var(--mat-sys-on-surface-variant);
@@ -54,27 +57,31 @@ const SECTIONS: { key: PerformanceRuleOut['section']; title: string }[] = [
     <div class="card">
       <h2>Rating rules</h2>
       <p class="how">
-        Each measure scores 1 star at the first value (or worse) and 5 stars at
-        the second (or better), in a straight line between. Counts are per
-        person per month. A section's score is the weighted average of its
-        measures; 4-5 stars is green, 3 yellow, 1-2 red. A measure with no data
-        yet is left out.
+        Each measure is worth points, 100 in all. It earns its points times
+        (actual ÷ target), at most all of them; the score is the points earned.
+        Counts are per person per month. 85 and over is Excellent, 70 Good, 50
+        Average, below that Needs improvement. A measure with too little data
+        yet is left out and the score is scaled over the others.
         @if (!canEdit()) {
           Changing the rules needs the rating permission.
         }
       </p>
-      @for (s of sections; track s.key) {
-        <h3>{{ s.title }}</h3>
+      @if (total() !== 100) {
+        <p class="warn" role="alert">
+          The measures in use are worth {{ total() }} points, not 100. The score
+          still works, with each measure counted as its share of the total, but
+          100 is easier to read.
+        </p>
+      }
+      @for (g of groups; track g.key) {
+        <h3>{{ g.title }}</h3>
         <div class="table-scroll">
           <table class="plain">
             <thead>
               <tr>
                 <th>Measure</th>
-                @if (s.key !== 'OVERALL') {
-                  <th class="num">Scores 1 star at</th>
-                  <th class="num">Scores 5 stars at</th>
-                }
-                <th class="num">Weight</th>
+                <th class="num">Target (all points)</th>
+                <th class="num">Points</th>
                 <th>Counts</th>
                 @if (canEdit()) {
                   <th></th>
@@ -82,51 +89,32 @@ const SECTIONS: { key: PerformanceRuleOut['section']; title: string }[] = [
               </tr>
             </thead>
             <tbody>
-              @for (r of inSection(s.key); track r.id) {
+              @for (r of inGroup(g.key); track r.id) {
                 @let d = draft(r);
                 <tr>
                   <td>
                     {{ r.name }}
                     <div class="muted">{{ r.description }}</div>
                   </td>
-                  @if (s.key !== 'OVERALL') {
-                    <td class="num">
-                      @if (canEdit()) {
-                        <input
-                          class="small"
-                          type="number"
-                          [attr.aria-label]="r.name + ' scores 1 star at'"
-                          [value]="d.floor"
-                          (input)="
-                            edit(r, { floor: $any($event.target).value })
-                          "
-                        />
-                      } @else {
-                        {{ r.floorValue }}
-                      }
-                    </td>
-                    <td class="num">
-                      @if (canEdit()) {
-                        <input
-                          class="small"
-                          type="number"
-                          [attr.aria-label]="r.name + ' scores 5 stars at'"
-                          [value]="d.target"
-                          (input)="
-                            edit(r, { target: $any($event.target).value })
-                          "
-                        />
-                      } @else {
-                        {{ r.targetValue }}
-                      }
-                    </td>
-                  }
                   <td class="num">
                     @if (canEdit()) {
                       <input
                         class="small"
                         type="number"
-                        [attr.aria-label]="r.name + ' weight'"
+                        [attr.aria-label]="r.name + ' target'"
+                        [value]="d.target"
+                        (input)="edit(r, { target: $any($event.target).value })"
+                      />
+                    } @else {
+                      {{ r.targetValue }}
+                    }
+                  </td>
+                  <td class="num">
+                    @if (canEdit()) {
+                      <input
+                        class="small"
+                        type="number"
+                        [attr.aria-label]="r.name + ' points'"
                         [value]="d.weight"
                         (input)="edit(r, { weight: $any($event.target).value })"
                       />
@@ -169,7 +157,7 @@ export class SalesPerformanceRules {
   private readonly snack = inject(MatSnackBar);
 
   readonly saved = output<void>();
-  protected readonly sections = SECTIONS;
+  protected readonly groups = GROUPS;
   protected readonly rules = signal<PerformanceRuleOut[]>([]);
   private readonly drafts = signal<Record<number, Draft>>({});
   protected readonly canEdit = computed(() =>
@@ -182,15 +170,21 @@ export class SalesPerformanceRules {
       .subscribe((r) => this.rules.set(r));
   }
 
-  protected inSection(section: PerformanceRuleOut['section']) {
-    return this.rules().filter((r) => r.section === section);
+  protected inGroup(group: PerformanceRuleOut['group']) {
+    return this.rules().filter((r) => r.group === group);
   }
+
+  /** The points of the measures in use, as saved. */
+  protected readonly total = computed(() =>
+    this.rules()
+      .filter((r) => r.isActive)
+      .reduce((sum, r) => sum + Number(r.weight), 0),
+  );
 
   protected draft(r: PerformanceRuleOut): Draft {
     return (
       this.drafts()[r.id] ?? {
         weight: r.weight,
-        floor: r.floorValue ?? '',
         target: r.targetValue ?? '',
         active: r.isActive,
       }
@@ -210,7 +204,6 @@ export class SalesPerformanceRules {
 
   protected save(r: PerformanceRuleOut): void {
     const d = this.draft(r);
-    const number = (v: string) => (v === '' ? null : Number(v));
     this.api
       .call(
         updatePerformanceRule,
@@ -218,8 +211,7 @@ export class SalesPerformanceRules {
           ruleId: r.id,
           body: {
             weight: Number(d.weight),
-            floorValue: number(d.floor),
-            targetValue: number(d.target),
+            targetValue: Number(d.target),
             isActive: d.active,
           },
         },

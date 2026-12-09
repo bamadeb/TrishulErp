@@ -4,25 +4,24 @@
 export interface PerformanceRuleOut {
   code: string;
   description: (string | null);
-
-  /**
-   * The value that scores 1 star (or worse).
-   */
-  floorValue: (string | null);
+  group: 'ACTIVITY' | 'QUALITY' | 'RESULTS';
   id: number;
   isActive: boolean;
   name: string;
   rowVersion: string;
-  section: 'LEAD' | 'DEAL' | 'OVERALL';
 
   /**
-   * The value that scores 5 stars (or better).
+   * The value that earns all the points; less earns a share of them.
    */
-  targetValue: (string | null);
+  targetValue: string;
 
   /**
-   * count, pct, stars or weight.
+   * count (a month), pct or stars.
    */
   unit: string;
+
+  /**
+   * Points the measure is worth; the active measures should total 100.
+   */
   weight: string;
 }

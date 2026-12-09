@@ -1,13 +1,16 @@
-"""Sales performance rating: two sections and an overall rating for each person, team and manager.
+"""Sales performance rating: one score out of 100 for each person, team and manager.
 
-  * Lead generation and follow-up: leads, follow-up activity, task completion, lead quality, qualification.
-  * Opportunity and deal conversion: opportunities, progression, win rate, value won, deal quality.
+Eight measures in three groups, each worth points kept in pre.performance_rule (the points are the weight, 100 in all):
 
-Every measure is scored 1 to 5 by a business rule kept in pre.performance_rule (the value that scores 1, the value that
-scores 5, a straight line between, and a weight); nothing is rated by hand. A measure the records say nothing about yet
-(a win rate with no deal closed) is left out and the others carry its weight. A section's score is the weighted average
-of its measures, its rating that score rounded to a whole star, and the colour follows the rating: 4-5 green, 3 yellow,
-1-2 red. The overall rating is the weighted average of the two sections.
+  * Activity: leads generated and follow-ups done a month, tasks completed.
+  * Quality: leads qualified, and the average star rating of the leads and deals.
+  * Results: opportunities created a month, deals won out of those closed, value won out of the value closed.
+
+A measure earns its points times (actual / target), at most 100%. The score is the points earned, out of 100. A
+measure the records say too little about (win rate and value won before MIN_CLOSED_DEALS deals are closed, a
+percentage with nothing to divide) is left out and the score is scaled over the others, so nobody is marked down for
+it. Someone with no leads, no activities and no deals in the period is not rated. Bands: 85+ Excellent, 70+ Good,
+50+ Average, else Needs improvement.
 
 Teams are the departments the salespeople belong to; a manager is the person their employee record reports to. Records
 come through the same visibility rules as the rest of pre-sales, so a salesperson sees only their own card.
@@ -27,7 +30,6 @@ from trishul_api.common.errors import ApiError, NotFound
 from trishul_api.db.models import (
     Department,
     Employee,
-    OpportunityStageLog,
     PerformanceRule,
     Quotation,
     Team,
@@ -36,28 +38,30 @@ from trishul_api.db.models import (
 from trishul_api.modules.presales.common import RATING_MANAGE, err, now, require
 from trishul_api.modules.presales.performance_schemas import PerformanceQuery
 from trishul_api.modules.presales.performance_service import PerformanceService
-from trishul_api.modules.presales.rating_service import half_up
 from trishul_api.modules.presales.sales_performance_schemas import (
     DealFigures,
+    GroupScore,
     LeadFigures,
     MemberMix,
     MetricScore,
     PerformanceCard,
     PerformanceRuleIn,
     PerformanceRuleOut,
+    PerformanceScore,
     SalesPerformanceDashboard,
     SalesPerformanceOption,
     SalesPerformanceOptions,
     SalesPerformanceQuery,
-    SectionScore,
 )
 
 ZERO = Decimal(0)
 DAYS_PER_MONTH = Decimal("30.4375")
 SALES_DEPARTMENT = "SALES"
 OUTSTANDING_QUOTATION = ("Submitted", "Sent")
-LABELS = {"Green": "Good performance", "Yellow": "Average performance", "Red": "Poor performance"}
-NOT_RATED = "Not rated: no data yet"
+MIN_CLOSED_DEALS = 3  # win rate and value won say little before this many deals are closed
+GROUPS = {"ACTIVITY": "Activity", "QUALITY": "Quality", "RESULTS": "Results"}
+BANDS = ((Decimal(85), "Excellent"), (Decimal(70), "Good"), (Decimal(50), "Average"))
+NOT_RATED = "Not rated: no leads, activities or deals in this period"
 
 
 def _q(value: Decimal, places: str = "0.1") -> Decimal:
@@ -72,25 +76,16 @@ def _avg(values: list[int]) -> Decimal | None:
     return _q(Decimal(sum(values)) / len(values)) if values else None
 
 
-def indicator_of(rating: int | None) -> str | None:
-    """The traffic light: 4-5 green, 3 yellow, 1-2 red."""
-    if rating is None:
+def band_of(score: Decimal | None) -> str | None:
+    """Excellent 85 and over, Good 70, Average 50, otherwise Needs improvement."""
+    if score is None:
         return None
-    return "Green" if rating >= 4 else "Yellow" if rating == 3 else "Red"
+    return next((name for floor, name in BANDS if score >= floor), "Needs improvement")
 
 
-def score_measure(value: Decimal, floor: Decimal, target: Decimal) -> Decimal:
-    """1 star at the floor or worse, 5 at the target or better, a straight line between."""
-    share = max(ZERO, min(Decimal(1), (value - floor) / (target - floor)))
-    return _q(1 + 4 * share, "0.01")
-
-
-def combine(scored: list[tuple[Decimal, Decimal]]) -> Decimal | None:
-    """The weighted average of (score, weight) pairs; empty when nothing carries weight."""
-    total = sum((w for _, w in scored), ZERO)
-    if not total:
-        return None
-    return _q(sum((s * w for s, w in scored), ZERO) / total, "0.01")
+def achievement(value: Decimal, target: Decimal) -> Decimal:
+    """The share of the target reached, as 0 to 1: better than the target still counts as all of it."""
+    return max(ZERO, min(Decimal(1), value / target))
 
 
 class _Records:
@@ -122,18 +117,11 @@ class SalesPerformanceService:
         if row is None:
             raise NotFound("No such rule.")
         check_row_version(row.row_version, expected)
-        if row.section == "OVERALL":
-            data = PerformanceRuleIn(weight=data.weight, is_active=data.is_active)
-        else:
-            if data.floor_value is None or data.target_value is None:
-                raise err("targetValue", "Give the value that scores 1 star and the value that scores 5 stars.")
-            if data.target_value <= data.floor_value:
-                raise err("targetValue", "The value that scores 5 stars must be above the one that scores 1 star.")
-            if row.unit == "stars" and data.target_value > 5:
-                raise err("targetValue", "A star rating cannot be above 5.")
-        row.weight, row.is_active = data.weight, data.is_active
-        if row.section != "OVERALL":
-            row.floor_value, row.target_value = data.floor_value, data.target_value
+        if row.unit == "stars" and data.target_value > 5:
+            raise err("targetValue", "A star rating cannot be above 5.")
+        if row.unit == "pct" and data.target_value > 100:
+            raise err("targetValue", "A percentage cannot be above 100.")
+        row.weight, row.is_active, row.target_value = data.weight, data.is_active, data.target_value
         row.updated_at, row.updated_by_user_id = now(), self._actor.id
         try:
             self._db.flush()
@@ -147,9 +135,8 @@ class SalesPerformanceService:
     @staticmethod
     def _rule_out(r: PerformanceRule) -> PerformanceRuleOut:
         return PerformanceRuleOut(
-            id=r.id, section=r.section, code=r.code, name=r.name, description=r.description, unit=r.unit,
-            weight=r.weight, floor_value=r.floor_value, target_value=r.target_value, is_active=r.is_active,
-            row_version=r.row_version,
+            id=r.id, group=r.section, code=r.code, name=r.name, description=r.description, unit=r.unit,
+            weight=r.weight, target_value=r.target_value or ZERO, is_active=r.is_active, row_version=r.row_version,
         )  # fmt: skip
 
     # ------------------------------------------------------------------ the dashboard
@@ -243,7 +230,6 @@ class SalesPerformanceService:
                 mine[task[0].employee_id].tasks.append(task)
 
         in_view = [d[0].id for r in mine.values() for d in r.deals]
-        progress = self._progress(in_view, lo, hi)
         negotiating = self._negotiating(in_view)
 
         def card(kind: str, key: int, name: str, parent: str | None, members: list[int]) -> PerformanceCard:
@@ -252,9 +238,7 @@ class SalesPerformanceService:
                 rec.leads += mine[i].leads
                 rec.deals += mine[i].deals
                 rec.tasks += mine[i].tasks
-            return self._card(
-                kind, key, name, parent, len(members), rec, months, (lo, hi), rules, progress, negotiating
-            )
+            return self._card(kind, key, name, parent, len(members), rec, months, (lo, hi), rules, negotiating)
 
         person_cards = [
             card(
@@ -285,15 +269,16 @@ class SalesPerformanceService:
             out = []
             for key, members in groups.items():
                 c = card(kind, key, name_of(key) if key else missing, note_of(key), members)
-                mix = [by_id[i].overall.rating for i in members]
+                mix = [by_id[i].performance.band for i in members]
                 c.members = MemberMix(
-                    green=sum(1 for r in mix if r is not None and r >= 4),
-                    yellow=sum(1 for r in mix if r == 3),
-                    red=sum(1 for r in mix if r is not None and r <= 2),
-                    unrated=sum(1 for r in mix if r is None),
+                    excellent=mix.count("Excellent"),
+                    good=mix.count("Good"),
+                    average=mix.count("Average"),
+                    needs_improvement=mix.count("Needs improvement"),
+                    unrated=mix.count(None),
                 )
                 out.append(c)
-            return sorted(out, key=lambda c: (-(c.overall.score or ZERO), c.name))
+            return sorted(out, key=lambda c: (-(c.performance.score or ZERO), c.name))
 
         team_cards = grouped(
             "Team",
@@ -307,40 +292,13 @@ class SalesPerformanceService:
             to_date=end,
             months=months,
             everyone=card("All", 0, "Everyone in view", None, people),
-            people=sorted(person_cards, key=lambda c: (-(c.overall.score or ZERO), c.name)),
+            people=sorted(person_cards, key=lambda c: (-(c.performance.score or ZERO), c.name)),
             teams=team_cards,
             managers=grouped(
                 "Manager", lambda i: [employees[i].reporting_manager_id or 0], lambda k: names.get(k, "?"), "No manager"
             ),
             options=options,
         )
-
-    def _progress(self, deal_ids: list[int], lo: Any, hi: Any) -> dict[str, set[int]]:
-        """Deals that moved to a later stage, and deals that were quoted, in the period."""
-        moved: set[int] = set()
-        quoted: set[int] = set()
-        if deal_ids:
-            moved = set(
-                self._db.scalars(
-                    select(OpportunityStageLog.opportunity_id).where(
-                        OpportunityStageLog.opportunity_id.in_(deal_ids),
-                        OpportunityStageLog.from_stage_id.is_not(None),
-                        OpportunityStageLog.changed_at >= lo,
-                        OpportunityStageLog.changed_at < hi,
-                    )
-                )
-            )
-            quoted = set(
-                self._db.scalars(
-                    select(Quotation.opportunity_id).where(
-                        Quotation.opportunity_id.in_(deal_ids),
-                        Quotation.status != "Draft",
-                        Quotation.created_at >= lo,
-                        Quotation.created_at < hi,
-                    )
-                )
-            )
-        return {"moved": moved, "quoted": quoted}
 
     def _negotiating(self, deal_ids: list[int]) -> set[int]:
         """Deals whose quotation is with the customer: that is where the negotiation happens."""
@@ -367,21 +325,16 @@ class SalesPerformanceService:
         months: Decimal,
         window: tuple[Any, Any],
         rules: list[PerformanceRule],
-        progress: dict[str, set[int]],
         negotiating: set[int],
     ) -> PerformanceCard:
         lead_fig, lead_values = self._lead_side(rec, people, months)
-        deal_fig, deal_values = self._deal_side(rec, people, months, window, progress, negotiating)
-        lead = self.section("LEAD", lead_values, rules)
-        deal = self.section("DEAL", deal_values, rules)
-        weights = {r.code: r.weight for r in rules if r.section == "OVERALL"}
-        overall_score = combine(
-            [(s.score, weights.get(code, ZERO)) for code, s in (("LEAD", lead), ("DEAL", deal)) if s.score is not None]
-        )
+        deal_fig, deal_values = self._deal_side(rec, people, months, window, negotiating)
+        stars = [s for _, s in rec.leads if s is not None] + [s for _, s, _ in rec.deals if s is not None]
+        values = {**lead_values, **deal_values, "RATING_AVG": _avg(stars)}
+        busy = bool(rec.leads or rec.tasks or rec.deals)
         return PerformanceCard(
             kind=kind, id=key, name=name, parent=parent, people=people,
-            lead=lead, lead_figures=lead_fig, deal=deal, deal_figures=deal_fig,
-            overall=self._section_of(overall_score, []), members=None,
+            performance=self.score(values, rules, busy), lead_figures=lead_fig, deal_figures=deal_fig, members=None,
         )  # fmt: skip
 
     @staticmethod
@@ -402,9 +355,8 @@ class SalesPerformanceService:
         per = Decimal(max(people, 1)) * months
         return figures, {
             "LEADS_PER_MONTH": _q(Decimal(len(leads)) / per, "0.01"),
-            "FOLLOW_UPS_PER_MONTH": _q(Decimal(len(kinds)) / per, "0.01"),
+            "FOLLOW_UPS_PER_MONTH": _q(Decimal(done) / per, "0.01"),
             "TASK_COMPLETION_PCT": _pct(done, len(kinds)),
-            "LEAD_QUALITY": figures.average_lead_rating,
             "QUALIFICATION_PCT": _pct(qualified, len(leads)),
         }
 
@@ -414,7 +366,6 @@ class SalesPerformanceService:
         people: int,
         months: Decimal,
         window: tuple[Any, Any],
-        progress: dict[str, set[int]],
         negotiating: set[int],
     ) -> tuple[DealFigures, dict[str, Decimal | None]]:
         lo, hi = window
@@ -426,8 +377,6 @@ class SalesPerformanceService:
         lost = [d for d in closed if d[0].status == "Lost"]
         won_value = sum((v for _, _, v in won), ZERO)
         lost_value = sum((v for _, _, v in lost), ZERO)
-        moved = progress["moved"] | progress["quoted"]
-        advanced = sum(1 for o, _, _ in deals if o.id in moved or o.status == "Won")
         stars = [s for _, s, _ in deals if s is not None]
         figures = DealFigures(
             opportunities_created=len(created), in_progress=len(open_),
@@ -439,40 +388,62 @@ class SalesPerformanceService:
             average_deal_rating=_avg(stars),
         )  # fmt: skip
         per = Decimal(max(people, 1)) * months
+        enough = len(won) + len(lost) >= MIN_CLOSED_DEALS
         return figures, {
             "OPPS_PER_MONTH": _q(Decimal(len(created)) / per, "0.01"),
-            "PROGRESSION_PCT": _pct(advanced, len(deals)),
-            "WIN_RATE_PCT": figures.win_rate_pct,
-            "VALUE_WIN_PCT": _pct(won_value, won_value + lost_value),
-            "DEAL_QUALITY": figures.average_deal_rating,
+            # Too few closed deals say nothing about how often someone wins.
+            "WIN_RATE_PCT": figures.win_rate_pct if enough else None,
+            "VALUE_WIN_PCT": _pct(won_value, won_value + lost_value) if enough else None,
         }
 
     # ------------------------------------------------------------------ the rating rules applied
 
-    def section(self, name: str, values: dict[str, Decimal | None], rules: list[PerformanceRule]) -> SectionScore:
-        """Scores each measure by its rule and combines them by weight."""
+    @staticmethod
+    def score(values: dict[str, Decimal | None], rules: list[PerformanceRule], busy: bool = True) -> PerformanceScore:
+        """Each measure earns its points times its achievement; the score is the points earned out of 100."""
+        active = [r for r in rules if r.target_value]
+        total_weight = sum((r.weight for r in active), ZERO)
         metrics: list[MetricScore] = []
-        scored: list[tuple[Decimal, Decimal]] = []
-        for r in sorted((r for r in rules if r.section == name), key=lambda r: (r.sort_order, r.id)):
-            if r.floor_value is None or r.target_value is None:
-                continue
+        earned: dict[str, Decimal] = defaultdict(Decimal)
+        available: dict[str, Decimal] = defaultdict(Decimal)
+        counted_weight = ZERO
+        for r in sorted(active, key=lambda r: (r.sort_order, r.id)):
+            assert r.target_value is not None
+            share = _q(r.weight * 100 / total_weight, "0.01") if total_weight else ZERO
             value = values.get(r.code)
-            score = None if value is None else score_measure(value, r.floor_value, r.target_value)
+            reached = None if value is None else achievement(value, r.target_value)
+            points = None if reached is None else _q(share * reached, "0.01")
+            note = None
+            if value is None:
+                note = (
+                    f"Counted once {MIN_CLOSED_DEALS} deals are closed"
+                    if r.code in ("WIN_RATE_PCT", "VALUE_WIN_PCT")
+                    else "Nothing to measure yet"
+                )
+            available[r.section] += share
+            if points is not None:
+                earned[r.section] += points
+                counted_weight += share
             metrics.append(
                 MetricScore(
-                    code=r.code, name=r.name, unit=r.unit, value=value, score=score, weight=r.weight,
-                    floor_value=r.floor_value, target_value=r.target_value,
+                    code=r.code, name=r.name, group=r.section, unit=r.unit, value=value, target_value=r.target_value,
+                    weight=share, points=points, achievement_pct=None if reached is None else _q(reached * 100),
+                    note=note,
                 )
             )  # fmt: skip
-            if score is not None:
-                scored.append((score, r.weight))
-        return self._section_of(combine(scored), metrics)
-
-    @staticmethod
-    def _section_of(score: Decimal | None, metrics: list[MetricScore]) -> SectionScore:
-        rating = None if score is None else half_up(score)
-        light = indicator_of(rating)
-        return SectionScore(
-            score=score, rating=rating, indicator=light,
-            label=LABELS[light] if light else NOT_RATED, metrics=metrics,
+        groups = [
+            GroupScore(group=g, name=name, points=_q(earned[g], "0.1"), out_of=_q(available[g], "0.1"))
+            for g, name in GROUPS.items()
+            if g in available
+        ]
+        if not busy or not counted_weight:
+            return PerformanceScore(
+                score=None, band=None, label=NOT_RATED, scaled=False, groups=groups, metrics=metrics
+            )
+        score = _q(sum(earned.values(), ZERO) * 100 / counted_weight)
+        band = band_of(score)
+        assert band is not None
+        return PerformanceScore(
+            score=score, band=band, label=band, scaled=counted_weight < sum(available.values(), ZERO),
+            groups=groups, metrics=metrics,
         )  # fmt: skip

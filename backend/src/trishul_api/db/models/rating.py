@@ -161,10 +161,10 @@ class RatingHistory(Base):
 
 
 class PerformanceRule(_Standard, Base):
-    """A business rule behind the sales performance ratings (migration 0075).
+    """A business rule behind the sales performance rating (migrations 0075, 0083).
 
-    A measure scores 1 at `floor_value` (or worse) up to 5 at `target_value` (or better); `weight` is relative in its
-    section. Section OVERALL has one row per section whose weight decides how much it counts in the overall rating.
+    One measure: `section` is its group (ACTIVITY, QUALITY or RESULTS), `weight` the points it is worth (100 in all)
+    and `target_value` the value that earns them all. `floor_value` is no longer used.
     """
 
     __tablename__ = "performance_rule"
