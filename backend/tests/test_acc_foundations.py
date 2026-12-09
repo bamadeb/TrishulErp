@@ -21,6 +21,7 @@ from trishul_api.db.models import (
 from .sqlite_db import insert_row, sqlite_engine
 
 MIGRATION = Path(__file__).parents[1] / "migrations" / "versions" / "20261201_0059_acc_foundations.py"
+ROLES_MIGRATION = Path(__file__).parents[1] / "migrations" / "versions" / "20261209_0078_acc_cash_reconciliation.py"
 
 TABLES = [
     "core.company",
@@ -38,8 +39,8 @@ TABLES = [
 ]
 
 
-def _migration() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("acc_foundations", MIGRATION)
+def _migration(path: Path = MIGRATION) -> ModuleType:
+    spec = importlib.util.spec_from_file_location(path.stem, path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -47,7 +48,9 @@ def _migration() -> ModuleType:
 
 
 def test_migration_roles_match_the_model() -> None:
-    assert _migration().ACCOUNT_ROLES == ACCOUNT_ROLES
+    # 0059 created the role check; 0078 (cash short / excess) is the latest migration to widen it.
+    assert _migration(ROLES_MIGRATION).ACCOUNT_ROLES == ACCOUNT_ROLES
+    assert ACCOUNT_ROLES[: len(_migration().ACCOUNT_ROLES)] == _migration().ACCOUNT_ROLES
 
 
 def test_standard_groups_hang_under_known_classes_and_parents() -> None:

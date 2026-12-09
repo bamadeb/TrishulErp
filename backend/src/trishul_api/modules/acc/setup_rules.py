@@ -47,6 +47,9 @@ ROLE_RULES: dict[AccountRole, RoleRule] = {
     "OPENING_DIFFERENCE": RoleRule(
         "Opening balance difference", "Balances the opening trial balance at go-live", _c("Equity", "Liability")
     ),
+    "CASH_DIFFERENCE": RoleRule(
+        "Cash short / excess", "Approved differences in a branch's daily cash count", _c("Expense", "Income")
+    ),
 }
 
 TAX_DIRECTION_CLASSES: dict[TaxAccountDirection, frozenset[str]] = {

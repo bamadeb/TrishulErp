@@ -37,6 +37,7 @@ AccountRole = Literal[
     "TDS_RECEIVABLE",
     "RETAINED_EARNINGS",
     "OPENING_DIFFERENCE",
+    "CASH_DIFFERENCE",
 ]
 ACCOUNT_ROLES: tuple[str, ...] = get_args(AccountRole)
 

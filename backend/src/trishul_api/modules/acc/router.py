@@ -16,6 +16,17 @@ from trishul_api.modules.acc.bank_schemas import (
     BranchCashResult,
 )
 from trishul_api.modules.acc.bank_service import BankService
+from trishul_api.modules.acc.cash_schemas import (
+    CashCountCreate,
+    CashCountDetail,
+    CashCountItem,
+    CashCountQuery,
+    CashDay,
+    CashDayQuery,
+    CashDecision,
+    CashRecount,
+)
+from trishul_api.modules.acc.cash_service import CashCountService
 from trishul_api.modules.acc.cheque_schemas import (
     ChequeBank,
     ChequeBounce,
@@ -45,6 +56,7 @@ from trishul_api.modules.acc.coa_service import ChartService
 from trishul_api.modules.acc.common import (
     ACC_USERS,
     BANK_RECONCILE,
+    CASH_RECONCILE,
     CHEQUE_MANAGE,
     COA_MANAGE,
     PERIOD_LOCK,
@@ -142,6 +154,7 @@ CAN_VOUCHER = Depends(require_permission(VOUCHER_MANAGE))
 CAN_APPROVE_VOUCHER = Depends(require_permission(VOUCHER_APPROVE))
 CAN_CHEQUE = Depends(require_permission(CHEQUE_MANAGE))
 CAN_RECONCILE = Depends(require_permission(BANK_RECONCILE))
+CAN_COUNT_CASH = Depends(require_permission(CASH_RECONCILE))
 
 YearId = Annotated[int, Path(alias="yearId", gt=0)]
 PeriodId = Annotated[int, Path(alias="periodId", gt=0)]
@@ -213,6 +226,14 @@ def get_cheque_service(db: DbSession, actor: CurrentUserDep) -> ChequeService:
 
 
 Cheques = Annotated[ChequeService, Depends(get_cheque_service)]
+
+
+def get_cash_count_service(db: DbSession, actor: CurrentUserDep) -> CashCountService:
+    return CashCountService(db, actor)
+
+
+CashCounts = Annotated[CashCountService, Depends(get_cash_count_service)]
+CashCountId = Annotated[int, Path(alias="countId", gt=0)]
 ChequeId = Annotated[int, Path(alias="chequeId", gt=0)]
 
 
@@ -1048,3 +1069,69 @@ def reopen_bank_reconciliation(
     reconciliation_id: ReconciliationId, data: RecoReopen, reconcile: Reconcile
 ) -> BankReconciliationItem:
     return reconcile.reopen(reconciliation_id, data)
+
+
+# ---------------------------------------------------------------------- branch cash counts (step 3.5)
+@router.get(
+    "/cash-day",
+    summary="What the books say for a branch's cash on a day, with the day's cash receipts by collector",
+    dependencies=[CAN_COUNT_CASH],
+    responses=NOT_FOUND_RESPONSE,
+)
+def get_cash_day(query: Annotated[CashDayQuery, Query()], counts: CashCounts) -> CashDay:
+    return counts.day(query.branch_id, query.recon_date)
+
+
+@router.get("/cash-counts", summary="Daily branch cash counts of a company", dependencies=[CAN_VIEW])
+def list_cash_counts(query: Annotated[CashCountQuery, Query()], counts: CashCounts) -> Page[CashCountItem]:
+    return counts.search(query)
+
+
+@router.get(
+    "/cash-counts/{countId}",
+    summary="One cash count with the day's book figures",
+    dependencies=[CAN_VIEW],
+    responses=NOT_FOUND_RESPONSE,
+)
+def get_cash_count(count_id: CashCountId, counts: CashCounts) -> CashCountDetail:
+    return counts.get(count_id)
+
+
+@router.post(
+    "/cash-counts",
+    status_code=201,
+    summary="Enter a branch's cash count for a day: Matched, or Mismatch (reason required) awaiting approval",
+    dependencies=[CAN_COUNT_CASH],
+)
+def create_cash_count(data: CashCountCreate, counts: CashCounts) -> CashCountDetail:
+    return counts.create(data)
+
+
+@router.post(
+    "/cash-counts/{countId}/recount",
+    summary="Count again a count that differs from the books (the books are read again)",
+    dependencies=[CAN_COUNT_CASH],
+    responses=NOT_FOUND_RESPONSE,
+)
+def recount_cash(count_id: CashCountId, data: CashRecount, counts: CashCounts) -> CashCountDetail:
+    return counts.recount(count_id, data)
+
+
+@router.post(
+    "/cash-counts/{countId}/approve",
+    summary="Approve a cash difference counted by someone else (it posts to Cash Short / Excess)",
+    dependencies=[CAN_COUNT_CASH],
+    responses=NOT_FOUND_RESPONSE,
+)
+def approve_cash_count(count_id: CashCountId, data: CashDecision, counts: CashCounts) -> CashCountDetail:
+    return counts.approve(count_id, data)
+
+
+@router.post(
+    "/cash-counts/{countId}/escalate",
+    summary="Escalate a cash difference, with a note",
+    dependencies=[CAN_COUNT_CASH],
+    responses=NOT_FOUND_RESPONSE,
+)
+def escalate_cash_count(count_id: CashCountId, data: CashDecision, counts: CashCounts) -> CashCountDetail:
+    return counts.escalate(count_id, data)

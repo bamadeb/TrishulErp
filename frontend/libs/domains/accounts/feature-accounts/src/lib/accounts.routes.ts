@@ -5,6 +5,7 @@ import { AccountLedgerPage } from './account-ledger.page';
 import { ChequesPage } from './cheques.page';
 import { BankAccountsPage } from './bank-accounts.page';
 import { BankReconciliationPage } from './bank-reconciliation.page';
+import { CashCountsPage } from './cash-counts.page';
 import { BankStatementsPage } from './bank-statements.page';
 import { ChartOfAccountsPage } from './chart-of-accounts.page';
 import { CostCentresPage } from './cost-centres.page';
@@ -80,6 +81,12 @@ export const accountsRoutes: Route[] = [
     title: 'Bank reconciliation',
     canActivate: [ACC_USERS],
     component: BankReconciliationPage,
+  },
+  {
+    path: 'cash-counts',
+    title: 'Cash counts',
+    canActivate: [ACC_USERS],
+    component: CashCountsPage,
   },
   {
     path: 'journals',

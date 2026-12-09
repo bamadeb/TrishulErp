@@ -8670,6 +8670,735 @@
         }
       }
     },
+    "/acc/cash-day": {
+      "get": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "What the books say for a branch's cash on a day, with the day's cash receipts by collector",
+        "operationId": "get_cash_day",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "branchId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Branchid"
+            }
+          },
+          {
+            "name": "reconDate",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Recondate"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashDay"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acc/cash-counts": {
+      "get": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Daily branch cash counts of a company",
+        "operationId": "list_cash_counts",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "companyId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Companyid"
+            }
+          },
+          {
+            "name": "branchId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Branchid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "Open",
+                    "Matched",
+                    "Mismatch",
+                    "Approved",
+                    "Escalated"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "dateFrom",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Datefrom"
+            }
+          },
+          {
+            "name": "dateTo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dateto"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Pagesize"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_CashCountItem_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Enter a branch's cash count for a day: Matched, or Mismatch (reason required) awaiting approval",
+        "operationId": "create_cash_count",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CashCountCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashCountDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acc/cash-counts/{countId}": {
+      "get": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "One cash count with the day's book figures",
+        "operationId": "get_cash_count",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "countId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Countid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashCountDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acc/cash-counts/{countId}/recount": {
+      "post": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Count again a count that differs from the books (the books are read again)",
+        "operationId": "recount_cash",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "countId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Countid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CashRecount"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashCountDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acc/cash-counts/{countId}/approve": {
+      "post": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Approve a cash difference counted by someone else (it posts to Cash Short / Excess)",
+        "operationId": "approve_cash_count",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "countId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Countid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CashDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashCountDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acc/cash-counts/{countId}/escalate": {
+      "post": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Escalate a cash difference, with a note",
+        "operationId": "escalate_cash_count",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "countId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Countid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CashDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashCountDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/core/users": {
       "get": {
         "tags": [
@@ -101081,6 +101810,588 @@
         ],
         "title": "CampaignOut"
       },
+      "CashCollector": {
+        "properties": {
+          "employeeId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employeeid",
+            "description": "Null: received at the branch with no collector recorded."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "receipts": {
+            "type": "integer",
+            "title": "Receipts"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "employeeId",
+          "name",
+          "receipts",
+          "amount"
+        ],
+        "title": "CashCollector"
+      },
+      "CashCountCreate": {
+        "properties": {
+          "branchId": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Branchid"
+          },
+          "reconDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Recondate"
+          },
+          "countedAmount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Countedamount"
+          },
+          "denominations": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Denomination"
+                },
+                "type": "array",
+                "maxItems": 9
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Denominations",
+            "description": "Optional note-by-note count; must add up to the amount."
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Required when the count differs from the books."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "branchId",
+          "reconDate",
+          "countedAmount"
+        ],
+        "title": "CashCountCreate"
+      },
+      "CashCountDetail": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "branchId": {
+            "type": "integer",
+            "title": "Branchid"
+          },
+          "branchName": {
+            "type": "string",
+            "title": "Branchname"
+          },
+          "reconDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Recondate"
+          },
+          "expectedAmount": {
+            "type": "string",
+            "title": "Expectedamount"
+          },
+          "countedAmount": {
+            "type": "string",
+            "title": "Countedamount"
+          },
+          "differenceAmount": {
+            "type": "string",
+            "title": "Differenceamount"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Open",
+              "Matched",
+              "Mismatch",
+              "Approved",
+              "Escalated"
+            ],
+            "title": "Status"
+          },
+          "countedBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Countedby"
+          },
+          "approvedBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approvedby"
+          },
+          "companyId": {
+            "type": "integer",
+            "title": "Companyid"
+          },
+          "cashAccountId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cashaccountid"
+          },
+          "cashAccountName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cashaccountname"
+          },
+          "openingAmount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Openingamount"
+          },
+          "cashInAmount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cashinamount"
+          },
+          "cashOutAmount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cashoutamount"
+          },
+          "depositedAmount": {
+            "type": "string",
+            "title": "Depositedamount"
+          },
+          "denominations": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Denomination"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Denominations"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "decisionNote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decisionnote"
+          },
+          "approvedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approvedat"
+          },
+          "journalId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Journalid"
+          },
+          "journalNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Journalno"
+          },
+          "countedByUserId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Countedbyuserid"
+          },
+          "collectors": {
+            "items": {
+              "$ref": "#/components/schemas/CashCollector"
+            },
+            "type": "array",
+            "title": "Collectors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "branchId",
+          "branchName",
+          "reconDate",
+          "expectedAmount",
+          "countedAmount",
+          "differenceAmount",
+          "status",
+          "countedBy",
+          "approvedBy",
+          "companyId",
+          "cashAccountId",
+          "cashAccountName",
+          "openingAmount",
+          "cashInAmount",
+          "cashOutAmount",
+          "depositedAmount",
+          "denominations",
+          "reason",
+          "decisionNote",
+          "approvedAt",
+          "journalId",
+          "journalNo",
+          "countedByUserId",
+          "collectors"
+        ],
+        "title": "CashCountDetail"
+      },
+      "CashCountItem": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "branchId": {
+            "type": "integer",
+            "title": "Branchid"
+          },
+          "branchName": {
+            "type": "string",
+            "title": "Branchname"
+          },
+          "reconDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Recondate"
+          },
+          "expectedAmount": {
+            "type": "string",
+            "title": "Expectedamount"
+          },
+          "countedAmount": {
+            "type": "string",
+            "title": "Countedamount"
+          },
+          "differenceAmount": {
+            "type": "string",
+            "title": "Differenceamount"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Open",
+              "Matched",
+              "Mismatch",
+              "Approved",
+              "Escalated"
+            ],
+            "title": "Status"
+          },
+          "countedBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Countedby"
+          },
+          "approvedBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approvedby"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "branchId",
+          "branchName",
+          "reconDate",
+          "expectedAmount",
+          "countedAmount",
+          "differenceAmount",
+          "status",
+          "countedBy",
+          "approvedBy"
+        ],
+        "title": "CashCountItem"
+      },
+      "CashDay": {
+        "properties": {
+          "branchId": {
+            "type": "integer",
+            "title": "Branchid"
+          },
+          "branchName": {
+            "type": "string",
+            "title": "Branchname"
+          },
+          "companyId": {
+            "type": "integer",
+            "title": "Companyid"
+          },
+          "reconDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Recondate"
+          },
+          "cashAccountId": {
+            "type": "integer",
+            "title": "Cashaccountid"
+          },
+          "cashAccountName": {
+            "type": "string",
+            "title": "Cashaccountname"
+          },
+          "openingAmount": {
+            "type": "string",
+            "title": "Openingamount"
+          },
+          "cashInAmount": {
+            "type": "string",
+            "title": "Cashinamount"
+          },
+          "cashOutAmount": {
+            "type": "string",
+            "title": "Cashoutamount"
+          },
+          "depositedAmount": {
+            "type": "string",
+            "title": "Depositedamount",
+            "description": "Part of cash out: transfers (contra) to a bank or another account."
+          },
+          "expectedAmount": {
+            "type": "string",
+            "title": "Expectedamount"
+          },
+          "collectors": {
+            "items": {
+              "$ref": "#/components/schemas/CashCollector"
+            },
+            "type": "array",
+            "title": "Collectors",
+            "description": "The day's cash receipts by who collected them."
+          },
+          "countId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Countid",
+            "description": "This day's count, if already entered."
+          }
+        },
+        "type": "object",
+        "required": [
+          "branchId",
+          "branchName",
+          "companyId",
+          "reconDate",
+          "cashAccountId",
+          "cashAccountName",
+          "openingAmount",
+          "cashInAmount",
+          "cashOutAmount",
+          "depositedAmount",
+          "expectedAmount",
+          "collectors",
+          "countId"
+        ],
+        "title": "CashDay",
+        "description": "What the books say for a branch's cash on a day, before or after it is counted."
+      },
+      "CashDecision": {
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note",
+            "description": "Required to escalate."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CashDecision"
+      },
+      "CashRecount": {
+        "properties": {
+          "countedAmount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Countedamount"
+          },
+          "denominations": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Denomination"
+                },
+                "type": "array",
+                "maxItems": 9
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Denominations"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "countedAmount"
+        ],
+        "title": "CashRecount"
+      },
       "CategoryCreate": {
         "properties": {
           "code": {
@@ -112552,6 +113863,28 @@
           "createdAt"
         ],
         "title": "DeliveryListItem"
+      },
+      "Denomination": {
+        "properties": {
+          "value": {
+            "type": "integer",
+            "title": "Value",
+            "description": "Note or coin value in rupees: 500, 200, 100, 50, 20, 10, 5, 2 or 1."
+          },
+          "count": {
+            "type": "integer",
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "value",
+          "count"
+        ],
+        "title": "Denomination"
       },
       "DepartmentChoice": {
         "properties": {
@@ -138097,6 +139430,37 @@
         ],
         "title": "Page[BydImportLogItem]"
       },
+      "Page_CashCountItem_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CashCountItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "pageSize": {
+            "type": "integer",
+            "title": "Pagesize"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ],
+        "title": "Page[CashCountItem]"
+      },
       "Page_ChequeListItem_": {
         "properties": {
           "items": {
@@ -146022,7 +147386,8 @@
               "TDS_PAYABLE",
               "TDS_RECEIVABLE",
               "RETAINED_EARNINGS",
-              "OPENING_DIFFERENCE"
+              "OPENING_DIFFERENCE",
+              "CASH_DIFFERENCE"
             ],
             "title": "Role"
           },
@@ -146100,7 +147465,8 @@
               "TDS_PAYABLE",
               "TDS_RECEIVABLE",
               "RETAINED_EARNINGS",
-              "OPENING_DIFFERENCE"
+              "OPENING_DIFFERENCE",
+              "CASH_DIFFERENCE"
             ],
             "title": "Role"
           },

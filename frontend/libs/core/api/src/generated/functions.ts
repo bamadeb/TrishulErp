@@ -1653,3 +1653,17 @@ export type { ReverseCustomerAllocation$Params as ReverseCustomerAllocation$Para
 export { reverseCustomerAllocation as reverseCustomerAllocation } from './fn/sales/reverse-customer-allocation';
 export type { GetDashboard$Params as GetDashboard$Params } from './fn/reports/get-dashboard';
 export { getDashboard as getDashboard } from './fn/reports/get-dashboard';
+export type { GetCashDay$Params as GetCashDay$Params } from './fn/accounting-setup/get-cash-day';
+export { getCashDay as getCashDay } from './fn/accounting-setup/get-cash-day';
+export type { ListCashCounts$Params as ListCashCounts$Params } from './fn/accounting-setup/list-cash-counts';
+export { listCashCounts as listCashCounts } from './fn/accounting-setup/list-cash-counts';
+export type { CreateCashCount$Params as CreateCashCount$Params } from './fn/accounting-setup/create-cash-count';
+export { createCashCount as createCashCount } from './fn/accounting-setup/create-cash-count';
+export type { GetCashCount$Params as GetCashCount$Params } from './fn/accounting-setup/get-cash-count';
+export { getCashCount as getCashCount } from './fn/accounting-setup/get-cash-count';
+export type { RecountCash$Params as RecountCash$Params } from './fn/accounting-setup/recount-cash';
+export { recountCash as recountCash } from './fn/accounting-setup/recount-cash';
+export type { ApproveCashCount$Params as ApproveCashCount$Params } from './fn/accounting-setup/approve-cash-count';
+export { approveCashCount as approveCashCount } from './fn/accounting-setup/approve-cash-count';
+export type { EscalateCashCount$Params as EscalateCashCount$Params } from './fn/accounting-setup/escalate-cash-count';
+export { escalateCashCount as escalateCashCount } from './fn/accounting-setup/escalate-cash-count';

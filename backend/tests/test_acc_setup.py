@@ -118,7 +118,7 @@ def test_template_ledgers_fit_their_roles() -> None:
 
 def test_empty_company_lists_what_is_missing(client: TestClient) -> None:
     empty = setup(client)
-    assert len(empty["roles"]) == 20 and all(r["ledger"] is None for r in empty["roles"])
+    assert len(empty["roles"]) == 21 and all(r["ledger"] is None for r in empty["roles"])
     assert "Debtors ledger" in empty["missing"] and "Output IGST ledger" in empty["missing"]
     assert "Output Cess ledger" not in empty["missing"]  # Cess only when used
     debtors = next(r for r in empty["roles"] if r["role"] == "DEBTORS")
