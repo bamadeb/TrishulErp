@@ -347,6 +347,8 @@ class OpeningBalance(Base):
     debit: Mapped[Decimal] = mapped_column(sa.Numeric(18, 2), server_default=sa.FetchedValue(), doc="Debit")
     credit: Mapped[Decimal] = mapped_column(sa.Numeric(18, 2), server_default=sa.FetchedValue(), doc="Credit")
     journal_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("acc.journal.id"), doc="Opening journal")
+    branch_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.branch.id"), doc="0080")
+    remarks: Mapped[str | None] = mapped_column(sa.NVARCHAR(200), doc="0080")
     created_at: Mapped[dt.datetime] = mapped_column(mssql.DATETIME2(0), server_default=sa.FetchedValue())
     created_by_user_id: Mapped[int | None] = mapped_column(sa.BigInteger())
     updated_at: Mapped[dt.datetime | None] = mapped_column(mssql.DATETIME2(0))

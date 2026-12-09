@@ -3,5 +3,10 @@
 
 export interface AllocationIn {
   amount: (number | string);
-  supplierInvoiceId: number;
+
+  /**
+   * An old bill from the opening balances instead.
+   */
+  openingBalanceId?: (number | null);
+  supplierInvoiceId?: (number | null);
 }

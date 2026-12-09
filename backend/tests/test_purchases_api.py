@@ -31,6 +31,7 @@ TABLES = [
     "pur.purchase_order", "pur.purchase_order_line", "pur.grn", "pur.grn_line", "pur.supplier_invoice",
     "pur.supplier_invoice_line", "pur.supplier_payment", "pur.debit_note", "pur.debit_note_line",
     "pur.supplier_allocation",
+    "acc.opening_balance",
 ]  # fmt: skip
 COMPANY, ODISHA, BIHAR = 1, 1, 2
 BRANCH = 1

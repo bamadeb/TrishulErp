@@ -1,5 +1,5 @@
 import { FormControl, FormGroup, Validators } from '@angular/forms';
-import { ItemListItem } from '@trishul/core-api';
+import { CustomerOpenItems, ItemListItem } from '@trishul/core-api';
 import { num } from '@trishul/inventory-data-access';
 import { StatusSeverity } from '@trishul/shared-ui';
 
@@ -163,4 +163,60 @@ export function saleLinesValid(lines: SaleLineForm[], allowText: boolean) {
       (!!l.controls.item.value ||
         (allowText && !!l.controls.description.value?.trim())),
   );
+}
+
+/** A row a receipt can be set against: a Trishul invoice or an old-system bill (opening balances). */
+export interface DueRow {
+  key: string;
+  invoiceId: number | null;
+  oldBillId: number | null;
+  no: string;
+  date: string | null;
+  where: string;
+  dueDate: string | null;
+  overdueDays: number;
+  outstanding: string;
+}
+
+/** Old bills first, then invoices (each already oldest first). */
+export function customerDues(items: CustomerOpenItems | null): DueRow[] {
+  if (!items) return [];
+  return [
+    ...items.oldBills.map((b) => ({
+      key: 'o' + b.openingBalanceId,
+      invoiceId: null,
+      oldBillId: b.openingBalanceId,
+      no: b.billNo,
+      date: b.billDate,
+      where: [b.companyCode, b.branchName].filter(Boolean).join(' · '),
+      dueDate: b.dueDate,
+      overdueDays: b.overdueDays,
+      outstanding: b.outstanding,
+    })),
+    ...items.invoices.map((i) => ({
+      key: 'i' + i.id,
+      invoiceId: i.id,
+      oldBillId: null,
+      no: i.invoiceNo,
+      date: i.invoiceDate,
+      where: '',
+      dueDate: i.dueDate,
+      overdueDays: i.overdueDays,
+      outstanding: i.outstanding,
+    })),
+  ];
+}
+
+/** The allocation lines for a receipt from amounts keyed by DueRow.key. */
+export function dueAllocations(
+  rows: DueRow[],
+  amounts: Record<string, number>,
+) {
+  return rows
+    .filter((d) => (amounts[d.key] ?? 0) > 0)
+    .map((d) => ({
+      salesInvoiceId: d.invoiceId,
+      openingBalanceId: d.oldBillId,
+      amount: amounts[d.key],
+    }));
 }

@@ -5684,7 +5684,7 @@
         "tags": [
           "accounting-setup"
         ],
-        "summary": "Customers or suppliers for a journal line",
+        "summary": "Customers or suppliers for a journal line or an old bill",
         "operationId": "list_journal_voucher_parties",
         "security": [
           {
@@ -9606,6 +9606,584 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CashCountDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acc/companies/{companyId}/opening-balances": {
+      "get": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Opening balances of a company: ledgers, old bills, automatic figures and totals",
+        "operationId": "get_opening_balances",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "companyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Companyid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpeningSummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acc/companies/{companyId}/opening-balances/ledgers": {
+      "post": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Save the ledger balances (replaces them all)",
+        "operationId": "save_opening_ledgers",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "companyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Companyid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpeningLedgersSave"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpeningSummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acc/companies/{companyId}/opening-balances/bills": {
+      "post": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Save the old customer and supplier bills (replaces them all)",
+        "operationId": "save_opening_bills",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "companyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Companyid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpeningBillsSave"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpeningSummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acc/companies/{companyId}/opening-balances/read-file": {
+      "post": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Read ledger balances or old bills from a file (checked, not saved)",
+        "operationId": "read_opening_file",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "companyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Companyid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_read_opening_file"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpeningFile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acc/companies/{companyId}/opening-balances/post": {
+      "post": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Post the opening balances as one Opening journal dated the start date",
+        "operationId": "post_opening_balances",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "companyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Companyid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpeningPost"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpeningSummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acc/companies/{companyId}/opening-balances/undo": {
+      "post": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Undo the posted opening balances (the journal is reversed) so they can be changed",
+        "operationId": "undo_opening_balances",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "companyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Companyid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpeningUndo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpeningSummary"
                 }
               }
             }
@@ -92896,8 +93474,27 @@
       "AllocationIn": {
         "properties": {
           "supplierInvoiceId": {
-            "type": "integer",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Supplierinvoiceid"
+          },
+          "openingBalanceId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Openingbalanceid",
+            "description": "An old bill from the opening balances instead."
           },
           "amount": {
             "anyOf": [
@@ -92915,7 +93512,6 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "supplierInvoiceId",
           "amount"
         ],
         "title": "AllocationIn"
@@ -92935,12 +93531,33 @@
             "title": "Suppliername"
           },
           "supplierInvoiceId": {
-            "type": "integer",
-            "title": "Supplierinvoiceid"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplierinvoiceid",
+            "description": "None when set against an old bill."
+          },
+          "openingBalanceId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Openingbalanceid",
+            "description": "The old bill (Accounts > Opening balances) it settles."
           },
           "invoiceNo": {
             "type": "string",
-            "title": "Invoiceno"
+            "title": "Invoiceno",
+            "description": "Our invoice number, or the old bill's number."
           },
           "supplierInvoiceNo": {
             "type": "string",
@@ -93074,6 +93691,7 @@
           "supplierId",
           "supplierName",
           "supplierInvoiceId",
+          "openingBalanceId",
           "invoiceNo",
           "supplierInvoiceNo",
           "invoiceTotal",
@@ -99474,6 +100092,21 @@
           "file"
         ],
         "title": "Body_preview_statement"
+      },
+      "Body_read_opening_file": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "description": "Ledger balances or old bills (.xlsx, .xls or .csv)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_read_opening_file"
       },
       "Body_register_employee_face": {
         "properties": {
@@ -109026,8 +109659,27 @@
       "CustomerAllocationIn": {
         "properties": {
           "salesInvoiceId": {
-            "type": "integer",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Salesinvoiceid"
+          },
+          "openingBalanceId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Openingbalanceid",
+            "description": "An old bill from the opening balances instead."
           },
           "amount": {
             "anyOf": [
@@ -109045,7 +109697,6 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "salesInvoiceId",
           "amount"
         ],
         "title": "CustomerAllocationIn"
@@ -109065,12 +109716,33 @@
             "title": "Customername"
           },
           "salesInvoiceId": {
-            "type": "integer",
-            "title": "Salesinvoiceid"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salesinvoiceid",
+            "description": "None when set against an old bill."
+          },
+          "openingBalanceId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Openingbalanceid",
+            "description": "The old bill (Accounts > Opening balances) it settles."
           },
           "invoiceNo": {
             "type": "string",
-            "title": "Invoiceno"
+            "title": "Invoiceno",
+            "description": "Invoice number, or the old bill's number."
           },
           "invoiceTotal": {
             "type": "string",
@@ -109189,6 +109861,7 @@
           "customerId",
           "customerName",
           "salesInvoiceId",
+          "openingBalanceId",
           "invoiceNo",
           "invoiceTotal",
           "invoiceOutstanding",
@@ -110704,6 +111377,14 @@
             "type": "array",
             "title": "Invoices"
           },
+          "oldBills": {
+            "items": {
+              "$ref": "#/components/schemas/OpenCustomerOldBill"
+            },
+            "type": "array",
+            "title": "Oldbills",
+            "description": "Old-system bills still open."
+          },
           "receipts": {
             "items": {
               "$ref": "#/components/schemas/OpenReceipt"
@@ -110716,6 +111397,7 @@
         "required": [
           "customerId",
           "invoices",
+          "oldBills",
           "receipts"
         ],
         "title": "CustomerOpenItems"
@@ -136871,6 +137553,88 @@
         "title": "OpenCredit",
         "description": "A payment or credit note with an amount not yet set against invoices."
       },
+      "OpenCustomerOldBill": {
+        "properties": {
+          "openingBalanceId": {
+            "type": "integer",
+            "title": "Openingbalanceid"
+          },
+          "billNo": {
+            "type": "string",
+            "title": "Billno"
+          },
+          "billDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Billdate"
+          },
+          "dueDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duedate"
+          },
+          "companyCode": {
+            "type": "string",
+            "title": "Companycode"
+          },
+          "branchName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branchname"
+          },
+          "total": {
+            "type": "string",
+            "title": "Total"
+          },
+          "allocated": {
+            "type": "string",
+            "title": "Allocated"
+          },
+          "outstanding": {
+            "type": "string",
+            "title": "Outstanding"
+          },
+          "overdueDays": {
+            "type": "integer",
+            "title": "Overduedays"
+          }
+        },
+        "type": "object",
+        "required": [
+          "openingBalanceId",
+          "billNo",
+          "billDate",
+          "dueDate",
+          "companyCode",
+          "branchName",
+          "total",
+          "allocated",
+          "outstanding",
+          "overdueDays"
+        ],
+        "title": "OpenCustomerOldBill",
+        "description": "An unpaid customer invoice from the old system (Accounts > Opening balances), open for allocation."
+      },
       "OpenInvoice": {
         "properties": {
           "id": {
@@ -137082,6 +137846,689 @@
         ],
         "title": "OpenSalesInvoice"
       },
+      "OpenSupplierOldBill": {
+        "properties": {
+          "openingBalanceId": {
+            "type": "integer",
+            "title": "Openingbalanceid"
+          },
+          "billNo": {
+            "type": "string",
+            "title": "Billno"
+          },
+          "billDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Billdate"
+          },
+          "dueDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duedate"
+          },
+          "companyCode": {
+            "type": "string",
+            "title": "Companycode"
+          },
+          "branchName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branchname"
+          },
+          "total": {
+            "type": "string",
+            "title": "Total"
+          },
+          "allocated": {
+            "type": "string",
+            "title": "Allocated"
+          },
+          "outstanding": {
+            "type": "string",
+            "title": "Outstanding"
+          },
+          "overdueDays": {
+            "type": "integer",
+            "title": "Overduedays"
+          }
+        },
+        "type": "object",
+        "required": [
+          "openingBalanceId",
+          "billNo",
+          "billDate",
+          "dueDate",
+          "companyCode",
+          "branchName",
+          "total",
+          "allocated",
+          "outstanding",
+          "overdueDays"
+        ],
+        "title": "OpenSupplierOldBill",
+        "description": "An unpaid supplier bill from the old system (Accounts > Opening balances), open for allocation."
+      },
+      "OpeningAutoRow": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "Customer",
+              "Supplier",
+              "Stock"
+            ],
+            "title": "Kind"
+          },
+          "partyId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Partyid"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "glAccountId": {
+            "type": "integer",
+            "title": "Glaccountid"
+          },
+          "accountCode": {
+            "type": "string",
+            "title": "Accountcode"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount",
+            "description": "Customer / stock: debit; supplier: credit (negative = the other side)."
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "partyId",
+          "name",
+          "glAccountId",
+          "accountCode",
+          "amount",
+          "detail"
+        ],
+        "title": "OpeningAutoRow",
+        "description": "A figure the screen does not take as typed: Trishul documents before the start date, or stock."
+      },
+      "OpeningBillFileRow": {
+        "properties": {
+          "partyType": {
+            "type": "string",
+            "enum": [
+              "Customer",
+              "Supplier"
+            ],
+            "title": "Partytype"
+          },
+          "partyId": {
+            "type": "integer",
+            "title": "Partyid"
+          },
+          "partyCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Partycode"
+          },
+          "partyName": {
+            "type": "string",
+            "title": "Partyname"
+          },
+          "branchId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branchid"
+          },
+          "billNo": {
+            "type": "string",
+            "title": "Billno"
+          },
+          "billDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Billdate"
+          },
+          "dueDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duedate"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "partyType",
+          "partyId",
+          "partyCode",
+          "partyName",
+          "branchId",
+          "billNo",
+          "billDate",
+          "dueDate",
+          "amount",
+          "remarks"
+        ],
+        "title": "OpeningBillFileRow"
+      },
+      "OpeningBillIn": {
+        "properties": {
+          "partyType": {
+            "type": "string",
+            "enum": [
+              "Customer",
+              "Supplier"
+            ],
+            "title": "Partytype"
+          },
+          "partyId": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Partyid",
+            "description": "The customer or supplier."
+          },
+          "branchId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branchid"
+          },
+          "billNo": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Billno",
+            "description": "The old system's bill number."
+          },
+          "billDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Billdate"
+          },
+          "dueDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duedate"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount",
+            "description": "Still owed: customer bill = owed to us, supplier bill = owed by us. Negative = an advance."
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "partyType",
+          "partyId",
+          "billNo",
+          "billDate",
+          "amount"
+        ],
+        "title": "OpeningBillIn"
+      },
+      "OpeningBillRow": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "partyType": {
+            "type": "string",
+            "enum": [
+              "Customer",
+              "Supplier"
+            ],
+            "title": "Partytype"
+          },
+          "partyId": {
+            "type": "integer",
+            "title": "Partyid"
+          },
+          "partyCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Partycode"
+          },
+          "partyName": {
+            "type": "string",
+            "title": "Partyname"
+          },
+          "branchId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branchid"
+          },
+          "branchName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branchname"
+          },
+          "billNo": {
+            "type": "string",
+            "title": "Billno"
+          },
+          "billDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Billdate"
+          },
+          "dueDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duedate"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "settled": {
+            "type": "string",
+            "title": "Settled",
+            "description": "Set against receipts / payments since go-live."
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "partyType",
+          "partyId",
+          "partyCode",
+          "partyName",
+          "branchId",
+          "branchName",
+          "billNo",
+          "billDate",
+          "dueDate",
+          "amount",
+          "settled",
+          "remarks"
+        ],
+        "title": "OpeningBillRow"
+      },
+      "OpeningBillsSave": {
+        "properties": {
+          "bills": {
+            "items": {
+              "$ref": "#/components/schemas/OpeningBillIn"
+            },
+            "type": "array",
+            "maxItems": 5000,
+            "title": "Bills",
+            "description": "Replaces every old bill of the company."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "bills"
+        ],
+        "title": "OpeningBillsSave"
+      },
+      "OpeningFile": {
+        "properties": {
+          "ledgers": {
+            "items": {
+              "$ref": "#/components/schemas/OpeningLedgerFileRow"
+            },
+            "type": "array",
+            "title": "Ledgers"
+          },
+          "bills": {
+            "items": {
+              "$ref": "#/components/schemas/OpeningBillFileRow"
+            },
+            "type": "array",
+            "title": "Bills"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/OpeningFileError"
+            },
+            "type": "array",
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ledgers",
+          "bills",
+          "errors"
+        ],
+        "title": "OpeningFile",
+        "description": "What a file holds, checked but not saved: the screen shows it and saves it with the save call."
+      },
+      "OpeningFileError": {
+        "properties": {
+          "row": {
+            "type": "integer",
+            "title": "Row"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "row",
+          "message"
+        ],
+        "title": "OpeningFileError"
+      },
+      "OpeningLedgerFileRow": {
+        "properties": {
+          "glAccountId": {
+            "type": "integer",
+            "title": "Glaccountid"
+          },
+          "accountCode": {
+            "type": "string",
+            "title": "Accountcode"
+          },
+          "accountName": {
+            "type": "string",
+            "title": "Accountname"
+          },
+          "debit": {
+            "type": "string",
+            "title": "Debit"
+          },
+          "credit": {
+            "type": "string",
+            "title": "Credit"
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "glAccountId",
+          "accountCode",
+          "accountName",
+          "debit",
+          "credit",
+          "remarks"
+        ],
+        "title": "OpeningLedgerFileRow"
+      },
+      "OpeningLedgerIn": {
+        "properties": {
+          "glAccountId": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Glaccountid"
+          },
+          "debit": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Debit",
+            "default": "0"
+          },
+          "credit": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Credit",
+            "default": "0"
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "glAccountId"
+        ],
+        "title": "OpeningLedgerIn"
+      },
+      "OpeningLedgerRow": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "glAccountId": {
+            "type": "integer",
+            "title": "Glaccountid"
+          },
+          "accountCode": {
+            "type": "string",
+            "title": "Accountcode"
+          },
+          "accountName": {
+            "type": "string",
+            "title": "Accountname"
+          },
+          "classType": {
+            "type": "string",
+            "title": "Classtype"
+          },
+          "debit": {
+            "type": "string",
+            "title": "Debit"
+          },
+          "credit": {
+            "type": "string",
+            "title": "Credit"
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "glAccountId",
+          "accountCode",
+          "accountName",
+          "classType",
+          "debit",
+          "credit",
+          "remarks"
+        ],
+        "title": "OpeningLedgerRow"
+      },
+      "OpeningLedgersSave": {
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/OpeningLedgerIn"
+            },
+            "type": "array",
+            "maxItems": 2000,
+            "title": "Lines",
+            "description": "Replaces every ledger balance of the company."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "lines"
+        ],
+        "title": "OpeningLedgersSave"
+      },
       "OpeningLineIn": {
         "properties": {
           "itemId": {
@@ -137224,6 +138671,75 @@
         ],
         "title": "OpeningLineIn"
       },
+      "OpeningOptionBranch": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "name"
+        ],
+        "title": "OpeningOptionBranch"
+      },
+      "OpeningOptionLedger": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "accountCode": {
+            "type": "string",
+            "title": "Accountcode"
+          },
+          "accountName": {
+            "type": "string",
+            "title": "Accountname"
+          },
+          "classType": {
+            "type": "string",
+            "title": "Classtype"
+          },
+          "accountType": {
+            "type": "string",
+            "title": "Accounttype"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "accountCode",
+          "accountName",
+          "classType",
+          "accountType"
+        ],
+        "title": "OpeningOptionLedger"
+      },
+      "OpeningPost": {
+        "properties": {
+          "differenceToLedger": {
+            "type": "boolean",
+            "title": "Differencetoledger",
+            "description": "Put any difference to Opening Balance Difference instead of refusing.",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "OpeningPost"
+      },
       "OpeningStockCreate": {
         "properties": {
           "locationId": {
@@ -137247,6 +138763,205 @@
           "lines"
         ],
         "title": "OpeningStockCreate"
+      },
+      "OpeningSummary": {
+        "properties": {
+          "companyId": {
+            "type": "integer",
+            "title": "Companyid"
+          },
+          "startDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Startdate",
+            "description": "The accounting start date: the opening journal is dated this day."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Draft",
+              "Posted"
+            ],
+            "title": "Status"
+          },
+          "journalId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Journalid"
+          },
+          "journalNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Journalno"
+          },
+          "postedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Postedat"
+          },
+          "canEdit": {
+            "type": "boolean",
+            "title": "Canedit",
+            "description": "Draft, and the user may change the set-up."
+          },
+          "ledgers": {
+            "items": {
+              "$ref": "#/components/schemas/OpeningLedgerRow"
+            },
+            "type": "array",
+            "title": "Ledgers"
+          },
+          "bills": {
+            "items": {
+              "$ref": "#/components/schemas/OpeningBillRow"
+            },
+            "type": "array",
+            "title": "Bills"
+          },
+          "automatic": {
+            "items": {
+              "$ref": "#/components/schemas/OpeningAutoRow"
+            },
+            "type": "array",
+            "title": "Automatic"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/OpeningTotals"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "ledgerOptions": {
+            "items": {
+              "$ref": "#/components/schemas/OpeningOptionLedger"
+            },
+            "type": "array",
+            "title": "Ledgeroptions",
+            "description": "Ledgers that take a typed balance."
+          },
+          "branches": {
+            "items": {
+              "$ref": "#/components/schemas/OpeningOptionBranch"
+            },
+            "type": "array",
+            "title": "Branches"
+          }
+        },
+        "type": "object",
+        "required": [
+          "companyId",
+          "startDate",
+          "status",
+          "journalId",
+          "journalNo",
+          "postedAt",
+          "canEdit",
+          "ledgers",
+          "bills",
+          "automatic",
+          "totals",
+          "warnings",
+          "ledgerOptions",
+          "branches"
+        ],
+        "title": "OpeningSummary"
+      },
+      "OpeningTotals": {
+        "properties": {
+          "ledgersDebit": {
+            "type": "string",
+            "title": "Ledgersdebit"
+          },
+          "ledgersCredit": {
+            "type": "string",
+            "title": "Ledgerscredit"
+          },
+          "debtors": {
+            "type": "string",
+            "title": "Debtors",
+            "description": "Customer bills + Trishul customer balances before the start date."
+          },
+          "creditors": {
+            "type": "string",
+            "title": "Creditors",
+            "description": "Supplier bills + Trishul supplier balances before the start date."
+          },
+          "stock": {
+            "type": "string",
+            "title": "Stock"
+          },
+          "debit": {
+            "type": "string",
+            "title": "Debit"
+          },
+          "credit": {
+            "type": "string",
+            "title": "Credit"
+          },
+          "difference": {
+            "type": "string",
+            "title": "Difference",
+            "description": "Debit - credit; must be 0 to post (or go to Opening Balance Difference)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "ledgersDebit",
+          "ledgersCredit",
+          "debtors",
+          "creditors",
+          "stock",
+          "debit",
+          "credit",
+          "difference"
+        ],
+        "title": "OpeningTotals"
+      },
+      "OpeningUndo": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 3,
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "OpeningUndo"
       },
       "OpportunityDetail": {
         "properties": {
@@ -168184,6 +169899,14 @@
             "type": "array",
             "title": "Invoices"
           },
+          "oldBills": {
+            "items": {
+              "$ref": "#/components/schemas/OpenSupplierOldBill"
+            },
+            "type": "array",
+            "title": "Oldbills",
+            "description": "Old-system bills still open."
+          },
           "credits": {
             "items": {
               "$ref": "#/components/schemas/OpenCredit"
@@ -168196,6 +169919,7 @@
         "required": [
           "supplierId",
           "invoices",
+          "oldBills",
           "credits"
         ],
         "title": "SupplierOpenItems"

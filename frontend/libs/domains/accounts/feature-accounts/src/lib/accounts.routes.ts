@@ -11,6 +11,7 @@ import { ChartOfAccountsPage } from './chart-of-accounts.page';
 import { CostCentresPage } from './cost-centres.page';
 import { FiscalYearsPage } from './fiscal-years.page';
 import { GoLivePage } from './go-live.page';
+import { OpeningBalancesPage } from './opening-balances.page';
 import { GstRegistrationsPage } from './gst-registrations.page';
 import { JournalsPage } from './journals.page';
 import { PostingSetupPage } from './posting-setup.page';
@@ -111,5 +112,11 @@ export const accountsRoutes: Route[] = [
     title: 'Go live',
     canActivate: [ACC_USERS],
     component: GoLivePage,
+  },
+  {
+    path: 'setup/opening-balances',
+    title: 'Opening balances',
+    canActivate: [ACC_USERS],
+    component: OpeningBalancesPage,
   },
 ];

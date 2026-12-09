@@ -84,6 +84,15 @@ from trishul_api.modules.acc.gst_schemas import (
     GstinUpdate,
 )
 from trishul_api.modules.acc.gst_service import GstService
+from trishul_api.modules.acc.opening_schemas import (
+    OpeningBillsSave,
+    OpeningFile,
+    OpeningLedgersSave,
+    OpeningPost,
+    OpeningSummary,
+    OpeningUndo,
+)
+from trishul_api.modules.acc.opening_service import OpeningService
 from trishul_api.modules.acc.reconcile_schemas import (
     AutoMatchRequest,
     AutoMatchResult,
@@ -155,6 +164,7 @@ CAN_SETUP = Depends(require_permission(SETUP_MANAGE))
 CAN_LOCK = Depends(require_permission(PERIOD_LOCK))
 CAN_COA = Depends(require_permission(COA_MANAGE))
 CAN_VOUCHER = Depends(require_permission(VOUCHER_MANAGE))
+CAN_VOUCHER_OR_SETUP = Depends(require_permission(VOUCHER_MANAGE, SETUP_MANAGE))
 CAN_APPROVE_VOUCHER = Depends(require_permission(VOUCHER_APPROVE))
 CAN_CHEQUE = Depends(require_permission(CHEQUE_MANAGE))
 CAN_RECONCILE = Depends(require_permission(BANK_RECONCILE))
@@ -271,6 +281,15 @@ def _statement_format(value: str | None) -> StatementFormat | None:
 
 
 CompanyId = Annotated[int, Path(alias="companyId", gt=0)]
+
+
+def get_opening_service(db: DbSession, actor: CurrentUserDep) -> OpeningService:
+    return OpeningService(db, actor)
+
+
+Openings = Annotated[OpeningService, Depends(get_opening_service)]
+OpeningUpload = Annotated[UploadFile, File(description="Ledger balances or old bills (.xlsx, .xls or .csv)")]
+OPENING_MAX_BYTES = 10 * 1024 * 1024
 GroupId = Annotated[int, Path(alias="groupId", gt=0)]
 LedgerId = Annotated[int, Path(alias="ledgerId", gt=0)]
 
@@ -804,7 +823,11 @@ def get_journal_voucher_options(
     return vouchers.journal_options(company_id)
 
 
-@router.get("/journal-voucher-parties", summary="Customers or suppliers for a journal line", dependencies=[CAN_VOUCHER])
+@router.get(
+    "/journal-voucher-parties",
+    summary="Customers or suppliers for a journal line or an old bill",
+    dependencies=[CAN_VOUCHER_OR_SETUP],
+)
 def list_journal_voucher_parties(
     query: Annotated[JournalPartyQuery, Query()], vouchers: Vouchers
 ) -> list[JournalParty]:
@@ -1167,3 +1190,65 @@ def approve_cash_count(count_id: CashCountId, data: CashDecision, counts: CashCo
 )
 def escalate_cash_count(count_id: CashCountId, data: CashDecision, counts: CashCounts) -> CashCountDetail:
     return counts.escalate(count_id, data)
+
+
+# ---------------------------------------------------------------------- opening balances (step 4.2)
+@router.get(
+    "/companies/{companyId}/opening-balances",
+    summary="Opening balances of a company: ledgers, old bills, automatic figures and totals",
+    dependencies=[CAN_VIEW],
+    responses=NOT_FOUND_RESPONSE,
+)
+def get_opening_balances(company_id: CompanyId, openings: Openings) -> OpeningSummary:
+    return openings.summary(company_id)
+
+
+@router.post(
+    "/companies/{companyId}/opening-balances/ledgers",
+    summary="Save the ledger balances (replaces them all)",
+    dependencies=[CAN_SETUP],
+    responses=NOT_FOUND_RESPONSE,
+)
+def save_opening_ledgers(company_id: CompanyId, data: OpeningLedgersSave, openings: Openings) -> OpeningSummary:
+    return openings.save_ledgers(company_id, data)
+
+
+@router.post(
+    "/companies/{companyId}/opening-balances/bills",
+    summary="Save the old customer and supplier bills (replaces them all)",
+    dependencies=[CAN_SETUP],
+    responses=NOT_FOUND_RESPONSE,
+)
+def save_opening_bills(company_id: CompanyId, data: OpeningBillsSave, openings: Openings) -> OpeningSummary:
+    return openings.save_bills(company_id, data)
+
+
+@router.post(
+    "/companies/{companyId}/opening-balances/read-file",
+    summary="Read ledger balances or old bills from a file (checked, not saved)",
+    dependencies=[CAN_SETUP],
+    responses=NOT_FOUND_RESPONSE,
+)
+def read_opening_file(company_id: CompanyId, file: OpeningUpload, openings: Openings) -> OpeningFile:
+    raw = file.file.read(OPENING_MAX_BYTES + 1)
+    return openings.read_file(company_id, file.filename or "opening.xlsx", raw)
+
+
+@router.post(
+    "/companies/{companyId}/opening-balances/post",
+    summary="Post the opening balances as one Opening journal dated the start date",
+    dependencies=[CAN_SETUP],
+    responses=NOT_FOUND_RESPONSE,
+)
+def post_opening_balances(company_id: CompanyId, data: OpeningPost, openings: Openings) -> OpeningSummary:
+    return openings.post(company_id, data)
+
+
+@router.post(
+    "/companies/{companyId}/opening-balances/undo",
+    summary="Undo the posted opening balances (the journal is reversed) so they can be changed",
+    dependencies=[CAN_SETUP],
+    responses=NOT_FOUND_RESPONSE,
+)
+def undo_opening_balances(company_id: CompanyId, data: OpeningUndo, openings: Openings) -> OpeningSummary:
+    return openings.undo(company_id, data)

@@ -1673,3 +1673,15 @@ export type { ListJournalVoucherParties$Params as ListJournalVoucherParties$Para
 export { listJournalVoucherParties as listJournalVoucherParties } from './fn/accounting-setup/list-journal-voucher-parties';
 export type { CreateJournalVoucher$Params as CreateJournalVoucher$Params } from './fn/accounting-setup/create-journal-voucher';
 export { createJournalVoucher as createJournalVoucher } from './fn/accounting-setup/create-journal-voucher';
+export type { GetOpeningBalances$Params as GetOpeningBalances$Params } from './fn/accounting-setup/get-opening-balances';
+export { getOpeningBalances as getOpeningBalances } from './fn/accounting-setup/get-opening-balances';
+export type { SaveOpeningLedgers$Params as SaveOpeningLedgers$Params } from './fn/accounting-setup/save-opening-ledgers';
+export { saveOpeningLedgers as saveOpeningLedgers } from './fn/accounting-setup/save-opening-ledgers';
+export type { SaveOpeningBills$Params as SaveOpeningBills$Params } from './fn/accounting-setup/save-opening-bills';
+export { saveOpeningBills as saveOpeningBills } from './fn/accounting-setup/save-opening-bills';
+export type { ReadOpeningFile$Params as ReadOpeningFile$Params } from './fn/accounting-setup/read-opening-file';
+export { readOpeningFile as readOpeningFile } from './fn/accounting-setup/read-opening-file';
+export type { PostOpeningBalances$Params as PostOpeningBalances$Params } from './fn/accounting-setup/post-opening-balances';
+export { postOpeningBalances as postOpeningBalances } from './fn/accounting-setup/post-opening-balances';
+export type { UndoOpeningBalances$Params as UndoOpeningBalances$Params } from './fn/accounting-setup/undo-opening-balances';
+export { undoOpeningBalances as undoOpeningBalances } from './fn/accounting-setup/undo-opening-balances';

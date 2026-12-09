@@ -190,9 +190,25 @@ class OpenReceipt(ApiModel):
     unallocated: Decimal
 
 
+class OpenCustomerOldBill(ApiModel):
+    """An unpaid customer invoice from the old system (Accounts > Opening balances), open for allocation."""
+
+    opening_balance_id: int
+    bill_no: str
+    bill_date: dt.date | None
+    due_date: dt.date | None
+    company_code: str
+    branch_name: str | None
+    total: Decimal
+    allocated: Decimal
+    outstanding: Decimal
+    overdue_days: int
+
+
 class CustomerOpenItems(ApiModel):
     customer_id: int
     invoices: list[OpenSalesInvoice]
+    old_bills: list[OpenCustomerOldBill] = Field(default_factory=list, description="Old-system bills still open.")
     receipts: list[OpenReceipt]
 
 

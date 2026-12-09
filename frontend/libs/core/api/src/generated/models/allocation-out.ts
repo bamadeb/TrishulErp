@@ -8,17 +8,30 @@ export interface AllocationOut {
   creditNoteNo: (string | null);
   debitNoteId: (number | null);
   id: number;
+
+  /**
+   * Our invoice number, or the old bill's number.
+   */
   invoiceNo: string;
   invoiceOutstanding: string;
   invoiceTotal: string;
   isActive: boolean;
+
+  /**
+   * The old bill (Accounts > Opening balances) it settles.
+   */
+  openingBalanceId: (number | null);
   paymentNo: (string | null);
   paymentReference: (string | null);
   reversalReason: (string | null);
   reversedAt: (string | null);
   reversedBy: (string | null);
   supplierId: number;
-  supplierInvoiceId: number;
+
+  /**
+   * None when set against an old bill.
+   */
+  supplierInvoiceId: (number | null);
   supplierInvoiceNo: string;
   supplierName: string;
   supplierPaymentId: (number | null);

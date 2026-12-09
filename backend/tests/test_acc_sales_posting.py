@@ -52,6 +52,7 @@ TABLES = [
     "sal.sales_invoice_line",
     "sal.receipt",
     "sal.customer_allocation",
+    "acc.opening_balance",
     "sal.credit_note",
     "sal.credit_note_line",
 ]

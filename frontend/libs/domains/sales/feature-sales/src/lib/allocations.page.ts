@@ -46,7 +46,7 @@ import {
 } from '@trishul/sales-data-access';
 import { PageHeader } from '@trishul/shared-ui';
 import { EMPTY, catchError, filter, finalize, switchMap } from 'rxjs';
-import { rupees } from './sales.shared';
+import { DueRow, customerDues, dueAllocations, rupees } from './sales.shared';
 
 /** Set unallocated receipts (and advances) against a customer's invoices; the history with reversals. */
 @Component({
@@ -148,23 +148,30 @@ import { rupees } from './sales.shared';
             <table class="plain">
               <thead>
                 <tr>
-                  <th>Invoice</th>
+                  <th>Invoice / old bill</th>
                   <th>Due</th>
                   <th class="num">Outstanding</th>
                   <th class="num">Allocate</th>
                 </tr>
               </thead>
               <tbody>
-                @for (i of open.invoices; track i.id) {
+                @for (i of dues(); track i.key) {
                   <tr>
                     <td>
-                      <a
-                        class="name"
-                        [routerLink]="['/sales/invoices', i.id]"
-                        >{{ i.invoiceNo }}</a
-                      >
+                      @if (i.invoiceId) {
+                        <a
+                          class="name"
+                          [routerLink]="['/sales/invoices', i.invoiceId]"
+                          >{{ i.no }}</a
+                        >
+                      } @else {
+                        <span class="name">{{ i.no }}</span>
+                      }
                       <div class="muted">
-                        {{ i.invoiceDate | date: 'dd MMM yyyy' }}
+                        {{ i.date ? (i.date | date: 'dd MMM yyyy') : '' }}
+                        @if (!i.invoiceId) {
+                          · old bill{{ i.where ? ' · ' + i.where : '' }}
+                        }
                       </div>
                     </td>
                     <td class="nowrap" [class.negative]="i.overdueDays > 0">
@@ -176,21 +183,21 @@ import { rupees } from './sales.shared';
                         class="cell"
                         type="number"
                         min="0"
-                        [value]="amounts()[i.id] || ''"
+                        [value]="amounts()[i.key] || ''"
                         (input)="
                           setAmount(
-                            i.id,
+                            i.key,
                             i.outstanding,
                             $any($event.target).value
                           )
                         "
-                        [attr.aria-label]="'Allocate to ' + i.invoiceNo"
+                        [attr.aria-label]="'Allocate to ' + i.no"
                       />
                     </td>
                   </tr>
                 } @empty {
                   <tr>
-                    <td colspan="4" class="empty">No outstanding invoices.</td>
+                    <td colspan="4" class="empty">Nothing outstanding.</td>
                   </tr>
                 }
               </tbody>
@@ -249,11 +256,15 @@ import { rupees } from './sales.shared';
                 </td>
                 <td>{{ a.customerName }}</td>
                 <td>
-                  <a
-                    class="name"
-                    [routerLink]="['/sales/invoices', a.salesInvoiceId]"
-                    >{{ a.invoiceNo }}</a
-                  >
+                  @if (a.salesInvoiceId) {
+                    <a
+                      class="name"
+                      [routerLink]="['/sales/invoices', a.salesInvoiceId]"
+                      >{{ a.invoiceNo }}</a
+                    >
+                  } @else {
+                    {{ a.invoiceNo }} <span class="muted">· old bill</span>
+                  }
                 </td>
                 <td>
                   @if (a.receiptId) {
@@ -325,7 +336,12 @@ export class SalesAllocationsPage {
   protected readonly items = signal<CustomerOpenItems | null>(null);
   /** The receipt being allocated. */
   protected readonly chosen = signal<number | null>(null);
-  protected readonly amounts = signal<Record<number, number>>({});
+  /** Allocation amounts keyed by due row ('i' + invoice id or 'o' + old bill id). */
+  protected readonly amounts = signal<Record<string, number>>({});
+  /** Old-system bills (from opening balances) first, then invoices; both oldest first. */
+  protected readonly dues = computed<DueRow[]>(() =>
+    customerDues(this.items()),
+  );
   protected readonly saving = signal(false);
   protected readonly includeReversed = signal(true);
   protected readonly selected = computed<OpenReceipt | null>(
@@ -386,25 +402,21 @@ export class SalesAllocationsPage {
     this.query.update((q) => ({ ...q, includeReversed: include, page: 1 }));
   }
 
-  protected setAmount(
-    invoiceId: number,
-    outstanding: string,
-    value: string,
-  ): void {
+  protected setAmount(key: string, outstanding: string, value: string): void {
     const amount = Math.min(
       Math.max(Number(value) || 0, 0),
       num(outstanding) ?? 0,
     );
-    this.amounts.update((a) => ({ ...a, [invoiceId]: amount }));
+    this.amounts.update((a) => ({ ...a, [key]: amount }));
   }
 
   protected autoAllocate(): void {
     let left = num(this.selected()?.unallocated) ?? 0;
-    const next: Record<number, number> = {};
-    for (const invoice of this.items()?.invoices ?? []) {
+    const next: Record<string, number> = {};
+    for (const due of this.dues()) {
       if (left <= 0) break;
-      const amount = Math.min(left, num(invoice.outstanding) ?? 0);
-      next[invoice.id] = Math.round(amount * 100) / 100;
+      const amount = Math.min(left, num(due.outstanding) ?? 0);
+      next[due.key] = Math.round(amount * 100) / 100;
       left -= amount;
     }
     this.amounts.set(next);
@@ -413,9 +425,7 @@ export class SalesAllocationsPage {
   protected save(): void {
     const receipt = this.selected();
     if (!receipt || this.saving()) return;
-    const allocations = Object.entries(this.amounts())
-      .filter(([, amount]) => amount > 0)
-      .map(([id, amount]) => ({ salesInvoiceId: Number(id), amount }));
+    const allocations = dueAllocations(this.dues(), this.amounts());
     if (!allocations.length) return;
     this.saving.set(true);
     this.api

@@ -57,7 +57,12 @@ import {
   filter,
   finalize,
 } from 'rxjs';
-import { rupees } from './purchases.shared';
+import {
+  DueRow,
+  dueAllocations,
+  rupees,
+  supplierDues,
+} from './purchases.shared';
 
 /** Set payments and credit notes against invoices, and the allocation inquiry (with reversals). */
 @Component({
@@ -180,22 +185,26 @@ import { rupees } from './purchases.shared';
           <table class="plain">
             <thead>
               <tr>
-                <th>Invoice</th>
+                <th>Invoice / old bill</th>
                 <th>Due</th>
                 <th class="num">Outstanding</th>
                 <th class="num">Allocate</th>
               </tr>
             </thead>
             <tbody>
-              @for (i of items.invoices; track i.id) {
+              @for (i of dues(); track i.key) {
                 <tr>
                   <td>
-                    <a
-                      class="name"
-                      [routerLink]="['/purchases/invoices', i.id]"
-                      >{{ i.invoiceNo }}</a
-                    >
-                    · {{ i.supplierInvoiceNo }}
+                    @if (i.invoiceId) {
+                      <a
+                        class="name"
+                        [routerLink]="['/purchases/invoices', i.invoiceId]"
+                        >{{ i.no }}</a
+                      >
+                    } @else {
+                      <span class="name">{{ i.no }}</span>
+                    }
+                    · {{ i.theirNo }}
                   </td>
                   <td class="nowrap" [class.negative]="i.overdueDays > 0">
                     {{ i.dueDate ? (i.dueDate | date: 'dd MMM yyyy') : '—' }}
@@ -206,21 +215,21 @@ import { rupees } from './purchases.shared';
                       class="cell"
                       type="number"
                       min="0"
-                      [value]="amounts()[i.id] || ''"
+                      [value]="amounts()[i.key] || ''"
                       (input)="
                         setAmount(
-                          i.id,
+                          i.key,
                           num(i.outstanding) ?? 0,
                           $any($event.target).value
                         )
                       "
-                      [attr.aria-label]="'Allocate to ' + i.invoiceNo"
+                      [attr.aria-label]="'Allocate to ' + i.no"
                     />
                   </td>
                 </tr>
               } @empty {
                 <tr>
-                  <td colspan="4" class="empty">No outstanding invoices.</td>
+                  <td colspan="4" class="empty">Nothing outstanding.</td>
                 </tr>
               }
             </tbody>
@@ -291,12 +300,20 @@ import { rupees } from './purchases.shared';
               <tr [class.muted]="!a.isActive">
                 <td>{{ a.supplierName }}</td>
                 <td>
-                  <a
-                    class="name"
-                    [routerLink]="['/purchases/invoices', a.supplierInvoiceId]"
-                    >{{ a.invoiceNo }}</a
-                  >
-                  <div class="muted">{{ a.supplierInvoiceNo }}</div>
+                  @if (a.supplierInvoiceId) {
+                    <a
+                      class="name"
+                      [routerLink]="[
+                        '/purchases/invoices',
+                        a.supplierInvoiceId,
+                      ]"
+                      >{{ a.invoiceNo }}</a
+                    >
+                    <div class="muted">{{ a.supplierInvoiceNo }}</div>
+                  } @else {
+                    {{ a.invoiceNo }}
+                    <div class="muted">old bill</div>
+                  }
                 </td>
                 <td>
                   @if (a.supplierPaymentId) {
@@ -381,7 +398,10 @@ export class AllocationsPage {
   protected readonly supplier = signal<number | null>(null);
   protected readonly open = signal<SupplierOpenItems | null>(null);
   protected readonly source = signal<OpenCredit | null>(null);
-  protected readonly amounts = signal<Record<number, number>>({});
+  /** Allocation amounts keyed by due row ('i' + invoice id or 'o' + old bill id). */
+  protected readonly amounts = signal<Record<string, number>>({});
+  /** Old-system bills (from opening balances) first, then invoices. */
+  protected readonly dues = computed<DueRow[]>(() => supplierDues(this.open()));
   protected readonly totalAmount = computed(() =>
     Object.values(this.amounts()).reduce((s, v) => s + v, 0),
   );
@@ -438,22 +458,18 @@ export class AllocationsPage {
     this.updateQuery({ page: event.pageIndex + 1, pageSize: event.pageSize });
   }
 
-  protected setAmount(
-    invoiceId: number,
-    outstanding: number,
-    value: string,
-  ): void {
+  protected setAmount(key: string, outstanding: number, value: string): void {
     const amount = Math.min(Math.max(Number(value) || 0, 0), outstanding);
-    this.amounts.update((a) => ({ ...a, [invoiceId]: amount }));
+    this.amounts.update((a) => ({ ...a, [key]: amount }));
   }
 
   protected autoFill(): void {
     let left = num(this.source()?.unallocated) ?? 0;
-    const next: Record<number, number> = {};
-    for (const invoice of this.open()?.invoices ?? []) {
+    const next: Record<string, number> = {};
+    for (const invoice of this.dues()) {
       if (left <= 0) break;
       const amount = Math.min(left, num(invoice.outstanding) ?? 0);
-      next[invoice.id] = Math.round(amount * 100) / 100;
+      next[invoice.key] = Math.round(amount * 100) / 100;
       left -= amount;
     }
     this.amounts.set(next);
@@ -462,9 +478,7 @@ export class AllocationsPage {
   protected allocate(): void {
     const source = this.source();
     if (!source) return;
-    const allocations = Object.entries(this.amounts())
-      .filter(([, amount]) => amount > 0)
-      .map(([id, amount]) => ({ supplierInvoiceId: Number(id), amount }));
+    const allocations = dueAllocations(this.dues(), this.amounts());
     this.saving.set(true);
     this.api
       .call(createAllocations, {

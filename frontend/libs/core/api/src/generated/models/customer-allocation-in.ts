@@ -3,5 +3,10 @@
 
 export interface CustomerAllocationIn {
   amount: (number | string);
-  salesInvoiceId: number;
+
+  /**
+   * An old bill from the opening balances instead.
+   */
+  openingBalanceId?: (number | null);
+  salesInvoiceId?: (number | null);
 }

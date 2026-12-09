@@ -643,6 +643,12 @@ export const navItems: NavItem[] = [
         route: '/accounts/setup/go-live',
         permissions: [...ACC_USER_PERMISSIONS],
       },
+      {
+        label: 'Opening balances',
+        icon: 'account_balance',
+        route: '/accounts/setup/opening-balances',
+        permissions: [...ACC_USER_PERMISSIONS],
+      },
     ],
   },
   {

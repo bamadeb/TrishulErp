@@ -42,6 +42,7 @@ from trishul_api.db.models import (
     State,
     Uom,
 )
+from trishul_api.modules.acc.opening_service import has_posted_bills, open_old_bills
 from trishul_api.modules.core.brands.names import BRAND_COMPANY_NAME
 from trishul_api.modules.inv.common import now, visible_location
 from trishul_api.modules.sal.common import (
@@ -66,6 +67,7 @@ from trishul_api.modules.sal.customer_schemas import (
     CustomerStatementQuery,
     DispatchLocationOption,
     ItemSaleInfo,
+    OpenCustomerOldBill,
     OpenReceipt,
     OpenSalesInvoice,
     SalesFormOptions,
@@ -212,6 +214,14 @@ class CustomerAccountService:
             customer.payment_terms_id = data.payment_terms_id
         if "credit_limit" in fields:
             customer.credit_limit = data.credit_limit
+        if (
+            ("opening_balance" in fields and data.opening_balance not in (None, customer.opening_balance))
+            or ("opening_balance_date" in fields and data.opening_balance_date != customer.opening_balance_date)
+        ) and has_posted_bills(self._db, customer_id=customer.id):
+            raise err(
+                "openingBalance",
+                "The opening balance comes from the old bills in Accounts > Opening balances; change it there.",
+            )
         if "opening_balance" in fields and data.opening_balance is not None:
             customer.opening_balance = data.opening_balance
         if "opening_balance_date" in fields:
@@ -401,7 +411,12 @@ class CustomerAccountService:
                         unallocated=left,
                     )
                 )
-        return CustomerOpenItems(customer_id=customer_id, invoices=invoices, receipts=receipts)
+        return CustomerOpenItems(
+            customer_id=customer_id,
+            invoices=invoices,
+            old_bills=_old_bills(self._db, customer_id=customer_id),
+            receipts=receipts,
+        )
 
     def statement(self, customer_id: int, query: CustomerStatementQuery) -> CustomerStatement:
         customer = self._require(customer_id)
@@ -627,3 +642,22 @@ class CustomerAccountService:
         if customer is None:
             raise NotFound("Customer not found.")
         return customer
+
+
+def _old_bills(db: Session, **party: int) -> list[OpenCustomerOldBill]:
+    today = date.today()
+    return [
+        OpenCustomerOldBill(
+            opening_balance_id=row.id,
+            bill_no=row.reference_document_no or "",
+            bill_date=row.document_date,
+            due_date=row.due_date,
+            company_code=company,
+            branch_name=branch,
+            total=amount,
+            allocated=done,
+            outstanding=amount - done,
+            overdue_days=max((today - row.due_date).days, 0) if row.due_date else 0,
+        )
+        for row, company, branch, amount, done in open_old_bills(db, **party)
+    ]
