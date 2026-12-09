@@ -26,6 +26,7 @@ from trishul_api.db.models.accounting import (
     TaxAccountDirection,
     Voucher,
     VoucherLine,
+    VoucherLineEntrySide,
     VoucherStatus,
     VoucherVoucherType,
 )
@@ -128,6 +129,7 @@ __all__ = [
     "TaxAccountDirection",
     "Voucher",
     "VoucherLine",
+    "VoucherLineEntrySide",
     "VoucherStatus",
     "VoucherVoucherType",
     "AttendanceAudit",

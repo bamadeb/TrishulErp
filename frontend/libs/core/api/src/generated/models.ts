@@ -1104,3 +1104,8 @@ export type { CashDecision } from './models/cash-decision';
 export type { CashRecount } from './models/cash-recount';
 export type { Denomination } from './models/denomination';
 export type { PageCashCountItem } from './models/page-cash-count-item';
+export type { JournalLineIn } from './models/journal-line-in';
+export type { JournalOptionLedger } from './models/journal-option-ledger';
+export type { JournalOptions } from './models/journal-options';
+export type { JournalParty } from './models/journal-party';
+export type { JournalVoucherCreate } from './models/journal-voucher-create';

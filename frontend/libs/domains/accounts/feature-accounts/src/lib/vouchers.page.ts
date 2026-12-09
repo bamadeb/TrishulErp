@@ -30,6 +30,7 @@ import {
   ListVouchers$Params,
   VoucherDetail,
   VoucherListItem,
+  getJournalVoucherOptions,
   getVoucherOptions,
   listVouchers,
 } from '@trishul/core-api';
@@ -38,11 +39,12 @@ import { PageHeader, StatusBadge } from '@trishul/shared-ui';
 import { Subject, debounceTime, distinctUntilChanged, finalize } from 'rxjs';
 import { inr, yearToDate } from './ledger.shared';
 import { VOUCHER_STATUS, VoucherDialog } from './voucher.dialog';
+import { JournalFormDialog } from './journal-form.dialog';
 import { VoucherFormDialog } from './voucher-form.dialog';
 
 type Query = Omit<ListVouchers$Params, 'companyId'>;
 
-/** Accounts › Vouchers: payments, receipts and contras not tied to a customer or supplier document. */
+/** Accounts › Vouchers: payments, receipts, contras and journals not tied to a customer or supplier document. */
 @Component({
   selector: 'trishul-vouchers-page',
   imports: [
@@ -80,9 +82,16 @@ type Query = Omit<ListVouchers$Params, 'companyId'>;
   template: `
     <trishul-page-header
       title="Vouchers"
-      subtitle="Expenses paid, other income received and money moved between bank and cash"
+      subtitle="Expenses paid, other income received, money moved between bank and cash, and journals"
     >
       @if (canManage && ctx.companyId()) {
+        <button
+          mat-stroked-button
+          [disabled]="opening()"
+          (click)="createJournal()"
+        >
+          <mat-icon>add</mat-icon>New journal
+        </button>
         <button mat-flat-button [disabled]="opening()" (click)="create()">
           <mat-icon>add</mat-icon>New voucher
         </button>
@@ -132,6 +141,7 @@ type Query = Omit<ListVouchers$Params, 'companyId'>;
           <mat-option value="Payment">Payment</mat-option>
           <mat-option value="Receipt">Receipt</mat-option>
           <mat-option value="Contra">Contra</mat-option>
+          <mat-option value="Journal">Journal</mat-option>
         </mat-select>
       </mat-form-field>
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
@@ -195,7 +205,7 @@ type Query = Omit<ListVouchers$Params, 'companyId'>;
                   <div class="muted">{{ v.voucherType }}</div>
                 </td>
                 <td>
-                  {{ v.account }}
+                  {{ v.account ?? '—' }}
                   @if (v.toAccount) {
                     <div class="muted">→ {{ v.toAccount }}</div>
                   }
@@ -302,19 +312,41 @@ export class VouchersPage {
             maxWidth: '95vw',
           })
           .afterClosed()
-          .subscribe((saved) => {
-            if (!saved) {
-              return;
-            }
-            this.snack.open(
-              saved.status === 'Posted'
-                ? `${saved.voucherNo} posted.`
-                : `${saved.voucherNo} sent for approval.`,
-              'OK',
-              { duration: 3000 },
-            );
-            this.update({});
-          });
+          .subscribe((saved) => this.saved(saved));
+      });
+  }
+
+  private saved(saved: VoucherDetail | undefined): void {
+    if (!saved) {
+      return;
+    }
+    this.snack.open(
+      saved.status === 'Posted'
+        ? `${saved.voucherNo} posted.`
+        : `${saved.voucherNo} sent for approval.`,
+      'OK',
+      { duration: 3000 },
+    );
+    this.update({});
+  }
+
+  protected createJournal(): void {
+    const companyId = this.ctx.companyId();
+    if (!companyId) {
+      return;
+    }
+    this.opening.set(true);
+    this.api
+      .call(getJournalVoucherOptions, { companyId })
+      .pipe(finalize(() => this.opening.set(false)))
+      .subscribe((options) => {
+        this.dialog
+          .open<JournalFormDialog, unknown, VoucherDetail>(JournalFormDialog, {
+            data: { companyId, options },
+            maxWidth: '95vw',
+          })
+          .afterClosed()
+          .subscribe((saved) => this.saved(saved));
       });
   }
 

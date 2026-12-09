@@ -5274,7 +5274,8 @@
                   "enum": [
                     "Payment",
                     "Receipt",
-                    "Contra"
+                    "Contra",
+                    "Journal"
                   ],
                   "type": "string"
                 },
@@ -5598,6 +5599,269 @@
             }
           }
         }
+      }
+    },
+    "/acc/journal-voucher-options": {
+      "get": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Ledgers, cost centres and branches for a journal voucher",
+        "operationId": "get_journal_voucher_options",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "companyId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Companyid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JournalOptions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acc/journal-voucher-parties": {
+      "get": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Customers or suppliers for a journal line",
+        "operationId": "list_journal_voucher_parties",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "companyId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Companyid"
+            }
+          },
+          {
+            "name": "party",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(Customer|Supplier)$",
+              "title": "Party"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/JournalParty"
+                  },
+                  "title": "Response List Journal Voucher Parties"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acc/journal-vouchers": {
+      "post": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Enter a journal voucher: posts at once, or waits for approval above the limit",
+        "operationId": "create_journal_voucher",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JournalVoucherCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoucherDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/acc/vouchers/{voucherId}/approve": {
@@ -127793,6 +128057,97 @@
         ],
         "title": "JournalDetail"
       },
+      "JournalLineIn": {
+        "properties": {
+          "glAccountId": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Glaccountid"
+          },
+          "debit": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Debit",
+            "default": "0"
+          },
+          "credit": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Credit",
+            "default": "0"
+          },
+          "customerId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customerid",
+            "description": "Required on a debtors ledger line."
+          },
+          "supplierId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplierid",
+            "description": "Required on a creditors ledger line."
+          },
+          "costCentreId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Costcentreid"
+          },
+          "narration": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Narration"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "glAccountId"
+        ],
+        "title": "JournalLineIn"
+      },
       "JournalLineOut": {
         "properties": {
           "lineNo": {
@@ -127995,6 +128350,211 @@
           "branchName"
         ],
         "title": "JournalListItem"
+      },
+      "JournalOptionLedger": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "accountCode": {
+            "type": "string",
+            "title": "Accountcode"
+          },
+          "accountName": {
+            "type": "string",
+            "title": "Accountname"
+          },
+          "classType": {
+            "type": "string",
+            "title": "Classtype"
+          },
+          "accountType": {
+            "type": "string",
+            "title": "Accounttype"
+          },
+          "party": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Party",
+            "description": "Customer or Supplier: the line must name one."
+          },
+          "automatic": {
+            "type": "boolean",
+            "title": "Automatic",
+            "description": "Takes automatic postings: needs the acc.journal.auto_ledgers permission."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "accountCode",
+          "accountName",
+          "classType",
+          "accountType",
+          "party",
+          "automatic"
+        ],
+        "title": "JournalOptionLedger"
+      },
+      "JournalOptions": {
+        "properties": {
+          "approvalLimit": {
+            "type": "string",
+            "title": "Approvallimit",
+            "description": "Journals above this wait for a second person's approval."
+          },
+          "canUseAutomatic": {
+            "type": "boolean",
+            "title": "Canuseautomatic",
+            "description": "The user may use ledgers that take automatic postings."
+          },
+          "ledgers": {
+            "items": {
+              "$ref": "#/components/schemas/JournalOptionLedger"
+            },
+            "type": "array",
+            "title": "Ledgers",
+            "description": "Ledgers a journal line may use (no bank or cash)."
+          },
+          "costCentres": {
+            "items": {
+              "$ref": "#/components/schemas/VoucherOptionCentre"
+            },
+            "type": "array",
+            "title": "Costcentres"
+          },
+          "branches": {
+            "items": {
+              "$ref": "#/components/schemas/VoucherOptionCentre"
+            },
+            "type": "array",
+            "title": "Branches",
+            "description": "The company's branches (code, name)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "approvalLimit",
+          "canUseAutomatic",
+          "ledgers",
+          "costCentres",
+          "branches"
+        ],
+        "title": "JournalOptions"
+      },
+      "JournalParty": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "code"
+        ],
+        "title": "JournalParty"
+      },
+      "JournalVoucherCreate": {
+        "properties": {
+          "companyId": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Companyid"
+          },
+          "voucherDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Voucherdate"
+          },
+          "branchId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branchid"
+          },
+          "referenceNo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Referenceno"
+          },
+          "narration": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Narration",
+            "description": "Why the entry is made."
+          },
+          "reverseOn": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reverseon",
+            "description": "Month-end accrual: the entry is reversed on this date (after the voucher date)."
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/JournalLineIn"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 2,
+            "title": "Lines",
+            "description": "Debits must equal credits."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "companyId",
+          "voucherDate",
+          "narration",
+          "lines"
+        ],
+        "title": "JournalVoucherCreate"
       },
       "LeadAssign": {
         "properties": {
@@ -174186,7 +174746,8 @@
             "enum": [
               "Payment",
               "Receipt",
-              "Contra"
+              "Contra",
+              "Journal"
             ],
             "title": "Vouchertype"
           },
@@ -174380,7 +174941,8 @@
             "enum": [
               "Payment",
               "Receipt",
-              "Contra"
+              "Contra",
+              "Journal"
             ],
             "title": "Vouchertype"
           },
@@ -174390,9 +174952,16 @@
             "title": "Voucherdate"
           },
           "account": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Account",
-            "description": "Paid from / received into / contra from."
+            "description": "Paid from / received into / contra from (none on a journal)."
           },
           "toAccount": {
             "anyOf": [
@@ -174577,6 +175146,30 @@
             ],
             "title": "Cancelreason"
           },
+          "reverseOn": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reverseon",
+            "description": "Journal: reversed automatically on this date."
+          },
+          "reversalJournalId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reversaljournalid"
+          },
           "canApprove": {
             "type": "boolean",
             "title": "Canapprove",
@@ -174616,6 +175209,8 @@
           "decisionRemarks",
           "cancelledAt",
           "cancelReason",
+          "reverseOn",
+          "reversalJournalId",
           "canApprove",
           "lines"
         ],
@@ -174747,6 +175342,34 @@
               }
             ],
             "title": "Narration"
+          },
+          "entrySide": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "Dr",
+                  "Cr"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entryside",
+            "description": "Journal lines: Dr or Cr."
+          },
+          "party": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Party",
+            "description": "Journal lines: the customer or supplier."
           }
         },
         "type": "object",
@@ -174761,7 +175384,9 @@
           "sgst",
           "igst",
           "costCentre",
-          "narration"
+          "narration",
+          "entrySide",
+          "party"
         ],
         "title": "VoucherLineOut"
       },
@@ -174780,7 +175405,8 @@
             "enum": [
               "Payment",
               "Receipt",
-              "Contra"
+              "Contra",
+              "Journal"
             ],
             "title": "Vouchertype"
           },
@@ -174790,9 +175416,16 @@
             "title": "Voucherdate"
           },
           "account": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Account",
-            "description": "Paid from / received into / contra from."
+            "description": "Paid from / received into / contra from (none on a journal)."
           },
           "toAccount": {
             "anyOf": [

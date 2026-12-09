@@ -99,9 +99,17 @@ type Action = 'approve' | 'reject' | 'cancel';
           }
         </div>
         <div class="facts">
-          <span
-            >{{ fromLabel(v) }}: <strong>{{ v.account }}</strong></span
-          >
+          @if (v.account) {
+            <span
+              >{{ fromLabel(v) }}: <strong>{{ v.account }}</strong></span
+            >
+          }
+          @if (v.reverseOn) {
+            <span
+              >Reversed on
+              <strong>{{ v.reverseOn | date: 'dd MMM yyyy' }}</strong></span
+            >
+          }
           @if (v.toAccount) {
             <span
               >To: <strong>{{ v.toAccount }}</strong></span
@@ -122,7 +130,48 @@ type Action = 'approve' | 'reject' | 'cancel';
         @if (v.narration) {
           <p>{{ v.narration }}</p>
         }
-        @if (v.lines.length) {
+        @if (v.voucherType === 'Journal') {
+          <div class="table-scroll">
+            <table class="plain wide">
+              <thead>
+                <tr>
+                  <th>Ledger</th>
+                  <th>Customer / supplier</th>
+                  <th>Cost centre</th>
+                  <th class="num">Debit</th>
+                  <th class="num">Credit</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (l of v.lines; track l.lineNo) {
+                  <tr>
+                    <td>
+                      {{ l.accountCode }} · {{ l.accountName }}
+                      @if (l.narration) {
+                        <div class="muted">{{ l.narration }}</div>
+                      }
+                    </td>
+                    <td>{{ l.party ?? '' }}</td>
+                    <td>{{ l.costCentre ?? '' }}</td>
+                    <td class="num">
+                      {{ l.entrySide === 'Dr' ? money(l.amount) : '' }}
+                    </td>
+                    <td class="num">
+                      {{ l.entrySide === 'Cr' ? money(l.amount) : '' }}
+                    </td>
+                  </tr>
+                }
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td colspan="3">Total</td>
+                  <td class="num">{{ money(v.amount) }}</td>
+                  <td class="num">{{ money(v.amount) }}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        } @else if (v.lines.length) {
           <div class="table-scroll">
             <table class="plain wide">
               <thead>
@@ -242,6 +291,11 @@ type Action = 'approve' | 'reject' | 'cancel';
           @if (v.journalId) {
             <button mat-button (click)="openJournal(v.journalId)">
               <mat-icon>receipt_long</mat-icon>Journal
+            </button>
+          }
+          @if (v.reversalJournalId) {
+            <button mat-button (click)="openJournal(v.reversalJournalId)">
+              <mat-icon>undo</mat-icon>Reversal
             </button>
           }
           @if (

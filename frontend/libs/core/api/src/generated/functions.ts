@@ -1667,3 +1667,9 @@ export type { ApproveCashCount$Params as ApproveCashCount$Params } from './fn/ac
 export { approveCashCount as approveCashCount } from './fn/accounting-setup/approve-cash-count';
 export type { EscalateCashCount$Params as EscalateCashCount$Params } from './fn/accounting-setup/escalate-cash-count';
 export { escalateCashCount as escalateCashCount } from './fn/accounting-setup/escalate-cash-count';
+export type { GetJournalVoucherOptions$Params as GetJournalVoucherOptions$Params } from './fn/accounting-setup/get-journal-voucher-options';
+export { getJournalVoucherOptions as getJournalVoucherOptions } from './fn/accounting-setup/get-journal-voucher-options';
+export type { ListJournalVoucherParties$Params as ListJournalVoucherParties$Params } from './fn/accounting-setup/list-journal-voucher-parties';
+export { listJournalVoucherParties as listJournalVoucherParties } from './fn/accounting-setup/list-journal-voucher-parties';
+export type { CreateJournalVoucher$Params as CreateJournalVoucher$Params } from './fn/accounting-setup/create-journal-voucher';
+export { createJournalVoucher as createJournalVoucher } from './fn/accounting-setup/create-journal-voucher';

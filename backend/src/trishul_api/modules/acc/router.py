@@ -134,6 +134,10 @@ from trishul_api.modules.acc.statement_schemas import (
 )
 from trishul_api.modules.acc.statement_service import StatementService
 from trishul_api.modules.acc.voucher_schemas import (
+    JournalOptions,
+    JournalParty,
+    JournalPartyQuery,
+    JournalVoucherCreate,
     VoucherCancel,
     VoucherCreate,
     VoucherDecision,
@@ -787,6 +791,34 @@ def get_voucher(voucher_id: VoucherId, vouchers: Vouchers) -> VoucherDetail:
 )
 def create_voucher(data: VoucherCreate, vouchers: Vouchers) -> VoucherDetail:
     return vouchers.create(data)
+
+
+@router.get(
+    "/journal-voucher-options",
+    summary="Ledgers, cost centres and branches for a journal voucher",
+    dependencies=[CAN_VIEW],
+)
+def get_journal_voucher_options(
+    company_id: Annotated[int, Query(alias="companyId", gt=0)], vouchers: Vouchers
+) -> JournalOptions:
+    return vouchers.journal_options(company_id)
+
+
+@router.get("/journal-voucher-parties", summary="Customers or suppliers for a journal line", dependencies=[CAN_VOUCHER])
+def list_journal_voucher_parties(
+    query: Annotated[JournalPartyQuery, Query()], vouchers: Vouchers
+) -> list[JournalParty]:
+    return vouchers.journal_parties(query)
+
+
+@router.post(
+    "/journal-vouchers",
+    status_code=201,
+    summary="Enter a journal voucher: posts at once, or waits for approval above the limit",
+    dependencies=[CAN_VOUCHER],
+)
+def create_journal_voucher(data: JournalVoucherCreate, vouchers: Vouchers) -> VoucherDetail:
+    return vouchers.create_journal(data)
 
 
 @router.post(

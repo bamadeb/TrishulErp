@@ -4,9 +4,9 @@
 export interface VoucherListItem {
 
   /**
-   * Paid from / received into / contra from.
+   * Paid from / received into / contra from (none on a journal).
    */
-  account: string;
+  account: (string | null);
   amount: string;
   enteredBy: (string | null);
   id: number;
@@ -17,5 +17,5 @@ export interface VoucherListItem {
   toAccount: (string | null);
   voucherDate: string;
   voucherNo: string;
-  voucherType: 'Payment' | 'Receipt' | 'Contra';
+  voucherType: 'Payment' | 'Receipt' | 'Contra' | 'Journal';
 }

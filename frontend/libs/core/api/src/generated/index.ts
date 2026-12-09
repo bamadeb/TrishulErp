@@ -2777,3 +2777,14 @@ export type { ApproveCashCount$Params as ApproveCashCount$Params } from './fn/ac
 export { approveCashCount as approveCashCount } from './fn/accounting-setup/approve-cash-count';
 export type { EscalateCashCount$Params as EscalateCashCount$Params } from './fn/accounting-setup/escalate-cash-count';
 export { escalateCashCount as escalateCashCount } from './fn/accounting-setup/escalate-cash-count';
+export type { JournalLineIn } from './models/journal-line-in';
+export type { JournalOptionLedger } from './models/journal-option-ledger';
+export type { JournalOptions } from './models/journal-options';
+export type { JournalParty } from './models/journal-party';
+export type { JournalVoucherCreate } from './models/journal-voucher-create';
+export type { GetJournalVoucherOptions$Params as GetJournalVoucherOptions$Params } from './fn/accounting-setup/get-journal-voucher-options';
+export { getJournalVoucherOptions as getJournalVoucherOptions } from './fn/accounting-setup/get-journal-voucher-options';
+export type { ListJournalVoucherParties$Params as ListJournalVoucherParties$Params } from './fn/accounting-setup/list-journal-voucher-parties';
+export { listJournalVoucherParties as listJournalVoucherParties } from './fn/accounting-setup/list-journal-voucher-parties';
+export type { CreateJournalVoucher$Params as CreateJournalVoucher$Params } from './fn/accounting-setup/create-journal-voucher';
+export { createJournalVoucher as createJournalVoucher } from './fn/accounting-setup/create-journal-voucher';
