@@ -31,7 +31,7 @@ TABLES = [
     "sal.credit_status", "sal.credit_limit_change", "sal.price_list", "sal.price_list_item", "sal.quotation",
     "sal.quotation_version", "sal.quotation_line", "sal.sales_order", "sal.sales_order_line", "sal.delivery_note",
     "sal.delivery_note_line", "sal.sales_invoice", "sal.sales_invoice_line", "sal.receipt",
-    "sal.customer_allocation", "sal.credit_note", "sal.credit_note_line", "core.lookup_type", "core.lookup_value",
+    "sal.customer_allocation", "acc.opening_balance", "sal.credit_note", "sal.credit_note_line", "core.lookup_type", "core.lookup_value",
 ]  # fmt: skip
 COMPANY, ODISHA, BIHAR = 1, 1, 2
 BRAND = 1

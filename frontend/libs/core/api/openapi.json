@@ -5274,7 +5274,8 @@
                   "enum": [
                     "Payment",
                     "Receipt",
-                    "Contra"
+                    "Contra",
+                    "Journal"
                   ],
                   "type": "string"
                 },
@@ -5600,6 +5601,269 @@
         }
       }
     },
+    "/acc/journal-voucher-options": {
+      "get": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Ledgers, cost centres and branches for a journal voucher",
+        "operationId": "get_journal_voucher_options",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "companyId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Companyid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JournalOptions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acc/journal-voucher-parties": {
+      "get": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Customers or suppliers for a journal line or an old bill",
+        "operationId": "list_journal_voucher_parties",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "companyId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Companyid"
+            }
+          },
+          {
+            "name": "party",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(Customer|Supplier)$",
+              "title": "Party"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/JournalParty"
+                  },
+                  "title": "Response List Journal Voucher Parties"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acc/journal-vouchers": {
+      "post": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Enter a journal voucher: posts at once, or waits for approval above the limit",
+        "operationId": "create_journal_voucher",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JournalVoucherCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoucherDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/acc/vouchers/{voucherId}/approve": {
       "post": {
         "tags": [
@@ -5837,6 +6101,563 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/VoucherDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acc/voucher-templates": {
+      "get": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Quick entries (saved vouchers) of a company",
+        "operationId": "list_voucher_templates",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "companyId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Companyid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/VoucherTemplateItem"
+                  },
+                  "title": "Response List Voucher Templates"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Save a quick entry",
+        "operationId": "create_voucher_template",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoucherTemplateCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoucherTemplateDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acc/voucher-templates/{templateId}": {
+      "get": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "One quick entry with its lines",
+        "operationId": "get_voucher_template",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "templateId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Templateid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoucherTemplateDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Change a quick entry",
+        "operationId": "update_voucher_template",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "templateId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Templateid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoucherTemplateUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoucherTemplateDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another user changed the record since it was loaded; reload and retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "The If-Match header with the record's rowVersion is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Remove a quick entry",
+        "operationId": "delete_voucher_template",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "templateId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Templateid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another user changed the record since it was loaded; reload and retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "The If-Match header with the record's rowVersion is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acc/vouchers/{voucherId}/save-as-template": {
+      "post": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Save a voucher as a quick entry",
+        "operationId": "save_voucher_as_template",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "voucherId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Voucherid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoucherTemplateFromVoucher"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoucherTemplateDetail"
                 }
               }
             }
@@ -8613,6 +9434,1313 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BankReconciliationItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acc/cash-day": {
+      "get": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "What the books say for a branch's cash on a day, with the day's cash receipts by collector",
+        "operationId": "get_cash_day",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "branchId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Branchid"
+            }
+          },
+          {
+            "name": "reconDate",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Recondate"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashDay"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acc/cash-counts": {
+      "get": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Daily branch cash counts of a company",
+        "operationId": "list_cash_counts",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "companyId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Companyid"
+            }
+          },
+          {
+            "name": "branchId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Branchid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "Open",
+                    "Matched",
+                    "Mismatch",
+                    "Approved",
+                    "Escalated"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "dateFrom",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Datefrom"
+            }
+          },
+          {
+            "name": "dateTo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dateto"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Pagesize"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_CashCountItem_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Enter a branch's cash count for a day: Matched, or Mismatch (reason required) awaiting approval",
+        "operationId": "create_cash_count",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CashCountCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashCountDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acc/cash-counts/{countId}": {
+      "get": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "One cash count with the day's book figures",
+        "operationId": "get_cash_count",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "countId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Countid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashCountDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acc/cash-counts/{countId}/recount": {
+      "post": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Count again a count that differs from the books (the books are read again)",
+        "operationId": "recount_cash",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "countId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Countid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CashRecount"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashCountDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acc/cash-counts/{countId}/approve": {
+      "post": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Approve a cash difference counted by someone else (it posts to Cash Short / Excess)",
+        "operationId": "approve_cash_count",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "countId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Countid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CashDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashCountDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acc/cash-counts/{countId}/escalate": {
+      "post": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Escalate a cash difference, with a note",
+        "operationId": "escalate_cash_count",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "countId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Countid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CashDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashCountDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acc/companies/{companyId}/opening-balances": {
+      "get": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Opening balances of a company: ledgers, old bills, automatic figures and totals",
+        "operationId": "get_opening_balances",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "companyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Companyid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpeningSummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acc/companies/{companyId}/opening-balances/ledgers": {
+      "post": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Save the ledger balances (replaces them all)",
+        "operationId": "save_opening_ledgers",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "companyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Companyid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpeningLedgersSave"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpeningSummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acc/companies/{companyId}/opening-balances/bills": {
+      "post": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Save the old customer and supplier bills (replaces them all)",
+        "operationId": "save_opening_bills",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "companyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Companyid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpeningBillsSave"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpeningSummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acc/companies/{companyId}/opening-balances/read-file": {
+      "post": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Read ledger balances or old bills from a file (checked, not saved)",
+        "operationId": "read_opening_file",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "companyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Companyid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_read_opening_file"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpeningFile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acc/companies/{companyId}/opening-balances/post": {
+      "post": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Post the opening balances as one Opening journal dated the start date",
+        "operationId": "post_opening_balances",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "companyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Companyid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpeningPost"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpeningSummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acc/companies/{companyId}/opening-balances/undo": {
+      "post": {
+        "tags": [
+          "accounting-setup"
+        ],
+        "summary": "Undo the posted opening balances (the journal is reversed) so they can be changed",
+        "operationId": "undo_opening_balances",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "companyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Companyid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpeningUndo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpeningSummary"
                 }
               }
             }
@@ -92089,8 +94217,27 @@
       "AllocationIn": {
         "properties": {
           "supplierInvoiceId": {
-            "type": "integer",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Supplierinvoiceid"
+          },
+          "openingBalanceId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Openingbalanceid",
+            "description": "An old bill from the opening balances instead."
           },
           "amount": {
             "anyOf": [
@@ -92108,7 +94255,6 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "supplierInvoiceId",
           "amount"
         ],
         "title": "AllocationIn"
@@ -92128,12 +94274,33 @@
             "title": "Suppliername"
           },
           "supplierInvoiceId": {
-            "type": "integer",
-            "title": "Supplierinvoiceid"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplierinvoiceid",
+            "description": "None when set against an old bill."
+          },
+          "openingBalanceId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Openingbalanceid",
+            "description": "The old bill (Accounts > Opening balances) it settles."
           },
           "invoiceNo": {
             "type": "string",
-            "title": "Invoiceno"
+            "title": "Invoiceno",
+            "description": "Our invoice number, or the old bill's number."
           },
           "supplierInvoiceNo": {
             "type": "string",
@@ -92267,6 +94434,7 @@
           "supplierId",
           "supplierName",
           "supplierInvoiceId",
+          "openingBalanceId",
           "invoiceNo",
           "supplierInvoiceNo",
           "invoiceTotal",
@@ -98668,6 +100836,21 @@
         ],
         "title": "Body_preview_statement"
       },
+      "Body_read_opening_file": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "description": "Ledger balances or old bills (.xlsx, .xls or .csv)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_read_opening_file"
+      },
       "Body_register_employee_face": {
         "properties": {
           "photo": {
@@ -101266,6 +103449,588 @@
           "rowVersion"
         ],
         "title": "CampaignOut"
+      },
+      "CashCollector": {
+        "properties": {
+          "employeeId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employeeid",
+            "description": "Null: received at the branch with no collector recorded."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "receipts": {
+            "type": "integer",
+            "title": "Receipts"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "employeeId",
+          "name",
+          "receipts",
+          "amount"
+        ],
+        "title": "CashCollector"
+      },
+      "CashCountCreate": {
+        "properties": {
+          "branchId": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Branchid"
+          },
+          "reconDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Recondate"
+          },
+          "countedAmount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Countedamount"
+          },
+          "denominations": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Denomination"
+                },
+                "type": "array",
+                "maxItems": 9
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Denominations",
+            "description": "Optional note-by-note count; must add up to the amount."
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Required when the count differs from the books."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "branchId",
+          "reconDate",
+          "countedAmount"
+        ],
+        "title": "CashCountCreate"
+      },
+      "CashCountDetail": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "branchId": {
+            "type": "integer",
+            "title": "Branchid"
+          },
+          "branchName": {
+            "type": "string",
+            "title": "Branchname"
+          },
+          "reconDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Recondate"
+          },
+          "expectedAmount": {
+            "type": "string",
+            "title": "Expectedamount"
+          },
+          "countedAmount": {
+            "type": "string",
+            "title": "Countedamount"
+          },
+          "differenceAmount": {
+            "type": "string",
+            "title": "Differenceamount"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Open",
+              "Matched",
+              "Mismatch",
+              "Approved",
+              "Escalated"
+            ],
+            "title": "Status"
+          },
+          "countedBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Countedby"
+          },
+          "approvedBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approvedby"
+          },
+          "companyId": {
+            "type": "integer",
+            "title": "Companyid"
+          },
+          "cashAccountId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cashaccountid"
+          },
+          "cashAccountName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cashaccountname"
+          },
+          "openingAmount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Openingamount"
+          },
+          "cashInAmount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cashinamount"
+          },
+          "cashOutAmount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cashoutamount"
+          },
+          "depositedAmount": {
+            "type": "string",
+            "title": "Depositedamount"
+          },
+          "denominations": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Denomination"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Denominations"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "decisionNote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decisionnote"
+          },
+          "approvedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approvedat"
+          },
+          "journalId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Journalid"
+          },
+          "journalNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Journalno"
+          },
+          "countedByUserId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Countedbyuserid"
+          },
+          "collectors": {
+            "items": {
+              "$ref": "#/components/schemas/CashCollector"
+            },
+            "type": "array",
+            "title": "Collectors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "branchId",
+          "branchName",
+          "reconDate",
+          "expectedAmount",
+          "countedAmount",
+          "differenceAmount",
+          "status",
+          "countedBy",
+          "approvedBy",
+          "companyId",
+          "cashAccountId",
+          "cashAccountName",
+          "openingAmount",
+          "cashInAmount",
+          "cashOutAmount",
+          "depositedAmount",
+          "denominations",
+          "reason",
+          "decisionNote",
+          "approvedAt",
+          "journalId",
+          "journalNo",
+          "countedByUserId",
+          "collectors"
+        ],
+        "title": "CashCountDetail"
+      },
+      "CashCountItem": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "branchId": {
+            "type": "integer",
+            "title": "Branchid"
+          },
+          "branchName": {
+            "type": "string",
+            "title": "Branchname"
+          },
+          "reconDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Recondate"
+          },
+          "expectedAmount": {
+            "type": "string",
+            "title": "Expectedamount"
+          },
+          "countedAmount": {
+            "type": "string",
+            "title": "Countedamount"
+          },
+          "differenceAmount": {
+            "type": "string",
+            "title": "Differenceamount"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Open",
+              "Matched",
+              "Mismatch",
+              "Approved",
+              "Escalated"
+            ],
+            "title": "Status"
+          },
+          "countedBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Countedby"
+          },
+          "approvedBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approvedby"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "branchId",
+          "branchName",
+          "reconDate",
+          "expectedAmount",
+          "countedAmount",
+          "differenceAmount",
+          "status",
+          "countedBy",
+          "approvedBy"
+        ],
+        "title": "CashCountItem"
+      },
+      "CashDay": {
+        "properties": {
+          "branchId": {
+            "type": "integer",
+            "title": "Branchid"
+          },
+          "branchName": {
+            "type": "string",
+            "title": "Branchname"
+          },
+          "companyId": {
+            "type": "integer",
+            "title": "Companyid"
+          },
+          "reconDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Recondate"
+          },
+          "cashAccountId": {
+            "type": "integer",
+            "title": "Cashaccountid"
+          },
+          "cashAccountName": {
+            "type": "string",
+            "title": "Cashaccountname"
+          },
+          "openingAmount": {
+            "type": "string",
+            "title": "Openingamount"
+          },
+          "cashInAmount": {
+            "type": "string",
+            "title": "Cashinamount"
+          },
+          "cashOutAmount": {
+            "type": "string",
+            "title": "Cashoutamount"
+          },
+          "depositedAmount": {
+            "type": "string",
+            "title": "Depositedamount",
+            "description": "Part of cash out: transfers (contra) to a bank or another account."
+          },
+          "expectedAmount": {
+            "type": "string",
+            "title": "Expectedamount"
+          },
+          "collectors": {
+            "items": {
+              "$ref": "#/components/schemas/CashCollector"
+            },
+            "type": "array",
+            "title": "Collectors",
+            "description": "The day's cash receipts by who collected them."
+          },
+          "countId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Countid",
+            "description": "This day's count, if already entered."
+          }
+        },
+        "type": "object",
+        "required": [
+          "branchId",
+          "branchName",
+          "companyId",
+          "reconDate",
+          "cashAccountId",
+          "cashAccountName",
+          "openingAmount",
+          "cashInAmount",
+          "cashOutAmount",
+          "depositedAmount",
+          "expectedAmount",
+          "collectors",
+          "countId"
+        ],
+        "title": "CashDay",
+        "description": "What the books say for a branch's cash on a day, before or after it is counted."
+      },
+      "CashDecision": {
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note",
+            "description": "Required to escalate."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CashDecision"
+      },
+      "CashRecount": {
+        "properties": {
+          "countedAmount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Countedamount"
+          },
+          "denominations": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Denomination"
+                },
+                "type": "array",
+                "maxItems": 9
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Denominations"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "countedAmount"
+        ],
+        "title": "CashRecount"
       },
       "CategoryCreate": {
         "properties": {
@@ -107637,8 +110402,27 @@
       "CustomerAllocationIn": {
         "properties": {
           "salesInvoiceId": {
-            "type": "integer",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Salesinvoiceid"
+          },
+          "openingBalanceId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Openingbalanceid",
+            "description": "An old bill from the opening balances instead."
           },
           "amount": {
             "anyOf": [
@@ -107656,7 +110440,6 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "salesInvoiceId",
           "amount"
         ],
         "title": "CustomerAllocationIn"
@@ -107676,12 +110459,33 @@
             "title": "Customername"
           },
           "salesInvoiceId": {
-            "type": "integer",
-            "title": "Salesinvoiceid"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salesinvoiceid",
+            "description": "None when set against an old bill."
+          },
+          "openingBalanceId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Openingbalanceid",
+            "description": "The old bill (Accounts > Opening balances) it settles."
           },
           "invoiceNo": {
             "type": "string",
-            "title": "Invoiceno"
+            "title": "Invoiceno",
+            "description": "Invoice number, or the old bill's number."
           },
           "invoiceTotal": {
             "type": "string",
@@ -107800,6 +110604,7 @@
           "customerId",
           "customerName",
           "salesInvoiceId",
+          "openingBalanceId",
           "invoiceNo",
           "invoiceTotal",
           "invoiceOutstanding",
@@ -109315,6 +112120,14 @@
             "type": "array",
             "title": "Invoices"
           },
+          "oldBills": {
+            "items": {
+              "$ref": "#/components/schemas/OpenCustomerOldBill"
+            },
+            "type": "array",
+            "title": "Oldbills",
+            "description": "Old-system bills still open."
+          },
           "receipts": {
             "items": {
               "$ref": "#/components/schemas/OpenReceipt"
@@ -109327,6 +112140,7 @@
         "required": [
           "customerId",
           "invoices",
+          "oldBills",
           "receipts"
         ],
         "title": "CustomerOpenItems"
@@ -112738,6 +115552,28 @@
           "createdAt"
         ],
         "title": "DeliveryListItem"
+      },
+      "Denomination": {
+        "properties": {
+          "value": {
+            "type": "integer",
+            "title": "Value",
+            "description": "Note or coin value in rupees: 500, 200, 100, 50, 20, 10, 5, 2 or 1."
+          },
+          "count": {
+            "type": "integer",
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "value",
+          "count"
+        ],
+        "title": "Denomination"
       },
       "DepartmentChoice": {
         "properties": {
@@ -126646,6 +129482,97 @@
         ],
         "title": "JournalDetail"
       },
+      "JournalLineIn": {
+        "properties": {
+          "glAccountId": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Glaccountid"
+          },
+          "debit": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Debit",
+            "default": "0"
+          },
+          "credit": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Credit",
+            "default": "0"
+          },
+          "customerId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customerid",
+            "description": "Required on a debtors ledger line."
+          },
+          "supplierId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplierid",
+            "description": "Required on a creditors ledger line."
+          },
+          "costCentreId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Costcentreid"
+          },
+          "narration": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Narration"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "glAccountId"
+        ],
+        "title": "JournalLineIn"
+      },
       "JournalLineOut": {
         "properties": {
           "lineNo": {
@@ -126848,6 +129775,211 @@
           "branchName"
         ],
         "title": "JournalListItem"
+      },
+      "JournalOptionLedger": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "accountCode": {
+            "type": "string",
+            "title": "Accountcode"
+          },
+          "accountName": {
+            "type": "string",
+            "title": "Accountname"
+          },
+          "classType": {
+            "type": "string",
+            "title": "Classtype"
+          },
+          "accountType": {
+            "type": "string",
+            "title": "Accounttype"
+          },
+          "party": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Party",
+            "description": "Customer or Supplier: the line must name one."
+          },
+          "automatic": {
+            "type": "boolean",
+            "title": "Automatic",
+            "description": "Takes automatic postings: needs the acc.journal.auto_ledgers permission."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "accountCode",
+          "accountName",
+          "classType",
+          "accountType",
+          "party",
+          "automatic"
+        ],
+        "title": "JournalOptionLedger"
+      },
+      "JournalOptions": {
+        "properties": {
+          "approvalLimit": {
+            "type": "string",
+            "title": "Approvallimit",
+            "description": "Journals above this wait for a second person's approval."
+          },
+          "canUseAutomatic": {
+            "type": "boolean",
+            "title": "Canuseautomatic",
+            "description": "The user may use ledgers that take automatic postings."
+          },
+          "ledgers": {
+            "items": {
+              "$ref": "#/components/schemas/JournalOptionLedger"
+            },
+            "type": "array",
+            "title": "Ledgers",
+            "description": "Ledgers a journal line may use (no bank or cash)."
+          },
+          "costCentres": {
+            "items": {
+              "$ref": "#/components/schemas/VoucherOptionCentre"
+            },
+            "type": "array",
+            "title": "Costcentres"
+          },
+          "branches": {
+            "items": {
+              "$ref": "#/components/schemas/VoucherOptionCentre"
+            },
+            "type": "array",
+            "title": "Branches",
+            "description": "The company's branches (code, name)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "approvalLimit",
+          "canUseAutomatic",
+          "ledgers",
+          "costCentres",
+          "branches"
+        ],
+        "title": "JournalOptions"
+      },
+      "JournalParty": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "code"
+        ],
+        "title": "JournalParty"
+      },
+      "JournalVoucherCreate": {
+        "properties": {
+          "companyId": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Companyid"
+          },
+          "voucherDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Voucherdate"
+          },
+          "branchId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branchid"
+          },
+          "referenceNo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Referenceno"
+          },
+          "narration": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Narration",
+            "description": "Why the entry is made."
+          },
+          "reverseOn": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reverseon",
+            "description": "Month-end accrual: the entry is reversed on this date (after the voucher date)."
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/JournalLineIn"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 2,
+            "title": "Lines",
+            "description": "Debits must equal credits."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "companyId",
+          "voucherDate",
+          "narration",
+          "lines"
+        ],
+        "title": "JournalVoucherCreate"
       },
       "LeadAssign": {
         "properties": {
@@ -135650,6 +138782,88 @@
         "title": "OpenCredit",
         "description": "A payment or credit note with an amount not yet set against invoices."
       },
+      "OpenCustomerOldBill": {
+        "properties": {
+          "openingBalanceId": {
+            "type": "integer",
+            "title": "Openingbalanceid"
+          },
+          "billNo": {
+            "type": "string",
+            "title": "Billno"
+          },
+          "billDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Billdate"
+          },
+          "dueDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duedate"
+          },
+          "companyCode": {
+            "type": "string",
+            "title": "Companycode"
+          },
+          "branchName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branchname"
+          },
+          "total": {
+            "type": "string",
+            "title": "Total"
+          },
+          "allocated": {
+            "type": "string",
+            "title": "Allocated"
+          },
+          "outstanding": {
+            "type": "string",
+            "title": "Outstanding"
+          },
+          "overdueDays": {
+            "type": "integer",
+            "title": "Overduedays"
+          }
+        },
+        "type": "object",
+        "required": [
+          "openingBalanceId",
+          "billNo",
+          "billDate",
+          "dueDate",
+          "companyCode",
+          "branchName",
+          "total",
+          "allocated",
+          "outstanding",
+          "overdueDays"
+        ],
+        "title": "OpenCustomerOldBill",
+        "description": "An unpaid customer invoice from the old system (Accounts > Opening balances), open for allocation."
+      },
       "OpenInvoice": {
         "properties": {
           "id": {
@@ -135861,6 +139075,689 @@
         ],
         "title": "OpenSalesInvoice"
       },
+      "OpenSupplierOldBill": {
+        "properties": {
+          "openingBalanceId": {
+            "type": "integer",
+            "title": "Openingbalanceid"
+          },
+          "billNo": {
+            "type": "string",
+            "title": "Billno"
+          },
+          "billDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Billdate"
+          },
+          "dueDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duedate"
+          },
+          "companyCode": {
+            "type": "string",
+            "title": "Companycode"
+          },
+          "branchName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branchname"
+          },
+          "total": {
+            "type": "string",
+            "title": "Total"
+          },
+          "allocated": {
+            "type": "string",
+            "title": "Allocated"
+          },
+          "outstanding": {
+            "type": "string",
+            "title": "Outstanding"
+          },
+          "overdueDays": {
+            "type": "integer",
+            "title": "Overduedays"
+          }
+        },
+        "type": "object",
+        "required": [
+          "openingBalanceId",
+          "billNo",
+          "billDate",
+          "dueDate",
+          "companyCode",
+          "branchName",
+          "total",
+          "allocated",
+          "outstanding",
+          "overdueDays"
+        ],
+        "title": "OpenSupplierOldBill",
+        "description": "An unpaid supplier bill from the old system (Accounts > Opening balances), open for allocation."
+      },
+      "OpeningAutoRow": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "Customer",
+              "Supplier",
+              "Stock"
+            ],
+            "title": "Kind"
+          },
+          "partyId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Partyid"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "glAccountId": {
+            "type": "integer",
+            "title": "Glaccountid"
+          },
+          "accountCode": {
+            "type": "string",
+            "title": "Accountcode"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount",
+            "description": "Customer / stock: debit; supplier: credit (negative = the other side)."
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "partyId",
+          "name",
+          "glAccountId",
+          "accountCode",
+          "amount",
+          "detail"
+        ],
+        "title": "OpeningAutoRow",
+        "description": "A figure the screen does not take as typed: Trishul documents before the start date, or stock."
+      },
+      "OpeningBillFileRow": {
+        "properties": {
+          "partyType": {
+            "type": "string",
+            "enum": [
+              "Customer",
+              "Supplier"
+            ],
+            "title": "Partytype"
+          },
+          "partyId": {
+            "type": "integer",
+            "title": "Partyid"
+          },
+          "partyCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Partycode"
+          },
+          "partyName": {
+            "type": "string",
+            "title": "Partyname"
+          },
+          "branchId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branchid"
+          },
+          "billNo": {
+            "type": "string",
+            "title": "Billno"
+          },
+          "billDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Billdate"
+          },
+          "dueDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duedate"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "partyType",
+          "partyId",
+          "partyCode",
+          "partyName",
+          "branchId",
+          "billNo",
+          "billDate",
+          "dueDate",
+          "amount",
+          "remarks"
+        ],
+        "title": "OpeningBillFileRow"
+      },
+      "OpeningBillIn": {
+        "properties": {
+          "partyType": {
+            "type": "string",
+            "enum": [
+              "Customer",
+              "Supplier"
+            ],
+            "title": "Partytype"
+          },
+          "partyId": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Partyid",
+            "description": "The customer or supplier."
+          },
+          "branchId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branchid"
+          },
+          "billNo": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Billno",
+            "description": "The old system's bill number."
+          },
+          "billDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Billdate"
+          },
+          "dueDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duedate"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount",
+            "description": "Still owed: customer bill = owed to us, supplier bill = owed by us. Negative = an advance."
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "partyType",
+          "partyId",
+          "billNo",
+          "billDate",
+          "amount"
+        ],
+        "title": "OpeningBillIn"
+      },
+      "OpeningBillRow": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "partyType": {
+            "type": "string",
+            "enum": [
+              "Customer",
+              "Supplier"
+            ],
+            "title": "Partytype"
+          },
+          "partyId": {
+            "type": "integer",
+            "title": "Partyid"
+          },
+          "partyCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Partycode"
+          },
+          "partyName": {
+            "type": "string",
+            "title": "Partyname"
+          },
+          "branchId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branchid"
+          },
+          "branchName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branchname"
+          },
+          "billNo": {
+            "type": "string",
+            "title": "Billno"
+          },
+          "billDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Billdate"
+          },
+          "dueDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duedate"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "settled": {
+            "type": "string",
+            "title": "Settled",
+            "description": "Set against receipts / payments since go-live."
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "partyType",
+          "partyId",
+          "partyCode",
+          "partyName",
+          "branchId",
+          "branchName",
+          "billNo",
+          "billDate",
+          "dueDate",
+          "amount",
+          "settled",
+          "remarks"
+        ],
+        "title": "OpeningBillRow"
+      },
+      "OpeningBillsSave": {
+        "properties": {
+          "bills": {
+            "items": {
+              "$ref": "#/components/schemas/OpeningBillIn"
+            },
+            "type": "array",
+            "maxItems": 5000,
+            "title": "Bills",
+            "description": "Replaces every old bill of the company."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "bills"
+        ],
+        "title": "OpeningBillsSave"
+      },
+      "OpeningFile": {
+        "properties": {
+          "ledgers": {
+            "items": {
+              "$ref": "#/components/schemas/OpeningLedgerFileRow"
+            },
+            "type": "array",
+            "title": "Ledgers"
+          },
+          "bills": {
+            "items": {
+              "$ref": "#/components/schemas/OpeningBillFileRow"
+            },
+            "type": "array",
+            "title": "Bills"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/OpeningFileError"
+            },
+            "type": "array",
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ledgers",
+          "bills",
+          "errors"
+        ],
+        "title": "OpeningFile",
+        "description": "What a file holds, checked but not saved: the screen shows it and saves it with the save call."
+      },
+      "OpeningFileError": {
+        "properties": {
+          "row": {
+            "type": "integer",
+            "title": "Row"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "row",
+          "message"
+        ],
+        "title": "OpeningFileError"
+      },
+      "OpeningLedgerFileRow": {
+        "properties": {
+          "glAccountId": {
+            "type": "integer",
+            "title": "Glaccountid"
+          },
+          "accountCode": {
+            "type": "string",
+            "title": "Accountcode"
+          },
+          "accountName": {
+            "type": "string",
+            "title": "Accountname"
+          },
+          "debit": {
+            "type": "string",
+            "title": "Debit"
+          },
+          "credit": {
+            "type": "string",
+            "title": "Credit"
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "glAccountId",
+          "accountCode",
+          "accountName",
+          "debit",
+          "credit",
+          "remarks"
+        ],
+        "title": "OpeningLedgerFileRow"
+      },
+      "OpeningLedgerIn": {
+        "properties": {
+          "glAccountId": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Glaccountid"
+          },
+          "debit": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Debit",
+            "default": "0"
+          },
+          "credit": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Credit",
+            "default": "0"
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "glAccountId"
+        ],
+        "title": "OpeningLedgerIn"
+      },
+      "OpeningLedgerRow": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "glAccountId": {
+            "type": "integer",
+            "title": "Glaccountid"
+          },
+          "accountCode": {
+            "type": "string",
+            "title": "Accountcode"
+          },
+          "accountName": {
+            "type": "string",
+            "title": "Accountname"
+          },
+          "classType": {
+            "type": "string",
+            "title": "Classtype"
+          },
+          "debit": {
+            "type": "string",
+            "title": "Debit"
+          },
+          "credit": {
+            "type": "string",
+            "title": "Credit"
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "glAccountId",
+          "accountCode",
+          "accountName",
+          "classType",
+          "debit",
+          "credit",
+          "remarks"
+        ],
+        "title": "OpeningLedgerRow"
+      },
+      "OpeningLedgersSave": {
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/OpeningLedgerIn"
+            },
+            "type": "array",
+            "maxItems": 2000,
+            "title": "Lines",
+            "description": "Replaces every ledger balance of the company."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "lines"
+        ],
+        "title": "OpeningLedgersSave"
+      },
       "OpeningLineIn": {
         "properties": {
           "itemId": {
@@ -136003,6 +139900,75 @@
         ],
         "title": "OpeningLineIn"
       },
+      "OpeningOptionBranch": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "name"
+        ],
+        "title": "OpeningOptionBranch"
+      },
+      "OpeningOptionLedger": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "accountCode": {
+            "type": "string",
+            "title": "Accountcode"
+          },
+          "accountName": {
+            "type": "string",
+            "title": "Accountname"
+          },
+          "classType": {
+            "type": "string",
+            "title": "Classtype"
+          },
+          "accountType": {
+            "type": "string",
+            "title": "Accounttype"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "accountCode",
+          "accountName",
+          "classType",
+          "accountType"
+        ],
+        "title": "OpeningOptionLedger"
+      },
+      "OpeningPost": {
+        "properties": {
+          "differenceToLedger": {
+            "type": "boolean",
+            "title": "Differencetoledger",
+            "description": "Put any difference to Opening Balance Difference instead of refusing.",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "OpeningPost"
+      },
       "OpeningStockCreate": {
         "properties": {
           "locationId": {
@@ -136026,6 +139992,205 @@
           "lines"
         ],
         "title": "OpeningStockCreate"
+      },
+      "OpeningSummary": {
+        "properties": {
+          "companyId": {
+            "type": "integer",
+            "title": "Companyid"
+          },
+          "startDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Startdate",
+            "description": "The accounting start date: the opening journal is dated this day."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Draft",
+              "Posted"
+            ],
+            "title": "Status"
+          },
+          "journalId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Journalid"
+          },
+          "journalNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Journalno"
+          },
+          "postedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Postedat"
+          },
+          "canEdit": {
+            "type": "boolean",
+            "title": "Canedit",
+            "description": "Draft, and the user may change the set-up."
+          },
+          "ledgers": {
+            "items": {
+              "$ref": "#/components/schemas/OpeningLedgerRow"
+            },
+            "type": "array",
+            "title": "Ledgers"
+          },
+          "bills": {
+            "items": {
+              "$ref": "#/components/schemas/OpeningBillRow"
+            },
+            "type": "array",
+            "title": "Bills"
+          },
+          "automatic": {
+            "items": {
+              "$ref": "#/components/schemas/OpeningAutoRow"
+            },
+            "type": "array",
+            "title": "Automatic"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/OpeningTotals"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "ledgerOptions": {
+            "items": {
+              "$ref": "#/components/schemas/OpeningOptionLedger"
+            },
+            "type": "array",
+            "title": "Ledgeroptions",
+            "description": "Ledgers that take a typed balance."
+          },
+          "branches": {
+            "items": {
+              "$ref": "#/components/schemas/OpeningOptionBranch"
+            },
+            "type": "array",
+            "title": "Branches"
+          }
+        },
+        "type": "object",
+        "required": [
+          "companyId",
+          "startDate",
+          "status",
+          "journalId",
+          "journalNo",
+          "postedAt",
+          "canEdit",
+          "ledgers",
+          "bills",
+          "automatic",
+          "totals",
+          "warnings",
+          "ledgerOptions",
+          "branches"
+        ],
+        "title": "OpeningSummary"
+      },
+      "OpeningTotals": {
+        "properties": {
+          "ledgersDebit": {
+            "type": "string",
+            "title": "Ledgersdebit"
+          },
+          "ledgersCredit": {
+            "type": "string",
+            "title": "Ledgerscredit"
+          },
+          "debtors": {
+            "type": "string",
+            "title": "Debtors",
+            "description": "Customer bills + Trishul customer balances before the start date."
+          },
+          "creditors": {
+            "type": "string",
+            "title": "Creditors",
+            "description": "Supplier bills + Trishul supplier balances before the start date."
+          },
+          "stock": {
+            "type": "string",
+            "title": "Stock"
+          },
+          "debit": {
+            "type": "string",
+            "title": "Debit"
+          },
+          "credit": {
+            "type": "string",
+            "title": "Credit"
+          },
+          "difference": {
+            "type": "string",
+            "title": "Difference",
+            "description": "Debit - credit; must be 0 to post (or go to Opening Balance Difference)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "ledgersDebit",
+          "ledgersCredit",
+          "debtors",
+          "creditors",
+          "stock",
+          "debit",
+          "credit",
+          "difference"
+        ],
+        "title": "OpeningTotals"
+      },
+      "OpeningUndo": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 3,
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "OpeningUndo"
       },
       "OpportunityDetail": {
         "properties": {
@@ -138781,6 +142946,37 @@
           "pageSize"
         ],
         "title": "Page[BydImportLogItem]"
+      },
+      "Page_CashCountItem_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CashCountItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "pageSize": {
+            "type": "integer",
+            "title": "Pagesize"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ],
+        "title": "Page[CashCountItem]"
       },
       "Page_ChequeListItem_": {
         "properties": {
@@ -146707,7 +150903,8 @@
               "TDS_PAYABLE",
               "TDS_RECEIVABLE",
               "RETAINED_EARNINGS",
-              "OPENING_DIFFERENCE"
+              "OPENING_DIFFERENCE",
+              "CASH_DIFFERENCE"
             ],
             "title": "Role"
           },
@@ -146785,7 +150982,8 @@
               "TDS_PAYABLE",
               "TDS_RECEIVABLE",
               "RETAINED_EARNINGS",
-              "OPENING_DIFFERENCE"
+              "OPENING_DIFFERENCE",
+              "CASH_DIFFERENCE"
             ],
             "title": "Role"
           },
@@ -166943,6 +171141,14 @@
             "type": "array",
             "title": "Invoices"
           },
+          "oldBills": {
+            "items": {
+              "$ref": "#/components/schemas/OpenSupplierOldBill"
+            },
+            "type": "array",
+            "title": "Oldbills",
+            "description": "Old-system bills still open."
+          },
           "credits": {
             "items": {
               "$ref": "#/components/schemas/OpenCredit"
@@ -166955,6 +171161,7 @@
         "required": [
           "supplierId",
           "invoices",
+          "oldBills",
           "credits"
         ],
         "title": "SupplierOpenItems"
@@ -173505,7 +177712,8 @@
             "enum": [
               "Payment",
               "Receipt",
-              "Contra"
+              "Contra",
+              "Journal"
             ],
             "title": "Vouchertype"
           },
@@ -173699,7 +177907,8 @@
             "enum": [
               "Payment",
               "Receipt",
-              "Contra"
+              "Contra",
+              "Journal"
             ],
             "title": "Vouchertype"
           },
@@ -173709,9 +177918,16 @@
             "title": "Voucherdate"
           },
           "account": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Account",
-            "description": "Paid from / received into / contra from."
+            "description": "Paid from / received into / contra from (none on a journal)."
           },
           "toAccount": {
             "anyOf": [
@@ -173896,6 +178112,30 @@
             ],
             "title": "Cancelreason"
           },
+          "reverseOn": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reverseon",
+            "description": "Journal: reversed automatically on this date."
+          },
+          "reversalJournalId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reversaljournalid"
+          },
           "canApprove": {
             "type": "boolean",
             "title": "Canapprove",
@@ -173935,6 +178175,8 @@
           "decisionRemarks",
           "cancelledAt",
           "cancelReason",
+          "reverseOn",
+          "reversalJournalId",
           "canApprove",
           "lines"
         ],
@@ -174066,6 +178308,34 @@
               }
             ],
             "title": "Narration"
+          },
+          "entrySide": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "Dr",
+                  "Cr"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entryside",
+            "description": "Journal lines: Dr or Cr."
+          },
+          "party": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Party",
+            "description": "Journal lines: the customer or supplier."
           }
         },
         "type": "object",
@@ -174080,7 +178350,9 @@
           "sgst",
           "igst",
           "costCentre",
-          "narration"
+          "narration",
+          "entrySide",
+          "party"
         ],
         "title": "VoucherLineOut"
       },
@@ -174099,7 +178371,8 @@
             "enum": [
               "Payment",
               "Receipt",
-              "Contra"
+              "Contra",
+              "Journal"
             ],
             "title": "Vouchertype"
           },
@@ -174109,9 +178382,16 @@
             "title": "Voucherdate"
           },
           "account": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Account",
-            "description": "Paid from / received into / contra from."
+            "description": "Paid from / received into / contra from (none on a journal)."
           },
           "toAccount": {
             "anyOf": [
@@ -174318,6 +178598,816 @@
           "costCentres"
         ],
         "title": "VoucherOptions"
+      },
+      "VoucherTemplateCreate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 2,
+            "title": "Name"
+          },
+          "voucherType": {
+            "type": "string",
+            "enum": [
+              "Payment",
+              "Receipt",
+              "Contra",
+              "Journal"
+            ],
+            "title": "Vouchertype"
+          },
+          "bankAccountId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bankaccountid",
+            "description": "Payment / receipt / contra: the usual account."
+          },
+          "toBankAccountId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tobankaccountid",
+            "description": "Contra: the account the money goes to."
+          },
+          "branchId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branchid"
+          },
+          "paymentMode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paymentmode"
+          },
+          "partyName": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 150
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Partyname"
+          },
+          "isInterState": {
+            "type": "boolean",
+            "title": "Isinterstate",
+            "default": false
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount",
+            "description": "Contra: fixed amount."
+          },
+          "tdsPct": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMaximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Tdspct",
+            "description": "Payment: TDS as % of the taxable total.",
+            "default": "0"
+          },
+          "reverseNextMonth": {
+            "type": "boolean",
+            "title": "Reversenextmonth",
+            "description": "Journal: reverse on the 1st of the next month.",
+            "default": false
+          },
+          "narration": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Narration",
+            "description": "May use {month} and {date}."
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/VoucherTemplateLineIn"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Lines"
+          },
+          "companyId": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Companyid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "voucherType",
+          "companyId"
+        ],
+        "title": "VoucherTemplateCreate"
+      },
+      "VoucherTemplateDetail": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "companyId": {
+            "type": "integer",
+            "title": "Companyid"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "voucherType": {
+            "type": "string",
+            "enum": [
+              "Payment",
+              "Receipt",
+              "Contra",
+              "Journal"
+            ],
+            "title": "Vouchertype"
+          },
+          "bankAccountId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bankaccountid"
+          },
+          "toBankAccountId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tobankaccountid"
+          },
+          "branchId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branchid"
+          },
+          "paymentMode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paymentmode"
+          },
+          "partyName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Partyname"
+          },
+          "isInterState": {
+            "type": "boolean",
+            "title": "Isinterstate"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "tdsPct": {
+            "type": "string",
+            "title": "Tdspct"
+          },
+          "reverseNextMonth": {
+            "type": "boolean",
+            "title": "Reversenextmonth"
+          },
+          "narration": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Narration"
+          },
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Problems",
+            "description": "Header problems (inactive account or branch)."
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/VoucherTemplateLineOut"
+            },
+            "type": "array",
+            "title": "Lines"
+          },
+          "rowVersion": {
+            "type": "string",
+            "title": "Rowversion"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "companyId",
+          "name",
+          "voucherType",
+          "bankAccountId",
+          "toBankAccountId",
+          "branchId",
+          "paymentMode",
+          "partyName",
+          "isInterState",
+          "amount",
+          "tdsPct",
+          "reverseNextMonth",
+          "narration",
+          "problems",
+          "lines",
+          "rowVersion"
+        ],
+        "title": "VoucherTemplateDetail"
+      },
+      "VoucherTemplateFromVoucher": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 2,
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "VoucherTemplateFromVoucher"
+      },
+      "VoucherTemplateItem": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "voucherType": {
+            "type": "string",
+            "enum": [
+              "Payment",
+              "Receipt",
+              "Contra",
+              "Journal"
+            ],
+            "title": "Vouchertype"
+          },
+          "account": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account",
+            "description": "The usual bank or cash account."
+          },
+          "lineCount": {
+            "type": "integer",
+            "title": "Linecount"
+          },
+          "fixedAmount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fixedamount",
+            "description": "Total of the fixed line amounts (contra: its amount)."
+          },
+          "narration": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Narration"
+          },
+          "problems": {
+            "type": "integer",
+            "title": "Problems",
+            "description": "Lines or accounts that are no longer usable."
+          },
+          "rowVersion": {
+            "type": "string",
+            "title": "Rowversion"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "voucherType",
+          "account",
+          "lineCount",
+          "fixedAmount",
+          "narration",
+          "problems",
+          "rowVersion"
+        ],
+        "title": "VoucherTemplateItem"
+      },
+      "VoucherTemplateLineIn": {
+        "properties": {
+          "glAccountId": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Glaccountid"
+          },
+          "entrySide": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "Dr",
+                  "Cr"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entryside",
+            "description": "Journal lines: Dr or Cr."
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount",
+            "description": "Empty: typed each time the template is used."
+          },
+          "gstPct": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Gstpct",
+            "default": "0"
+          },
+          "costCentreId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Costcentreid"
+          },
+          "customerId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customerid",
+            "description": "Journal debtors line (optional: picked when used)."
+          },
+          "supplierId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplierid",
+            "description": "Journal creditors line (optional: picked when used)."
+          },
+          "narration": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Narration"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "glAccountId"
+        ],
+        "title": "VoucherTemplateLineIn"
+      },
+      "VoucherTemplateLineOut": {
+        "properties": {
+          "lineNo": {
+            "type": "integer",
+            "title": "Lineno"
+          },
+          "glAccountId": {
+            "type": "integer",
+            "title": "Glaccountid"
+          },
+          "accountCode": {
+            "type": "string",
+            "title": "Accountcode"
+          },
+          "accountName": {
+            "type": "string",
+            "title": "Accountname"
+          },
+          "entrySide": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "Dr",
+                  "Cr"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entryside"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "gstPct": {
+            "type": "string",
+            "title": "Gstpct"
+          },
+          "costCentreId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Costcentreid"
+          },
+          "customerId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customerid"
+          },
+          "supplierId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplierid"
+          },
+          "party": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Party",
+            "description": "The customer or supplier name."
+          },
+          "narration": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Narration"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem",
+            "description": "Why this line cannot be used as saved (e.g. the ledger is inactive)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "lineNo",
+          "glAccountId",
+          "accountCode",
+          "accountName",
+          "entrySide",
+          "amount",
+          "gstPct",
+          "costCentreId",
+          "customerId",
+          "supplierId",
+          "party",
+          "narration",
+          "problem"
+        ],
+        "title": "VoucherTemplateLineOut"
+      },
+      "VoucherTemplateUpdate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 2,
+            "title": "Name"
+          },
+          "voucherType": {
+            "type": "string",
+            "enum": [
+              "Payment",
+              "Receipt",
+              "Contra",
+              "Journal"
+            ],
+            "title": "Vouchertype"
+          },
+          "bankAccountId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bankaccountid",
+            "description": "Payment / receipt / contra: the usual account."
+          },
+          "toBankAccountId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tobankaccountid",
+            "description": "Contra: the account the money goes to."
+          },
+          "branchId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branchid"
+          },
+          "paymentMode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paymentmode"
+          },
+          "partyName": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 150
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Partyname"
+          },
+          "isInterState": {
+            "type": "boolean",
+            "title": "Isinterstate",
+            "default": false
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount",
+            "description": "Contra: fixed amount."
+          },
+          "tdsPct": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMaximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Tdspct",
+            "description": "Payment: TDS as % of the taxable total.",
+            "default": "0"
+          },
+          "reverseNextMonth": {
+            "type": "boolean",
+            "title": "Reversenextmonth",
+            "description": "Journal: reverse on the 1st of the next month.",
+            "default": false
+          },
+          "narration": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Narration",
+            "description": "May use {month} and {date}."
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/VoucherTemplateLineIn"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Lines"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "voucherType"
+        ],
+        "title": "VoucherTemplateUpdate"
       },
       "WarehouseBranch": {
         "properties": {

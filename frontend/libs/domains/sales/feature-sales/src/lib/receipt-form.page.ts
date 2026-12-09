@@ -36,7 +36,6 @@ import { MatOption, MatSelect } from '@angular/material/select';
 import { Router, RouterLink } from '@angular/router';
 import {
   ApiClient,
-  OpenSalesInvoice,
   OrderListItem,
   ReceiptAccountOption,
   createReceipt,
@@ -55,7 +54,14 @@ import {
 } from '@trishul/sales-data-access';
 import { PageHeader } from '@trishul/shared-ui';
 import { EMPTY, catchError, finalize, map, of } from 'rxjs';
-import { PAYMENT_MODES, PaymentMode, rupees } from './sales.shared';
+import {
+  DueRow,
+  PAYMENT_MODES,
+  PaymentMode,
+  customerDues,
+  dueAllocations,
+  rupees,
+} from './sales.shared';
 
 type ReceiptType = 'Against invoice' | 'Advance' | 'Order advance';
 const OPEN_ORDER = [
@@ -243,7 +249,7 @@ const OPEN_ORDER = [
           <table class="plain">
             <thead>
               <tr>
-                <th>Invoice</th>
+                <th>Invoice / old bill</th>
                 <th>Date</th>
                 <th>Due</th>
                 <th class="num">Outstanding</th>
@@ -251,11 +257,18 @@ const OPEN_ORDER = [
               </tr>
             </thead>
             <tbody>
-              @for (i of invoices(); track i.id) {
+              @for (i of invoices(); track i.key) {
                 <tr>
-                  <td>{{ i.invoiceNo }}</td>
+                  <td>
+                    {{ i.no }}
+                    @if (!i.invoiceId) {
+                      <div class="muted">
+                        old bill{{ i.where ? ' · ' + i.where : '' }}
+                      </div>
+                    }
+                  </td>
                   <td class="nowrap">
-                    {{ i.invoiceDate | date: 'dd MMM yyyy' }}
+                    {{ i.date ? (i.date | date: 'dd MMM yyyy') : '—' }}
                   </td>
                   <td class="nowrap" [class.negative]="i.overdueDays > 0">
                     {{ i.dueDate ? (i.dueDate | date: 'dd MMM yyyy') : '—' }}
@@ -267,9 +280,9 @@ const OPEN_ORDER = [
                       type="number"
                       min="0"
                       [max]="i.outstanding"
-                      [value]="allocation(i.id) || ''"
+                      [value]="allocation(i.key) || ''"
                       (input)="setAllocation(i, $any($event.target).value)"
-                      [attr.aria-label]="'Receive now on ' + i.invoiceNo"
+                      [attr.aria-label]="'Receive now on ' + i.no"
                     />
                   </td>
                 </tr>
@@ -323,9 +336,9 @@ export class ReceiptFormPage {
   protected readonly options = toSignal(inject(SalesLookups).options(), {
     initialValue: NO_SALES_OPTIONS,
   });
-  protected readonly invoices = signal<OpenSalesInvoice[]>([]);
+  protected readonly invoices = signal<DueRow[]>([]);
   protected readonly orders = signal<OrderListItem[]>([]);
-  private readonly allocations = signal<Record<number, number>>({});
+  private readonly allocations = signal<Record<string, number>>({});
   protected readonly allocated = computed(() =>
     this.form.controls.receiptType.value === 'Order advance'
       ? 0
@@ -422,7 +435,7 @@ export class ReceiptFormPage {
     this.api
       .call(getCustomerOpenItems, { customerId })
       .pipe(catchError(() => EMPTY))
-      .subscribe((items) => this.invoices.set(items.invoices));
+      .subscribe((items) => this.invoices.set(customerDues(items)));
     this.api
       .call(listSalesOrders, { customerId, pageSize: 100 })
       .pipe(
@@ -437,25 +450,25 @@ export class ReceiptFormPage {
       });
   }
 
-  protected allocation(invoiceId: number): number {
-    return this.allocations()[invoiceId] ?? 0;
+  protected allocation(key: string): number {
+    return this.allocations()[key] ?? 0;
   }
 
-  protected setAllocation(invoice: OpenSalesInvoice, value: string): void {
+  protected setAllocation(invoice: DueRow, value: string): void {
     const amount = Math.min(
       Math.max(Number(value) || 0, 0),
       num(invoice.outstanding) ?? 0,
     );
-    this.allocations.update((a) => ({ ...a, [invoice.id]: amount }));
+    this.allocations.update((a) => ({ ...a, [invoice.key]: amount }));
   }
 
   protected autoAllocate(): void {
     let left = this.form.controls.amount.value ?? 0;
-    const next: Record<number, number> = {};
+    const next: Record<string, number> = {};
     for (const invoice of this.invoices()) {
       if (left <= 0) break;
       const amount = Math.min(left, num(invoice.outstanding) ?? 0);
-      next[invoice.id] = Math.round(amount * 100) / 100;
+      next[invoice.key] = Math.round(amount * 100) / 100;
       left -= amount;
     }
     this.allocations.set(next);
@@ -477,9 +490,7 @@ export class ReceiptFormPage {
       return;
     const allocations = isOrderAdvance
       ? []
-      : Object.entries(this.allocations())
-          .filter(([, amount]) => amount > 0)
-          .map(([id, amount]) => ({ salesInvoiceId: Number(id), amount }));
+      : dueAllocations(this.invoices(), this.allocations());
     this.saving.set(true);
     this.api
       .call(createReceipt, {

@@ -11,7 +11,7 @@ import { PageVoucherListItem } from '../../models/page-voucher-list-item';
 
 export interface ListVouchers$Params {
   companyId: number;
-  voucherType?: ('Payment' | 'Receipt' | 'Contra' | null);
+  voucherType?: ('Payment' | 'Receipt' | 'Contra' | 'Journal' | null);
   status?: ('Pending approval' | 'Posted' | 'Rejected' | 'Cancelled' | null);
   dateFrom?: (string | null);
   dateTo?: (string | null);

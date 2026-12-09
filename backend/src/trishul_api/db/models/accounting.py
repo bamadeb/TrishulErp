@@ -37,6 +37,7 @@ AccountRole = Literal[
     "TDS_RECEIVABLE",
     "RETAINED_EARNINGS",
     "OPENING_DIFFERENCE",
+    "CASH_DIFFERENCE",
 ]
 ACCOUNT_ROLES: tuple[str, ...] = get_args(AccountRole)
 
@@ -111,12 +112,13 @@ class ItemCategoryAccount(Audited, _Standard, Base):
     )
 
 
-VoucherVoucherType = Literal["Payment", "Receipt", "Contra"]
+VoucherVoucherType = Literal["Payment", "Receipt", "Contra", "Journal"]
+VoucherLineEntrySide = Literal["Dr", "Cr"]
 VoucherStatus = Literal["Pending approval", "Posted", "Rejected", "Cancelled"]
 
 
 class Voucher(Audited, _Standard, Base):
-    """A payment, receipt or contra voucher (migration 0064_acc_vouchers)."""
+    """A payment, receipt, contra or journal voucher (migrations 0064_acc_vouchers, 0079_acc_journal_vouchers)."""
 
     __tablename__ = "voucher"
     __table_args__ = _SCHEMA
@@ -127,7 +129,7 @@ class Voucher(Audited, _Standard, Base):
     voucher_type: Mapped[VoucherVoucherType] = mapped_column(sa.NVARCHAR(20), doc="Payment, Receipt or Contra")
     voucher_no: Mapped[str] = mapped_column(sa.NVARCHAR(30), doc="Number")
     voucher_date: Mapped[dt.date] = mapped_column(sa.Date(), doc="Date")
-    bank_account_id: Mapped[int] = mapped_column(
+    bank_account_id: Mapped[int | None] = mapped_column(
         sa.BigInteger(), sa.ForeignKey("acc.bank_account.id"), doc="Paid from / received into / contra from"
     )
     to_bank_account_id: Mapped[int | None] = mapped_column(
@@ -149,10 +151,15 @@ class Voucher(Audited, _Standard, Base):
     cancel_reason: Mapped[str | None] = mapped_column(sa.NVARCHAR(300))
     journal_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("acc.journal.id"))
     cheque_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("acc.cheque.id"), doc="0065")
+    reverse_on: Mapped[dt.date | None] = mapped_column(sa.Date(), doc="Journal: reversed on this date (0079)")
+    reversal_journal_id: Mapped[int | None] = mapped_column(
+        sa.BigInteger(), sa.ForeignKey("acc.journal.id"), doc="Journal: the planned reversal (0079)"
+    )
 
 
 class VoucherLine(Audited, _Standard, Base):
-    """A ledger line of a payment or receipt voucher (taxable amount; its GST is in cgst / sgst / igst)."""
+    """A ledger line of a payment or receipt voucher (taxable amount; its GST is in cgst / sgst / igst), or of a
+    journal voucher (amount on the entry_side, no GST)."""
 
     __tablename__ = "voucher_line"
     __table_args__ = _SCHEMA
@@ -167,6 +174,50 @@ class VoucherLine(Audited, _Standard, Base):
     sgst: Mapped[Decimal] = mapped_column(sa.Numeric(18, 2), server_default=sa.FetchedValue())
     igst: Mapped[Decimal] = mapped_column(sa.Numeric(18, 2), server_default=sa.FetchedValue())
     cost_centre_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("acc.cost_centre.id"))
+    narration: Mapped[str | None] = mapped_column(sa.NVARCHAR(300))
+    entry_side: Mapped[VoucherLineEntrySide | None] = mapped_column(sa.NVARCHAR(2), doc="Journal line (0079)")
+    customer_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.customer.id"), doc="0079")
+    supplier_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.supplier.id"), doc="0079")
+
+
+class VoucherTemplate(Audited, _Standard, Base):
+    """A quick entry: a saved voucher or journal that fills in the form (migration 0081_acc_voucher_templates)."""
+
+    __tablename__ = "voucher_template"
+    __table_args__ = _SCHEMA
+
+    id: Mapped[int] = mapped_column(sa.BigInteger(), primary_key=True)
+    company_id: Mapped[int] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.company.id"), doc="Company")
+    name: Mapped[str] = mapped_column(sa.NVARCHAR(100), doc="Name")
+    voucher_type: Mapped[VoucherVoucherType] = mapped_column(sa.NVARCHAR(20), doc="Payment, Receipt, Contra, Journal")
+    bank_account_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("acc.bank_account.id"))
+    to_bank_account_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("acc.bank_account.id"))
+    branch_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.branch.id"))
+    payment_mode: Mapped[str | None] = mapped_column(sa.NVARCHAR(20))
+    party_name: Mapped[str | None] = mapped_column(sa.NVARCHAR(150))
+    is_inter_state: Mapped[bool] = mapped_column(sa.Boolean(), server_default=sa.FetchedValue())
+    amount: Mapped[Decimal | None] = mapped_column(sa.Numeric(18, 2), doc="Contra: fixed amount")
+    tds_pct: Mapped[Decimal] = mapped_column(sa.Numeric(5, 2), server_default=sa.FetchedValue(), doc="Payment TDS %")
+    reverse_next_month: Mapped[bool] = mapped_column(sa.Boolean(), server_default=sa.FetchedValue())
+    narration: Mapped[str | None] = mapped_column(sa.NVARCHAR(500), doc="May use {month} and {date}")
+
+
+class VoucherTemplateLine(Audited, _Standard, Base):
+    """A line of a quick entry; amount empty = typed each time."""
+
+    __tablename__ = "voucher_template_line"
+    __table_args__ = _SCHEMA
+
+    id: Mapped[int] = mapped_column(sa.BigInteger(), primary_key=True)
+    voucher_template_id: Mapped[int] = mapped_column(sa.BigInteger(), sa.ForeignKey("acc.voucher_template.id"))
+    line_no: Mapped[int] = mapped_column(sa.SmallInteger())
+    gl_account_id: Mapped[int] = mapped_column(sa.BigInteger(), sa.ForeignKey("acc.gl_account.id"))
+    entry_side: Mapped[VoucherLineEntrySide | None] = mapped_column(sa.NVARCHAR(2))
+    amount: Mapped[Decimal | None] = mapped_column(sa.Numeric(18, 2))
+    gst_pct: Mapped[Decimal] = mapped_column(sa.Numeric(5, 2), server_default=sa.FetchedValue())
+    cost_centre_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("acc.cost_centre.id"))
+    customer_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.customer.id"))
+    supplier_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.supplier.id"))
     narration: Mapped[str | None] = mapped_column(sa.NVARCHAR(300))
 
 

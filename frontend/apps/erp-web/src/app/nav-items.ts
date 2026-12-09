@@ -560,6 +560,12 @@ export const navItems: NavItem[] = [
         permissions: [...ACC_USER_PERMISSIONS],
       },
       {
+        label: 'Quick entries',
+        icon: 'bookmarks',
+        route: '/accounts/quick-entries',
+        permissions: [...ACC_USER_PERMISSIONS],
+      },
+      {
         label: 'Cheques',
         icon: 'money',
         route: '/accounts/cheques',
@@ -575,6 +581,12 @@ export const navItems: NavItem[] = [
         label: 'Bank reconciliation',
         icon: 'rule',
         route: '/accounts/bank-reconciliation',
+        permissions: [...ACC_USER_PERMISSIONS],
+      },
+      {
+        label: 'Cash counts',
+        icon: 'point_of_sale',
+        route: '/accounts/cash-counts',
         permissions: [...ACC_USER_PERMISSIONS],
       },
       {
@@ -635,6 +647,12 @@ export const navItems: NavItem[] = [
         label: 'Go live',
         icon: 'rocket_launch',
         route: '/accounts/setup/go-live',
+        permissions: [...ACC_USER_PERMISSIONS],
+      },
+      {
+        label: 'Opening balances',
+        icon: 'account_balance',
+        route: '/accounts/setup/opening-balances',
         permissions: [...ACC_USER_PERMISSIONS],
       },
     ],

@@ -36,7 +36,6 @@ import { MatOption, MatSelect } from '@angular/material/select';
 import { Router, RouterLink } from '@angular/router';
 import {
   ApiClient,
-  OpenInvoice,
   PaymentAccountOption,
   createSupplierPayment,
   getSupplierOpenItems,
@@ -46,7 +45,12 @@ import { AuthStore } from '@trishul/core-auth';
 import { InventoryLookups, isoDate, num } from '@trishul/inventory-data-access';
 import { PageHeader } from '@trishul/shared-ui';
 import { EMPTY, catchError, finalize, of } from 'rxjs';
-import { rupees } from './purchases.shared';
+import {
+  DueRow,
+  dueAllocations,
+  rupees,
+  supplierDues,
+} from './purchases.shared';
 
 type Mode = 'NEFT' | 'RTGS' | 'Cheque' | 'Cash' | 'UPI';
 const MODES: { value: Mode; label: string }[] = [
@@ -229,10 +233,10 @@ const MODES: { value: Mode; label: string }[] = [
             </tr>
           </thead>
           <tbody>
-            @for (i of invoices(); track i.id) {
+            @for (i of invoices(); track i.key) {
               <tr>
-                <td>{{ i.invoiceNo }}</td>
-                <td>{{ i.supplierInvoiceNo }}</td>
+                <td>{{ i.no }}</td>
+                <td>{{ i.theirNo }}</td>
                 <td class="nowrap" [class.negative]="i.overdueDays > 0">
                   {{ i.dueDate ? (i.dueDate | date: 'dd MMM yyyy') : '—' }}
                 </td>
@@ -243,9 +247,9 @@ const MODES: { value: Mode; label: string }[] = [
                     type="number"
                     min="0"
                     [max]="i.outstanding"
-                    [value]="allocation(i.id) || ''"
+                    [value]="allocation(i.key) || ''"
                     (input)="setAllocation(i, $any($event.target).value)"
-                    [attr.aria-label]="'Pay now on ' + i.invoiceNo"
+                    [attr.aria-label]="'Pay now on ' + i.no"
                   />
                 </td>
               </tr>
@@ -300,8 +304,8 @@ export class PaymentFormPage {
   protected readonly branches = toSignal(this.lookups.branches(), {
     initialValue: [],
   });
-  protected readonly invoices = signal<OpenInvoice[]>([]);
-  private readonly allocations = signal<Record<number, number>>({});
+  protected readonly invoices = signal<DueRow[]>([]);
+  private readonly allocations = signal<Record<string, number>>({});
   protected readonly allocated = computed(() =>
     Object.values(this.allocations()).reduce((s, v) => s + v, 0),
   );
@@ -371,29 +375,29 @@ export class PaymentFormPage {
     this.api
       .call(getSupplierOpenItems, { supplierId })
       .pipe(catchError(() => EMPTY))
-      .subscribe((items) => this.invoices.set(items.invoices));
+      .subscribe((items) => this.invoices.set(supplierDues(items)));
   }
 
-  protected allocation(invoiceId: number): number {
-    return this.allocations()[invoiceId] ?? 0;
+  protected allocation(key: string): number {
+    return this.allocations()[key] ?? 0;
   }
 
-  protected setAllocation(invoice: OpenInvoice, value: string): void {
+  protected setAllocation(invoice: DueRow, value: string): void {
     const amount = Math.min(
       Math.max(Number(value) || 0, 0),
       num(invoice.outstanding) ?? 0,
     );
-    this.allocations.update((a) => ({ ...a, [invoice.id]: amount }));
+    this.allocations.update((a) => ({ ...a, [invoice.key]: amount }));
   }
 
   /** Fill the payment amount against the oldest due invoices first. */
   protected autoAllocate(): void {
     let left = this.form.controls.amount.value ?? 0;
-    const next: Record<number, number> = {};
+    const next: Record<string, number> = {};
     for (const invoice of this.invoices()) {
       if (left <= 0) break;
       const amount = Math.min(left, num(invoice.outstanding) ?? 0);
-      next[invoice.id] = Math.round(amount * 100) / 100;
+      next[invoice.key] = Math.round(amount * 100) / 100;
       left -= amount;
     }
     this.allocations.set(next);
@@ -408,9 +412,7 @@ export class PaymentFormPage {
       this.allocated() > (v.amount ?? 0)
     )
       return;
-    const allocations = Object.entries(this.allocations())
-      .filter(([, amount]) => amount > 0)
-      .map(([id, amount]) => ({ supplierInvoiceId: Number(id), amount }));
+    const allocations = dueAllocations(this.invoices(), this.allocations());
     this.saving.set(true);
     this.api
       .call(createSupplierPayment, {

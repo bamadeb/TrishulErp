@@ -15,8 +15,10 @@ REPORT_VIEW = "acc.report.view"
 PERIOD_LOCK = "acc.period.lock"
 VOUCHER_MANAGE = "acc.voucher.manage"
 VOUCHER_APPROVE = "acc.voucher.approve"
+JOURNAL_AUTO_LEDGERS = "acc.journal.auto_ledgers"
 CHEQUE_MANAGE = "acc.cheque.manage"
 BANK_RECONCILE = "acc.bank.reconcile"
+CASH_RECONCILE = "acc.cash.reconcile"
 
 #: Anyone who works in accounting may read the set-up.
 ACC_USERS = (
@@ -28,6 +30,7 @@ ACC_USERS = (
     VOUCHER_APPROVE,
     CHEQUE_MANAGE,
     BANK_RECONCILE,
+    CASH_RECONCILE,
 )
 
 

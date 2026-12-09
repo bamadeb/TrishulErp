@@ -16,6 +16,17 @@ from trishul_api.modules.acc.bank_schemas import (
     BranchCashResult,
 )
 from trishul_api.modules.acc.bank_service import BankService
+from trishul_api.modules.acc.cash_schemas import (
+    CashCountCreate,
+    CashCountDetail,
+    CashCountItem,
+    CashCountQuery,
+    CashDay,
+    CashDayQuery,
+    CashDecision,
+    CashRecount,
+)
+from trishul_api.modules.acc.cash_service import CashCountService
 from trishul_api.modules.acc.cheque_schemas import (
     ChequeBank,
     ChequeBounce,
@@ -45,6 +56,7 @@ from trishul_api.modules.acc.coa_service import ChartService
 from trishul_api.modules.acc.common import (
     ACC_USERS,
     BANK_RECONCILE,
+    CASH_RECONCILE,
     CHEQUE_MANAGE,
     COA_MANAGE,
     PERIOD_LOCK,
@@ -72,6 +84,15 @@ from trishul_api.modules.acc.gst_schemas import (
     GstinUpdate,
 )
 from trishul_api.modules.acc.gst_service import GstService
+from trishul_api.modules.acc.opening_schemas import (
+    OpeningBillsSave,
+    OpeningFile,
+    OpeningLedgersSave,
+    OpeningPost,
+    OpeningSummary,
+    OpeningUndo,
+)
+from trishul_api.modules.acc.opening_service import OpeningService
 from trishul_api.modules.acc.reconcile_schemas import (
     AutoMatchRequest,
     AutoMatchResult,
@@ -121,7 +142,19 @@ from trishul_api.modules.acc.statement_schemas import (
     StatementPreview,
 )
 from trishul_api.modules.acc.statement_service import StatementService
+from trishul_api.modules.acc.template_schemas import (
+    VoucherTemplateCreate,
+    VoucherTemplateDetail,
+    VoucherTemplateFromVoucher,
+    VoucherTemplateItem,
+    VoucherTemplateUpdate,
+)
+from trishul_api.modules.acc.template_service import TemplateService
 from trishul_api.modules.acc.voucher_schemas import (
+    JournalOptions,
+    JournalParty,
+    JournalPartyQuery,
+    JournalVoucherCreate,
     VoucherCancel,
     VoucherCreate,
     VoucherDecision,
@@ -139,9 +172,11 @@ CAN_SETUP = Depends(require_permission(SETUP_MANAGE))
 CAN_LOCK = Depends(require_permission(PERIOD_LOCK))
 CAN_COA = Depends(require_permission(COA_MANAGE))
 CAN_VOUCHER = Depends(require_permission(VOUCHER_MANAGE))
+CAN_VOUCHER_OR_SETUP = Depends(require_permission(VOUCHER_MANAGE, SETUP_MANAGE))
 CAN_APPROVE_VOUCHER = Depends(require_permission(VOUCHER_APPROVE))
 CAN_CHEQUE = Depends(require_permission(CHEQUE_MANAGE))
 CAN_RECONCILE = Depends(require_permission(BANK_RECONCILE))
+CAN_COUNT_CASH = Depends(require_permission(CASH_RECONCILE))
 
 YearId = Annotated[int, Path(alias="yearId", gt=0)]
 PeriodId = Annotated[int, Path(alias="periodId", gt=0)]
@@ -208,11 +243,27 @@ Vouchers = Annotated[VoucherService, Depends(get_voucher_service)]
 VoucherId = Annotated[int, Path(alias="voucherId", gt=0)]
 
 
+def get_template_service(db: DbSession, actor: CurrentUserDep) -> TemplateService:
+    return TemplateService(db, actor)
+
+
+Templates = Annotated[TemplateService, Depends(get_template_service)]
+TemplateId = Annotated[int, Path(alias="templateId", gt=0)]
+
+
 def get_cheque_service(db: DbSession, actor: CurrentUserDep) -> ChequeService:
     return ChequeService(db, actor)
 
 
 Cheques = Annotated[ChequeService, Depends(get_cheque_service)]
+
+
+def get_cash_count_service(db: DbSession, actor: CurrentUserDep) -> CashCountService:
+    return CashCountService(db, actor)
+
+
+CashCounts = Annotated[CashCountService, Depends(get_cash_count_service)]
+CashCountId = Annotated[int, Path(alias="countId", gt=0)]
 ChequeId = Annotated[int, Path(alias="chequeId", gt=0)]
 
 
@@ -246,6 +297,15 @@ def _statement_format(value: str | None) -> StatementFormat | None:
 
 
 CompanyId = Annotated[int, Path(alias="companyId", gt=0)]
+
+
+def get_opening_service(db: DbSession, actor: CurrentUserDep) -> OpeningService:
+    return OpeningService(db, actor)
+
+
+Openings = Annotated[OpeningService, Depends(get_opening_service)]
+OpeningUpload = Annotated[UploadFile, File(description="Ledger balances or old bills (.xlsx, .xls or .csv)")]
+OPENING_MAX_BYTES = 10 * 1024 * 1024
 GroupId = Annotated[int, Path(alias="groupId", gt=0)]
 LedgerId = Annotated[int, Path(alias="ledgerId", gt=0)]
 
@@ -768,6 +828,38 @@ def create_voucher(data: VoucherCreate, vouchers: Vouchers) -> VoucherDetail:
     return vouchers.create(data)
 
 
+@router.get(
+    "/journal-voucher-options",
+    summary="Ledgers, cost centres and branches for a journal voucher",
+    dependencies=[CAN_VIEW],
+)
+def get_journal_voucher_options(
+    company_id: Annotated[int, Query(alias="companyId", gt=0)], vouchers: Vouchers
+) -> JournalOptions:
+    return vouchers.journal_options(company_id)
+
+
+@router.get(
+    "/journal-voucher-parties",
+    summary="Customers or suppliers for a journal line or an old bill",
+    dependencies=[CAN_VOUCHER_OR_SETUP],
+)
+def list_journal_voucher_parties(
+    query: Annotated[JournalPartyQuery, Query()], vouchers: Vouchers
+) -> list[JournalParty]:
+    return vouchers.journal_parties(query)
+
+
+@router.post(
+    "/journal-vouchers",
+    status_code=201,
+    summary="Enter a journal voucher: posts at once, or waits for approval above the limit",
+    dependencies=[CAN_VOUCHER],
+)
+def create_journal_voucher(data: JournalVoucherCreate, vouchers: Vouchers) -> VoucherDetail:
+    return vouchers.create_journal(data)
+
+
 @router.post(
     "/vouchers/{voucherId}/approve",
     summary="Approve a pending voucher entered by someone else (it posts)",
@@ -796,6 +888,72 @@ def reject_voucher(voucher_id: VoucherId, data: VoucherDecision, vouchers: Vouch
 )
 def cancel_voucher(voucher_id: VoucherId, data: VoucherCancel, vouchers: Vouchers) -> VoucherDetail:
     return vouchers.cancel(voucher_id, data)
+
+
+# ---------------------------------------------------------------------- quick entries (voucher templates)
+@router.get("/voucher-templates", summary="Quick entries (saved vouchers) of a company", dependencies=[CAN_VIEW])
+def list_voucher_templates(
+    company_id: Annotated[int, Query(alias="companyId", gt=0)], templates: Templates
+) -> list[VoucherTemplateItem]:
+    return templates.templates(company_id)
+
+
+@router.get(
+    "/voucher-templates/{templateId}",
+    summary="One quick entry with its lines",
+    dependencies=[CAN_VIEW],
+    responses=NOT_FOUND_RESPONSE,
+)
+def get_voucher_template(template_id: TemplateId, templates: Templates) -> VoucherTemplateDetail:
+    return templates.get(template_id)
+
+
+@router.post("/voucher-templates", status_code=201, summary="Save a quick entry", dependencies=[CAN_VOUCHER])
+def create_voucher_template(data: VoucherTemplateCreate, templates: Templates) -> VoucherTemplateDetail:
+    return templates.create(data)
+
+
+@router.put(
+    "/voucher-templates/{templateId}",
+    summary="Change a quick entry",
+    dependencies=[CAN_VOUCHER],
+    responses={**NOT_FOUND_RESPONSE, **CONCURRENCY_RESPONSES},
+)
+def update_voucher_template(
+    template_id: TemplateId,
+    data: VoucherTemplateUpdate,
+    templates: Templates,
+    row_version: Annotated[bytes, Depends(if_match_row_version)],
+) -> VoucherTemplateDetail:
+    return templates.update(template_id, row_version, data)
+
+
+@router.delete(
+    "/voucher-templates/{templateId}",
+    status_code=204,
+    summary="Remove a quick entry",
+    dependencies=[CAN_VOUCHER],
+    responses={**NOT_FOUND_RESPONSE, **CONCURRENCY_RESPONSES},
+)
+def delete_voucher_template(
+    template_id: TemplateId,
+    templates: Templates,
+    row_version: Annotated[bytes, Depends(if_match_row_version)],
+) -> Response:
+    templates.delete(template_id, row_version)
+    return Response(status_code=204)
+
+
+@router.post(
+    "/vouchers/{voucherId}/save-as-template",
+    summary="Save a voucher as a quick entry",
+    dependencies=[CAN_VOUCHER],
+    responses=NOT_FOUND_RESPONSE,
+)
+def save_voucher_as_template(
+    voucher_id: VoucherId, data: VoucherTemplateFromVoucher, templates: Templates
+) -> VoucherTemplateDetail:
+    return templates.from_voucher(voucher_id, data)
 
 
 # ---------------------------------------------------------------------- cheques
@@ -1048,3 +1206,131 @@ def reopen_bank_reconciliation(
     reconciliation_id: ReconciliationId, data: RecoReopen, reconcile: Reconcile
 ) -> BankReconciliationItem:
     return reconcile.reopen(reconciliation_id, data)
+
+
+# ---------------------------------------------------------------------- branch cash counts (step 3.5)
+@router.get(
+    "/cash-day",
+    summary="What the books say for a branch's cash on a day, with the day's cash receipts by collector",
+    dependencies=[CAN_COUNT_CASH],
+    responses=NOT_FOUND_RESPONSE,
+)
+def get_cash_day(query: Annotated[CashDayQuery, Query()], counts: CashCounts) -> CashDay:
+    return counts.day(query.branch_id, query.recon_date)
+
+
+@router.get("/cash-counts", summary="Daily branch cash counts of a company", dependencies=[CAN_VIEW])
+def list_cash_counts(query: Annotated[CashCountQuery, Query()], counts: CashCounts) -> Page[CashCountItem]:
+    return counts.search(query)
+
+
+@router.get(
+    "/cash-counts/{countId}",
+    summary="One cash count with the day's book figures",
+    dependencies=[CAN_VIEW],
+    responses=NOT_FOUND_RESPONSE,
+)
+def get_cash_count(count_id: CashCountId, counts: CashCounts) -> CashCountDetail:
+    return counts.get(count_id)
+
+
+@router.post(
+    "/cash-counts",
+    status_code=201,
+    summary="Enter a branch's cash count for a day: Matched, or Mismatch (reason required) awaiting approval",
+    dependencies=[CAN_COUNT_CASH],
+)
+def create_cash_count(data: CashCountCreate, counts: CashCounts) -> CashCountDetail:
+    return counts.create(data)
+
+
+@router.post(
+    "/cash-counts/{countId}/recount",
+    summary="Count again a count that differs from the books (the books are read again)",
+    dependencies=[CAN_COUNT_CASH],
+    responses=NOT_FOUND_RESPONSE,
+)
+def recount_cash(count_id: CashCountId, data: CashRecount, counts: CashCounts) -> CashCountDetail:
+    return counts.recount(count_id, data)
+
+
+@router.post(
+    "/cash-counts/{countId}/approve",
+    summary="Approve a cash difference counted by someone else (it posts to Cash Short / Excess)",
+    dependencies=[CAN_COUNT_CASH],
+    responses=NOT_FOUND_RESPONSE,
+)
+def approve_cash_count(count_id: CashCountId, data: CashDecision, counts: CashCounts) -> CashCountDetail:
+    return counts.approve(count_id, data)
+
+
+@router.post(
+    "/cash-counts/{countId}/escalate",
+    summary="Escalate a cash difference, with a note",
+    dependencies=[CAN_COUNT_CASH],
+    responses=NOT_FOUND_RESPONSE,
+)
+def escalate_cash_count(count_id: CashCountId, data: CashDecision, counts: CashCounts) -> CashCountDetail:
+    return counts.escalate(count_id, data)
+
+
+# ---------------------------------------------------------------------- opening balances (step 4.2)
+@router.get(
+    "/companies/{companyId}/opening-balances",
+    summary="Opening balances of a company: ledgers, old bills, automatic figures and totals",
+    dependencies=[CAN_VIEW],
+    responses=NOT_FOUND_RESPONSE,
+)
+def get_opening_balances(company_id: CompanyId, openings: Openings) -> OpeningSummary:
+    return openings.summary(company_id)
+
+
+@router.post(
+    "/companies/{companyId}/opening-balances/ledgers",
+    summary="Save the ledger balances (replaces them all)",
+    dependencies=[CAN_SETUP],
+    responses=NOT_FOUND_RESPONSE,
+)
+def save_opening_ledgers(company_id: CompanyId, data: OpeningLedgersSave, openings: Openings) -> OpeningSummary:
+    return openings.save_ledgers(company_id, data)
+
+
+@router.post(
+    "/companies/{companyId}/opening-balances/bills",
+    summary="Save the old customer and supplier bills (replaces them all)",
+    dependencies=[CAN_SETUP],
+    responses=NOT_FOUND_RESPONSE,
+)
+def save_opening_bills(company_id: CompanyId, data: OpeningBillsSave, openings: Openings) -> OpeningSummary:
+    return openings.save_bills(company_id, data)
+
+
+@router.post(
+    "/companies/{companyId}/opening-balances/read-file",
+    summary="Read ledger balances or old bills from a file (checked, not saved)",
+    dependencies=[CAN_SETUP],
+    responses=NOT_FOUND_RESPONSE,
+)
+def read_opening_file(company_id: CompanyId, file: OpeningUpload, openings: Openings) -> OpeningFile:
+    raw = file.file.read(OPENING_MAX_BYTES + 1)
+    return openings.read_file(company_id, file.filename or "opening.xlsx", raw)
+
+
+@router.post(
+    "/companies/{companyId}/opening-balances/post",
+    summary="Post the opening balances as one Opening journal dated the start date",
+    dependencies=[CAN_SETUP],
+    responses=NOT_FOUND_RESPONSE,
+)
+def post_opening_balances(company_id: CompanyId, data: OpeningPost, openings: Openings) -> OpeningSummary:
+    return openings.post(company_id, data)
+
+
+@router.post(
+    "/companies/{companyId}/opening-balances/undo",
+    summary="Undo the posted opening balances (the journal is reversed) so they can be changed",
+    dependencies=[CAN_SETUP],
+    responses=NOT_FOUND_RESPONSE,
+)
+def undo_opening_balances(company_id: CompanyId, data: OpeningUndo, openings: Openings) -> OpeningSummary:
+    return openings.undo(company_id, data)

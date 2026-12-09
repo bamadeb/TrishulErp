@@ -140,7 +140,7 @@ def test_trial_balance_balances(s: Session) -> None:
     everything = ReportService(s, ADMIN).trial_balance(
         TrialBalanceQuery(company_id=TREAD, date_from=date(2026, 4, 1), date_to=date(2027, 3, 31), include_zero=True)
     )
-    assert len(everything.rows) == 75 and everything.balanced
+    assert len(everything.rows) == 76 and everything.balanced
 
 
 def test_other_companies_are_not_visible(s: Session) -> None:

@@ -3,8 +3,14 @@
 
 import { OpenCredit } from '../models/open-credit';
 import { OpenInvoice } from '../models/open-invoice';
+import { OpenSupplierOldBill } from '../models/open-supplier-old-bill';
 export interface SupplierOpenItems {
   credits: Array<OpenCredit>;
   invoices: Array<OpenInvoice>;
+
+  /**
+   * Old-system bills still open.
+   */
+  oldBills: Array<OpenSupplierOldBill>;
   supplierId: number;
 }

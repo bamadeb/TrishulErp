@@ -7,10 +7,20 @@ export interface VoucherLineOut {
   amount: string;
   cgst: string;
   costCentre: (string | null);
+
+  /**
+   * Journal lines: Dr or Cr.
+   */
+  entrySide: ('Dr' | 'Cr' | null);
   glAccountId: number;
   gstPct: string;
   igst: string;
   lineNo: number;
   narration: (string | null);
+
+  /**
+   * Journal lines: the customer or supplier.
+   */
+  party: (string | null);
   sgst: string;
 }

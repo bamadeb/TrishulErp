@@ -30,11 +30,13 @@ from trishul_api.db.models import (
     SupplierInvoice,
     SupplierPayment,
 )
+from trishul_api.modules.acc.opening_service import has_posted_bills, open_old_bills
 from trishul_api.modules.inv.common import default_company, now
 from trishul_api.modules.pur.common import ZERO, money
 from trishul_api.modules.pur.supplier_schemas import (
     OpenCredit,
     OpenInvoice,
+    OpenSupplierOldBill,
     Option,
     StatementEntry,
     StatementQuery,
@@ -255,7 +257,12 @@ class SupplierService:
             )
         credits = [*self._open_payments(supplier_id), *self._open_notes(supplier_id)]
         credits.sort(key=lambda c: (c.date, c.document_no))
-        return SupplierOpenItems(supplier_id=supplier_id, invoices=invoices, credits=credits)
+        return SupplierOpenItems(
+            supplier_id=supplier_id,
+            invoices=invoices,
+            old_bills=_old_bills(self._db, supplier_id=supplier_id),
+            credits=credits,
+        )
 
     def _open_payments(self, supplier_id: int) -> list[OpenCredit]:
         used = (
@@ -469,6 +476,17 @@ class SupplierService:
         supplier = self._require(supplier_id)
         check_row_version(supplier.row_version, expected)
         self._check_refs(data)
+        changes_opening = (
+            "opening_balance" in data.model_fields_set and data.opening_balance not in (None, supplier.opening_balance)
+        ) or (
+            "opening_balance_date" in data.model_fields_set
+            and data.opening_balance_date != supplier.opening_balance_date
+        )
+        if changes_opening and has_posted_bills(self._db, supplier_id=supplier.id):
+            raise ApiError(
+                "The opening balance comes from the old bills in Accounts > Opening balances; change it there.",
+                errors={"openingBalance": ["Set by the opening balances."]},
+            )
         for field in (*_FIELDS, "name", "is_active"):
             if field in data.model_fields_set:
                 value = getattr(data, field)
@@ -506,3 +524,22 @@ class SupplierService:
         except IntegrityError as error:
             self._db.rollback()
             raise AlreadyExists("The supplier could not be saved. The code may already be in use.") from error
+
+
+def _old_bills(db: Session, **party: int) -> list[OpenSupplierOldBill]:
+    today = date.today()
+    return [
+        OpenSupplierOldBill(
+            opening_balance_id=row.id,
+            bill_no=row.reference_document_no or "",
+            bill_date=row.document_date,
+            due_date=row.due_date,
+            company_code=company,
+            branch_name=branch,
+            total=amount,
+            allocated=done,
+            outstanding=amount - done,
+            overdue_days=max((today - row.due_date).days, 0) if row.due_date else 0,
+        )
+        for row, company, branch, amount, done in open_old_bills(db, **party)
+    ]

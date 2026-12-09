@@ -122,8 +122,9 @@ class CustomerAllocationOut(ApiModel):
     id: int
     customer_id: int
     customer_name: str
-    sales_invoice_id: int
-    invoice_no: str
+    sales_invoice_id: int | None = Field(description="None when set against an old bill.")
+    opening_balance_id: int | None = Field(description="The old bill (Accounts > Opening balances) it settles.")
+    invoice_no: str = Field(description="Invoice number, or the old bill's number.")
     invoice_total: Decimal
     invoice_outstanding: Decimal
     receipt_id: int | None
@@ -179,8 +180,15 @@ class SalesInvoiceDetail(SalesInvoiceListItem):
 
 
 class CustomerAllocationIn(InputModel):
-    sales_invoice_id: int
+    sales_invoice_id: int | None = None
+    opening_balance_id: int | None = Field(None, description="An old bill from the opening balances instead.")
     amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
+
+    @model_validator(mode="after")
+    def _one_target(self) -> "CustomerAllocationIn":
+        if (self.sales_invoice_id is None) == (self.opening_balance_id is None):
+            raise ValueError("give either salesInvoiceId or openingBalanceId")
+        return self
 
 
 class ReceiptCreate(InputModel):
