@@ -25927,6 +25927,99 @@
         }
       }
     },
+    "/pre/leads/{leadId}/trips": {
+      "get": {
+        "tags": [
+          "presales"
+        ],
+        "summary": "Trips salespeople made for a lead (visits, demos ...), with distance and GPS figures",
+        "description": "A salesperson sees their own trips; reviewers (trk.trip.view.team) see everyone's. The GPS trail of a trip is /trk/trips/{tripId}/route.",
+        "operationId": "list_lead_trips",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "leadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Leadid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LeadTripHistoryItem"
+                  },
+                  "title": "Response List Lead Trips"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/pre/leads/{leadId}": {
       "get": {
         "tags": [
@@ -28995,6 +29088,99 @@
           },
           "428": {
             "description": "The If-Match header with the record's rowVersion is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pre/opportunities/{opportunityId}/trips": {
+      "get": {
+        "tags": [
+          "presales"
+        ],
+        "summary": "Trips salespeople made for a deal (visits, demos ...), with distance and GPS figures",
+        "description": "A salesperson sees their own trips; reviewers (trk.trip.view.team) see everyone's. The GPS trail of a trip is /trk/trips/{tripId}/route.",
+        "operationId": "list_opportunity_trips",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "opportunityId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Opportunityid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LeadTripHistoryItem"
+                  },
+                  "title": "Response List Opportunity Trips"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
             "content": {
               "application/json": {
                 "schema": {
@@ -100271,10 +100457,6 @@
             "type": "integer",
             "title": "Id"
           },
-          "visitNo": {
-            "type": "integer",
-            "title": "Visitno"
-          },
           "tripType": {
             "type": "string",
             "title": "Triptype"
@@ -100572,12 +100754,15 @@
           "rowVersion": {
             "type": "string",
             "title": "Rowversion"
+          },
+          "visitNo": {
+            "type": "integer",
+            "title": "Visitno"
           }
         },
         "type": "object",
         "required": [
           "id",
-          "visitNo",
           "tripType",
           "status",
           "engineerEmployeeId",
@@ -100610,10 +100795,11 @@
           "deviceAppVersion",
           "untrackedKm",
           "needsReview",
-          "rowVersion"
+          "rowVersion",
+          "visitNo"
         ],
         "title": "CallTripHistoryItem",
-        "description": "A trip in a service call's history, with both the GPS and the effective (possibly adjusted)\ndistance so the dashboard can show what was changed."
+        "description": "A trip of a service call: the visit it belongs to."
       },
       "CallVisit": {
         "properties": {
@@ -126919,6 +127105,18 @@
             "title": "Allowduplicate",
             "description": "Save even if an open lead has the same phone number.",
             "default": false
+          },
+          "sourceActivityId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sourceactivityid",
+            "description": "The salesperson's own visit (sales activity) this lead came out of. It is linked to the new lead, so the trips made for that visit show in the lead's trip history. Only used when creating."
           }
         },
         "additionalProperties": false,
@@ -127249,6 +127447,54 @@
             "type": "integer",
             "title": "Activitycount"
           },
+          "tripCount": {
+            "type": "integer",
+            "title": "Tripcount",
+            "description": "Trips made for the lead and its deals that the user may see.",
+            "default": 0
+          },
+          "tripKm": {
+            "type": "number",
+            "title": "Tripkm",
+            "description": "Kilometres of those trips (adjusted, else Maps, else GPS distance).",
+            "default": 0
+          },
+          "lastTripAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lasttripat"
+          },
+          "lastTripBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lasttripby",
+            "description": "The salesperson of the latest trip."
+          },
+          "ongoingTripBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ongoingtripby",
+            "description": "The salesperson on a trip for this lead now."
+          },
           "history": {
             "items": {
               "$ref": "#/components/schemas/LeadHistoryItem"
@@ -127298,6 +127544,11 @@
           "capturedLongitude",
           "createdAt",
           "activityCount",
+          "tripCount",
+          "tripKm",
+          "lastTripAt",
+          "lastTripBy",
+          "ongoingTripBy",
           "history",
           "rowVersion"
         ],
@@ -127528,6 +127779,43 @@
             ],
             "title": "Stars"
           },
+          "ongoingTripBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ongoingtripby",
+            "description": "The salesperson who is on a trip for this lead now (started, not yet stopped)."
+          },
+          "tripCount": {
+            "type": "integer",
+            "title": "Tripcount",
+            "description": "Trips made for the lead and its deals that the user may see.",
+            "default": 0
+          },
+          "tripKm": {
+            "type": "number",
+            "title": "Tripkm",
+            "description": "Kilometres of those trips (adjusted, else Maps, else GPS distance).",
+            "default": 0
+          },
+          "lastTripAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lasttripat",
+            "description": "When the latest of those trips started."
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time",
@@ -127553,6 +127841,10 @@
           "expectedPurchaseMonth",
           "nextFollowUpAt",
           "stars",
+          "ongoingTripBy",
+          "tripCount",
+          "tripKm",
+          "lastTripAt",
           "createdAt",
           "rowVersion"
         ],
@@ -127725,6 +128017,374 @@
           "rowVersion"
         ],
         "title": "LeadSourceOut"
+      },
+      "LeadTripHistoryItem": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "tripType": {
+            "type": "string",
+            "title": "Triptype"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "engineerEmployeeId": {
+            "type": "integer",
+            "title": "Engineeremployeeid"
+          },
+          "engineerName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engineername"
+          },
+          "startAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Startat"
+          },
+          "endAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Endat"
+          },
+          "durationMinutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Durationminutes"
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          },
+          "vehicleType": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vehicletype",
+            "description": "How the trip was made, e.g. Own bike, Public transport."
+          },
+          "isGpsTracked": {
+            "type": "boolean",
+            "title": "Isgpstracked",
+            "description": "False for a vehicle with no GPS trail (Bus, Train, Other).",
+            "default": true
+          },
+          "startLatitude": {
+            "type": "number",
+            "title": "Startlatitude"
+          },
+          "startLongitude": {
+            "type": "number",
+            "title": "Startlongitude"
+          },
+          "endLatitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Endlatitude"
+          },
+          "endLongitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Endlongitude"
+          },
+          "gpsDistanceKm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gpsdistancekm"
+          },
+          "mapDistanceKm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mapdistancekm"
+          },
+          "adjustedDistanceKm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adjusteddistancekm"
+          },
+          "isDistanceAdjusted": {
+            "type": "boolean",
+            "title": "Isdistanceadjusted"
+          },
+          "effectiveDistanceKm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effectivedistancekm"
+          },
+          "adjustmentCount": {
+            "type": "integer",
+            "title": "Adjustmentcount"
+          },
+          "lastLatitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastlatitude",
+            "description": "Latest recorded GPS fix of the trip, if any."
+          },
+          "lastLongitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastlongitude"
+          },
+          "lastGpsAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastgpsat"
+          },
+          "startBatteryPct": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Startbatterypct",
+            "description": "Phone battery on the first GPS fix of the trip."
+          },
+          "endBatteryPct": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Endbatterypct",
+            "description": "Phone battery on the latest GPS fix (final one once stopped)."
+          },
+          "deviceManufacturer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Devicemanufacturer"
+          },
+          "deviceModel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Devicemodel"
+          },
+          "devicePlatform": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deviceplatform"
+          },
+          "deviceOsVersion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deviceosversion"
+          },
+          "deviceAppVersion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deviceappversion"
+          },
+          "untrackedKm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Untrackedkm",
+            "description": "Straight-line km of the stretches with no GPS (the phone recorded nothing for 2+ minutes over 0.5+ km). The GPS distance counts them as straight lines, so it is short by roughly the road detour. None for trips without a GPS trail."
+          },
+          "needsReview": {
+            "type": "boolean",
+            "title": "Needsreview",
+            "description": "True for a completed GPS trip with at least 1 km untracked and no distance adjustment yet: a Team Lead should check the kilometres.",
+            "default": false
+          },
+          "rowVersion": {
+            "type": "string",
+            "title": "Rowversion"
+          },
+          "activityId": {
+            "type": "integer",
+            "title": "Activityid"
+          },
+          "activityType": {
+            "type": "string",
+            "title": "Activitytype"
+          },
+          "opportunityId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opportunityid",
+            "description": "The deal the activity was for, once the lead became one."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "tripType",
+          "status",
+          "engineerEmployeeId",
+          "engineerName",
+          "startAt",
+          "endAt",
+          "durationMinutes",
+          "remarks",
+          "vehicleType",
+          "isGpsTracked",
+          "startLatitude",
+          "startLongitude",
+          "endLatitude",
+          "endLongitude",
+          "gpsDistanceKm",
+          "mapDistanceKm",
+          "adjustedDistanceKm",
+          "isDistanceAdjusted",
+          "effectiveDistanceKm",
+          "adjustmentCount",
+          "lastLatitude",
+          "lastLongitude",
+          "lastGpsAt",
+          "startBatteryPct",
+          "endBatteryPct",
+          "deviceManufacturer",
+          "deviceModel",
+          "devicePlatform",
+          "deviceOsVersion",
+          "deviceAppVersion",
+          "untrackedKm",
+          "needsReview",
+          "rowVersion",
+          "activityId",
+          "activityType",
+          "opportunityId"
+        ],
+        "title": "LeadTripHistoryItem",
+        "description": "A trip a salesperson made for a lead: the sales activity (visit, demo, ...) it was made for."
       },
       "LeadUpdate": {
         "properties": {
@@ -127968,6 +128628,18 @@
             "title": "Allowduplicate",
             "description": "Save even if an open lead has the same phone number.",
             "default": false
+          },
+          "sourceActivityId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sourceactivityid",
+            "description": "The salesperson's own visit (sales activity) this lead came out of. It is linked to the new lead, so the trips made for that visit show in the lead's trip history. Only used when creating."
           }
         },
         "additionalProperties": false,
@@ -135895,6 +136567,18 @@
             ],
             "title": "Stars"
           },
+          "ongoingTripBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ongoingtripby",
+            "description": "The salesperson who is on a trip for this deal now (started, not yet stopped)."
+          },
           "rowVersion": {
             "type": "string",
             "title": "Rowversion"
@@ -135919,6 +136603,7 @@
           "branchName",
           "principalName",
           "stars",
+          "ongoingTripBy",
           "rowVersion"
         ],
         "title": "OpportunityListItem"

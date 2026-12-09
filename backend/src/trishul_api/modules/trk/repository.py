@@ -11,6 +11,8 @@ from trishul_api.common.schemas import Page, PageQuery
 from trishul_api.db.models import (
     AppUser,
     Employee,
+    Opportunity,
+    SalesActivity,
     ServiceVisit,
     TrackableActivity,
     TrkTrip,
@@ -27,6 +29,7 @@ from trishul_api.modules.trk.schemas import (
     GpsDiagnosticItem,
     GpsGapItem,
     GpsQuality,
+    LeadTripHistoryItem,
     RoutePoint,
     TripAdjustmentItem,
     TripListItem,
@@ -37,6 +40,7 @@ from trishul_api.modules.trk.schemas import (
 POOR_ACCURACY_M = 50
 MAX_ROUTE_POINTS = 1000
 _EFFECTIVE_DISTANCE_KM = func.coalesce(TrkTrip.adjusted_distance_km, TrkTrip.map_distance_km, TrkTrip.gps_distance_km)
+EFFECTIVE_DISTANCE_KM = _EFFECTIVE_DISTANCE_KM  # for other modules' trip totals
 
 
 def _fix(row: Any) -> GpsFix:
@@ -177,6 +181,60 @@ class TripRepository:
         Trips hang off trk.trackable_activity, which for SVC points at a svc.service_visit; the visit
         carries the service_call_id. The (module_code, source_table) filter keeps the source_id join
         to service_visit sound despite trackable_activity being polymorphic."""
+        statement = (
+            self._history_select(ServiceVisit.visit_no)
+            .join(ServiceVisit, ServiceVisit.id == TrackableActivity.source_id)
+            .where(
+                TrackableActivity.module_code == "SVC",
+                TrackableActivity.source_table == "service_visit",
+                ServiceVisit.service_call_id == call_id,
+            )
+        )
+        rows = self._session.execute(statement).mappings()
+        return [CallTripHistoryItem.model_validate(row) for row in rows]
+
+    def trips_for_lead(self, lead_id: int, employee_id: int | None = None) -> list[LeadTripHistoryItem]:
+        """Every trip made for a lead, oldest first: trips of its sales activities, and of the activities
+        of the deals it became. employee_id keeps only that salesperson's own trips.
+
+        For PRE, trackable_activity.source_id is a pre.sales_activity (same polymorphic guard as above)."""
+        return self._sales_trips(
+            or_(
+                SalesActivity.lead_id == lead_id,
+                SalesActivity.opportunity_id.in_(select(Opportunity.id).where(Opportunity.lead_id == lead_id)),
+            ),
+            employee_id,
+        )
+
+    def trips_for_opportunity(self, opportunity_id: int, employee_id: int | None = None) -> list[LeadTripHistoryItem]:
+        """Every trip made for a deal, oldest first: trips of the sales activities logged against the deal itself
+        (the lead's earlier trips stay on the lead). employee_id keeps only that salesperson's own trips."""
+        return self._sales_trips(SalesActivity.opportunity_id == opportunity_id, employee_id)
+
+    def _sales_trips(self, activity_filter: Any, employee_id: int | None) -> list[LeadTripHistoryItem]:
+        statement = (
+            self._history_select(
+                SalesActivity.id.label("activity_id"),
+                SalesActivity.activity_type,
+                SalesActivity.opportunity_id,
+            )
+            .join(SalesActivity, SalesActivity.id == TrackableActivity.source_id)
+            .where(
+                TrackableActivity.module_code == "PRE",
+                TrackableActivity.source_table == "sales_activity",
+                activity_filter,
+            )
+        )
+        if employee_id is not None:
+            statement = statement.where(TrkTrip.employee_id == employee_id)
+        rows = self._session.execute(statement).mappings()
+        return [LeadTripHistoryItem.model_validate(row) for row in rows]
+
+    @staticmethod
+    def _history_select(*extra: Any) -> Select[Any]:
+        """The columns every trip history shows (GPS and effective distance, last fix, battery, device) over
+        the trip, its activity and its salesperson / engineer. The caller joins the module's own table, filters
+        its activities and adds the columns that identify the trip there."""
         adjustment_count = (
             select(func.count())
             .select_from(TrkTripDistanceAdjustment)
@@ -204,10 +262,10 @@ class TripRepository:
                 .scalar_subquery()
             )
 
-        rows = self._session.execute(
+        return (
             select(
                 TrkTrip.id,
-                ServiceVisit.visit_no,
+                *extra,
                 TrkTrip.trip_type,
                 TrkTrip.status,
                 TrkTrip.employee_id.label("engineer_employee_id"),
@@ -241,19 +299,12 @@ class TripRepository:
                 TrkTrip.row_version,
             )
             .join(TrackableActivity, TrackableActivity.id == TrkTrip.trackable_activity_id)
-            .join(ServiceVisit, ServiceVisit.id == TrackableActivity.source_id)
             .join(Employee, Employee.id == TrkTrip.employee_id)
             .outerjoin(UserDevice, UserDevice.id == TrkTrip.user_device_id)
             .outerjoin(TrkTripVehicleTypeMaster, TrkTripVehicleTypeMaster.code == TrkTrip.vehicle_type)
-            .where(
-                TrackableActivity.module_code == "SVC",
-                TrackableActivity.source_table == "service_visit",
-                ServiceVisit.service_call_id == call_id,
-                TrkTrip.is_active,
-            )
+            .where(TrkTrip.is_active)
             .order_by(TrkTrip.start_at, TrkTrip.id)
         )
-        return [CallTripHistoryItem.model_validate(row) for row in rows.mappings()]
 
     def route_points(self, trip_id: int) -> tuple[list[RoutePoint], GpsQuality]:
         rows = (

@@ -6,7 +6,9 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { MatButton } from '@angular/material/button';
+import { MatButton, MatIconButton } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
+import { MatTooltip } from '@angular/material/tooltip';
 import {
   MatFormField,
   MatLabel,
@@ -36,6 +38,7 @@ import {
   rupees,
 } from './presales.shared';
 import { starsText } from './rating-card.component';
+import { SalesOngoingTripDialog } from './sales-ongoing-trip.dialog';
 
 /** Deals (opportunities) as a list: by status, salesperson and lateness. */
 @Component({
@@ -44,6 +47,8 @@ import { starsText } from './rating-card.component';
     DatePipe,
     RouterLink,
     MatButton,
+    MatIconButton,
+    MatTooltip,
     MatIcon,
     MatFormField,
     MatLabel,
@@ -58,6 +63,19 @@ import { starsText } from './rating-card.component';
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './presales.scss',
+  styles: `
+    .live-trip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      border: 0;
+      background: none;
+      padding: 0;
+      cursor: pointer;
+      font: var(--mat-sys-label-small);
+      color: var(--mat-sys-primary);
+    }
+  `,
   template: `
     <trishul-page-header
       title="Deals"
@@ -136,6 +154,8 @@ import { starsText } from './rating-card.component';
               <th>Owner</th>
               <th>Rating</th>
               <th>Status</th>
+              <th>Ongoing trip</th>
+              <th><span class="cdk-visually-hidden">Trips</span></th>
             </tr>
           </thead>
           <tbody>
@@ -185,10 +205,33 @@ import { starsText } from './rating-card.component';
                     [severities]="severity"
                   />
                 </td>
+                <td>
+                  @if (o.ongoingTripBy; as by) {
+                    <button
+                      type="button"
+                      class="live-trip"
+                      matTooltip="Show the ongoing trip"
+                      (click)="showOngoingTrip(o.id, o.opportunityNo)"
+                    >
+                      <mat-icon inline>directions_car</mat-icon>{{ by }}
+                    </button>
+                  } @else {
+                    <span class="muted">—</span>
+                  }
+                </td>
+                <td>
+                  <a
+                    mat-icon-button
+                    [routerLink]="[o.id, 'trips']"
+                    aria-label="Trip history"
+                    matTooltip="Trip history"
+                    ><mat-icon>route</mat-icon></a
+                  >
+                </td>
               </tr>
             } @empty {
               <tr>
-                <td colspan="9" class="empty">
+                <td colspan="11" class="empty">
                   {{ list.loading() ? 'Loading…' : 'No deals match.' }}
                 </td>
               </tr>
@@ -209,6 +252,16 @@ import { starsText } from './rating-card.component';
 })
 export class OpportunityListPage {
   private readonly api = inject(ApiClient);
+  private readonly dialog = inject(MatDialog);
+
+  /** Show the trip(s) running now for the deal. */
+  protected showOngoingTrip(opportunityId: number, dealNo: string): void {
+    this.dialog.open(SalesOngoingTripDialog, {
+      data: { opportunityId, label: 'Deal ' + dealNo },
+      width: '32rem',
+      maxWidth: '95vw',
+    });
+  }
   protected readonly statuses = OPPORTUNITY_STATUSES;
   protected readonly severity = OPPORTUNITY_STATUS;
   protected readonly money = rupees;

@@ -9,12 +9,32 @@ export interface LeadListItem {
   expectedPurchaseMonth: (string | null);
   id: number;
   interestedModelName: (string | null);
+
+  /**
+   * When the latest of those trips started.
+   */
+  lastTripAt: (string | null);
   leadNo: string;
   nextFollowUpAt: (string | null);
+
+  /**
+   * The salesperson who is on a trip for this lead now (started, not yet stopped).
+   */
+  ongoingTripBy: (string | null);
   phone: string;
   prospectName: string;
   rowVersion: string;
   sourceName: string;
   stars: (number | null);
   status: 'New' | 'Contacted' | 'Qualified' | 'Converted' | 'Lost';
+
+  /**
+   * Trips made for the lead and its deals that the user may see.
+   */
+  tripCount: number;
+
+  /**
+   * Kilometres of those trips (adjusted, else Maps, else GPS distance).
+   */
+  tripKm: number;
 }

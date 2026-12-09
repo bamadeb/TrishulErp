@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -6,7 +6,10 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { MatButton } from '@angular/material/button';
+import { MatButton, MatIconButton } from '@angular/material/button';
+import { MatBadge } from '@angular/material/badge';
+import { MatDialog } from '@angular/material/dialog';
+import { MatTooltip } from '@angular/material/tooltip';
 import {
   MatFormField,
   MatLabel,
@@ -27,6 +30,8 @@ import {
 } from '@trishul/presales-data-access';
 import { PageHeader, StatusBadge } from '@trishul/shared-ui';
 import { Subject, debounceTime, distinctUntilChanged } from 'rxjs';
+import { SalesOngoingTripDialog } from './sales-ongoing-trip.dialog';
+import { SalesTripsPreviewDialog } from './sales-trips-preview.dialog';
 import { starsText } from './rating-card.component';
 import { LEAD_STATUS, LEAD_STATUSES, pagedList } from './presales.shared';
 
@@ -35,8 +40,12 @@ import { LEAD_STATUS, LEAD_STATUSES, pagedList } from './presales.shared';
   selector: 'trishul-lead-list-page',
   imports: [
     DatePipe,
+    DecimalPipe,
+    MatBadge,
     RouterLink,
     MatButton,
+    MatIconButton,
+    MatTooltip,
     MatIcon,
     MatFormField,
     MatLabel,
@@ -52,6 +61,33 @@ import { LEAD_STATUS, LEAD_STATUSES, pagedList } from './presales.shared';
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './presales.scss',
+  styles: `
+    .trip-summary {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 0.375rem;
+      border: 0;
+      background: none;
+      padding: 0;
+      cursor: pointer;
+      font: inherit;
+      color: var(--mat-sys-primary);
+    }
+    .no-trips {
+      opacity: 0.45;
+    }
+    .live-trip {
+      border: 0;
+      background: none;
+      padding: 0;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      font: var(--mat-sys-label-small);
+      color: var(--mat-sys-primary);
+    }
+  `,
   template: `
     <trishul-page-header
       title="Leads"
@@ -141,6 +177,9 @@ import { LEAD_STATUS, LEAD_STATUSES, pagedList } from './presales.shared';
               <th>Next follow-up</th>
               <th>Rating</th>
               <th>Status</th>
+              <th>Trips</th>
+              <th>Ongoing trip</th>
+              <th><span class="cdk-visually-hidden">Trip history</span></th>
             </tr>
           </thead>
           <tbody>
@@ -191,10 +230,58 @@ import { LEAD_STATUS, LEAD_STATUSES, pagedList } from './presales.shared';
                     [severities]="severity"
                   />
                 </td>
+                <td class="nowrap">
+                  @if (l.tripCount) {
+                    <button
+                      type="button"
+                      class="trip-summary"
+                      matTooltip="Show the latest trips"
+                      (click)="showTrips(l.id, l.leadNo)"
+                    >
+                      {{ l.tripCount }}
+                      {{ l.tripCount === 1 ? 'trip' : 'trips' }} ·
+                      {{ l.tripKm | number: '1.0-1' }} km
+                      @if (l.lastTripAt) {
+                        <span class="muted"
+                          >last {{ l.lastTripAt | date: 'd MMM' }}</span
+                        >
+                      }
+                    </button>
+                  } @else {
+                    <span class="muted">—</span>
+                  }
+                </td>
+                <td>
+                  @if (l.ongoingTripBy; as by) {
+                    <button
+                      type="button"
+                      class="live-trip"
+                      matTooltip="Show the ongoing trip"
+                      (click)="showOngoingTrip(l.id, l.leadNo)"
+                    >
+                      <mat-icon inline>directions_car</mat-icon>{{ by }}
+                    </button>
+                  } @else {
+                    <span class="muted">—</span>
+                  }
+                </td>
+                <td>
+                  <a
+                    mat-icon-button
+                    [routerLink]="[l.id, 'trips']"
+                    aria-label="Trip history"
+                    matTooltip="Trip history"
+                    [class.no-trips]="!l.tripCount"
+                    [matBadge]="l.tripCount"
+                    [matBadgeHidden]="!l.tripCount"
+                    matBadgeSize="small"
+                    ><mat-icon>route</mat-icon></a
+                  >
+                </td>
               </tr>
             } @empty {
               <tr>
-                <td colspan="9" class="empty">
+                <td colspan="12" class="empty">
                   {{ list.loading() ? 'Loading…' : 'No leads match.' }}
                 </td>
               </tr>
@@ -215,6 +302,25 @@ import { LEAD_STATUS, LEAD_STATUSES, pagedList } from './presales.shared';
 })
 export class LeadListPage {
   private readonly api = inject(ApiClient);
+  private readonly dialog = inject(MatDialog);
+
+  /** Show the latest trips made for the lead. */
+  protected showTrips(leadId: number, leadNo: string): void {
+    this.dialog.open(SalesTripsPreviewDialog, {
+      data: { leadId, label: 'Lead ' + leadNo },
+      width: '36rem',
+      maxWidth: '95vw',
+    });
+  }
+
+  /** Show the trip(s) running now for the lead. */
+  protected showOngoingTrip(leadId: number, leadNo: string): void {
+    this.dialog.open(SalesOngoingTripDialog, {
+      data: { leadId, label: 'Lead ' + leadNo },
+      width: '32rem',
+      maxWidth: '95vw',
+    });
+  }
   protected readonly manage = PRE_LEAD_MANAGE;
   protected readonly statuses = LEAD_STATUSES;
   protected readonly stars = starsText;

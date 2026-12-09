@@ -44,6 +44,8 @@ from trishul_api.db.models import (
     SopProgress,
     SopStage,
     StatusHistory,
+    TrackableActivity,
+    TrkTrip,
 )
 from trishul_api.modules.presales.common import (
     LEAD_ASSIGN,
@@ -80,6 +82,9 @@ from trishul_api.modules.presales.opportunity_schemas import (
 )
 from trishul_api.modules.presales.rating_service import refresh_quietly
 from trishul_api.modules.presales.sop_service import items_for_stage, stages_for_brand
+from trishul_api.modules.trk.constants import IN_PROGRESS
+from trishul_api.modules.trk.schemas import LeadTripHistoryItem
+from trishul_api.modules.trk.service import TripService
 
 ENTITY = "pre.opportunity"
 BOARD_LIMIT = 300
@@ -129,6 +134,26 @@ class OpportunityService:
 
     def _select(self) -> Select[Any]:
         owner = aliased(Employee)
+        trip_employee = aliased(Employee)
+        # Who is travelling for the deal now: trips of its sales activities not yet stopped.
+        ongoing_by = (
+            select(_name(trip_employee.first_name, trip_employee.last_name))
+            .select_from(TrkTrip)
+            .join(TrackableActivity, TrackableActivity.id == TrkTrip.trackable_activity_id)
+            .join(SalesActivity, SalesActivity.id == TrackableActivity.source_id)
+            .join(trip_employee, trip_employee.id == TrkTrip.employee_id)
+            .where(
+                TrackableActivity.module_code == "PRE",
+                TrackableActivity.source_table == "sales_activity",
+                TrkTrip.status == IN_PROGRESS,
+                TrkTrip.is_active,
+                SalesActivity.opportunity_id == Opportunity.id,
+            )
+            .order_by(TrkTrip.start_at.desc())
+            .limit(1)
+            .correlate(Opportunity)
+            .scalar_subquery()
+        )
         return (
             select(
                 Opportunity.id,
@@ -153,6 +178,7 @@ class OpportunityService:
                 .correlate(Opportunity)
                 .scalar_subquery()
                 .label("line_count"),
+                ongoing_by.label("ongoing_trip_by"),
                 Opportunity.row_version,
             )
             .join(Customer, Customer.id == Opportunity.customer_id)
@@ -230,10 +256,16 @@ class OpportunityService:
             branch_name=row.branch_name,
             principal_name=row.principal_name,
             stars=row.stars,
+            ongoing_trip_by=row.ongoing_trip_by,
             row_version=row.row_version,
         )
 
     # ------------------------------------------------------------------ detail
+
+    def trips(self, opportunity_id: int) -> list[LeadTripHistoryItem]:
+        """Trips made for the deal, oldest first: a salesperson sees their own, a reviewer everyone's."""
+        opp = self._visible(opportunity_id)
+        return TripService(self._db).trips_for_opportunity(self._actor, opp.id)
 
     def get(self, opportunity_id: int) -> OpportunityDetail:
         opp = self._visible(opportunity_id)

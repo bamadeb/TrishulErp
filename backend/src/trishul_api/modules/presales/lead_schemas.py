@@ -42,6 +42,11 @@ class LeadCreate(InputModel):
     captured_longitude: Decimal | None = Field(None, ge=-180, le=180)
     client_uuid: UUID | None = Field(None, description="Set by the mobile app; sending it again returns the same lead.")
     allow_duplicate: bool = Field(False, description="Save even if an open lead has the same phone number.")
+    source_activity_id: int | None = Field(
+        None,
+        description="The salesperson's own visit (sales activity) this lead came out of. It is linked to the new lead, "
+        "so the trips made for that visit show in the lead's trip history. Only used when creating.",
+    )
 
 
 class LeadUpdate(LeadCreate):
@@ -80,6 +85,12 @@ class LeadListItem(ApiModel):
     expected_purchase_month: dt.date | None
     next_follow_up_at: UtcDateTime | None
     stars: int | None
+    ongoing_trip_by: str | None = Field(
+        None, description="The salesperson who is on a trip for this lead now (started, not yet stopped)."
+    )
+    trip_count: int = Field(0, description="Trips made for the lead and its deals that the user may see.")
+    trip_km: float = Field(0, description="Kilometres of those trips (adjusted, else Maps, else GPS distance).")
+    last_trip_at: UtcDateTime | None = Field(None, description="When the latest of those trips started.")
     created_at: UtcDateTime
     row_version: RowVersion
 
@@ -128,6 +139,11 @@ class LeadDetail(ApiModel):
     captured_longitude: Decimal | None
     created_at: UtcDateTime
     activity_count: int
+    trip_count: int = Field(0, description="Trips made for the lead and its deals that the user may see.")
+    trip_km: float = Field(0, description="Kilometres of those trips (adjusted, else Maps, else GPS distance).")
+    last_trip_at: UtcDateTime | None = None
+    last_trip_by: str | None = Field(None, description="The salesperson of the latest trip.")
+    ongoing_trip_by: str | None = Field(None, description="The salesperson on a trip for this lead now.")
     history: list[LeadHistoryItem]
     row_version: RowVersion
 

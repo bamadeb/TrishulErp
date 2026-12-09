@@ -492,6 +492,7 @@ export type { LeadQualify } from './models/lead-qualify';
 export type { LeadSourceIn } from './models/lead-source-in';
 export type { LeadSourceOut } from './models/lead-source-out';
 export type { LeadUpdate } from './models/lead-update';
+export type { LeadTripHistoryItem } from './models/lead-trip-history-item';
 export type { LeaveAssignmentItem } from './models/leave-assignment-item';
 export type { LeaveAssignmentWrite } from './models/leave-assignment-write';
 export type { LeaveCalendarBoard } from './models/leave-calendar-board';

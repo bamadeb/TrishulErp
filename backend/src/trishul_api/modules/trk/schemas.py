@@ -237,12 +237,11 @@ class TripAdjustmentItem(ApiModel):
     adjusted_at: UtcDateTime
 
 
-class CallTripHistoryItem(ApiModel):
-    """A trip in a service call's history, with both the GPS and the effective (possibly adjusted)
-    distance so the dashboard can show what was changed."""
+class TripHistoryItem(ApiModel):
+    """A trip in the history of a service call or a lead, with both the GPS and the effective (possibly
+    adjusted) distance so the dashboard can show what was changed."""
 
     id: int
-    visit_no: int
     trip_type: TripType
     status: TripStatus
     engineer_employee_id: int
@@ -287,6 +286,20 @@ class CallTripHistoryItem(ApiModel):
         "a Team Lead should check the kilometres.",
     )
     row_version: RowVersion
+
+
+class CallTripHistoryItem(TripHistoryItem):
+    """A trip of a service call: the visit it belongs to."""
+
+    visit_no: int
+
+
+class LeadTripHistoryItem(TripHistoryItem):
+    """A trip a salesperson made for a lead: the sales activity (visit, demo, ...) it was made for."""
+
+    activity_id: int
+    activity_type: str
+    opportunity_id: int | None = Field(None, description="The deal the activity was for, once the lead became one.")
 
 
 class RoutePoint(ApiModel):

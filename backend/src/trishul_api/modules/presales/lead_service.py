@@ -34,9 +34,12 @@ from trishul_api.db.models import (
     LeadSource,
     LookupValue,
     MachineModel,
+    Opportunity,
     Principal,
     SalesActivity,
     StatusHistory,
+    TrackableActivity,
+    TrkTrip,
 )
 from trishul_api.modules.presales.common import (
     LEAD_ASSIGN,
@@ -63,6 +66,10 @@ from trishul_api.modules.presales.lead_schemas import (
     LeadUpdate,
 )
 from trishul_api.modules.presales.rating_service import refresh_quietly
+from trishul_api.modules.trk.constants import IN_PROGRESS
+from trishul_api.modules.trk.repository import EFFECTIVE_DISTANCE_KM
+from trishul_api.modules.trk.schemas import LeadTripHistoryItem
+from trishul_api.modules.trk.service import TripService
 
 ENTITY = "pre.lead"
 _SORT: SortColumns = {
@@ -98,6 +105,24 @@ class LeadService:
             .correlate(Lead)
             .scalar_subquery()
         )
+        # Who is travelling for the lead now: trips of its activities (and its deals') not yet stopped.
+        trip_employee = aliased(Employee)
+        ongoing_by = (
+            self._lead_trips(Lead.id, _full_name(trip_employee.first_name, trip_employee.last_name), running=True)
+            .join(trip_employee, trip_employee.id == TrkTrip.employee_id)
+            .order_by(TrkTrip.start_at.desc())
+            .limit(1)
+            .correlate(Lead)
+            .scalar_subquery()
+        )
+        # What the user may see of the lead's trips: how many, how far, and when the last one started.
+        trip_count = self._lead_trips(Lead.id, func.count()).correlate(Lead).scalar_subquery()
+        trip_km = (
+            self._lead_trips(Lead.id, func.coalesce(func.sum(EFFECTIVE_DISTANCE_KM), 0))
+            .correlate(Lead)
+            .scalar_subquery()
+        )
+        last_trip = self._lead_trips(Lead.id, func.max(TrkTrip.start_at)).correlate(Lead).scalar_subquery()
         statement: Select[Any] = (
             select(
                 Lead.id,
@@ -113,6 +138,10 @@ class LeadService:
                 Lead.expected_purchase_month,
                 follow_up.label("next_follow_up_at"),
                 EntityRating.stars.label("stars"),
+                ongoing_by.label("ongoing_trip_by"),
+                trip_count.label("trip_count"),
+                trip_km.label("trip_km"),
+                last_trip.label("last_trip_at"),
                 Lead.created_at,
                 Lead.row_version,
             )
@@ -147,6 +176,11 @@ class LeadService:
             )
         statement = order_by_sort(statement, query.sort, _SORT, default="-createdAt", tiebreaker=Lead.id.desc())
         return paginate(self._db, statement, query, LeadListItem)
+
+    def trips(self, lead_id: int) -> list[LeadTripHistoryItem]:
+        """Trips made for the lead, oldest first: a salesperson sees their own, a reviewer everyone's."""
+        lead = self._visible(lead_id)
+        return TripService(self._db).trips_for_lead(self._actor, lead.id)
 
     def get(self, lead_id: int) -> LeadDetail:
         lead = self._visible(lead_id)
@@ -213,6 +247,7 @@ class LeadService:
                 .where(SalesActivity.lead_id == lead.id, SalesActivity.is_active)
             )
             or 0,
+            **self._trip_summary(lead.id),
             history=[
                 LeadHistoryItem(from_status=a, to_status=b, changed_at=c, changed_by=d, remarks=e)
                 for a, b, c, d, e in history
@@ -299,6 +334,8 @@ class LeadService:
         self._fill(lead, data, assignee_id)
         self._db.add(lead)
         self._db.flush()
+        if data.source_activity_id is not None:
+            self._link_source_activity(lead, data.source_activity_id)
         self._log(lead, None, "New", "Lead captured")
         self._commit()
         refresh_quietly(self._db, "Lead", lead.id)
@@ -460,6 +497,82 @@ class LeadService:
     def _expect(lead: Lead, statuses: tuple[str, ...], action: str) -> None:
         if lead.status not in statuses:
             raise Conflict(f"Lead {lead.lead_no} is {lead.status.lower()}, so it can't be {action}.")
+
+    def _trip_summary(self, lead_id: int) -> dict[str, Any]:
+        count, km, last_at = self._db.execute(
+            self._lead_trips(
+                lead_id, func.count(), func.coalesce(func.sum(EFFECTIVE_DISTANCE_KM), 0), func.max(TrkTrip.start_at)
+            )
+        ).one()
+        by = _full_name(Employee.first_name, Employee.last_name)
+        last_by = self._db.scalar(
+            self._lead_trips(lead_id, by)
+            .join(Employee, Employee.id == TrkTrip.employee_id)
+            .order_by(TrkTrip.start_at.desc(), TrkTrip.id.desc())
+            .limit(1)
+        )
+        ongoing_by = self._db.scalar(
+            self._lead_trips(lead_id, by, running=True)
+            .join(Employee, Employee.id == TrkTrip.employee_id)
+            .order_by(TrkTrip.start_at.desc())
+            .limit(1)
+        )
+        return {
+            "trip_count": count or 0,
+            "trip_km": float(km or 0),
+            "last_trip_at": last_at,
+            "last_trip_by": last_by,
+            "ongoing_trip_by": ongoing_by,
+        }
+
+    def _lead_trips(
+        self, lead_id: Any, *columns: Any, running: bool = False, everyone: bool | None = None
+    ) -> Select[Any]:
+        """The trips of a lead's sales activities, and of the activities of the deals it became, over `columns`.
+
+        Who is travelling now (`running`) is shown to everyone who sees the lead; the counts and kilometres follow the
+        trip history: a salesperson's own trips, or everyone's for a reviewer."""
+        # Correlate to the lead being asked about only: without this the deals of every lead would match.
+        deals = select(Opportunity.id).where(Opportunity.lead_id == lead_id).correlate_except(Opportunity)
+        statement = (
+            select(*columns)
+            .select_from(TrkTrip)
+            .join(TrackableActivity, TrackableActivity.id == TrkTrip.trackable_activity_id)
+            .join(SalesActivity, SalesActivity.id == TrackableActivity.source_id)
+            .where(
+                TrackableActivity.module_code == "PRE",
+                TrackableActivity.source_table == "sales_activity",
+                TrkTrip.is_active,
+                or_(
+                    SalesActivity.lead_id == lead_id,
+                    SalesActivity.opportunity_id.in_(deals),
+                ),
+            )
+        )
+        if running:
+            statement = statement.where(TrkTrip.status == IN_PROGRESS)
+        if everyone is None:
+            everyone = running or self._actor.can("trk.trip.view.team", "trk.trip.adjust")
+        if not everyone:
+            own = self._actor.employee_id if self._actor.employee_id is not None else -1
+            statement = statement.where(TrkTrip.employee_id == own)
+        return statement
+
+    def _link_source_activity(self, lead: Lead, activity_id: int) -> None:
+        """The visit this lead came out of becomes the lead's own, so its trips show in the lead's history."""
+        activity = self._db.get(SalesActivity, activity_id)
+        mine = (
+            self._actor.employee_id is not None
+            and activity is not None
+            and activity.employee_id == self._actor.employee_id
+        )
+        if activity is None or not activity.is_active or not mine:
+            raise err("sourceActivityId", "That visit was not found, or it is not yours.")
+        if activity.lead_id is not None or activity.opportunity_id is not None:
+            raise err("sourceActivityId", "That visit already belongs to a lead or a deal.")
+        activity.lead_id = lead.id
+        activity.updated_at = now()
+        activity.updated_by_user_id = self._actor.id
 
     def _touch(self, lead: Lead) -> None:
         lead.updated_at = now()

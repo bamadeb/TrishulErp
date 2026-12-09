@@ -157,6 +157,9 @@ const ENTITY = 'pre.opportunity';
         "
       >
         <trishul-status-badge [status]="d.status" [severities]="severity" />
+        <a mat-stroked-button routerLink="trips"
+          ><mat-icon>route</mat-icon>Trip history</a
+        >
         @if (d.status === 'Open' || d.status === 'On hold') {
           <button
             mat-stroked-button

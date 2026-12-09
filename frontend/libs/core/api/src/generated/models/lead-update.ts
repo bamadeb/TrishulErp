@@ -48,4 +48,9 @@ export interface LeadUpdate {
   quantity?: (number | null);
   referredByCustomerId?: (number | null);
   referredByEmployeeId?: (number | null);
+
+  /**
+   * The salesperson's own visit (sales activity) this lead came out of. It is linked to the new lead, so the trips made for that visit show in the lead's trip history. Only used when creating.
+   */
+  sourceActivityId?: (number | null);
 }

@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { RatingCard } from './rating-card.component';
 import {
   ChangeDetectionStrategy,
@@ -46,6 +46,8 @@ import { PlanActivityDialog, checkInOut } from './activity.dialogs';
 import { ConvertLeadDialog } from './opportunity-dialogs';
 import { LoseLeadDialog, LoseResult, PickDialog } from './lead-dialogs';
 import { LEAD_STATUS } from './presales.shared';
+import { SalesOngoingTripDialog } from './sales-ongoing-trip.dialog';
+import { SalesTripsPreviewDialog } from './sales-trips-preview.dialog';
 
 /** One lead: details, what can be done next, its status history and its activities. */
 @Component({
@@ -53,6 +55,7 @@ import { LEAD_STATUS } from './presales.shared';
   imports: [
     RatingCard,
     DatePipe,
+    DecimalPipe,
     RouterLink,
     MatButton,
     MatIcon,
@@ -70,6 +73,9 @@ import { LEAD_STATUS } from './presales.shared';
         [subtitle]="l.companyName ?? ''"
       >
         <trishul-status-badge [status]="l.status" [severities]="severity" />
+        <a mat-stroked-button routerLink="trips"
+          ><mat-icon>route</mat-icon>Trip history</a
+        >
         @if (open()) {
           <a mat-stroked-button routerLink="edit" *trishulHasPermission="manage"
             ><mat-icon>edit</mat-icon>Edit</a
@@ -166,6 +172,43 @@ import { LEAD_STATUS } from './presales.shared';
           </table>
         </section>
       }
+
+      <section class="card" aria-label="Trips">
+        <h2>Trips</h2>
+        @if (l.tripCount) {
+          <p>
+            <strong>{{ l.tripCount }}</strong>
+            {{ l.tripCount === 1 ? 'trip' : 'trips' }} ·
+            <strong>{{ l.tripKm | number: '1.0-1' }}</strong> km
+            @if (l.lastTripAt) {
+              · last by {{ l.lastTripBy ?? 'a salesperson' }} on
+              {{ l.lastTripAt | date: 'dd MMM yyyy, hh:mm a' }}
+            }
+          </p>
+        } @else {
+          <p class="muted">
+            No trips yet. They appear here once a salesperson travels for this
+            lead.
+          </p>
+        }
+        @if (l.ongoingTripBy; as by) {
+          <p>
+            <mat-icon inline>directions_car</mat-icon> {{ by }} is on a trip
+            now.
+            <button mat-button type="button" (click)="showOngoingTrip(l)">
+              Show
+            </button>
+          </p>
+        }
+        @if (l.tripCount) {
+          <button mat-stroked-button type="button" (click)="showTrips(l)">
+            <mat-icon>list</mat-icon>Latest trips
+          </button>
+          <a mat-stroked-button routerLink="trips"
+            ><mat-icon>route</mat-icon>All trips and routes</a
+          >
+        }
+      </section>
 
       <section class="card" aria-label="Rating">
         <trishul-rating-card subject="Lead" [entityId]="l.id" />
@@ -323,6 +366,22 @@ import { LEAD_STATUS } from './presales.shared';
 export class LeadDetailPage implements OnInit {
   private readonly api = inject(ApiClient);
   private readonly dialog = inject(MatDialog);
+
+  protected showTrips(l: LeadDetail): void {
+    this.dialog.open(SalesTripsPreviewDialog, {
+      data: { leadId: l.id, label: 'Lead ' + l.leadNo },
+      width: '36rem',
+      maxWidth: '95vw',
+    });
+  }
+
+  protected showOngoingTrip(l: LeadDetail): void {
+    this.dialog.open(SalesOngoingTripDialog, {
+      data: { leadId: l.id, label: 'Lead ' + l.leadNo },
+      width: '32rem',
+      maxWidth: '95vw',
+    });
+  }
   private readonly snack = inject(MatSnackBar);
   private readonly router = inject(Router);
   /** Route parameter `leadId`. */

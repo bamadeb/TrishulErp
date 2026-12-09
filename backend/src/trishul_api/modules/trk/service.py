@@ -28,11 +28,13 @@ from trishul_api.modules.trk.schemas import (
     GpsDiagnosticItem,
     GpsDiagnosticUploadResult,
     GpsUploadResult,
+    LeadTripHistoryItem,
     MyTripListQuery,
     StartTripInput,
     StopTripInput,
     SyncSection,
     TripAdjustmentItem,
+    TripHistoryItem,
     TripListItem,
     TripListQuery,
     TripOut,
@@ -331,7 +333,20 @@ class TripService:
             raise NotFound("Service call not found.")
         return [self._with_gps_gaps(item) for item in self._repo.trips_for_service_call(call_id)]
 
-    def _with_gps_gaps(self, item: CallTripHistoryItem) -> CallTripHistoryItem:
+    def trips_for_lead(self, user: CurrentUser, lead_id: int) -> list[LeadTripHistoryItem]:
+        """Trips made for a lead. The caller has already checked the user may see the lead. Reviewers (those who may
+        open any trip of their branches) get every salesperson's trips; anyone else only their own."""
+        reviewer = user.can("trk.trip.view.team", "trk.trip.adjust")
+        own = None if reviewer else (user.employee_id if user.employee_id is not None else -1)
+        return [self._with_gps_gaps(item) for item in self._repo.trips_for_lead(lead_id, own)]
+
+    def trips_for_opportunity(self, user: CurrentUser, opportunity_id: int) -> list[LeadTripHistoryItem]:
+        """Trips made for a deal. The caller has already checked the user may see it; same rule as leads."""
+        reviewer = user.can("trk.trip.view.team", "trk.trip.adjust")
+        own = None if reviewer else (user.employee_id if user.employee_id is not None else -1)
+        return [self._with_gps_gaps(item) for item in self._repo.trips_for_opportunity(opportunity_id, own)]
+
+    def _with_gps_gaps[T: TripHistoryItem](self, item: T) -> T:
         """Add how much of the trip had no GPS, and whether its kilometres need a Team Lead's check."""
         if not item.is_gps_tracked:
             return item

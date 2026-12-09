@@ -513,6 +513,8 @@ export type { CreateLead$Params as CreateLead$Params } from './fn/presales/creat
 export { createLead as createLead } from './fn/presales/create-lead';
 export type { FindLeadDuplicates$Params as FindLeadDuplicates$Params } from './fn/presales/find-lead-duplicates';
 export { findLeadDuplicates as findLeadDuplicates } from './fn/presales/find-lead-duplicates';
+export type { ListLeadTrips$Params as ListLeadTrips$Params } from './fn/presales/list-lead-trips';
+export { listLeadTrips as listLeadTrips } from './fn/presales/list-lead-trips';
 export type { GetLead$Params as GetLead$Params } from './fn/presales/get-lead';
 export { getLead as getLead } from './fn/presales/get-lead';
 export type { UpdateLead$Params as UpdateLead$Params } from './fn/presales/update-lead';
@@ -565,6 +567,8 @@ export type { GetOpportunity$Params as GetOpportunity$Params } from './fn/presal
 export { getOpportunity as getOpportunity } from './fn/presales/get-opportunity';
 export type { UpdateOpportunity$Params as UpdateOpportunity$Params } from './fn/presales/update-opportunity';
 export { updateOpportunity as updateOpportunity } from './fn/presales/update-opportunity';
+export type { ListOpportunityTrips$Params as ListOpportunityTrips$Params } from './fn/presales/list-opportunity-trips';
+export { listOpportunityTrips as listOpportunityTrips } from './fn/presales/list-opportunity-trips';
 export type { GetOpportunityTimeline$Params as GetOpportunityTimeline$Params } from './fn/presales/get-opportunity-timeline';
 export { getOpportunityTimeline as getOpportunityTimeline } from './fn/presales/get-opportunity-timeline';
 export type { ConvertLead$Params as ConvertLead$Params } from './fn/presales/convert-lead';

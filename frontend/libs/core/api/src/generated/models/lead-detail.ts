@@ -25,10 +25,21 @@ export interface LeadDetail {
   id: number;
   interestedModelId: (number | null);
   interestedModelName: (string | null);
+  lastTripAt: (string | null);
+
+  /**
+   * The salesperson of the latest trip.
+   */
+  lastTripBy: (string | null);
   leadNo: string;
   leadSourceId: number;
   lostReason: (string | null);
   lostReasonLookupId: (number | null);
+
+  /**
+   * The salesperson on a trip for this lead now.
+   */
+  ongoingTripBy: (string | null);
   phone: string;
   pincodeId: (number | null);
   principalId: (number | null);
@@ -40,4 +51,14 @@ export interface LeadDetail {
   rowVersion: string;
   sourceName: string;
   status: 'New' | 'Contacted' | 'Qualified' | 'Converted' | 'Lost';
+
+  /**
+   * Trips made for the lead and its deals that the user may see.
+   */
+  tripCount: number;
+
+  /**
+   * Kilometres of those trips (adjusted, else Maps, else GPS distance).
+   */
+  tripKm: number;
 }

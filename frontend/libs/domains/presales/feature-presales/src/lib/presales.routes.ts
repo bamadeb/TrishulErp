@@ -17,6 +17,7 @@ import { LeadFormPage } from './lead-form.page';
 import { LeadListPage } from './lead-list.page';
 import { PresalesMastersPage } from './masters.page';
 import { OpportunityDetailPage } from './opportunity-detail.page';
+import { LeadTripsPage } from './lead-trips.page';
 import { OpportunityListPage } from './opportunity-list.page';
 import { PerformancePage } from './performance.page';
 import { PipelinePage } from './pipeline.page';
@@ -64,6 +65,12 @@ export const presalesRoutes: Route[] = [
   {
     path: 'activities',
     title: 'Sales activities',
+  {
+    path: 'leads/:leadId/trips',
+    title: 'Lead trips',
+    canActivate: [LEADS],
+    component: LeadTripsPage,
+  },
     canActivate: [permissionGuard(...PRE_ACTIVITY_PERMISSIONS)],
     component: ActivitiesPage,
   },
@@ -94,6 +101,12 @@ export const presalesRoutes: Route[] = [
   {
     path: 'sop',
     title: 'Sales SOP',
+  {
+    path: 'opportunities/:opportunityId/trips',
+    title: 'Deal trips',
+    canActivate: [DEALS],
+    component: LeadTripsPage,
+  },
     canActivate: [permissionGuard(PRE_SOP_MANAGE)],
     component: SopPage,
   },

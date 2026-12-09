@@ -83,6 +83,11 @@ def _sqlite_default(column: Column[Any]) -> str | None:
 
 def sqlite_engine(tables: Iterable[str]) -> Engine:
     """In-memory database with the given tables ("schema.table"); foreign keys aren't enforced."""
+    # The lead and deal lists and the lead detail read trips ("on a trip", trip count), so any database holding leads or
+    # deals gets the two trip tables too.
+    tables = list(tables)
+    if any(t in ("pre.lead", "pre.opportunity") for t in tables):
+        tables += [t for t in ("trk.trackable_activity", "trk.trip") if t not in tables]
     # One shared connection; FastAPI runs sync endpoints on worker threads, one request at a time here.
     engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
 

@@ -3,8 +3,7 @@
 
 
 /**
- * A trip in a service call's history, with both the GPS and the effective (possibly adjusted)
- * distance so the dashboard can show what was changed.
+ * A trip of a service call: the visit it belongs to.
  */
 export interface CallTripHistoryItem {
   adjustedDistanceKm: (number | null);

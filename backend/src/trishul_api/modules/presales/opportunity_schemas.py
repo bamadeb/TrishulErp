@@ -127,6 +127,9 @@ class OpportunityListItem(ApiModel):
     branch_name: str
     principal_name: str
     stars: int | None
+    ongoing_trip_by: str | None = Field(
+        None, description="The salesperson who is on a trip for this deal now (started, not yet stopped)."
+    )
     row_version: RowVersion
 
 

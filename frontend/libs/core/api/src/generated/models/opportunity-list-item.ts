@@ -11,6 +11,11 @@ export interface OpportunityListItem {
   id: number;
   isOverdue: boolean;
   machineModelName: (string | null);
+
+  /**
+   * The salesperson who is on a trip for this deal now (started, not yet stopped).
+   */
+  ongoingTripBy: (string | null);
   opportunityNo: string;
   principalName: string;
   quantity: number;

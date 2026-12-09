@@ -152,6 +152,7 @@ from trishul_api.modules.presales.sop_service import SopService
 from trishul_api.modules.presales.task_schemas import TaskCategoryOut, TaskHistoryItem, TaskTypeIn, TaskTypeOut
 from trishul_api.modules.presales.task_service import TaskMasterService
 from trishul_api.modules.sal.customer_schemas import CustomerAccountDetail
+from trishul_api.modules.trk.schemas import LeadTripHistoryItem
 
 router = APIRouter(prefix="/pre", tags=["presales"])
 
@@ -408,6 +409,18 @@ def find_lead_duplicates(
 
 
 @router.get(
+    "/leads/{leadId}/trips",
+    summary="Trips salespeople made for a lead (visits, demos ...), with distance and GPS figures",
+    description="A salesperson sees their own trips; reviewers (trk.trip.view.team) see everyone's. The GPS trail of "
+    "a trip is /trk/trips/{tripId}/route.",
+    dependencies=[CAN_SEE_LEADS],
+    responses=NOT_FOUND_RESPONSE,
+)
+def list_lead_trips(lead_id: LeadId, leads: Leads) -> list[LeadTripHistoryItem]:
+    return leads.trips(lead_id)
+
+
+@router.get(
     "/leads/{leadId}", summary="One lead with its history", dependencies=[CAN_SEE_LEADS], responses=NOT_FOUND_RESPONSE
 )
 def get_lead(lead_id: LeadId, leads: Leads) -> LeadDetail:
@@ -634,6 +647,18 @@ def get_opportunity_board(query: Annotated[BoardQuery, Query()], opportunities: 
 )
 def get_opportunity(opportunity_id: OpportunityId, opportunities: Opportunities) -> OpportunityDetail:
     return opportunities.get(opportunity_id)
+
+
+@router.get(
+    "/opportunities/{opportunityId}/trips",
+    summary="Trips salespeople made for a deal (visits, demos ...), with distance and GPS figures",
+    description="A salesperson sees their own trips; reviewers (trk.trip.view.team) see everyone's. The GPS trail of "
+    "a trip is /trk/trips/{tripId}/route.",
+    dependencies=[CAN_SEE_OPPORTUNITIES],
+    responses=NOT_FOUND_RESPONSE,
+)
+def list_opportunity_trips(opportunity_id: OpportunityId, opportunities: Opportunities) -> list[LeadTripHistoryItem]:
+    return opportunities.trips(opportunity_id)
 
 
 @router.get(
