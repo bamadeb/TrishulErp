@@ -53,5 +53,5 @@ export interface VoucherCreate {
    */
   toBankAccountId?: (number | null);
   voucherDate: string;
-  voucherType: 'Payment' | 'Receipt' | 'Contra';
+  voucherType: 'Payment' | 'Receipt' | 'Contra' | 'Journal';
 }

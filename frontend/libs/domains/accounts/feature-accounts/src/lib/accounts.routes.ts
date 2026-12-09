@@ -5,11 +5,14 @@ import { AccountLedgerPage } from './account-ledger.page';
 import { ChequesPage } from './cheques.page';
 import { BankAccountsPage } from './bank-accounts.page';
 import { BankReconciliationPage } from './bank-reconciliation.page';
+import { CashCountsPage } from './cash-counts.page';
 import { BankStatementsPage } from './bank-statements.page';
 import { ChartOfAccountsPage } from './chart-of-accounts.page';
 import { CostCentresPage } from './cost-centres.page';
 import { FiscalYearsPage } from './fiscal-years.page';
 import { GoLivePage } from './go-live.page';
+import { OpeningBalancesPage } from './opening-balances.page';
+import { QuickEntriesPage } from './quick-entries.page';
 import { GstRegistrationsPage } from './gst-registrations.page';
 import { JournalsPage } from './journals.page';
 import { PostingSetupPage } from './posting-setup.page';
@@ -64,6 +67,12 @@ export const accountsRoutes: Route[] = [
     component: VouchersPage,
   },
   {
+    path: 'quick-entries',
+    title: 'Quick entries',
+    canActivate: [ACC_USERS],
+    component: QuickEntriesPage,
+  },
+  {
     path: 'cheques',
     title: 'Cheques',
     canActivate: [ACC_USERS],
@@ -80,6 +89,12 @@ export const accountsRoutes: Route[] = [
     title: 'Bank reconciliation',
     canActivate: [ACC_USERS],
     component: BankReconciliationPage,
+  },
+  {
+    path: 'cash-counts',
+    title: 'Cash counts',
+    canActivate: [ACC_USERS],
+    component: CashCountsPage,
   },
   {
     path: 'journals',
@@ -104,5 +119,11 @@ export const accountsRoutes: Route[] = [
     title: 'Go live',
     canActivate: [ACC_USERS],
     component: GoLivePage,
+  },
+  {
+    path: 'setup/opening-balances',
+    title: 'Opening balances',
+    canActivate: [ACC_USERS],
+    component: OpeningBalancesPage,
   },
 ];

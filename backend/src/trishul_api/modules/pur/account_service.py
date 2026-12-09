@@ -42,6 +42,7 @@ from trishul_api.db.models import (
     Location,
     LookupType,
     LookupValue,
+    OpeningBalance,
     PaymentTerms,
     PurchaseOrder,
     PurchaseOrderLine,
@@ -55,6 +56,7 @@ from trishul_api.db.models import (
 )
 from trishul_api.modules.acc.cheque_register import SUPPLIER_PAYMENT as CHEQUE_PAYMENT
 from trishul_api.modules.acc.cheque_register import check_not_post_dated, link_cheque, register_cheque
+from trishul_api.modules.acc.opening_service import old_bill_for_allocation
 from trishul_api.modules.acc.posting import PostingService
 from trishul_api.modules.acc.purchase_posting import (
     SUPPLIER_PAYMENT,
@@ -871,8 +873,12 @@ class AccountService:
         if total > available:
             raise _err("allocations", f"Only {available:.2f} is left to allocate; {total:.2f} was asked.")
         asked: dict[int, Decimal] = defaultdict(lambda: ZERO)
+        asked_old: dict[int, Decimal] = defaultdict(lambda: ZERO)
         created = []
         for index, item in enumerate(items):
+            if item.opening_balance_id is not None:
+                created.append(self._allocate_old_bill(supplier_id, item, index, payment_id, debit_note_id, asked_old))
+                continue
             invoice = self._db.get(SupplierInvoice, item.supplier_invoice_id)
             if invoice is None or invoice.supplier_id != supplier_id or invoice.status not in OPEN:
                 raise _err(f"allocations[{index}].supplierInvoiceId", "That is not an open invoice of this supplier.")
@@ -898,11 +904,54 @@ class AccountService:
             self._refresh_invoice(invoice_id)
         return {row.id for row in created}
 
+    def _allocate_old_bill(
+        self,
+        supplier_id: int,
+        item: AllocationIn,
+        index: int,
+        payment_id: int | None,
+        debit_note_id: int | None,
+        asked: dict[int, Decimal],
+    ) -> SupplierAllocation:
+        """A payment or credit note set against an old bill from the opening balances (nothing posts: the payment
+        already debited the supplier in Creditors)."""
+        assert item.opening_balance_id is not None
+        source: Any = (
+            self._db.get(SupplierPayment, payment_id)
+            if payment_id is not None
+            else self._db.get(DebitNote, debit_note_id)
+        )
+        branch_id = getattr(source, "branch_id", None)
+        if branch_id is None:
+            raise _err(f"allocations[{index}].openingBalanceId", "This credit note has no branch, so no company.")
+        company_id = int(self._db.scalar(select(Branch.company_id).where(Branch.id == branch_id)))  # type: ignore[arg-type]
+        bill, outstanding = old_bill_for_allocation(
+            self._db, item.opening_balance_id, supplier_id=supplier_id, company_id=company_id,
+            field=f"allocations[{index}].openingBalanceId",
+        )  # fmt: skip
+        asked[bill.id] += item.amount
+        if asked[bill.id] > outstanding:
+            raise _err(
+                f"allocations[{index}].amount",
+                f"Old bill {bill.reference_document_no} has only {outstanding:.2f} outstanding.",
+            )
+        row = SupplierAllocation(
+            opening_balance_id=bill.id,
+            supplier_payment_id=payment_id,
+            debit_note_id=debit_note_id,
+            amount=item.amount,
+            allocated_on=date.today(),
+            allocated_by_user_id=self._actor.id,
+            created_by_user_id=self._actor.id,
+        )
+        self._db.add(row)
+        return row
+
     def reverse(self, allocation_id: int, data: AllocationReverse) -> AllocationOut:
         if not self._actor.can(ALLOCATION_REVERSE):
             raise Forbidden("You do not have permission to reverse allocations.")
         row = self._db.get(SupplierAllocation, allocation_id)
-        if row is None or row.supplier_invoice_id is None:
+        if row is None or (row.supplier_invoice_id is None and row.opening_balance_id is None):
             raise NotFound("Allocation not found.")
         if not row.is_active:
             raise Conflict("This allocation is already reversed.")
@@ -913,10 +962,16 @@ class AccountService:
         row.updated_at = row.reversed_at
         row.updated_by_user_id = self._actor.id
         self._db.flush()
-        self._refresh_invoice(row.supplier_invoice_id)
+        if row.supplier_invoice_id is not None:
+            self._refresh_invoice(row.supplier_invoice_id)
         self._commit("The allocation could not be reversed.")
-        rows = self._allocation_rows(AllocationQuery(supplier_invoice_id=row.supplier_invoice_id, page_size=200))
-        return next(r for r in rows.items if r.id == allocation_id)
+        query = (
+            AllocationQuery(supplier_invoice_id=row.supplier_invoice_id, page_size=200)
+            if row.supplier_invoice_id is not None
+            else AllocationQuery(supplier_payment_id=row.supplier_payment_id, debit_note_id=row.debit_note_id,
+                                 page_size=200)
+        )  # fmt: skip
+        return next(r for r in self._allocation_rows(query).items if r.id == allocation_id)
 
     def bounce_payment(self, payment_id: int, on: date, reason: str) -> SupplierPayment:
         """The payment's cheque bounced or was stopped: its bill allocations are undone, its journal reversed (dated
@@ -963,16 +1018,29 @@ class AccountService:
             .scalar_subquery()
         )
         alloc = aliased(SupplierAllocation)
+        bill = aliased(OpeningBalance, name="old_bill")
+        bill_allocated = (
+            select(func.coalesce(func.sum(SupplierAllocation.amount), 0))
+            .where(SupplierAllocation.opening_balance_id == bill.id, SupplierAllocation.is_active)
+            .correlate(bill)
+            .scalar_subquery()
+        )
+        supplier_id = func.coalesce(SupplierInvoice.supplier_id, bill.supplier_id)
         statement = (
             select(
                 alloc.id,
-                SupplierInvoice.supplier_id,
+                supplier_id.label("supplier_id"),
                 Supplier.name.label("supplier_name"),
                 alloc.supplier_invoice_id,
-                SupplierInvoice.invoice_no,
-                SupplierInvoice.supplier_invoice_no,
-                SupplierInvoice.total.label("invoice_total"),
-                (SupplierInvoice.total - invoice_allocated).label("invoice_outstanding"),
+                alloc.opening_balance_id,
+                func.coalesce(SupplierInvoice.invoice_no, bill.reference_document_no).label("invoice_no"),
+                func.coalesce(SupplierInvoice.supplier_invoice_no, bill.reference_document_no).label(
+                    "supplier_invoice_no"
+                ),
+                func.coalesce(SupplierInvoice.total, bill.credit).label("invoice_total"),
+                func.coalesce(SupplierInvoice.total - invoice_allocated, bill.credit - bill_allocated).label(
+                    "invoice_outstanding"
+                ),
                 alloc.supplier_payment_id,
                 SupplierPayment.payment_no,
                 SupplierPayment.reference_no.label("payment_reference"),
@@ -986,16 +1054,22 @@ class AccountService:
                 reverser.username.label("reversed_by"),
                 alloc.reversal_reason,
             )
-            .join(SupplierInvoice, SupplierInvoice.id == alloc.supplier_invoice_id)
-            .join(Supplier, Supplier.id == SupplierInvoice.supplier_id)
+            .outerjoin(SupplierInvoice, SupplierInvoice.id == alloc.supplier_invoice_id)
+            .outerjoin(bill, bill.id == alloc.opening_balance_id)
+            .join(Supplier, Supplier.id == supplier_id)
             .outerjoin(SupplierPayment, SupplierPayment.id == alloc.supplier_payment_id)
             .outerjoin(DebitNote, DebitNote.id == alloc.debit_note_id)
             .outerjoin(by, by.id == alloc.allocated_by_user_id)
             .outerjoin(reverser, reverser.id == alloc.reversed_by_user_id)
-            .where(self._branches(SupplierInvoice.branch_id))
+            .where(
+                or_(
+                    self._branches(SupplierInvoice.branch_id),
+                    self._branches(func.coalesce(bill.branch_id, SupplierPayment.branch_id, DebitNote.branch_id)),
+                )
+            )
         )
         if query.supplier_id is not None:
-            statement = statement.where(SupplierInvoice.supplier_id == query.supplier_id)
+            statement = statement.where(supplier_id == query.supplier_id)
         if query.supplier_invoice_id is not None:
             statement = statement.where(alloc.supplier_invoice_id == query.supplier_invoice_id)
         if query.supplier_payment_id is not None:

@@ -102,8 +102,9 @@ class AllocationOut(ApiModel):
     id: int
     supplier_id: int
     supplier_name: str
-    supplier_invoice_id: int
-    invoice_no: str
+    supplier_invoice_id: int | None = Field(description="None when set against an old bill.")
+    opening_balance_id: int | None = Field(description="The old bill (Accounts > Opening balances) it settles.")
+    invoice_no: str = Field(description="Our invoice number, or the old bill's number.")
     supplier_invoice_no: str
     invoice_total: Decimal
     invoice_outstanding: Decimal
@@ -142,8 +143,15 @@ class InvoiceDetail(InvoiceListItem):
 
 
 class AllocationIn(InputModel):
-    supplier_invoice_id: int
+    supplier_invoice_id: int | None = None
+    opening_balance_id: int | None = Field(None, description="An old bill from the opening balances instead.")
     amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
+
+    @model_validator(mode="after")
+    def _one_target(self) -> "AllocationIn":
+        if (self.supplier_invoice_id is None) == (self.opening_balance_id is None):
+            raise ValueError("give either supplierInvoiceId or openingBalanceId")
+        return self
 
 
 class PaymentCreate(InputModel):

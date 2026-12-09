@@ -7,6 +7,7 @@ export const ACC_VOUCHER_MANAGE = 'acc.voucher.manage';
 export const ACC_VOUCHER_APPROVE = 'acc.voucher.approve';
 export const ACC_CHEQUE_MANAGE = 'acc.cheque.manage';
 export const ACC_BANK_RECONCILE = 'acc.bank.reconcile';
+export const ACC_CASH_RECONCILE = 'acc.cash.reconcile';
 
 /** Anyone who works in accounting may open the set-up screens. */
 export const ACC_USER_PERMISSIONS = [
@@ -18,4 +19,5 @@ export const ACC_USER_PERMISSIONS = [
   ACC_VOUCHER_APPROVE,
   ACC_CHEQUE_MANAGE,
   ACC_BANK_RECONCILE,
+  ACC_CASH_RECONCILE,
 ] as const;

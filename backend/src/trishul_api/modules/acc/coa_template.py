@@ -103,6 +103,7 @@ LEDGERS: tuple[TemplateLedger, ...] = (
     L("6180", "Advertisement & Promotion", "INDEXP", "Expense"),
     L("6190", "Freight Outward", "INDEXP", "Expense"),
     L("6900", "Miscellaneous Expenses", "INDEXP", "Expense"),
+    L("6910", "Cash Short / Excess", "INDEXP", "General", "CASH_DIFFERENCE", manual=False),
 )
 
 # (component, direction) -> ledger code

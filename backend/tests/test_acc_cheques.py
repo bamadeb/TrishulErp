@@ -77,6 +77,7 @@ TABLES = [
     "sal.sales_invoice",
     "sal.receipt",
     "sal.customer_allocation",
+    "acc.opening_balance",
     "pur.supplier_invoice",
     "pur.supplier_payment",
     "pur.supplier_allocation",

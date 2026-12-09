@@ -46,6 +46,7 @@ from trishul_api.db.models import (
     HsnSac,
     Item,
     Location,
+    OpeningBalance,
     PaymentTerms,
     Principal,
     Receipt,
@@ -58,6 +59,7 @@ from trishul_api.db.models import (
 )
 from trishul_api.modules.acc.cheque_register import CUSTOMER_RECEIPT as CHEQUE_RECEIPT
 from trishul_api.modules.acc.cheque_register import check_not_post_dated, link_cheque, register_cheque
+from trishul_api.modules.acc.opening_service import old_bill_for_allocation
 from trishul_api.modules.acc.posting import PostingService
 from trishul_api.modules.acc.sales_posting import (
     CUSTOMER_RECEIPT,
@@ -887,8 +889,12 @@ class SalesAccountService:
         if total > available:
             raise err("allocations", f"Only {available:.2f} is left to allocate; {total:.2f} was asked.")
         asked: dict[int, Decimal] = defaultdict(lambda: ZERO)
+        asked_old: dict[int, Decimal] = defaultdict(lambda: ZERO)
         created = []
         for index, item in enumerate(items):
+            if item.opening_balance_id is not None:
+                created.append(self._allocate_old_bill(customer_id, item, index, receipt_id, asked_old))
+                continue
             invoice = self._db.get(SalesInvoice, item.sales_invoice_id)
             if invoice is None or invoice.customer_id != customer_id or invoice.status not in OPEN:
                 raise err(f"allocations[{index}].salesInvoiceId", "That is not an open invoice of this customer.")
@@ -915,11 +921,42 @@ class SalesAccountService:
             self._refresh_invoice(invoice_id)
         return {row.id for row in created}
 
+    def _allocate_old_bill(
+        self, customer_id: int, item: CustomerAllocationIn, index: int, receipt_id: int, asked: dict[int, Decimal]
+    ) -> CustomerAllocation:
+        """A receipt set against an old bill from the opening balances (nothing posts: the receipt already credited
+        the customer in Debtors)."""
+        receipt = self._db.get(Receipt, receipt_id)
+        assert receipt is not None and item.opening_balance_id is not None
+        if receipt.receipt_type == "Order advance":
+            raise err(f"allocations[{index}].openingBalanceId", "An order advance is set against its order's invoices.")
+        company_id = int(self._db.scalar(select(Branch.company_id).where(Branch.id == receipt.branch_id)))  # type: ignore[arg-type]
+        bill, outstanding = old_bill_for_allocation(
+            self._db, item.opening_balance_id, customer_id=customer_id, company_id=company_id,
+            field=f"allocations[{index}].openingBalanceId",
+        )  # fmt: skip
+        asked[bill.id] += item.amount
+        if asked[bill.id] > outstanding:
+            raise err(
+                f"allocations[{index}].amount",
+                f"Old bill {bill.reference_document_no} has only {outstanding:.2f} outstanding.",
+            )
+        row = CustomerAllocation(
+            opening_balance_id=bill.id,
+            receipt_id=receipt_id,
+            amount=item.amount,
+            allocated_on=date.today(),
+            allocated_by_user_id=self._actor.id,
+            created_by_user_id=self._actor.id,
+        )
+        self._db.add(row)
+        return row
+
     def reverse(self, allocation_id: int, data: CustomerAllocationReverse) -> CustomerAllocationOut:
         if not self._actor.can(ALLOCATION_REVERSE):
             raise Forbidden("You do not have permission to reverse allocations.")
         row = self._db.get(CustomerAllocation, allocation_id)
-        if row is None or row.sales_invoice_id is None:
+        if row is None or (row.sales_invoice_id is None and row.opening_balance_id is None):
             raise NotFound("Allocation not found.")
         if not row.is_active:
             raise Conflict("This allocation is already reversed.")
@@ -931,10 +968,15 @@ class SalesAccountService:
         row.updated_by_user_id = self._actor.id
         self._db.flush()
         reverse_allocation(self._db, row.id, date.today(), self._actor.id)
-        self._refresh_invoice(row.sales_invoice_id)
+        if row.sales_invoice_id is not None:
+            self._refresh_invoice(row.sales_invoice_id)
         self._commit("The allocation could not be reversed.")
-        rows = self._allocation_rows(CustomerAllocationQuery(sales_invoice_id=row.sales_invoice_id, page_size=200))
-        return next(r for r in rows.items if r.id == allocation_id)
+        query = (
+            CustomerAllocationQuery(sales_invoice_id=row.sales_invoice_id, page_size=200)
+            if row.sales_invoice_id is not None
+            else CustomerAllocationQuery(receipt_id=row.receipt_id, page_size=200)
+        )
+        return next(r for r in self._allocation_rows(query).items if r.id == allocation_id)
 
     def allocations(self, query: CustomerAllocationQuery) -> Page[CustomerAllocationOut]:
         return self._allocation_rows(query)
@@ -980,15 +1022,26 @@ class SalesAccountService:
         by, reverser = aliased(AppUser), aliased(AppUser)
         invoice_allocated = _allocated(CustomerAllocation.sales_invoice_id, SalesInvoice)
         alloc = aliased(CustomerAllocation)
+        bill = aliased(OpeningBalance, name="old_bill")
+        bill_allocated = (
+            select(func.coalesce(func.sum(CustomerAllocation.amount), 0))
+            .where(CustomerAllocation.opening_balance_id == bill.id, CustomerAllocation.is_active)
+            .correlate(bill)
+            .scalar_subquery()
+        )
+        customer_id = func.coalesce(SalesInvoice.customer_id, bill.customer_id)
         statement = (
             select(
                 alloc.id,
-                SalesInvoice.customer_id,
+                customer_id.label("customer_id"),
                 Customer.name.label("customer_name"),
                 alloc.sales_invoice_id,
-                SalesInvoice.invoice_no,
-                SalesInvoice.total.label("invoice_total"),
-                (SalesInvoice.total - invoice_allocated).label("invoice_outstanding"),
+                alloc.opening_balance_id,
+                func.coalesce(SalesInvoice.invoice_no, bill.reference_document_no).label("invoice_no"),
+                func.coalesce(SalesInvoice.total, bill.debit).label("invoice_total"),
+                func.coalesce(SalesInvoice.total - invoice_allocated, bill.debit - bill_allocated).label(
+                    "invoice_outstanding"
+                ),
                 alloc.receipt_id,
                 Receipt.receipt_no,
                 Receipt.receipt_type,
@@ -1001,15 +1054,21 @@ class SalesAccountService:
                 reverser.username.label("reversed_by"),
                 alloc.reversal_reason,
             )
-            .join(SalesInvoice, SalesInvoice.id == alloc.sales_invoice_id)
-            .join(Customer, Customer.id == SalesInvoice.customer_id)
+            .outerjoin(SalesInvoice, SalesInvoice.id == alloc.sales_invoice_id)
+            .outerjoin(bill, bill.id == alloc.opening_balance_id)
+            .join(Customer, Customer.id == customer_id)
             .outerjoin(Receipt, Receipt.id == alloc.receipt_id)
             .outerjoin(by, by.id == alloc.allocated_by_user_id)
             .outerjoin(reverser, reverser.id == alloc.reversed_by_user_id)
-            .where(self._branches(SalesInvoice.branch_id))
+            .where(
+                or_(
+                    self._branches(SalesInvoice.branch_id),
+                    self._branches(func.coalesce(bill.branch_id, Receipt.branch_id)),
+                )
+            )
         )
         if query.customer_id is not None:
-            statement = statement.where(SalesInvoice.customer_id == query.customer_id)
+            statement = statement.where(customer_id == query.customer_id)
         if query.sales_invoice_id is not None:
             statement = statement.where(alloc.sales_invoice_id == query.sales_invoice_id)
         if query.receipt_id is not None:
@@ -1021,6 +1080,7 @@ class SalesAccountService:
             statement = statement.where(
                 or_(
                     SalesInvoice.invoice_no.contains(term, autoescape=True),
+                    bill.reference_document_no.contains(term, autoescape=True),
                     Receipt.receipt_no.contains(term, autoescape=True),
                     Receipt.reference_no.contains(term, autoescape=True),
                     Customer.name.contains(term, autoescape=True),

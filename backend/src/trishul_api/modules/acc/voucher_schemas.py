@@ -4,7 +4,7 @@ from decimal import Decimal
 from pydantic import Field
 
 from trishul_api.common.schemas import ApiModel, InputModel, UtcDateTime
-from trishul_api.db.models import VoucherStatus, VoucherVoucherType
+from trishul_api.db.models import VoucherLineEntrySide, VoucherStatus, VoucherVoucherType
 
 MONEY = Field(gt=0, max_digits=18, decimal_places=2)
 
@@ -53,7 +53,7 @@ class VoucherListItem(ApiModel):
     voucher_no: str
     voucher_type: VoucherVoucherType
     voucher_date: date
-    account: str = Field(description="Paid from / received into / contra from.")
+    account: str | None = Field(description="Paid from / received into / contra from (none on a journal).")
     to_account: str | None
     party_name: str | None
     amount: Decimal
@@ -75,6 +75,8 @@ class VoucherLineOut(ApiModel):
     igst: Decimal
     cost_centre: str | None
     narration: str | None
+    entry_side: VoucherLineEntrySide | None = Field(description="Journal lines: Dr or Cr.")
+    party: str | None = Field(description="Journal lines: the customer or supplier.")
 
 
 class VoucherDetail(VoucherListItem):
@@ -90,6 +92,8 @@ class VoucherDetail(VoucherListItem):
     decision_remarks: str | None
     cancelled_at: UtcDateTime | None
     cancel_reason: str | None
+    reverse_on: date | None = Field(description="Journal: reversed automatically on this date.")
+    reversal_journal_id: int | None
     can_approve: bool = Field(description="Pending, and the user may approve it (not the person who entered it).")
     lines: list[VoucherLineOut]
 
@@ -127,3 +131,56 @@ class VoucherOptions(ApiModel):
     accounts: list[VoucherOptionAccount] = Field(description="Active bank and cash accounts.")
     ledgers: list[VoucherOptionLedger] = Field(description="Ledgers a voucher line may use.")
     cost_centres: list[VoucherOptionCentre]
+
+
+# ---------------------------------------------------------------------- journal vouchers (step 4.1)
+class JournalLineIn(InputModel):
+    gl_account_id: int = Field(gt=0)
+    debit: Decimal = Field(Decimal(0), ge=0, max_digits=18, decimal_places=2)
+    credit: Decimal = Field(Decimal(0), ge=0, max_digits=18, decimal_places=2)
+    customer_id: int | None = Field(None, gt=0, description="Required on a debtors ledger line.")
+    supplier_id: int | None = Field(None, gt=0, description="Required on a creditors ledger line.")
+    cost_centre_id: int | None = Field(None, gt=0)
+    narration: str | None = Field(None, max_length=300)
+
+
+class JournalVoucherCreate(InputModel):
+    company_id: int = Field(gt=0)
+    voucher_date: date
+    branch_id: int | None = Field(None, gt=0)
+    reference_no: str | None = Field(None, max_length=60)
+    narration: str = Field(min_length=3, max_length=500, description="Why the entry is made.")
+    reverse_on: date | None = Field(
+        None, description="Month-end accrual: the entry is reversed on this date (after the voucher date)."
+    )
+    lines: list[JournalLineIn] = Field(min_length=2, max_length=100, description="Debits must equal credits.")
+
+
+class JournalOptionLedger(ApiModel):
+    id: int
+    account_code: str
+    account_name: str
+    class_type: str
+    account_type: str
+    party: str | None = Field(description="Customer or Supplier: the line must name one.")
+    automatic: bool = Field(description="Takes automatic postings: needs the acc.journal.auto_ledgers permission.")
+
+
+class JournalOptions(ApiModel):
+    approval_limit: Decimal = Field(description="Journals above this wait for a second person's approval.")
+    can_use_automatic: bool = Field(description="The user may use ledgers that take automatic postings.")
+    ledgers: list[JournalOptionLedger] = Field(description="Ledgers a journal line may use (no bank or cash).")
+    cost_centres: list[VoucherOptionCentre]
+    branches: list[VoucherOptionCentre] = Field(description="The company's branches (code, name).")
+
+
+class JournalPartyQuery(ApiModel):
+    company_id: int = Field(gt=0)
+    party: str = Field(pattern="^(Customer|Supplier)$")
+    search: str | None = Field(None, max_length=100)
+
+
+class JournalParty(ApiModel):
+    id: int
+    name: str
+    code: str | None

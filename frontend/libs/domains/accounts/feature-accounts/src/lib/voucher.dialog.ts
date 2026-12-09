@@ -19,6 +19,7 @@ import { MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
 import { MatProgressBar } from '@angular/material/progress-bar';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { ACC_VOUCHER_MANAGE } from '@trishul/accounts-data-access';
 import {
   ApiClient,
@@ -27,12 +28,14 @@ import {
   cancelVoucher,
   getVoucher,
   rejectVoucher,
+  saveVoucherAsTemplate,
 } from '@trishul/core-api';
 import { AuthStore } from '@trishul/core-auth';
 import { StatusBadge, StatusSeverity } from '@trishul/shared-ui';
-import { Observable, finalize } from 'rxjs';
+import { Observable, filter, finalize, switchMap } from 'rxjs';
 import { JournalDialog } from './journal.dialog';
 import { inr } from './ledger.shared';
+import { askQuickEntryName } from './quick-entry.shared';
 
 export const VOUCHER_STATUS: Record<string, StatusSeverity> = {
   Posted: 'success',
@@ -99,9 +102,17 @@ type Action = 'approve' | 'reject' | 'cancel';
           }
         </div>
         <div class="facts">
-          <span
-            >{{ fromLabel(v) }}: <strong>{{ v.account }}</strong></span
-          >
+          @if (v.account) {
+            <span
+              >{{ fromLabel(v) }}: <strong>{{ v.account }}</strong></span
+            >
+          }
+          @if (v.reverseOn) {
+            <span
+              >Reversed on
+              <strong>{{ v.reverseOn | date: 'dd MMM yyyy' }}</strong></span
+            >
+          }
           @if (v.toAccount) {
             <span
               >To: <strong>{{ v.toAccount }}</strong></span
@@ -122,7 +133,48 @@ type Action = 'approve' | 'reject' | 'cancel';
         @if (v.narration) {
           <p>{{ v.narration }}</p>
         }
-        @if (v.lines.length) {
+        @if (v.voucherType === 'Journal') {
+          <div class="table-scroll">
+            <table class="plain wide">
+              <thead>
+                <tr>
+                  <th>Ledger</th>
+                  <th>Customer / supplier</th>
+                  <th>Cost centre</th>
+                  <th class="num">Debit</th>
+                  <th class="num">Credit</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (l of v.lines; track l.lineNo) {
+                  <tr>
+                    <td>
+                      {{ l.accountCode }} · {{ l.accountName }}
+                      @if (l.narration) {
+                        <div class="muted">{{ l.narration }}</div>
+                      }
+                    </td>
+                    <td>{{ l.party ?? '' }}</td>
+                    <td>{{ l.costCentre ?? '' }}</td>
+                    <td class="num">
+                      {{ l.entrySide === 'Dr' ? money(l.amount) : '' }}
+                    </td>
+                    <td class="num">
+                      {{ l.entrySide === 'Cr' ? money(l.amount) : '' }}
+                    </td>
+                  </tr>
+                }
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td colspan="3">Total</td>
+                  <td class="num">{{ money(v.amount) }}</td>
+                  <td class="num">{{ money(v.amount) }}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        } @else if (v.lines.length) {
           <div class="table-scroll">
             <table class="plain wide">
               <thead>
@@ -244,6 +296,16 @@ type Action = 'approve' | 'reject' | 'cancel';
               <mat-icon>receipt_long</mat-icon>Journal
             </button>
           }
+          @if (v.reversalJournalId) {
+            <button mat-button (click)="openJournal(v.reversalJournalId)">
+              <mat-icon>undo</mat-icon>Reversal
+            </button>
+          }
+          @if (canManage) {
+            <button mat-button (click)="saveAsQuickEntry(v)">
+              <mat-icon>bookmark_add</mat-icon>Save as quick entry
+            </button>
+          }
           @if (
             canManage &&
             (v.status === 'Posted' || v.status === 'Pending approval')
@@ -265,6 +327,7 @@ type Action = 'approve' | 'reject' | 'cancel';
 export class VoucherDialog {
   private readonly api = inject(ApiClient);
   private readonly dialog = inject(MatDialog);
+  private readonly snack = inject(MatSnackBar);
   protected readonly canManage =
     inject(AuthStore).hasPermission(ACC_VOUCHER_MANAGE);
   protected readonly voucher = signal<VoucherDetail | null>(null);
@@ -328,6 +391,29 @@ export class VoucherDialog {
       this.action.set(null);
       this.voucher.set(saved);
     });
+  }
+
+  protected saveAsQuickEntry(v: VoucherDetail): void {
+    askQuickEntryName(
+      this.dialog,
+      v.partyName ?? '',
+      undefined,
+      'Same accounts, lines and amounts; change them when you use it',
+    )
+      .pipe(
+        filter((answer) => !!answer),
+        switchMap((answer) =>
+          this.api.call(saveVoucherAsTemplate, {
+            voucherId: v.id,
+            body: { name: answer?.name ?? '' },
+          }),
+        ),
+      )
+      .subscribe((saved) =>
+        this.snack.open(`Quick entry “${saved.name}” saved.`, 'OK', {
+          duration: 3000,
+        }),
+      );
   }
 
   protected openJournal(journalId: number): void {

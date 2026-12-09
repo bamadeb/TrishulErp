@@ -5,9 +5,9 @@ import { VoucherLineOut } from '../models/voucher-line-out';
 export interface VoucherDetail {
 
   /**
-   * Paid from / received into / contra from.
+   * Paid from / received into / contra from (none on a journal).
    */
-  account: string;
+  account: (string | null);
   amount: string;
   approvedAt: (string | null);
   approvedBy: (string | null);
@@ -31,10 +31,16 @@ export interface VoucherDetail {
   partyName: (string | null);
   paymentMode: (string | null);
   referenceNo: (string | null);
+  reversalJournalId: (number | null);
+
+  /**
+   * Journal: reversed automatically on this date.
+   */
+  reverseOn: (string | null);
   status: 'Pending approval' | 'Posted' | 'Rejected' | 'Cancelled';
   tdsAmount: string;
   toAccount: (string | null);
   voucherDate: string;
   voucherNo: string;
-  voucherType: 'Payment' | 'Receipt' | 'Contra';
+  voucherType: 'Payment' | 'Receipt' | 'Contra' | 'Journal';
 }

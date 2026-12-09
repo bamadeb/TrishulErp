@@ -8,10 +8,19 @@ export interface CustomerAllocationOut {
   customerId: number;
   customerName: string;
   id: number;
+
+  /**
+   * Invoice number, or the old bill's number.
+   */
   invoiceNo: string;
   invoiceOutstanding: string;
   invoiceTotal: string;
   isActive: boolean;
+
+  /**
+   * The old bill (Accounts > Opening balances) it settles.
+   */
+  openingBalanceId: (number | null);
   receiptId: (number | null);
   receiptNo: (string | null);
   receiptReference: (string | null);
@@ -19,5 +28,9 @@ export interface CustomerAllocationOut {
   reversalReason: (string | null);
   reversedAt: (string | null);
   reversedBy: (string | null);
-  salesInvoiceId: number;
+
+  /**
+   * None when set against an old bill.
+   */
+  salesInvoiceId: (number | null);
 }

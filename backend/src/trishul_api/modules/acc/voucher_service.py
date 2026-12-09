@@ -4,6 +4,10 @@
             (total less TDS), Cr TDS payable
   Receipt   Dr the bank or cash account (total)  /  Cr each line's ledger, Cr output GST
   Contra    Dr the account the money goes to  /  Cr the account it leaves
+  Journal   (step 4.1) the lines as entered, debits = credits; no bank or cash ledger (use a payment, receipt or
+            contra); a debtors / creditors line names its customer / supplier; ledgers that take automatic postings
+            need acc.journal.auto_ledgers. With reverse_on (a month-end accrual) the mirror entry is posted dated
+            that day when the journal posts; cancelling reverses both.
 
 Lines may use any active ledger of the company that allows manual entries, except debtor / creditor control
 ledgers (customer and supplier money goes through receipts and supplier payments) and bank / cash ledgers (use a
@@ -31,18 +35,31 @@ from trishul_api.db.models import (
     Branch,
     Cheque,
     CostCentre,
+    Customer,
     Employee,
     FiscalYear,
     GlAccount,
+    Supplier,
     Voucher,
     VoucherLine,
 )
 from trishul_api.modules.acc.bank_match import check_line_for_voucher, match_journal_to_line
 from trishul_api.modules.acc.cheque_register import VOUCHER as CHEQUE_VOUCHER
 from trishul_api.modules.acc.cheque_register import register_cheque
-from trishul_api.modules.acc.common import VOUCHER_APPROVE, now, require_company, visible_company_ids
+from trishul_api.modules.acc.common import (
+    JOURNAL_AUTO_LEDGERS,
+    VOUCHER_APPROVE,
+    now,
+    require_company,
+    visible_company_ids,
+)
 from trishul_api.modules.acc.posting import ZERO, Line, PostingError, PostingService, money, year_document_no
 from trishul_api.modules.acc.voucher_schemas import (
+    JournalOptionLedger,
+    JournalOptions,
+    JournalParty,
+    JournalPartyQuery,
+    JournalVoucherCreate,
     VoucherCancel,
     VoucherCreate,
     VoucherDecision,
@@ -59,11 +76,14 @@ from trishul_api.modules.acc.voucher_schemas import (
 APPROVAL_LIMIT = Decimal("50000.00")
 APPROVE = VOUCHER_APPROVE
 SOURCE = "VOUCHER"
+REVERSAL_SOURCE = "VOUCHER_REVERSAL"
 _SERIES = {
     "Payment": ("PAYMENT_VOUCHER", "PV"),
     "Receipt": ("RECEIPT_VOUCHER", "RV"),
     "Contra": ("CONTRA_VOUCHER", "CV"),
+    "Journal": ("JOURNAL_VOUCHER", "MJ"),
 }
+_PARTY = {"Receivable": "Customer", "Payable": "Supplier"}
 _NOT_ON_LINES = {"Receivable", "Payable", "Bank", "Cash"}
 
 
@@ -131,6 +151,8 @@ class VoucherService:
     # ------------------------------------------------------------------ create
     def create(self, data: VoucherCreate) -> VoucherDetail:
         company = require_company(self._db, self._actor, data.company_id)
+        if data.voucher_type == "Journal":
+            raise ApiError("Enter a journal voucher with its debit and credit lines (New journal).")
         if not PostingService(self._db, self._actor.id).is_posting(company.id, data.voucher_date):
             raise ApiError(
                 f"{company.code} does not post to the ledger on {data.voucher_date:%d %b %Y}: "
@@ -233,6 +255,187 @@ class VoucherService:
         self._db.commit()
         return self.get(voucher.id)
 
+    # ------------------------------------------------------------------ journal vouchers
+    def journal_options(self, company_id: int) -> JournalOptions:
+        require_company(self._db, self._actor, company_id)
+        rows = (
+            self._db.execute(
+                select(
+                    GlAccount.id,
+                    GlAccount.account_code,
+                    GlAccount.account_name,
+                    GlAccount.account_type,
+                    GlAccount.allow_manual_entry,
+                    AccountClass.class_type,
+                )
+                .join(AccountGroup, AccountGroup.id == GlAccount.account_group_id)
+                .join(AccountClass, AccountClass.id == AccountGroup.account_class_id)
+                .where(
+                    GlAccount.company_id == company_id,
+                    GlAccount.is_active,
+                    GlAccount.account_type.not_in(("Bank", "Cash")),
+                )
+                .order_by(GlAccount.account_code)
+            )
+            .mappings()
+            .all()
+        )
+        centres = self.options(company_id).cost_centres
+        branches = self._db.execute(
+            select(Branch.id, Branch.code, Branch.name)
+            .where(Branch.company_id == company_id, Branch.is_active)
+            .order_by(Branch.name)
+        ).mappings()
+        return JournalOptions(
+            approval_limit=APPROVAL_LIMIT,
+            can_use_automatic=self._actor.can(JOURNAL_AUTO_LEDGERS),
+            ledgers=[
+                JournalOptionLedger(
+                    id=r["id"],
+                    account_code=r["account_code"],
+                    account_name=r["account_name"],
+                    class_type=r["class_type"],
+                    account_type=r["account_type"],
+                    party=_PARTY.get(r["account_type"]),
+                    automatic=not r["allow_manual_entry"] and r["account_type"] not in _PARTY,
+                )
+                for r in rows
+            ],
+            cost_centres=centres,
+            branches=[VoucherOptionCentre.model_validate(b) for b in branches],
+        )
+
+    def journal_parties(self, query: JournalPartyQuery) -> list[JournalParty]:
+        require_company(self._db, self._actor, query.company_id)
+        model: Any = Customer if query.party == "Customer" else Supplier
+        # Customers and suppliers are not tied to one company in Sales / Purchases, so none is filtered out here.
+        statement = select(model.id, model.name, model.code).where(model.is_active)
+        if query.search:
+            like = f"%{query.search.strip()}%"
+            statement = statement.where(or_(model.name.like(like), model.code.like(like)))
+        rows = self._db.execute(statement.order_by(model.name).limit(30)).mappings().all()
+        return [JournalParty.model_validate(r) for r in rows]
+
+    def create_journal(self, data: JournalVoucherCreate) -> VoucherDetail:
+        company = require_company(self._db, self._actor, data.company_id)
+        posting = PostingService(self._db, self._actor.id)
+        if not posting.is_posting(company.id, data.voucher_date):
+            raise ApiError(
+                f"{company.code} does not post to the ledger on {data.voucher_date:%d %b %Y}: "
+                "journals start from its accounting start date (Accounts > Go live)."
+            )
+        if data.branch_id is not None:
+            branch = self._db.get(Branch, data.branch_id)
+            if branch is None or branch.company_id != company.id:
+                raise ApiError("Pick a branch of this company.", errors={"branchId": ["Not found."]})
+        if data.reverse_on is not None:
+            if data.reverse_on <= data.voucher_date:
+                raise ApiError(
+                    "The reversal date must be after the journal date.", errors={"reverseOn": ["Too early."]}
+                )
+            self._year(company.id, data.reverse_on)
+        lines: list[VoucherLine] = []
+        debit = credit = ZERO
+        for index, line in enumerate(data.lines):
+            field = f"lines[{index}]"
+            dr, cr = money(line.debit), money(line.credit)
+            if (dr > 0) == (cr > 0):
+                raise ApiError(
+                    "Each line has either a debit or a credit amount.", errors={f"{field}.debit": ["One of the two."]}
+                )
+            self._journal_ledger(company.id, line, field)
+            if line.cost_centre_id is not None:
+                self._cost_centre(company.id, line.cost_centre_id, f"{field}.costCentreId")
+            debit += dr
+            credit += cr
+            lines.append(
+                VoucherLine(
+                    line_no=index + 1,
+                    gl_account_id=line.gl_account_id,
+                    amount=dr or cr,
+                    entry_side="Dr" if dr else "Cr",
+                    customer_id=line.customer_id,
+                    supplier_id=line.supplier_id,
+                    cost_centre_id=line.cost_centre_id,
+                    narration=line.narration,
+                    created_by_user_id=self._actor.id,
+                )
+            )
+        if debit != credit:
+            raise ApiError(
+                f"Debits ({debit}) and credits ({credit}) must be equal; the difference is {abs(debit - credit)}.",
+                errors={"lines": ["Does not balance."]},
+            )
+        year = self._year(company.id, data.voucher_date)
+        document_type, letters = _SERIES["Journal"]
+        voucher = Voucher(
+            company_id=company.id,
+            branch_id=data.branch_id,
+            voucher_type="Journal",
+            voucher_no=year_document_no(self._db, company.id, year, document_type, letters, self._actor.id),
+            voucher_date=data.voucher_date,
+            bank_account_id=None,
+            reference_no=data.reference_no,
+            amount=debit,
+            narration=data.narration,
+            reverse_on=data.reverse_on,
+            status="Pending approval" if debit > APPROVAL_LIMIT else "Posted",
+            created_at=now(),
+            created_by_user_id=self._actor.id,
+        )
+        self._db.add(voucher)
+        self._db.flush()
+        for row in lines:
+            row.voucher_id = voucher.id
+            self._db.add(row)
+        self._db.flush()
+        if voucher.status == "Posted":
+            self._post(voucher)
+        self._db.commit()
+        return self.get(voucher.id)
+
+    def _journal_ledger(self, company_id: int, line: Any, field: str) -> None:
+        ledger = self._db.get(GlAccount, line.gl_account_id)
+        if ledger is None or ledger.company_id != company_id or not ledger.is_active:
+            raise ApiError("Pick an active ledger of this company.", errors={f"{field}.glAccountId": ["Not found."]})
+        if ledger.account_type in ("Bank", "Cash"):
+            raise ApiError(
+                f"{ledger.account_name} is a bank / cash ledger: use a payment, receipt or contra voucher.",
+                errors={f"{field}.glAccountId": ["Not on a journal."]},
+            )
+        party = _PARTY.get(ledger.account_type)
+        if party is None:
+            if line.customer_id or line.supplier_id:
+                raise ApiError(
+                    f"A customer or supplier goes only on a debtors / creditors line, not {ledger.account_name}.",
+                    errors={f"{field}.customerId": ["Not on this ledger."]},
+                )
+            if not ledger.allow_manual_entry and not self._actor.can(JOURNAL_AUTO_LEDGERS):
+                raise ApiError(
+                    f"{ledger.account_name} takes automatic postings; using it on a journal needs the "
+                    "'automatic ledgers' permission.",
+                    errors={f"{field}.glAccountId": ["Not allowed."]},
+                )
+            return
+        if party == "Customer":
+            if line.supplier_id or not line.customer_id:
+                raise ApiError(
+                    f"{ledger.account_name} is kept per customer: pick the customer.",
+                    errors={f"{field}.customerId": ["Required."]},
+                )
+            found = self._db.get(Customer, line.customer_id)
+            if found is None or not found.is_active:
+                raise ApiError("Pick an active customer.", errors={f"{field}.customerId": ["Not found."]})
+        else:
+            if line.customer_id or not line.supplier_id:
+                raise ApiError(
+                    f"{ledger.account_name} is kept per supplier: pick the supplier.",
+                    errors={f"{field}.supplierId": ["Required."]},
+                )
+            supplier = self._db.get(Supplier, line.supplier_id)
+            if supplier is None or not supplier.is_active:
+                raise ApiError("Pick an active supplier.", errors={f"{field}.supplierId": ["Not found."]})
+
     # ------------------------------------------------------------------ decisions
     def approve(self, voucher_id: int, data: VoucherDecision) -> VoucherDetail:
         voucher = self._pending_for_decision(voucher_id)
@@ -277,9 +480,11 @@ class VoucherService:
         if voucher.status not in ("Posted", "Pending approval"):
             raise Conflict(f"Voucher {voucher.voucher_no} is {voucher.status.lower()}.")
         if voucher.status == "Posted" and voucher.journal_id is not None:
-            PostingService(self._db, self._actor.id).reverse(
-                source_type=SOURCE, source_id=voucher.id, on=on, narration=narration
-            )
+            posting = PostingService(self._db, self._actor.id)
+            posting.reverse(source_type=SOURCE, source_id=voucher.id, on=on, narration=narration)
+            if voucher.reversal_journal_id is not None:
+                # The planned reversal is undone too (dated its own date if that is later), so nothing is left.
+                posting.reverse(source_type=REVERSAL_SOURCE, source_id=voucher.id, on=on, narration=narration)
         voucher.status = "Cancelled"
         voucher.cancelled_by_user_id, voucher.cancelled_at = self._actor.id, now()
         voucher.cancel_reason = narration[:300]
@@ -337,9 +542,13 @@ class VoucherService:
                     VoucherLine.igst,
                     CostCentre.name.label("cost_centre"),
                     VoucherLine.narration,
+                    VoucherLine.entry_side,
+                    func.coalesce(Customer.name, Supplier.name).label("party"),
                 )
                 .join(GlAccount, GlAccount.id == VoucherLine.gl_account_id)
                 .outerjoin(CostCentre, CostCentre.id == VoucherLine.cost_centre_id)
+                .outerjoin(Customer, Customer.id == VoucherLine.customer_id)
+                .outerjoin(Supplier, Supplier.id == VoucherLine.supplier_id)
                 .where(VoucherLine.voucher_id == voucher.id)
                 .order_by(VoucherLine.line_no)
             )
@@ -361,6 +570,8 @@ class VoucherService:
             decision_remarks=voucher.decision_remarks,
             cancelled_at=voucher.cancelled_at,
             cancel_reason=voucher.cancel_reason,
+            reverse_on=voucher.reverse_on,
+            reversal_journal_id=voucher.reversal_journal_id,
             can_approve=voucher.status == "Pending approval"
             and self._actor.can(APPROVE)
             and voucher.created_by_user_id != self._actor.id,
@@ -370,6 +581,9 @@ class VoucherService:
     # ------------------------------------------------------------------ posting
     def _post(self, voucher: Voucher) -> None:
         posting = PostingService(self._db, self._actor.id)
+        if voucher.voucher_type == "Journal":
+            self._post_journal(posting, voucher)
+            return
         account = self._db.get(BankAccount, voucher.bank_account_id)
         assert account is not None
         branch = voucher.branch_id
@@ -427,6 +641,55 @@ class VoucherService:
                 bank_name=None, bank_account_id=voucher.bank_account_id, party_name=voucher.party_name,
                 source_type=CHEQUE_VOUCHER, source_id=voucher.id, user_id=self._actor.id,
             ).id  # fmt: skip
+
+    def _post_journal(self, posting: PostingService, voucher: Voucher) -> None:
+        rows = self._db.scalars(
+            select(VoucherLine).where(VoucherLine.voucher_id == voucher.id).order_by(VoucherLine.line_no)
+        ).all()
+
+        def lines(flip: bool) -> list[Line]:
+            out = []
+            for row in rows:
+                debit = (row.entry_side == "Dr") != flip
+                out.append(
+                    (Line.dr if debit else Line.cr)(
+                        row.gl_account_id,
+                        row.amount,
+                        customer_id=row.customer_id,
+                        supplier_id=row.supplier_id,
+                        cost_centre_id=row.cost_centre_id,
+                        branch_id=voucher.branch_id,
+                        narration=row.narration,
+                    )
+                )
+            return out
+
+        title = f"Journal {voucher.voucher_no}: {voucher.narration}" if voucher.narration else voucher.voucher_no
+        journal = posting.post(
+            company_id=voucher.company_id,
+            journal_date=voucher.voucher_date,
+            journal_type="Manual",
+            source_type=SOURCE,
+            source_id=voucher.id,
+            branch_id=voucher.branch_id,
+            narration=title,
+            lines=lines(flip=False),
+        )
+        if journal is None:
+            raise PostingError(f"Journal {voucher.voucher_no} could not be posted (the company is not posting).")
+        voucher.journal_id = journal.id
+        if voucher.reverse_on is not None:
+            reversal = posting.post(
+                company_id=voucher.company_id,
+                journal_date=voucher.reverse_on,
+                journal_type="Manual",
+                source_type=REVERSAL_SOURCE,
+                source_id=voucher.id,
+                branch_id=voucher.branch_id,
+                narration=f"Planned reversal of journal {voucher.voucher_no} ({journal.journal_no})",
+                lines=lines(flip=True),
+            )
+            voucher.reversal_journal_id = reversal.id if reversal is not None else None
 
     # ------------------------------------------------------------------ helpers
     def _require(self, voucher_id: int) -> Voucher:
@@ -503,7 +766,7 @@ class VoucherService:
         source, target = aliased(BankAccount, name="source"), aliased(BankAccount, name="target")
         return (
             select(Voucher, source, target, func.trim(_person()).label("entered_by"))
-            .join(source, source.id == Voucher.bank_account_id)
+            .outerjoin(source, source.id == Voucher.bank_account_id)
             .outerjoin(target, target.id == Voucher.to_bank_account_id)
             .outerjoin(AppUser, AppUser.id == Voucher.created_by_user_id)
             .outerjoin(Employee, Employee.id == AppUser.employee_id)
@@ -517,7 +780,7 @@ class VoucherService:
             voucher_no=v.voucher_no,
             voucher_type=v.voucher_type,
             voucher_date=v.voucher_date,
-            account=account_label(row["source"]),
+            account=account_label(row["source"]) if row["source"] is not None else None,
             to_account=account_label(row["target"]) if row["target"] is not None else None,
             party_name=v.party_name,
             amount=v.amount,
