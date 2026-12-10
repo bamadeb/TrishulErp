@@ -1,14 +1,44 @@
 """Salary component routes, shown in Swagger under the payroll tag."""
 
 from datetime import date
+from decimal import Decimal
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Header, Path, Query, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, Path, Query, Response, UploadFile
 
 from trishul_api.auth import SIGNED_IN_USERS, CurrentUserDep, DbSession, require_permission
 from trishul_api.common.concurrency import if_match_row_version
 from trishul_api.common.errors import CONCURRENCY_RESPONSES, NOT_FOUND_RESPONSE
 from trishul_api.common.schemas import Page
+from trishul_api.modules.hr.payroll.claims_ops import ExpenseClaimService
+from trishul_api.modules.hr.payroll.loan_ops import LoanService
+from trishul_api.modules.hr.payroll.loan_schemas import (
+    LoanBulkDecision,
+    LoanBulkResult,
+    LoanCommitteeDecision,
+    LoanDashboard,
+    LoanDecision,
+    LoanDetail,
+    LoanDisbursement,
+    LoanListQuery,
+    LoanPolicy,
+    LoanRow,
+    LoanWrite,
+)
+from trishul_api.modules.hr.payroll.claims_schemas import (
+    ClaimBulkPayment,
+    ClaimCategory,
+    ClaimCategoryWrite,
+    ClaimDashboard,
+    ClaimDecision,
+    ClaimDetail,
+    ClaimListQuery,
+    ClaimPayment,
+    ClaimPaymentResult,
+    ClaimPolicy,
+    ClaimRow,
+    ClaimWrite,
+)
 from trishul_api.modules.hr.payroll.bank_schemas import (
     BankDecisionWrite,
     BankDetailsWrite,
@@ -733,3 +763,229 @@ def decide_bank_details(
 def bank_proof(employee_id: EmployeeId, actor: CurrentUserDep, banks: Banks) -> Response:
     file_name, content_type, raw = banks.proof(employee_id, actor)
     return Response(content=raw, media_type=content_type, headers={"Content-Disposition": f'inline; filename="{file_name}"'})
+
+
+def get_expense_claims(db: DbSession) -> ExpenseClaimService:
+    return ExpenseClaimService(db)
+
+
+Claims = Annotated[ExpenseClaimService, Depends(get_expense_claims)]
+ClaimQuery = Annotated[ClaimListQuery, Query()]
+
+
+@router.get("/expense-claims/dashboard", summary="Reimbursement dashboard for a payroll cycle")
+def expense_claim_dashboard(
+    period: Annotated[date, Query()],
+    actor: CurrentUserDep,
+    claims: Claims,
+    audience: Annotated[str, Query(pattern="^(mine|team|organization)$")] = "mine",
+) -> ClaimDashboard:
+    return claims.dashboard(actor, period, audience)
+
+
+@router.get("/expense-claims/policy", summary="Reimbursement policy and remaining eligibility")
+def expense_claim_policy(period: Annotated[date, Query()], actor: CurrentUserDep, claims: Claims) -> ClaimPolicy:
+    return claims.policy(actor, period)
+
+
+@router.get("/expense-claims/categories", summary="Configured expense categories")
+def expense_claim_categories(claims: Claims) -> list[ClaimCategory]:
+    return claims.categories()
+
+
+@router.post("/expense-claims/categories", summary="Add an expense category", dependencies=[CAN_MANAGE])
+def add_expense_category(data: ClaimCategoryWrite, actor: CurrentUserDep, claims: Claims) -> list[ClaimCategory]:
+    return claims.add_category(actor, data)
+
+
+@router.get("/expense-claims", summary="Reimbursement claims, filtered and paged")
+def list_expense_claims(query: ClaimQuery, actor: CurrentUserDep, claims: Claims) -> Page[ClaimRow]:
+    return claims.list_claims(actor, query)
+
+
+@router.get("/expense-claims/{claimId}", summary="One reimbursement claim")
+def expense_claim_detail(claim_id: Annotated[int, Path(alias="claimId", gt=0)], actor: CurrentUserDep, claims: Claims) -> ClaimDetail:
+    return claims.detail(actor, claim_id)
+
+
+@router.post("/expense-claims", summary="Raise a reimbursement claim")
+async def raise_expense_claim(
+    actor: CurrentUserDep,
+    claims: Claims,
+    expense_type_id: Annotated[int, Form()],
+    expense_date: Annotated[date, Form()],
+    amount: Annotated[Decimal, Form()],
+    description: Annotated[str, Form()],
+    paid_via: Annotated[str, Form()],
+    period: Annotated[date, Form()],
+    file: Annotated[UploadFile, File()],
+) -> ClaimDetail:
+    raw = await file.read(storage_limit())
+    data = ClaimWrite(
+        expense_type_id=expense_type_id,
+        expense_date=expense_date,
+        amount=amount,
+        description=description,
+        paid_via=paid_via,
+        period=period,
+    )
+    return claims.create(actor, data, file.filename or "", raw)
+
+
+@router.put("/expense-claims/{claimId}", summary="Edit a claim before it is approved")
+def update_expense_claim(
+    claim_id: Annotated[int, Path(alias="claimId", gt=0)],
+    data: ClaimWrite,
+    actor: CurrentUserDep,
+    claims: Claims,
+) -> ClaimDetail:
+    return claims.update(actor, claim_id, data)
+
+
+@router.post("/expense-claims/{claimId}/decision", summary="HR or Admin approves, rejects or asks for clarification")
+def decide_expense_claim(
+    claim_id: Annotated[int, Path(alias="claimId", gt=0)],
+    data: ClaimDecision,
+    actor: CurrentUserDep,
+    claims: Claims,
+    approved: Annotated[bool, Query()] = False,
+    clarification: Annotated[bool, Query()] = False,
+) -> ClaimDetail:
+    if clarification:
+        return claims.clarify(actor, claim_id, data)
+    return claims.decide(actor, claim_id, approved, data)
+
+
+@router.post("/expense-claims/{claimId}/withdraw", summary="Employee withdraws a claim that HR has not reviewed")
+def withdraw_expense_claim(
+    claim_id: Annotated[int, Path(alias="claimId", gt=0)],
+    actor: CurrentUserDep,
+    claims: Claims,
+) -> ClaimDetail:
+    return claims.withdraw(actor, claim_id)
+
+
+@router.post("/expense-claims/{claimId}/pay", summary="Record a direct or payroll-preference payment", dependencies=[CAN_MANAGE])
+def pay_expense_claim(
+    claim_id: Annotated[int, Path(alias="claimId", gt=0)],
+    data: ClaimPayment,
+    actor: CurrentUserDep,
+    claims: Claims,
+) -> ClaimDetail:
+    return claims.pay(actor, claim_id, data)
+
+
+@router.post("/expense-claims/payments", summary="Pay several approved claims once", dependencies=[CAN_MANAGE])
+def pay_expense_claims(data: ClaimBulkPayment, actor: CurrentUserDep, claims: Claims) -> ClaimPaymentResult:
+    return claims.pay_many(actor, data)
+
+
+@router.get("/expense-claims/{claimId}/receipt", summary="Download a claim receipt")
+def expense_claim_receipt(
+    claim_id: Annotated[int, Path(alias="claimId", gt=0)], actor: CurrentUserDep, claims: Claims
+) -> Response:
+    file_name, content_type, raw = claims.receipt(actor, claim_id)
+    return Response(content=raw, media_type=content_type, headers={"Content-Disposition": f'inline; filename="{file_name}"'})
+
+
+def get_loans(db: DbSession) -> LoanService:
+    return LoanService(db)
+
+
+Loans = Annotated[LoanService, Depends(get_loans)]
+LoanQuery = Annotated[LoanListQuery, Query()]
+
+
+@router.get("/loans/dashboard", summary="Loan and salary-advance counts for the signed-in view")
+def loan_dashboard(
+    actor: CurrentUserDep,
+    loans: Loans,
+    audience: Annotated[str, Query(pattern="^(mine|team|committee|finance)$")] = "mine",
+) -> LoanDashboard:
+    return loans.dashboard(actor, audience)
+
+
+@router.get("/loans/policy", summary="Active loan policy and the signed-in employee's eligibility")
+def loan_policy(actor: CurrentUserDep, loans: Loans) -> LoanPolicy:
+    return loans.policy(actor)
+
+
+@router.get("/loans", summary="Loan and salary-advance requests")
+def list_loans(query: LoanQuery, actor: CurrentUserDep, loans: Loans) -> Page[LoanRow]:
+    return loans.list_applications(actor, query)
+
+
+@router.get("/loans/{applicationId}", summary="One loan or salary-advance request")
+def loan_detail(
+    application_id: Annotated[int, Path(alias="applicationId", gt=0)], actor: CurrentUserDep, loans: Loans
+) -> LoanDetail:
+    return loans.detail(actor, application_id)
+
+
+@router.post("/loans", summary="Submit a loan or salary-advance request")
+async def create_loan(
+    actor: CurrentUserDep,
+    loans: Loans,
+    request_type: Annotated[str, Form(alias="requestType")],
+    purpose: Annotated[str, Form()],
+    amount: Annotated[Decimal, Form()],
+    request_date: Annotated[date, Form(alias="requestDate")],
+    needed_on: Annotated[date | None, Form(alias="neededOn")] = None,
+    installments: Annotated[int | None, Form()] = None,
+    remarks: Annotated[str, Form()] = "",
+    file: Annotated[UploadFile | None, File()] = None,
+) -> LoanDetail:
+    raw = await file.read() if file is not None else None
+    data = LoanWrite(
+        request_type=request_type,
+        purpose=purpose,
+        amount=amount,
+        request_date=request_date,
+        needed_on=needed_on,
+        installments=installments,
+        remarks=remarks,
+    )
+    return loans.create(actor, data, file.filename if file else None, raw)
+
+
+@router.post("/loans/recommendations", summary="Recommend and forward several eligible requests")
+def recommend_loans(data: LoanBulkDecision, actor: CurrentUserDep, loans: Loans) -> LoanBulkResult:
+    return loans.recommend_many(actor, data)
+
+
+@router.post("/loans/{applicationId}/recommendation", summary="Manager recommends, rejects or asks for clarification")
+def recommend_loan(
+    application_id: Annotated[int, Path(alias="applicationId", gt=0)],
+    data: LoanDecision,
+    actor: CurrentUserDep,
+    loans: Loans,
+) -> LoanDetail:
+    return loans.recommend(actor, application_id, data)
+
+
+@router.post("/loans/{applicationId}/committee", summary="Management committee approves or rejects")
+def committee_loan(
+    application_id: Annotated[int, Path(alias="applicationId", gt=0)],
+    data: LoanCommitteeDecision,
+    actor: CurrentUserDep,
+    loans: Loans,
+) -> LoanDetail:
+    return loans.committee(actor, application_id, data)
+
+
+@router.post("/loans/{applicationId}/disburse", summary="Finance disburses a committee-approved request")
+def disburse_loan(
+    application_id: Annotated[int, Path(alias="applicationId", gt=0)],
+    data: LoanDisbursement,
+    actor: CurrentUserDep,
+    loans: Loans,
+) -> LoanDetail:
+    return loans.disburse(actor, application_id, data)
+
+
+@router.get("/loans/{applicationId}/document", summary="Download a supporting document")
+def loan_document(
+    application_id: Annotated[int, Path(alias="applicationId", gt=0)], actor: CurrentUserDep, loans: Loans
+) -> Response:
+    file_name, content_type, raw = loans.document(actor, application_id)
+    return Response(content=raw, media_type=content_type, headers={"Content-Disposition": f'attachment; filename="{file_name}"'})

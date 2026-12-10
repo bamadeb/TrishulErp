@@ -124,12 +124,19 @@ def install_error_handlers(app: FastAPI) -> None:
         return problem(exc.status_code, str(exc.detail))
 
     @app.exception_handler(RequestValidationError)
-    async def _validation(_: Request, exc: RequestValidationError) -> JSONResponse:
+    async def _validation(request: Request, exc: RequestValidationError) -> JSONResponse:
         errors: dict[str, list[str]] = {}
+        path_error = False
         for error in exc.errors():
+            loc = error["loc"]
+            if loc and loc[0] == "path":
+                path_error = True
             # Drop the 'body' / 'query' prefix so keys match the client's field names.
-            field = ".".join(str(part) for part in error["loc"][1:]) or str(error["loc"][0])
+            field = ".".join(str(part) for part in loc[1:]) or str(loc[0])
             errors.setdefault(field, []).append(error["msg"])
+        if path_error and set(errors) <= {"nominationId", "committeeId", "categoryId", "noticeId", "memberId"}:
+            logger.warning("Rejected non-numeric id on %s %s", request.method, request.url.path)
+            return problem(404, "Not found", "That record id is not a number.")
         return problem(422, "Please check the form", "Some values are not valid.", errors=errors)
 
     @app.exception_handler(Exception)

@@ -1,6 +1,6 @@
 import { Route } from '@angular/router';
 import { permissionGuard } from '@trishul/core-auth';
-import { EMPLOYEE_VIEW_PERMISSIONS } from '@trishul/hr-data-access';
+import { EMPLOYEE_VIEW_PERMISSIONS, HR_MANAGEMENT_VIEW } from '@trishul/hr-data-access';
 import { PayrollApprovalsPage } from './approvals/payroll-approvals.page';
 import { PayrollPaymentsPage } from './payments/payroll-payments.page';
 import { ClaimsPage } from './claims/claims.page';
@@ -25,110 +25,118 @@ export const payrollRoutes: Route[] = [
   {
     path: 'dashboard',
     title: 'Payroll Dashboard',
-    canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
+    canActivate: [permissionGuard(HR_MANAGEMENT_VIEW), permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
     component: PayrollDashboardPage,
   },
   {
     path: 'salary-structure',
     title: 'Employee Salary Structure',
-    canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
+    canActivate: [permissionGuard(HR_MANAGEMENT_VIEW), permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
     component: SalaryStructurePage,
   },
   {
     path: 'components',
     title: 'Salary Components',
-    canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
+    canActivate: [permissionGuard(HR_MANAGEMENT_VIEW), permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
     component: SalaryComponentsPage,
   },
   {
     path: 'templates',
     title: 'Salary Templates',
-    canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
+    canActivate: [permissionGuard(HR_MANAGEMENT_VIEW), permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
     component: SalaryTemplatesPage,
   },
   {
     path: 'bank-details',
     title: 'Employee Bank Details',
-    canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
+    canActivate: [permissionGuard(HR_MANAGEMENT_VIEW), permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
     component: BankDetailsPage,
   },
   {
     path: 'salary-approvals',
     title: 'Salary Structure Approvals',
-    canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
+    canActivate: [permissionGuard(HR_MANAGEMENT_VIEW), permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
     data: { queue: 'pending' },
     component: SalaryStructurePage,
   },
   {
     path: 'processing',
     title: 'Payroll Processing',
-    canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
+    canActivate: [permissionGuard(HR_MANAGEMENT_VIEW), permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
     component: PayrollProcessingPage,
   },
   {
     path: 'approvals',
     title: 'Payroll Approvals',
-    canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
+    canActivate: [permissionGuard(HR_MANAGEMENT_VIEW), permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
     component: PayrollApprovalsPage,
   },
   {
     path: 'payments',
     title: 'Bank Payment',
-    canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
+    canActivate: [permissionGuard(HR_MANAGEMENT_VIEW), permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
     component: PayrollPaymentsPage,
   },
   {
     path: 'payslips',
     title: 'Payslips',
-    canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
+    canActivate: [permissionGuard(HR_MANAGEMENT_VIEW), permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
     component: PayslipsPage,
+  },
+  {
+    path: 'claims/payments',
+    title: 'Reimbursement payments',
+    canActivate: [permissionGuard(HR_MANAGEMENT_VIEW), permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
+    data: { audience: 'finance' },
+    component: ClaimsPage,
   },
   {
     path: 'claims',
     title: 'Reimbursements and claims',
-    canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
+    canActivate: [permissionGuard(HR_MANAGEMENT_VIEW), permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
+    data: { audience: 'hr' },
     component: ClaimsPage,
   },
   {
     path: 'tada',
     title: 'Service Engineer TA/DA Management',
-    canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
+    canActivate: [permissionGuard(HR_MANAGEMENT_VIEW), permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
     component: TadaReportPage,
   },
   {
     path: 'tada-import',
     title: 'TA/DA Import',
-    canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
+    canActivate: [permissionGuard(HR_MANAGEMENT_VIEW), permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
     component: TadaImportPage,
   },
   {
     path: 'compliance',
     title: 'Statutory Compliance',
-    canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
+    canActivate: [permissionGuard(HR_MANAGEMENT_VIEW), permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
     component: StatutoryPage,
   },
   {
     path: 'register',
     title: 'Payroll Register & Reconciliation',
-    canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
+    canActivate: [permissionGuard(HR_MANAGEMENT_VIEW), permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
     component: PayrollRegisterPage,
   },
   {
     path: 'closure',
     title: 'Payroll Closure & Lock',
-    canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
+    canActivate: [permissionGuard(HR_MANAGEMENT_VIEW), permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
     component: PayrollClosurePage,
   },
   {
     path: 'reports',
     title: 'Payroll Reports',
-    canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
+    canActivate: [permissionGuard(HR_MANAGEMENT_VIEW), permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
     component: PayrollReportsPage,
   },
   {
     path: 'settings',
     title: 'Payroll Settings',
-    canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
+    canActivate: [permissionGuard(HR_MANAGEMENT_VIEW), permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
     component: PayrollSettingsPage,
   },
 ];

@@ -1,0 +1,42 @@
+<header class="rec-head">
+  <div>
+    <p class="crumb">HR Management / Recruitment</p>
+    <h1>Recruitment Dashboard</h1>
+    <p>Figures are counted from recruitment records. Empty charts mean no matching rows are stored.</p>
+  </div>
+</header>
+@if (loading()) { <mat-progress-bar mode="indeterminate" /> }
+@if (error()) { <p class="error">{{ error() }}</p> }
+<section class="kpi-row">
+  @for (card of kpis(); track card.label) {
+    <article class="kpi {{ card.tone }}">
+      <span class="kpi-icon"><mat-icon>{{ card.icon }}</mat-icon></span>
+      <div><p>{{ card.label }}</p><strong>{{ card.value }}</strong></div>
+    </article>
+  }
+</section>
+<p class="hint">Average time to hire: {{ days() }}</p>
+<section class="charts">
+  @for (chart of charts(); track chart.title) {
+    <article class="card">
+      <h2>{{ chart.title }}</h2>
+      @if (!chart.rows.length) { <p class="empty">No records for this chart.</p> }
+      @for (row of chart.rows; track row.label) {
+        <div class="bar-row">
+          <span>{{ row.label }}</span>
+          <span class="track"><span class="fill" [style.width.%]="(row.value / max(chart.rows)) * 100"></span></span>
+          <strong>{{ row.value }}</strong>
+        </div>
+      }
+    </article>
+  }
+</section>
+<section class="charts">
+  @for (list of lists(); track list.title) {
+    <article class="card">
+      <h2>{{ list.title }}</h2>
+      @if (!list.rows.length) { <p class="empty">Nothing waiting.</p> }
+      @for (row of list.rows; track $index) { <p>{{ line(row) }}</p> }
+    </article>
+  }
+</section>

@@ -1,0 +1,6 @@
+flowchart LR
+    Emp[Employee punches] --> Pair{IN and OUT pair?}
+    Pair -->|Open IN| Progress[In Progress]
+    Pair -->|Closed| Net[Net time after lunch rule]
+    Net --> Status[Present, Half Day, Absent or Missing Punch]
+    Reject[Rejected or pending punch] --> Ignore[Kept but not attendance]

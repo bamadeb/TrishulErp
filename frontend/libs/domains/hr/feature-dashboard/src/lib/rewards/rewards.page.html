@@ -1,0 +1,616 @@
+<trishul-page-header [title]="heading()" [subtitle]="subheading()">
+  <select class="year" [value]="year()" (change)="changeYear($any($event.target).value)">
+    @for (item of years; track item) {
+      <option [value]="item">{{ item }}</option>
+    }
+  </select>
+  @if (audience() === 'hr' || audience() === 'team' || audience() === 'hod') {
+    <button mat-flat-button color="primary" type="button" (click)="startNomination()">+ Nominate Employee</button>
+  }
+</trishul-page-header>
+@if (loading()) { <mat-progress-bar mode="indeterminate" /> }
+@if (error()) { <p class="banner">{{ error() }}</p> }
+
+<nav class="tabs">
+  @for (item of tabs(); track item) {
+    <button type="button" [class.active]="tab() === item" (click)="openTab(item)">{{ item }}</button>
+  }
+</nav>
+
+@if (board(); as board) {
+  @if (tab() === 'Dashboard' || tab() === 'Team Nominations' || tab() === 'My Awards') {
+    <section class="kpis">
+      <article class="kpi total">
+        <mat-icon>groups</mat-icon>
+        <span><small>Total Nominations</small><strong>{{ board.total }}</strong>@if (change()) { <em class="up">{{ change() }}</em> }</span>
+      </article>
+      <article class="kpi pending">
+        <mat-icon>schedule</mat-icon>
+        <span><small>Pending Review</small><strong>{{ board.pending }}</strong></span>
+      </article>
+      <article class="kpi approved">
+        <mat-icon>check_circle</mat-icon>
+        <span><small>Approved</small><strong>{{ board.approved }}</strong></span>
+      </article>
+      <article class="kpi conferred">
+        <mat-icon>workspace_premium</mat-icon>
+        <span><small>Awards Conferred</small><strong>{{ board.conferred }}</strong></span>
+      </article>
+    </section>
+  }
+
+  @if (tab() === 'Dashboard') {
+    <div class="layout">
+      <div>
+        <section class="card">
+          <header class="card-head">
+            <h2>Award Categories (as per TTPL Policy)</h2>
+            <button type="button" class="text-link" (click)="openTab('Configuration')"><mat-icon>policy</mat-icon> View Policy</button>
+          </header>
+          <div class="categories">
+            @for (item of board.categories; track item.id; let index = $index) {
+              <article class="category" [class]="tone(index)" [class.off]="!item.isActive">
+                <mat-icon>{{ categoryIcon(item.name) }}</mat-icon>
+                <strong>{{ item.name }}</strong>
+                <small>{{ item.description }}</small>
+                <em>{{ item.frequency }}</em>
+              </article>
+            }
+          </div>
+        </section>
+        <section class="card">
+          <header class="card-head">
+            <h2>Recent Nominations</h2>
+            <button type="button" class="text-link" (click)="openTab('Nominations')">View All <mat-icon>chevron_right</mat-icon></button>
+          </header>
+          <div class="filters">
+            <label class="search-box"><mat-icon>search</mat-icon><input placeholder="Search by employee, nomination ID or award" [value]="search()" (input)="search.set($any($event.target).value)" /></label>
+            <select [value]="categoryFilter()" (change)="categoryFilter.set($any($event.target).value)">
+              <option value="">Award Category: All</option>
+              @for (item of board.categories; track item.id) { <option [value]="item.name">{{ item.name }}</option> }
+            </select>
+            <select [value]="statusFilter()" (change)="statusFilter.set($any($event.target).value)">
+              <option value="">Status: All</option>
+              <option>With manager</option>
+              <option>With HOD</option>
+              <option>With HR</option>
+              <option>With committee</option>
+              <option>Clarification</option>
+              <option>Selected</option>
+              <option>Rejected</option>
+            </select>
+            <select [value]="periodFilter()" (change)="periodFilter.set($any($event.target).value)">
+              <option value="">Period: All</option>
+              @for (period of periods(); track period) { <option [value]="period">{{ period }}</option> }
+            </select>
+          </div>
+          <div class="table-scroll">
+            <table class="noms">
+              <thead><tr><th>Nomination ID</th><th>Employee</th><th>Department</th><th>Award Category</th><th>Period</th><th>Status</th><th>Actions</th></tr></thead>
+              <tbody>
+                @for (row of filteredRecent(); track row.id) {
+                  <tr>
+                    <td class="id">{{ row.nominationNo }}</td>
+                    <td><span class="who"><i>{{ initials(row.employeeName) }}</i><span>{{ row.employeeName }}<small>{{ row.employeeCode }}</small></span></span></td>
+                    <td>{{ row.department }}</td>
+                    <td><span class="award-cell"><mat-icon>{{ categoryIcon(row.category) }}</mat-icon>{{ row.category }}</span></td>
+                    <td>{{ row.periodLabel }}</td>
+                    <td><trishul-status-badge [status]="row.status" [severities]="severities" /></td>
+                    <td><button type="button" class="eye" (click)="open(row)" aria-label="View"><mat-icon>visibility</mat-icon></button></td>
+                  </tr>
+                } @empty { <tr><td class="empty" colspan="7">No nominations in {{ board.fiscalYear }}.</td></tr> }
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+      <aside>
+        <section class="card side">
+          <h2><mat-icon>info</mat-icon> Award Approval Workflow</h2>
+          <ol class="steps">
+            @for (step of workflowSteps; track step.title) {
+              <li>
+                <mat-icon>{{ step.icon }}</mat-icon>
+                <span>{{ step.title }}<small>{{ step.detail }}</small></span>
+              </li>
+            }
+          </ol>
+        </section>
+        <section class="card side">
+          <header class="card-head">
+            <h2><mat-icon>info</mat-icon> Policy at a Glance</h2>
+            <button type="button" class="text-link" (click)="openTab('Configuration')">View Full Policy</button>
+          </header>
+          <ul class="glance">
+            <li><mat-icon>public</mat-icon><div><strong>Scope</strong><span>All employees working in the organization.</span></div></li>
+            <li><mat-icon>workspace_premium</mat-icon><div><strong>Reward</strong><span>Certificate for all award winners.</span></div></li>
+            <li><mat-icon>photo_camera</mat-icon><div><strong>Recognition</strong><span>Photo and cause of win displayed on Departmental and Office Notice Board.</span></div></li>
+            <li><mat-icon>newspaper</mat-icon><div><strong>Newsletter</strong><span>Feature in employee newsletter for wider recognition.</span></div></li>
+            <li><mat-icon>category</mat-icon><div><strong>Award Categories</strong><span>6 categories with Annual / Quarterly / Monthly frequency.</span></div></li>
+          </ul>
+        </section>
+        <section class="card side">
+          <header class="card-head">
+            <h2>Recent Award Winners</h2>
+            <button type="button" class="text-link" (click)="openTab('Award Winners')">View All <mat-icon>chevron_right</mat-icon></button>
+          </header>
+          <div class="winners">
+            @for (winner of board.winners; track winner.id) {
+              <article>
+                <i>{{ initials(winner.employeeName) }}</i>
+                <strong>{{ winner.employeeName }}</strong>
+                <small>{{ winner.category }}</small>
+                <em>{{ winner.periodLabel }}</em>
+              </article>
+            } @empty { <p class="note">No winners in this year yet.</p> }
+          </div>
+        </section>
+      </aside>
+    </div>
+  }
+}
+
+@if (audience() === 'committee' && board(); as board) {
+  <section class="kpis">
+    <article class="kpi total"><mat-icon>assignment</mat-icon><span><small>Assigned to me</small><strong>{{ board.total }}</strong></span></article>
+    <article class="kpi pending"><mat-icon>schedule</mat-icon><span><small>Pending review</small><strong>{{ board.pending }}</strong></span></article>
+    <article class="kpi approved"><mat-icon>check_circle</mat-icon><span><small>Completed reviews</small><strong>{{ board.total - board.pending }}</strong></span></article>
+    <article class="kpi conferred"><mat-icon>warning</mat-icon><span><small>Overdue reviews</small><strong>{{ overdueCount() }}</strong></span></article>
+  </section>
+}
+
+@if (tab() !== 'Dashboard' && tab() !== 'Notice Board' && tab() !== 'Newsletter' && tab() !== 'Reports' && tab() !== 'Configuration' && tab() !== 'Company Award Winners' && tab() !== 'Recognition Notice Board') {
+  <section class="card">
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>Nomination ID</th><th>Employee</th><th>Department</th><th>Award</th><th>Period</th><th>Status</th><th>Pending with</th><th></th></tr></thead>
+        <tbody>
+          @for (row of rows(); track row.id) {
+            <tr>
+              <td>{{ row.nominationNo }}</td>
+              <td>{{ row.employeeName }}<small class="muted"> {{ row.employeeCode }}</small></td>
+              <td>{{ row.department }}</td>
+              <td>{{ row.category }}</td>
+              <td>{{ row.periodLabel }}</td>
+              <td><button type="button" class="view-link" (click)="open(row)"><trishul-status-badge [status]="row.status" [severities]="severities" /></button></td>
+              <td>{{ row.pendingWith || '—' }}</td>
+              <td>
+                <button type="button" class="view-link" (click)="open(row)">View</button>
+                @if (row.status === 'Selected') {
+                  <button type="button" class="view-link" (click)="download(row)">Certificate</button>
+                }
+              </td>
+            </tr>
+          } @empty { <tr><td class="empty" colspan="8">Nothing in this view.</td></tr> }
+        </tbody>
+      </table>
+    </div>
+  </section>
+}
+
+@if (tab() === 'Notice Board' || tab() === 'Company Award Winners' || tab() === 'Recognition Notice Board') {
+  <section class="card notices">
+    @for (notice of notices(); track notice.id) {
+      <article>
+        <i>{{ initials(notice.employeeName) }}</i>
+        <div><strong>{{ notice.title }}</strong><small>{{ notice.scope }} · {{ notice.department }} · {{ notice.category }} · {{ notice.periodLabel }}</small><p>{{ notice.body }}</p></div>
+      </article>
+    } @empty { <p class="note">No published notices.</p> }
+  </section>
+}
+
+@if (tab() === 'Newsletter') {
+  <section class="card notices">
+    @for (item of letters(); track item.id) {
+      <article><div><strong>{{ item.title }}</strong><small>{{ item.employeeName }} · {{ item.category }} · {{ item.publishedOn | date: 'dd MMM y' }}</small><p>{{ item.body }}</p></div></article>
+    } @empty { <p class="note">No newsletter announcements yet. Publish one from a selected winner.</p> }
+  </section>
+}
+
+@if (tab() === 'Reports') {
+  <section class="card">
+    <select [value]="reportKind()" (change)="reportKind.set($any($event.target).value); loadReport()">
+      <option value="category">Category</option>
+      <option value="department">Department</option>
+      <option value="status">Status</option>
+      <option value="monthly">Monthly</option>
+      <option value="quarterly">Quarterly</option>
+      <option value="annual">Annual</option>
+      <option value="history">History</option>
+    </select>
+    <h2>{{ reportTitle() }}</h2>
+    <table>
+      <tbody>
+        @for (row of reportRows(); track $index) {
+          <tr>@for (cell of row | keyvalue; track cell.key) { <td>{{ cell.value }}</td> }</tr>
+        } @empty { <tr><td class="empty">No rows.</td></tr> }
+      </tbody>
+    </table>
+  </section>
+}
+
+@if (tab() === 'Configuration' && board(); as board) {
+  <nav class="config-nav">
+    @for (section of configSections; track section) {
+      <button type="button" [class.active]="configSection() === section" (click)="configSection.set(section)">
+        <mat-icon>{{ configIcon(section) }}</mat-icon>{{ section }}
+      </button>
+    }
+  </nav>
+
+  @if (configSection() === 'Award Categories') {
+    <section class="card">
+      <h2>Handbook award categories</h2>
+      <p class="note">These six categories and their frequencies stay as written in the TTPL handbook.</p>
+      @for (item of board.categories; track item.id) {
+        <p>{{ item.name }} · {{ item.frequency }} · {{ item.isActive ? 'Active' : 'Inactive' }}</p>
+      }
+    </section>
+  }
+
+  @if (configSection() === 'Committee Management') {
+    <div class="committee-layout">
+      <section class="card committee-list">
+        <header class="committee-head">
+          <div>
+            <h2>Management / Selection Committees</h2>
+            <p>Create and manage committees for award selection and final approval.</p>
+          </div>
+          <button class="create-btn" type="button" (click)="openCommitteeForm()"><mat-icon>add</mat-icon> Create Committee</button>
+        </header>
+        <div class="table-scroll">
+          <table class="committee-table">
+            <thead>
+              <tr>
+                <th>Committee Name</th><th>Code</th><th>Purpose</th><th>Members</th><th>Decision Rule</th><th>Status</th><th>Effective Period</th><th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (item of committees(); track item.id) {
+                <tr [class.picked]="selectedCommittee()?.id === item.id" (click)="selectedCommittee.set(item)">
+                  <td class="name">{{ item.name }}</td>
+                  <td>{{ item.code }}</td>
+                  <td class="purpose">{{ item.purpose }}</td>
+                  <td><span class="pill members"><mat-icon>group</mat-icon>{{ item.members }}</span></td>
+                  <td><span class="pill" [class.majority]="item.decisionRule === 'Majority'" [class.all]="item.decisionRule === 'All'" [class.chair]="item.decisionRule === 'Chairperson'">{{ ruleLabel(item.decisionRule, item) }}</span></td>
+                  <td><span class="status-chip" [class.off]="item.status !== 'Active'">{{ item.status }}</span></td>
+                  <td class="period">{{ item.effectiveFrom | date: 'dd MMM y' }}@if (item.effectiveTo) {<br />{{ item.effectiveTo | date: 'dd MMM y' }} }</td>
+                  <td class="icon-actions" (click)="$event.stopPropagation()">
+                    <button type="button" title="View" (click)="selectedCommittee.set(item)"><mat-icon>visibility</mat-icon></button>
+                    <button type="button" title="Edit" (click)="openCommitteeForm(item)"><mat-icon>edit</mat-icon></button>
+                    <button type="button" [title]="item.status === 'Active' ? 'Deactivate' : 'Activate'" (click)="activateCommittee(item, item.status !== 'Active')"><mat-icon>{{ item.status === 'Active' ? 'pause_circle' : 'play_circle' }}</mat-icon></button>
+                  </td>
+                </tr>
+              } @empty {
+                <tr><td class="empty-row" colspan="8">No committee yet. Use Create Committee, map it to an award, then add a chairperson before a nomination can be sent here.</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <p class="list-foot">{{ committees().length }} committee{{ committees().length === 1 ? '' : 's' }} · {{ activeCommittees() }} active · {{ memberCount() }} members · {{ board.pending }} nomination{{ board.pending === 1 ? '' : 's' }} pending</p>
+      </section>
+
+      <aside class="card committee-detail">
+        <header class="detail-head"><h2>Committee Details</h2></header>
+        @if (selectedCommittee(); as committee) {
+          <div class="detail-title">
+            <i>{{ initials(committee.name) }}</i>
+            <div>
+              <strong>{{ committee.name }} ({{ committee.code }})</strong>
+              <small>{{ committee.purpose }}</small>
+            </div>
+            <span class="status-chip" [class.off]="committee.status !== 'Active'">{{ committee.status }}</span>
+          </div>
+          <div class="detail-tabs"><span class="on">Members ({{ committee.members }})</span><span>Decision rule</span></div>
+          <div class="member-add">
+            <select [value]="memberEmployeeId()" (change)="memberEmployeeId.set($any($event.target).value)">
+              <option value="">Search employee</option>
+              @for (person of employeesByRole(); track person.id) { <option [value]="person.id">{{ personLabel(person) }}</option> }
+            </select>
+            <select [value]="memberRole()" (change)="memberRole.set($any($event.target).value)">
+              <option>Chairperson</option><option>Secretary</option><option>Voting Member</option><option>Non-voting Member</option>
+            </select>
+            <button class="add-member" type="button" (click)="addMember()"><mat-icon>add</mat-icon> Add</button>
+          </div>
+          <table class="member-table">
+            <thead><tr><th>Member</th><th>Role</th><th>Voting</th><th>From</th><th></th></tr></thead>
+            <tbody>
+              @for (member of committee.memberRows; track member.id) {
+                <tr>
+                  <td class="who"><i>{{ initials(member.employeeName) }}</i><span>{{ member.employeeName }}<small>{{ member.employeeCode }}</small></span></td>
+                  <td><span class="role-chip" [class.chair]="member.role === 'Chairperson'">{{ member.role }}</span></td>
+                  <td>{{ member.canVote ? '✓' : '—' }}</td>
+                  <td>{{ member.startOn | date: 'dd MMM y' }}</td>
+                  <td><button type="button" class="icon-actions" title="End membership" (click)="endMember(member.id)"><mat-icon>person_remove</mat-icon></button></td>
+                </tr>
+              } @empty { <tr><td class="empty-row" colspan="5">Add a chairperson and at least one voting member before activating.</td></tr> }
+            </tbody>
+          </table>
+          <section class="rule-box">
+            <h3><mat-icon>settings</mat-icon> Committee configuration</h3>
+            <dl>
+              <div><dt>Decision rule</dt><dd>{{ ruleLabel(committee.decisionRule, committee) }}</dd></div>
+              <div><dt>Minimum recommendations</dt><dd>{{ committee.minApprovals ?? '—' }}</dd></div>
+              <div><dt>Quorum</dt><dd>{{ committee.quorum ?? '—' }}</dd></div>
+              <div><dt>Review deadline</dt><dd>{{ committee.deadlineDays ? committee.deadlineDays + ' days' : '—' }}</dd></div>
+              <div><dt>Escalation</dt><dd>@if (committee.reminderDays || committee.escalateDays) { Remind after {{ committee.reminderDays || '—' }} days, escalate after {{ committee.escalateDays || '—' }} days } @else { Not set }</dd></div>
+            </dl>
+            <button type="button" class="text-link" (click)="openCommitteeForm(committee)">Edit configuration</button>
+          </section>
+        } @else {
+          <div class="detail-empty">
+            <mat-icon>groups</mat-icon>
+            <strong>No committee selected</strong>
+            <p>Create a committee to assign members and a decision rule. Nominations stay with HR until one is active for that award.</p>
+          </div>
+        }
+      </aside>
+    </div>
+    @if (committeeFormOpen()) {
+      <div class="drawer-root">
+        <button class="backdrop" type="button" aria-label="Close" (click)="committeeFormOpen.set(false)"></button>
+        <aside class="drawer committee">
+          <header class="drawer-head"><h2>{{ selectedCommittee() ? 'Edit committee' : 'Create committee' }}</h2><button mat-icon-button type="button" (click)="committeeFormOpen.set(false)"><mat-icon>close</mat-icon></button></header>
+          <div class="drawer-body">
+            <fieldset class="employees" [class.invalid]="!!committeeErrors()['name']">
+              <legend>Employees</legend>
+              @for (person of employeesByRole(); track person.id) {
+                <label><input type="checkbox" [checked]="committeeEmployeeIds().includes(person.id)" (change)="toggleCommitteeEmployee(person.id, $any($event.target).checked)" /> {{ personLabel(person) }}</label>
+              } @empty { <p class="note">No employees to select.</p> }
+              @if (committeeErrors()['name']) { <small class="req">{{ committeeErrors()['name'] }}</small> }
+            </fieldset>
+            <div class="pair">
+              <label [class.invalid]="!!committeeErrors()['code']">Code <input [value]="committeeForm().code" (input)="patchCommittee({ code: $any($event.target).value })" [disabled]="!!selectedCommittee()" />@if (committeeErrors()['code']) { <small>{{ committeeErrors()['code'] }}</small> }</label>
+              <label [class.invalid]="!!committeeErrors()['purpose']">Purpose <input [value]="committeeForm().purpose" (input)="patchCommittee({ purpose: $any($event.target).value })" />@if (committeeErrors()['purpose']) { <small>{{ committeeErrors()['purpose'] }}</small> }</label>
+            </div>
+            <label>Description <textarea rows="2" [value]="committeeForm().description" (input)="patchCommittee({ description: $any($event.target).value })"></textarea></label>
+            <div class="pair">
+              <label>Effective from <input type="date" [value]="committeeForm().effectiveFrom" (input)="patchCommittee({ effectiveFrom: $any($event.target).value })" /></label>
+              <label>Effective to <input type="date" [value]="committeeForm().effectiveTo || ''" (input)="patchCommittee({ effectiveTo: $any($event.target).value || null })" /></label>
+            </div>
+            <label>Financial year <input [value]="committeeForm().fiscalYear" (input)="patchCommittee({ fiscalYear: $any($event.target).value })" /></label>
+            <fieldset [class.invalid]="!!committeeErrors()['categoryIds']">
+              <legend>Award categories</legend>
+              @for (category of board.categories; track category.id) {
+                <label><input type="checkbox" [checked]="committeeForm().categoryIds.includes(category.id)" (change)="toggleCommitteeCategory(category.id, $any($event.target).checked)" /> {{ category.name }}</label>
+              }
+              @if (committeeErrors()['categoryIds']) { <small class="req">{{ committeeErrors()['categoryIds'] }}</small> }
+            </fieldset>
+            <label>Decision rule
+              <select [value]="committeeForm().decisionRule" (change)="onRule($any($event.target).value)">
+                <option value="All">All members required</option>
+                <option value="Majority">Majority approval</option>
+                <option value="Chairperson">Chairperson decision</option>
+              </select>
+            </label>
+            @if (committeeForm().decisionRule === 'All') {
+              <label>Outcome once every member has voted
+                <select [value]="committeeForm().outcome" (change)="patchCommittee({ outcome: $any($event.target).value })">
+                  <option value="Unanimous">Unanimous</option>
+                  <option value="Majority">Majority of the votes</option>
+                </select>
+              </label>
+            }
+            @if (committeeForm().decisionRule === 'Majority') {
+              <p class="note">Quorum is how many members must vote. Minimum recommendations is how many of those votes must recommend the employee.</p>
+              <label [class.invalid]="!!committeeErrors()['quorum']">Quorum <input type="number" min="1" [value]="committeeForm().quorum ?? ''" (input)="patchCommittee({ quorum: numberOrNull($any($event.target).value) })" />@if (committeeErrors()['quorum']) { <small>{{ committeeErrors()['quorum'] }}</small> }</label>
+              <label [class.invalid]="!!committeeErrors()['minApprovals']">Minimum recommendations <input type="number" min="1" [value]="committeeForm().minApprovals ?? ''" (input)="patchCommittee({ minApprovals: numberOrNull($any($event.target).value) })" />@if (committeeErrors()['minApprovals']) { <small>{{ committeeErrors()['minApprovals'] }}</small> }</label>
+            }
+            <div class="pair three">
+              <label>Deadline (days) <input type="number" [value]="committeeForm().deadlineDays ?? ''" (input)="patchCommittee({ deadlineDays: numberOrNull($any($event.target).value) })" /></label>
+              <label>Remind (days) <input type="number" [value]="committeeForm().reminderDays ?? ''" (input)="patchCommittee({ reminderDays: numberOrNull($any($event.target).value) })" /></label>
+              <label>Escalate (days) <input type="number" [value]="committeeForm().escalateDays ?? ''" (input)="patchCommittee({ escalateDays: numberOrNull($any($event.target).value) })" /></label>
+            </div>
+            <div class="pair">
+              <label class="check"><input type="checkbox" [checked]="committeeForm().allowAbstain" (change)="patchCommittee({ allowAbstain: $any($event.target).checked })" /> Allow abstention</label>
+              <label>Tie break
+                <select [value]="committeeForm().tieBreak" (change)="patchCommittee({ tieBreak: $any($event.target).value })">
+                  <option value="None">None</option>
+                  <option value="Chairperson">Chairperson</option>
+                </select>
+              </label>
+            </div>
+          </div>
+          <footer class="drawer-actions"><button mat-flat-button color="primary" type="button" (click)="saveCommittee()">Save committee</button></footer>
+        </aside>
+      </div>
+    }
+  }
+
+  @if (configSection() === 'Approval Workflow') {
+    <section class="card config">
+      <h2>Approval workflow · version {{ board.policy.version }}</h2>
+      <label>Steps <input [value]="board.policy.workflow" (change)="patchPolicy({ workflow: $any($event.target).value })" /></label>
+      <p class="note">Default path: manager, hod, hr, committee. A nomination stops if no active committee covers the award and period.</p>
+      <button mat-flat-button color="primary" type="button" (click)="savePolicy()">Save workflow</button>
+    </section>
+  }
+
+  @if (configSection() === 'Nomination Settings') {
+    <section class="card config">
+      <h2>Who may nominate</h2>
+      <label><input type="checkbox" [checked]="board.policy.allowManager" (change)="patchPolicy({ allowManager: $any($event.target).checked })" /> Manager</label>
+      <label><input type="checkbox" [checked]="board.policy.allowHod" (change)="patchPolicy({ allowHod: $any($event.target).checked })" /> HOD</label>
+      <label><input type="checkbox" [checked]="board.policy.allowHr" (change)="patchPolicy({ allowHr: $any($event.target).checked })" /> HR</label>
+      <label><input type="checkbox" [checked]="board.policy.allowEmployee" (change)="patchPolicy({ allowEmployee: $any($event.target).checked })" /> Employee</label>
+      <label><input type="checkbox" [checked]="board.policy.evidenceRequired" (change)="patchPolicy({ evidenceRequired: $any($event.target).checked })" /> Supporting evidence required</label>
+      <button mat-flat-button color="primary" type="button" (click)="savePolicy()">Save settings</button>
+    </section>
+  }
+
+  @if (configSection() === 'Certificate Templates') {
+    <section class="card">
+      <h2>Certificate of Recognition</h2>
+      <p class="note">The certificate is generated when the configured committee rule selects a winner. It prints the certificate number, employee, award, period and achievement. It does not print a cash amount.</p>
+    </section>
+  }
+
+  @if (configSection() === 'Policy & Rules') {
+    <section class="card">
+      <h2>Policy at a glance</h2>
+      <p class="note">{{ board.policy.version ? 'Policy version ' + board.policy.version + '.' : '' }} Winners receive a certificate, a notice-board mention and a newsletter mention. Committee composition, quorum and voting are configured per committee. They are not taken from the handbook.</p>
+    </section>
+  }
+}
+
+@if (detail(); as item) {
+  <div class="drawer-root">
+    <button class="backdrop" type="button" aria-label="Close" (click)="detail.set(null)"></button>
+    <aside class="drawer review">
+      <header class="drawer-head">
+        <div>
+          <p class="eyebrow">{{ item.nominationNo }}</p>
+          <h2>{{ item.employeeName }}</h2>
+          <p class="meta">{{ item.employeeCode }} · {{ item.department }}</p>
+        </div>
+        <button mat-icon-button type="button" aria-label="Close" (click)="detail.set(null)"><mat-icon>close</mat-icon></button>
+      </header>
+      <div class="drawer-body">
+        <div class="review-title">
+          <trishul-status-badge [status]="item.status" [severities]="severities" />
+          <div>
+            <strong>{{ item.category }}</strong>
+            <small>{{ item.periodLabel }} · {{ item.frequency }}</small>
+          </div>
+        </div>
+        <section class="note-card">
+          <h3>{{ item.achievementTitle }}</h3>
+          <p>{{ item.achievement }}</p>
+          @if (item.impact) { <p class="note">Impact: {{ item.impact }}</p> }
+        </section>
+        <dl class="facts">
+          <div><dt>Nominated by</dt><dd>{{ item.nominatedBy }}</dd></div>
+          <div><dt>Source</dt><dd>{{ item.source }}</dd></div>
+          <div><dt>Submitted</dt><dd>{{ item.nominatedOn | date: 'dd MMM y' }}</dd></div>
+          @if (item.certificateNo) { <div><dt>Certificate</dt><dd>{{ item.certificateNo }}</dd></div> }
+        </dl>
+        @if (item.decisionNote) { <p class="note">Decision: {{ item.decisionNote }}</p> }
+        <section>
+          <h3>Review history</h3>
+          <ol class="history">
+            @for (event of item.history; track event.at) {
+              <li>
+                <strong>{{ event.toStatus }}</strong>
+                <small>{{ event.actor }} · {{ event.at | date: 'dd MMM y' }}</small>
+                @if (event.remarks) { <p>{{ event.remarks }}</p> }
+              </li>
+            }
+          </ol>
+        </section>
+        <p class="note">{{ item.policyNote }}</p>
+        @if (item.committeeName) {
+          <section>
+            <h3>{{ item.committeeName }}</h3>
+            <p class="note">{{ ruleLabel(item.decisionRule) }} @if (item.pendingWith) { · {{ item.pendingWith }} }</p>
+            @if (item.votes.length) {
+              <table>
+                <thead><tr><th>Member</th><th>Role</th><th>Decision</th><th>Date</th></tr></thead>
+                <tbody>
+                  @for (vote of item.votes; track vote.employeeName) {
+                    <tr><td>{{ vote.employeeName }}</td><td>{{ vote.role }}</td><td>{{ vote.decision }}</td><td>{{ vote.decidedOn ? (vote.decidedOn | date: 'dd MMM y') : '—' }}</td></tr>
+                  }
+                </tbody>
+              </table>
+            }
+          </section>
+        }
+      </div>
+      @if (item.canReview) {
+        <footer class="drawer-actions">
+          <label>Remarks <textarea [value]="remarks()" (input)="remarks.set($any($event.target).value)"></textarea></label>
+          <div class="row-actions">
+            @if (item.currentStep === 'committee' && item.decisionRule && item.decisionRule !== 'Chairperson') {
+              <button mat-flat-button color="primary" type="button" (click)="vote('Recommended')">Recommend for selection</button>
+              <button mat-stroked-button type="button" (click)="vote('Not recommended')">Do not recommend</button>
+            } @else if (item.currentStep === 'committee' && item.decisionRule === 'Chairperson') {
+              <button mat-stroked-button type="button" (click)="vote('Recommended')">Recommend</button>
+              <button mat-flat-button color="primary" type="button" (click)="act('Select')">Record chairperson decision</button>
+              <button mat-stroked-button type="button" (click)="act('Reject')">Do not select</button>
+            } @else {
+              <button mat-flat-button color="primary" type="button" (click)="act('Recommend')">Recommend</button>
+            }
+            @if (item.currentStep !== 'committee' || !item.decisionRule) {
+              <button mat-stroked-button type="button" (click)="act('Clarify')">Return</button>
+              <button mat-stroked-button type="button" (click)="act('Reject')">Reject</button>
+            }
+          </div>
+        </footer>
+      }
+      @if (item.status === 'Selected' && audience() === 'hr') {
+        <footer class="drawer-actions">
+          <div class="row-actions">
+            <button mat-stroked-button type="button" (click)="publishNotice(item)">Publish notice</button>
+            <button mat-stroked-button type="button" (click)="publishLetter(item)">Publish newsletter</button>
+            <button mat-stroked-button type="button" (click)="download(item)">Download certificate</button>
+          </div>
+        </footer>
+      }
+    </aside>
+  </div>
+}
+
+@if (nominating()) {
+  <div class="drawer-root">
+    <button class="backdrop" type="button" aria-label="Close" (click)="nominating.set(false)"></button>
+    <aside class="drawer">
+      <header class="drawer-head"><h2>Nominate employee</h2><button mat-icon-button type="button" aria-label="Close" (click)="nominating.set(false)"><mat-icon>close</mat-icon></button></header>
+      <div class="drawer-body">
+        <label [class.invalid]="fieldErrors()['employeeId']">
+          <span>Employee <i class="req">*</i></span>
+          <select [value]="form().employeeId" [disabled]="peopleLoading()" (change)="setForm('employeeId', $any($event.target).value)">
+            <option value="">{{ peopleLoading() ? 'Loading employees…' : 'Select an employee' }}</option>
+            @for (person of people(); track person.id) {
+              <option [value]="person.id">{{ person.employeeName }} · {{ person.employeeCode }} · {{ person.department }}</option>
+            }
+          </select>
+          @if (fieldErrors()['employeeId']) { <small>{{ fieldErrors()['employeeId'] }}</small> }
+        </label>
+        <label [class.invalid]="fieldErrors()['categoryId']">
+          <span>Award <i class="req">*</i></span>
+          <select [value]="form().categoryId" (change)="chooseAward($any($event.target).value)">
+            <option value="">Select an award</option>
+            @for (item of board()?.categories ?? []; track item.id) {
+              @if (item.isActive) { <option [value]="item.id">{{ item.name }} · {{ item.frequency }}</option> }
+            }
+          </select>
+          @if (fieldErrors()['categoryId']) { <small>{{ fieldErrors()['categoryId'] }}</small> }
+        </label>
+        <label [class.invalid]="fieldErrors()['periodLabel']">
+          <span>Period <i class="req">*</i></span>
+          <select [value]="form().periodLabel" (change)="setForm('periodLabel', $any($event.target).value)">
+            @for (option of periodOptions(); track option.value) {
+              <option [value]="option.value">{{ option.label }}</option>
+            }
+          </select>
+          @if (fieldErrors()['periodLabel']) { <small>{{ fieldErrors()['periodLabel'] }}</small> }
+        </label>
+        <label [class.invalid]="fieldErrors()['achievementTitle']">
+          <span>Achievement title <i class="req">*</i></span>
+          <input [value]="form().achievementTitle" (input)="setForm('achievementTitle', $any($event.target).value)" />
+          @if (fieldErrors()['achievementTitle']) { <small>{{ fieldErrors()['achievementTitle'] }}</small> }
+        </label>
+        <label [class.invalid]="fieldErrors()['achievement']">
+          <span>Description <i class="req">*</i></span>
+          <textarea [value]="form().achievement" (input)="setForm('achievement', $any($event.target).value)"></textarea>
+          @if (fieldErrors()['achievement']) { <small>{{ fieldErrors()['achievement'] }}</small> }
+        </label>
+        <label [class.invalid]="fieldErrors()['impact']">
+          <span>Business impact</span>
+          <textarea [value]="form().impact" (input)="setForm('impact', $any($event.target).value)"></textarea>
+          @if (fieldErrors()['impact']) { <small>{{ fieldErrors()['impact'] }}</small> }
+        </label>
+        <label [class.invalid]="fieldErrors()['evidenceNote']">
+          <span>Evidence note</span>
+          <input [value]="form().evidenceNote" (input)="setForm('evidenceNote', $any($event.target).value)" />
+          @if (fieldErrors()['evidenceNote']) { <small>{{ fieldErrors()['evidenceNote'] }}</small> }
+        </label>
+        <label>
+          <span>Photograph or document</span>
+          <input type="file" (change)="setForm('file', $any($event.target).files?.[0] ?? null)" />
+        </label>
+        <p class="note">A nomination is not an award. The selection committee decides the winner. No cash amount is recorded.</p>
+        <button mat-flat-button color="primary" type="button" (click)="submit()">Submit nomination</button>
+      </div>
+    </aside>
+  </div>
+}

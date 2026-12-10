@@ -1,0 +1,6 @@
+flowchart LR
+    Trip[Completed own bike or car trip] --> Km[Adjusted, else map, else GPS]
+    Km --> Rate[Bike or car rate]
+    Rate --> HR{HR approves the month?}
+    HR -->|Yes| Pay[Settled as TADA]
+    HR -->|No| Zero[Not paid]

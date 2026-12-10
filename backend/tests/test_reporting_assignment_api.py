@@ -73,7 +73,10 @@ def _employee(
 def client(settings: Settings, db: Engine) -> Iterator[TestClient]:
     app = create_app(settings, engine=db)
     api = app.state.api_v1
-    actor = make_user(id=1, permissions=frozenset({"core.employee.view", "core.employee.manage"}))
+    actor = make_user(
+        id=1,
+        permissions=frozenset({"hr.management.view", "core.employee.view", "core.employee.manage"}),
+    )
     api.dependency_overrides[get_current_user] = lambda: actor
 
     def session() -> Iterator[Session]:
@@ -384,7 +387,9 @@ def test_a_viewer_sees_their_chain_and_department(settings: Settings, db: Engine
     app = create_app(settings, engine=db)
     api = app.state.api_v1
     api.dependency_overrides[get_current_user] = lambda: make_user(
-        id=12, employee_id=STAFF, permissions=frozenset({"core.employee.view"})
+        id=12,
+        employee_id=STAFF,
+        permissions=frozenset({"hr.management.view", "core.employee.view"}),
     )
 
     def session() -> Iterator[Session]:

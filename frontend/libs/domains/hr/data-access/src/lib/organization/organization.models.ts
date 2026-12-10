@@ -27,4 +27,8 @@ export interface OrgCounts {
 }
 
 /** Change organization masters. The API checks the same code. */
+export const ORGANIZATION_VIEW_PERMISSIONS = [
+  'hr.organization.view',
+  'hr.organization.manage',
+] as const;
 export const ORGANIZATION_MANAGE_PERMISSION = 'hr.organization.manage';

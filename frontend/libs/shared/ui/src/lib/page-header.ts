@@ -36,7 +36,9 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
     }
     .actions {
       display: flex;
+      flex-wrap: wrap;
       gap: 0.5rem;
+      justify-content: flex-end;
     }
   `,
 })

@@ -38,9 +38,16 @@ export class ReportingDemoStore {
   }
 
   replaceTeams(rows: ReportingTeam[]): void {
-    this.teams.set(rows.map((team) => ({ ...team, memberIds: [...team.memberIds] })));
+    this.teams.set(
+      rows
+        .filter((team) => !HIDDEN_TEAMS.has(team.name.trim().toLowerCase()))
+        .map((team) => ({ ...team, memberIds: [...team.memberIds] })),
+    );
   }
 }
+
+/** Teams kept off the reporting Teams tab and the assign-team list. */
+const HIDDEN_TEAMS = new Set(['admin & hr team', 'ttq', 'ttaq']);
 
 /** Direct-report count at which a manager card is marked. */
 export const WIDE_SPAN = 8;

@@ -1,0 +1,5 @@
+flowchart LR
+    HR[HR edits job] --> Org{Department and designation exist?}
+    Org -->|Yes| Save[Assignment updated]
+    Org -->|No| Stop[Change refused]
+    Save --> Next[Later modules read the current job]

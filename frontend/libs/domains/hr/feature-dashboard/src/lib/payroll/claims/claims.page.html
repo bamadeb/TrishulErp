@@ -1,41 +1,374 @@
-<trishul-page-header title="Reimbursements & Claims" subtitle="Travel, medical and other claims waiting on a decision." />
+<trishul-page-header [title]="heading()" [subtitle]="subheading()">
+  <label class="month">
+    <input type="month" [value]="months.month()" (change)="selectMonth($any($event.target).value)" />
+  </label>
+  @if (showRaise()) {
+    <button mat-flat-button color="primary" type="button" (click)="startRaise()">
+      {{ audience() === 'mine' ? '+ Submit New Claim' : '+ Raise Reimbursement' }}
+    </button>
+  }
+</trishul-page-header>
 
-<section class="table-card">
-  <div class="section-head">
-    <div>
-      <h2>Claims ({{ list.filtered().length }})</h2>
-      <p>Pending claims can be approved or rejected.</p>
+@if (periodLabel()) {
+  <p class="cycle">Payroll cycle {{ periodLabel() }}</p>
+}
+@if (loading()) {
+  <mat-progress-bar mode="indeterminate" />
+}
+@if (error()) {
+  <p class="banner">{{ error() }}</p>
+}
+
+<nav class="tabs" aria-label="Reimbursement sections">
+  @for (item of tabs(); track item.id) {
+    <button type="button" [class.active]="tab() === item.id" (click)="openTab(item.id)">
+      {{ item.label }}
+      @if (item.id === 'pending' && board(); as board) {
+        <span class="badge">{{ board.pendingApproval }}</span>
+      }
+    </button>
+  }
+</nav>
+
+@if ((tab() === 'dashboard' || (audience() === 'mine' && tab() === 'claims')) && board(); as board) {
+  <section class="kpis" [class.mine]="audience() === 'mine'">
+    <button type="button" class="kpi total" (click)="openKpi('claims')">
+      <mat-icon>description</mat-icon>
+      <span><small>Total Claims</small><strong>{{ board.totalClaims }}</strong></span>
+    </button>
+    <button type="button" class="kpi pending" (click)="openKpi('pending')">
+      <mat-icon>hourglass_top</mat-icon>
+      <span><small>Pending Approval</small><strong>{{ board.pendingApproval }}</strong></span>
+    </button>
+    <button type="button" class="kpi approved" (click)="openKpi('approved')">
+      <mat-icon>check_circle</mat-icon>
+      <span><small>Approved Amount</small><strong>{{ money(board.approvedAmount) }}</strong></span>
+    </button>
+    @if (audience() !== 'mine') {
+      <button type="button" class="kpi waiting" (click)="openKpi('payments')">
+        <mat-icon>account_balance_wallet</mat-icon>
+        <span><small>Payment Pending</small><strong>{{ money(board.paymentPending) }}</strong></span>
+      </button>
+    }
+    <button type="button" class="kpi paid" (click)="openKpi('payments')">
+      <mat-icon>payments</mat-icon>
+      <span><small>Paid Amount</small><strong>{{ money(board.paidAmount) }}</strong></span>
+    </button>
+  </section>
+
+  @if (audience() !== 'mine') {
+  <section class="charts">
+    <article>
+      <h2>Claim Status</h2>
+      <div class="donut-row">
+        <div class="donut" [style.background]="sliceStyle()">
+          <strong>{{ board.totalClaims }}</strong>
+          <small>{{ board.totalClaims === 1 ? 'Claim' : 'Claims' }}</small>
+        </div>
+        <ul>
+          @for (slice of board.statusSlices; track slice.label) {
+            <li>
+              <i [attr.data-slice]="slice.label"></i>
+              <span>{{ slice.label }}</span>
+              <b>{{ slice.count }} ({{ slicePercent(slice.count) }})</b>
+            </li>
+          }
+        </ul>
+      </div>
+      </article>
+      <article>
+        <h2>Claim Trend</h2>
+        <svg viewBox="0 0 100 100" class="trend" role="img" aria-label="Monthly claim amounts">
+          <polyline [attr.points]="trendPoints()" />
+        </svg>
+        <div class="months">
+          @for (point of board.trend; track point.month) {
+            <span>{{ point.label }}</span>
+          }
+        </div>
+      </article>
+      <article>
+        <h2>Top Expense Categories</h2>
+        @if (!board.categories.length) {
+          <p class="empty">No expense categories are configured.</p>
+        }
+        @for (item of board.categories; track item.label) {
+          <div class="hbar">
+            <span>{{ item.label }}</span>
+            <i><b [style.width]="barWidth(item.amount)"></b></i>
+            <small>{{ money(item.amount) }} ({{ share(item.amount) }})</small>
+          </div>
+        }
+      </article>
+  </section>
+  }
+}
+
+@if (tab() !== 'reports') {
+  <section class="table-card">
+    <div class="toolbar">
+      <h2>{{ tableTitle() }} ({{ total() }})</h2>
+      @if (tab() === 'dashboard') {
+        <button type="button" class="link" (click)="openTab('claims')">{{ audience() === 'mine' ? 'View All My Claims' : 'View All Claims' }}</button>
+      }
     </div>
-    <mat-form-field class="search" appearance="outline" subscriptSizing="dynamic">
-      <mat-icon matPrefix>search</mat-icon>
-      <input matInput placeholder="Search by employee, type or date" [value]="list.search()" (input)="list.onSearch($any($event.target).value)" />
-    </mat-form-field>
-  </div>
-  <div class="table-scroll">
-    <table>
-      <thead>
-        <tr>
-          <th>#</th><th>Employee</th><th>Claim type</th><th>Claim date</th><th>Amount</th><th>Status</th><th>Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (row of list.pageRows(); track row.id; let i = $index) {
+    @if (audience() === 'mine' || tab() !== 'dashboard') {
+    <div class="filters" [class.compact]="audience() === 'mine'">
+      <label class="search-box">
+        <mat-icon>search</mat-icon>
+        <input placeholder="Employee, ID or claim number" [value]="search()" (change)="search.set($any($event.target).value); page.set(1); reload()" />
+      </label>
+      @if (audience() !== 'mine') {
+      <select [value]="departmentId() ?? ''" (change)="departmentId.set($any($event.target).value ? +$any($event.target).value : null); page.set(1); reload()">
+        <option value="">All departments</option>
+        @for (item of board()?.departments ?? []; track item.id) {
+          <option [value]="item.id">{{ item.name }}</option>
+        }
+      </select>
+      }
+      <input type="date" [value]="dateFrom()" (change)="dateFrom.set($any($event.target).value); page.set(1); reload()" />
+      <input type="date" [value]="dateTo()" (change)="dateTo.set($any($event.target).value); page.set(1); reload()" />
+    </div>
+    }
+    @if (tab() === 'payments' && board()?.canConfigure) {
+      <div class="pay-bar">
+        <select [value]="payForm().method" (change)="payForm.set({ ...payForm(), method: $any($event.target).value })">
+          <option>Direct</option>
+          <option>Payroll</option>
+        </select>
+        <input placeholder="Payment reference" [value]="payForm().reference" (input)="payForm.set({ ...payForm(), reference: $any($event.target).value })" />
+        <input type="date" [value]="payForm().paidOn" (change)="payForm.set({ ...payForm(), paidOn: $any($event.target).value })" />
+        <button mat-flat-button color="primary" type="button" [disabled]="!selected().length" (click)="paySelected()">Mark selected paid</button>
+      </div>
+    }
+    <div class="table-scroll">
+      <table>
+        <thead>
           <tr>
-            <td>{{ list.rowNumber(i) }}</td>
-            <td>{{ row.employee }}</td>
-            <td>{{ row.type }}</td>
-            <td>{{ row.date }}</td>
-            <td>{{ inr(row.amount) }}</td>
-            <td><trishul-status-badge [status]="row.status" [severities]="status" /></td>
-            <td>
-              <button mat-button type="button" (click)="view(row)">View</button>
-              <button mat-button type="button" color="primary" [disabled]="row.status !== 'Pending'" (click)="decide(row, 'Approved')">Approve</button>
-              <button mat-button type="button" [disabled]="row.status !== 'Pending'" (click)="decide(row, 'Rejected')">Reject</button>
-            </td>
+            @if (tab() === 'payments' && audience() !== 'mine') { <th></th> }
+            <th><button type="button" (click)="toggleSort('claimNo')">Claim No.</button></th>
+            @if (audience() !== 'mine') {
+              <th><button type="button" (click)="toggleSort('employee')">Employee</button></th>
+              <th><button type="button" (click)="toggleSort('department')">Department</button></th>
+            }
+            <th><button type="button" (click)="toggleSort('category')">{{ audience() === 'mine' ? 'Expense Category' : 'Claim Type' }}</button></th>
+            <th><button type="button" (click)="toggleSort('claimDate')">Claim Date</button></th>
+            <th><button type="button" (click)="toggleSort('amount')">Amount</button></th>
+            <th><button type="button" (click)="toggleSort('status')">{{ audience() === 'mine' ? 'Current Status' : 'Status' }}</button></th>
+            @if (audience() === 'mine') { <th>Approval Stage</th> }
+            <th>Actions</th>
           </tr>
-        } @empty { <tr><td class="empty" colspan="7">No matching records.</td></tr> }
+        </thead>
+        <tbody>
+          @for (row of rows(); track row.id) {
+            <tr>
+              @if (tab() === 'payments' && audience() !== 'mine') {
+                <td><mat-checkbox [checked]="selected().includes(row.id)" (change)="toggle(row.id, $event.checked)" /></td>
+              }
+              <td>{{ row.claimNo }}</td>
+              @if (audience() !== 'mine') {
+                <td>{{ row.employeeCode }} - {{ row.employeeName }}</td>
+                <td>{{ row.department }}</td>
+              }
+              <td>{{ row.category }}</td>
+              <td>{{ row.claimDate | date: 'dd MMM y' }}</td>
+              <td>{{ money(row.amount) }}</td>
+              <td>
+                <trishul-status-badge [status]="row.status" [severities]="severities" />
+                @if (audience() !== 'mine' && row.pendingWith) { <div class="pending-with">Pending with {{ row.pendingWith }}</div> }
+              </td>
+              @if (audience() === 'mine') { <td>{{ stageLabel(row) }}</td> }
+              <td class="actions">
+                @if (audience() === 'mine') {
+                  <button type="button" class="view-link" (click)="open(row)"><mat-icon>visibility</mat-icon> View</button>
+                } @else {
+                <button mat-icon-button type="button" aria-label="View details" (click)="open(row)"><mat-icon>visibility</mat-icon></button>
+                <button mat-icon-button type="button" aria-label="More actions" [matMenuTriggerFor]="menu"><mat-icon>more_vert</mat-icon></button>
+                <mat-menu #menu="matMenu">
+                  <button mat-menu-item type="button" (click)="open(row)">View</button>
+                  @if (audience() === 'mine' && row.canEdit) { <button mat-menu-item type="button" (click)="open(row)">Edit</button> }
+                  @if ((audience() === 'hr' || audience() === 'finance') && row.canPay) { <button mat-menu-item type="button" (click)="open(row)">Record payment</button> }
+                </mat-menu>
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr><td class="empty" [attr.colspan]="audience() === 'mine' ? 7 : (tab() === 'payments' ? 9 : 8)">No claims in this cycle.</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <footer class="pager">
+      <button type="button" [disabled]="page() <= 1" (click)="go(page() - 1)">Previous</button>
+      <span>{{ page() }} / {{ pageCount() }}</span>
+      <button type="button" [disabled]="page() >= pageCount()" (click)="go(page() + 1)">Next</button>
+    </footer>
+  </section>
+} @else if (board(); as board) {
+  <section class="table-card">
+    <h2>Category report</h2>
+    <table>
+      <thead><tr><th>Category</th><th>Claims</th><th>Amount</th><th>Share</th></tr></thead>
+      <tbody>
+        @for (item of board.categories; track item.label) {
+          <tr>
+            <td>{{ item.label }}</td>
+            <td>{{ item.count }}</td>
+            <td>{{ money(item.amount) }}</td>
+            <td>{{ share(item.amount) }}</td>
+          </tr>
+        } @empty { <tr><td class="empty" colspan="4">No claims in this cycle.</td></tr> }
       </tbody>
     </table>
+    @if (board.canConfigure) {
+      <h2>Expense category</h2>
+      <p class="hint">Categories come from the EXPENSE_TYPE lookup. A cycle limit, when needed, is the lowest maximum on an active EXPENSE_CLAIM approval rule.</p>
+      <div class="pay-bar">
+        <input placeholder="Code" [value]="categoryForm().code" (input)="categoryForm.set({ ...categoryForm(), code: $any($event.target).value })" />
+        <input placeholder="Label" [value]="categoryForm().label" (input)="categoryForm.set({ ...categoryForm(), label: $any($event.target).value })" />
+        <button mat-flat-button color="primary" type="button" (click)="addCategory()">Add category</button>
+      </div>
+    }
+  </section>
+}
+
+@if (detail(); as claim) {
+  <div class="drawer-root">
+  <button class="backdrop" type="button" aria-label="Close" (click)="closeDetail()"></button>
+  <aside class="drawer">
+    <header class="drawer-head">
+      <div>
+        <p class="eyebrow">{{ claim.claimNo }}</p>
+        <h2>{{ claim.employeeName }}</h2>
+        <p>{{ claim.employeeCode }} · {{ claim.designation }}</p>
+      </div>
+      <button mat-icon-button type="button" aria-label="Close" (click)="closeDetail()"><mat-icon>close</mat-icon></button>
+    </header>
+    <div class="drawer-body claim-sheet">
+    <div class="status-row">
+      <trishul-status-badge [status]="claim.status" [severities]="severities" />
+      <span class="category-pill">{{ claim.category }}</span>
+    </div>
+    @if (claim.pendingWith) {
+      <p class="wait-card"><span>Pending with</span><strong>{{ claim.pendingWith }}</strong></p>
+    }
+    <div class="amount-row">
+      <article><span>Submitted</span><strong>{{ money(claim.amount) }}</strong></article>
+      <article><span>Eligible</span><strong>{{ money(claim.eligibleAmount) }}</strong></article>
+      <article><span>Approved</span><strong>{{ claim.approvedAmount ? money(claim.approvedAmount) : '—' }}</strong></article>
+    </div>
+    <dl class="detail-grid">
+      <div><dt>Department</dt><dd>{{ claim.department }}</dd></div>
+      <div><dt>Expense date</dt><dd>{{ claim.expenseDate | date: 'dd MMM y' }}</dd></div>
+      <div><dt>Reporting manager</dt><dd>{{ claim.manager }}</dd></div>
+      <div><dt>Payment</dt><dd>{{ claim.paymentReference || 'Not paid' }}{{ claim.paidVia ? ' · ' + claim.paidVia : '' }}</dd></div>
+      @if (claim.bankName) {
+        <div><dt>Bank</dt><dd>{{ claim.bankName }} {{ claim.bankAccount }}</dd></div>
+      }
+    </dl>
+    <section class="note-card">
+      <h3>Business purpose</h3>
+      <p>{{ claim.description }}</p>
+    </section>
+    <section class="note-card">
+      <h3>Receipt and policy</h3>
+      @if (claim.receiptName) {
+        <button type="button" class="file-link" (click)="downloadReceipt(claim)">
+          <mat-icon>download</mat-icon>
+          {{ claim.receiptName }}
+        </button>
+      } @else {
+        <p>No receipt attached</p>
+      }
+      <p class="muted">{{ claim.policyNote }}</p>
+    </section>
+    <section class="timeline">
+      <h3>Approval history</h3>
+      <ol>
+        @for (item of claim.history; track item.at) {
+          <li>
+            <span class="dot"></span>
+            <div>
+              <strong>{{ item.actor }}</strong>
+              <em>{{ item.toStatus }}</em>
+              <small>{{ item.at | date: 'dd MMM y, HH:mm' }}</small>
+              @if (item.remarks) { <p>{{ item.remarks }}</p> }
+            </div>
+          </li>
+        } @empty {
+          <li><span class="dot"></span><div><p class="muted">No history yet.</p></div></li>
+        }
+      </ol>
+    </section>
+    @if (audience() === 'mine' && claim.canEdit) {
+      <button mat-stroked-button type="button" (click)="startEdit(claim)">Edit</button>
+    }
+    @if (audience() === 'mine' && claim.canWithdraw) {
+      <button mat-stroked-button type="button" (click)="withdraw(claim)">Withdraw</button>
+    }
+    @if (claim.canApprove || claim.canReject) {
+      <label>Remarks <textarea [value]="remarks()" (input)="remarks.set($any($event.target).value)"></textarea></label>
+      <div class="row-actions">
+        <button mat-flat-button color="primary" type="button" (click)="decide(true)">Approve</button>
+        <button mat-stroked-button type="button" (click)="decide(false)">Reject</button>
+        <button mat-stroked-button type="button" (click)="clarify()">Request clarification</button>
+      </div>
+    }
+    @if ((audience() === 'hr' || audience() === 'finance') && claim.canPay) {
+      <div class="pay-bar">
+        <select [value]="payForm().method" (change)="payForm.set({ ...payForm(), method: $any($event.target).value })">
+          <option>Direct</option>
+          <option>Payroll</option>
+        </select>
+        <input placeholder="Reference" [value]="payForm().reference" (input)="payForm.set({ ...payForm(), reference: $any($event.target).value })" />
+        <input type="date" [value]="payForm().paidOn" (change)="payForm.set({ ...payForm(), paidOn: $any($event.target).value })" />
+        <button mat-flat-button color="primary" type="button" (click)="payOne(claim)">Mark as paid</button>
+      </div>
+      <p class="hint">Recording payment does not add the amount to a payroll run.</p>
+    }
+    </div>
+  </aside>
   </div>
-  <trishul-payroll-pager [pageIndex]="list.pageIndex()" [pageSize]="list.pageSize()" [pageCount]="list.pageCount()" [pages]="list.pages()" [rangeLabel]="list.rangeLabel()" (pageChange)="list.goTo($event)" (sizeChange)="list.onPageSize($event)" />
-</section>
+}
+
+@if (raising() && policy(); as policy) {
+  <div class="drawer-root">
+  <button class="backdrop" type="button" aria-label="Close" (click)="raising.set(false)"></button>
+  <aside class="drawer">
+    <header class="drawer-head">
+      <h2>{{ editing() ? 'Edit claim' : 'Raise reimbursement' }}</h2>
+      <button mat-icon-button type="button" aria-label="Close" (click)="raising.set(false)"><mat-icon>close</mat-icon></button>
+    </header>
+    <div class="drawer-body">
+    <p class="hint">{{ policy.note }}</p>
+    <p class="hint">Cycle {{ policy.periodFrom | date: 'dd MMM y' }} – {{ policy.periodTo | date: 'dd MMM y' }}. Claimed so far {{ money(policy.claimedInPeriod) }}.</p>
+    <label>Category
+      <select [value]="form().expenseTypeId" (change)="form.set({ ...form(), expenseTypeId: +$any($event.target).value })">
+        <option [value]="0">Select</option>
+        @for (item of policy.categories; track item.id) {
+          <option [value]="item.id">{{ item.label }}</option>
+        }
+      </select>
+    </label>
+    <label>Expense date <input type="date" [value]="form().expenseDate" (change)="form.set({ ...form(), expenseDate: $any($event.target).value })" /></label>
+    <label>Amount <input type="number" min="0.01" step="0.01" [value]="form().amount" (input)="form.set({ ...form(), amount: $any($event.target).value })" /></label>
+    <label>Business purpose <textarea [value]="form().description" (input)="form.set({ ...form(), description: $any($event.target).value })"></textarea></label>
+    <label>Payment preference
+      <select [value]="form().paidVia" (change)="form.set({ ...form(), paidVia: $any($event.target).value })">
+        <option>Direct</option>
+        <option>Payroll</option>
+      </select>
+    </label>
+    @if (!editing()) {
+      <label>Bill / receipt
+        <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.gif,.doc,.docx,.xls,.xlsx" (change)="form.set({ ...form(), file: $any($event.target).files?.[0] ?? null })" />
+      </label>
+    }
+    </div>
+    <footer class="drawer-actions">
+      <button mat-stroked-button type="button" (click)="raising.set(false)">Cancel</button>
+      <button mat-flat-button color="primary" type="button" (click)="submitClaim()">Submit</button>
+    </footer>
+  </aside>
+  </div>
+}

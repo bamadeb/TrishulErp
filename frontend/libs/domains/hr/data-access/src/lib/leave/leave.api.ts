@@ -4,6 +4,16 @@ import { Observable } from 'rxjs';
 import { ApiConfiguration, withRowVersion } from '@trishul/core-api';
 
 export const LEAVE_VIEW_PERMISSIONS = ['hr.leave.view', 'hr.leave.manage'] as const;
+/** My Leave: own leave, plus the same self-service codes that open My ESS. */
+export const MY_LEAVE_PERMISSIONS = [
+  'hr.leave.view',
+  'hr.leave.manage',
+  'hr.leave.apply',
+  'hr.attendance.mark',
+  'hr.attendance.view.team',
+  'core.employee.view',
+  'core.employee.manage',
+] as const;
 export const LEAVE_MANAGE_PERMISSION = 'hr.leave.manage';
 /** The Leave Requests queue: approvers (team lead), HR, and employee-view roles as before. */
 export const LEAVE_REQUEST_PERMISSIONS = [

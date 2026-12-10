@@ -62,6 +62,7 @@ class RoleService:
             self._repo.add(RolePermission(role_id=role.id, permission_id=permission_id, created_by_user_id=actor.id))
         role_id = role.id
         self._db.commit()
+        self._directory.clear()
         return self._detail(role_id)
 
     def update(self, actor: CurrentUser, role_id: int, expected_row_version: bytes, data: RoleUpdate) -> RoleDetail:

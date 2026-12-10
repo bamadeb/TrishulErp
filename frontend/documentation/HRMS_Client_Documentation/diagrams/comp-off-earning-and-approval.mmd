@@ -1,0 +1,7 @@
+flowchart LR
+    Work[Work on weekly off or holiday] --> Auth{Manager or HR authorizes?}
+    Auth -->|No| None[No credit]
+    Auth -->|Self| None
+    Auth -->|Yes| Credit[CO balance updated]
+    Credit --> Use{Used within 90 days?}
+    Use -->|No| Lapse[Credit lapses]

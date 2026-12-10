@@ -1,0 +1,81 @@
+<h2 mat-dialog-title>{{ form.id ? 'Edit manpower plan' : 'Add manpower plan' }}</h2>
+<mat-dialog-content>
+  <p class="dialog-note">Department, designation and branch come from the organization master.</p>
+  @if (error()) {
+    <p class="dialog-error">{{ error() }}</p>
+  }
+  <div class="dialog-grid">
+    <mat-form-field appearance="outline">
+      <mat-label>Financial year</mat-label>
+      <input matInput name="financialYear" placeholder="FY 2026-27" [(ngModel)]="form.financialYear" required />
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Department</mat-label>
+      <mat-select name="departmentId" placeholder="Select department" [ngModel]="form.departmentId" (ngModelChange)="onDepartment($event)" required>
+        @for (option of data.departments; track option.id) {
+          <mat-option [value]="option.id">{{ option.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Designation</mat-label>
+      <mat-select name="designationId" placeholder="Select designation" [(ngModel)]="form.designationId" required>
+        @for (option of designations(); track option.id) {
+          <mat-option [value]="option.id">{{ option.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Branch</mat-label>
+      <mat-select name="branchId" placeholder="Select branch" [(ngModel)]="form.branchId" required>
+        @for (option of data.branches; track option.id) {
+          <mat-option [value]="option.id">{{ option.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Planned headcount</mat-label>
+      <input matInput type="number" min="0" name="plannedHeadcount" placeholder="0" [(ngModel)]="form.plannedHeadcount" required />
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Existing headcount</mat-label>
+      <input matInput type="number" min="0" name="existingHeadcount" placeholder="0" [(ngModel)]="form.existingHeadcount" required />
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Required headcount</mat-label>
+      <input matInput type="number" min="0" name="requiredHeadcount" placeholder="0" [(ngModel)]="form.requiredHeadcount" required />
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Salary budget</mat-label>
+      <input matInput type="number" min="0" name="salaryBudget" placeholder="0.00" [(ngModel)]="form.salaryBudget" [disabled]="!data.canEnterSalary" required />
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Priority</mat-label>
+      <mat-select name="priority" placeholder="Select priority" [(ngModel)]="form.priority" required>
+        @for (priority of priorities; track priority) {
+          <mat-option [value]="priority">{{ priority }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Hiring timeline</mat-label>
+      <input matInput name="hiringTimeline" placeholder="Q1 or April 2026" [(ngModel)]="form.hiringTimeline" required />
+    </mat-form-field>
+    <mat-form-field class="wide" appearance="outline">
+      <mat-label>Business justification</mat-label>
+      <textarea matInput rows="3" name="justification" placeholder="Why this headcount is needed" [(ngModel)]="form.justification" required></textarea>
+    </mat-form-field>
+    <mat-form-field class="wide" appearance="outline">
+      <mat-label>Remarks</mat-label>
+      <textarea matInput rows="2" name="remarks" placeholder="Notes for the approver" [(ngModel)]="form.remarks" required></textarea>
+    </mat-form-field>
+  </div>
+  @if (!data.canEnterSalary) {
+    <p class="dialog-note">Salary budget stays hidden because this sign-in does not have salary permission.</p>
+  }
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button mat-button type="button" (click)="cancel()" [disabled]="saving()">Cancel</button>
+  <button mat-stroked-button type="button" (click)="save('Draft')" [disabled]="saving()">Save Draft</button>
+  <button mat-flat-button color="primary" type="button" (click)="save('Pending Approval')" [disabled]="saving()">Submit for Approval</button>
+</mat-dialog-actions>

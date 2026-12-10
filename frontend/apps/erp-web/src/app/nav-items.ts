@@ -17,12 +17,18 @@ import { NavItem } from '@trishul/core-layout';
 import {
   EMPLOYEE_MANAGE_PERMISSION,
   EMPLOYEE_VIEW_PERMISSIONS,
+  HR_MANAGEMENT_VIEW,
   FACE_APPROVE_PERMISSION,
   FACE_ATTENDANCE_VIEW_PERMISSIONS,
   FACE_PUNCH_VIEW_PERMISSIONS,
   FACE_REGISTER_PERMISSION,
   LEAVE_REQUEST_PERMISSIONS,
   LEAVE_VIEW_PERMISSIONS,
+  MY_LEAVE_PERMISSIONS,
+  ORGANIZATION_VIEW_PERMISSIONS,
+  RECRUITMENT_ACCESS,
+  RECRUITMENT_CONFIGURE,
+  RECRUITMENT_VIEW,
 } from '@trishul/hr-data-access';
 import {
   INV_ADJUSTMENT_VIEW_PERMISSIONS,
@@ -74,6 +80,14 @@ import {
   SERVICE_CALL_IMPORT_PERMISSION,
   SERVICE_CALL_VIEW_PERMISSIONS,
 } from '@trishul/service-data-access';
+
+/** Payroll menu and the payroll API accept the same codes. */
+const PAYROLL_MENU_PERMISSIONS = [
+  'hr.salary_component.view',
+  'hr.salary_component.manage',
+  'core.employee.view',
+  'core.employee.manage',
+] as const;
 
 /** Side menu. Add each module's entries as its routes are built. Icons are Material Symbols names. */
 export const navItems: NavItem[] = [
@@ -707,14 +721,36 @@ export const navItems: NavItem[] = [
   {
     label: 'HR Management',
     icon: 'diversity_3',
-    // Admin / HR only (core.employee.view | manage). Hidden from Employee, Manager, and other roles.
-    permissions: [...EMPLOYEE_VIEW_PERMISSIONS],
+    // Explicit parent grant. An attendance, leave or payroll code does not open this heading.
+    permissions: [HR_MANAGEMENT_VIEW],
+    showWithoutChildren: true,
     children: [
       {
         label: 'HR Dashboard',
         icon: 'insights',
         route: '/hr/dashboard',
         permissions: [...EMPLOYEE_VIEW_PERMISSIONS],
+      },
+      {
+        label: 'Recruitment Management',
+        icon: 'work',
+        route: '/hr/recruitment/dashboard',
+        permissions: [...RECRUITMENT_ACCESS],
+        children: [
+          { label: 'Recruitment Dashboard', icon: 'insights', route: '/hr/recruitment/dashboard', permissions: [RECRUITMENT_VIEW] },
+          { label: 'Manpower Planning', icon: 'event_note', route: '/hr/recruitment/plans', permissions: [RECRUITMENT_VIEW] },
+          { label: 'Manpower Requests', icon: 'assignment', route: '/hr/recruitment/requests', permissions: [RECRUITMENT_VIEW] },
+          { label: 'Job Requisitions', icon: 'work_outline', route: '/hr/recruitment/requisitions', permissions: [RECRUITMENT_VIEW] },
+          { label: 'Job Postings', icon: 'campaign', route: '/hr/recruitment/postings', permissions: [RECRUITMENT_VIEW] },
+          { label: 'Candidates', icon: 'people', route: '/hr/recruitment/candidates', permissions: [RECRUITMENT_VIEW] },
+          { label: 'Screening & Shortlisting', icon: 'filter_alt', route: '/hr/recruitment/screening', permissions: [RECRUITMENT_VIEW] },
+          { label: 'Interview Management', icon: 'event', route: '/hr/recruitment/interviews', permissions: [RECRUITMENT_VIEW] },
+          { label: 'Offer Management', icon: 'description', route: '/hr/recruitment/offers', permissions: [RECRUITMENT_VIEW] },
+          { label: 'Pre-Joining', icon: 'fact_check', route: '/hr/recruitment/prejoining', permissions: [RECRUITMENT_VIEW] },
+          { label: 'Onboarding', icon: 'how_to_reg', route: '/hr/recruitment/onboarding', permissions: [RECRUITMENT_VIEW] },
+          { label: 'Recruitment Reports', icon: 'assessment', route: '/hr/recruitment/reports', permissions: [RECRUITMENT_VIEW] },
+          { label: 'Recruitment Configuration', icon: 'tune', route: '/hr/recruitment/configuration', permissions: [RECRUITMENT_CONFIGURE] },
+        ],
       },
       {
         label: 'Employee Management',
@@ -726,19 +762,19 @@ export const navItems: NavItem[] = [
         label: 'Organization Management',
         icon: 'account_tree',
         route: '/hr/organization',
-        permissions: [...EMPLOYEE_VIEW_PERMISSIONS],
+        permissions: [...ORGANIZATION_VIEW_PERMISSIONS],
         children: [
           {
             label: 'Organization',
             icon: 'corporate_fare',
             route: '/hr/organization',
-            permissions: [...EMPLOYEE_VIEW_PERMISSIONS],
+            permissions: [...ORGANIZATION_VIEW_PERMISSIONS],
           },
           {
             label: 'Reporting Structure',
             icon: 'device_hub',
             route: '/hr/reporting',
-            permissions: [...EMPLOYEE_VIEW_PERMISSIONS],
+            permissions: [...ORGANIZATION_VIEW_PERMISSIONS],
           },
         ],
       },
@@ -840,20 +876,20 @@ export const navItems: NavItem[] = [
         label: 'Leave Management',
         icon: 'event_available',
         route: '/hr/leave/dashboard',
-        permissions: [...EMPLOYEE_VIEW_PERMISSIONS],
-        // Admin/HR leave admin screens. My Leave lives under My ESS for all roles.
+        permissions: [...LEAVE_VIEW_PERMISSIONS, ...EMPLOYEE_VIEW_PERMISSIONS],
+        // Admin/HR leave admin screens. My Leave also sits under My ESS.
         children: [
           {
             label: 'Leave Dashboard',
             icon: 'insights',
             route: '/hr/leave/dashboard',
-            permissions: [...EMPLOYEE_VIEW_PERMISSIONS],
+            permissions: [...LEAVE_VIEW_PERMISSIONS, ...EMPLOYEE_VIEW_PERMISSIONS],
           },
           {
             label: 'Employee Leaves',
             icon: 'groups',
             route: '/hr/leave/employees',
-            permissions: [...EMPLOYEE_VIEW_PERMISSIONS],
+            permissions: [...LEAVE_VIEW_PERMISSIONS, ...EMPLOYEE_VIEW_PERMISSIONS],
           },
           {
             label: 'Leave Requests',
@@ -865,44 +901,44 @@ export const navItems: NavItem[] = [
             label: 'Leave Balance',
             icon: 'account_balance_wallet',
             route: '/hr/leave/balances',
-            permissions: [...EMPLOYEE_VIEW_PERMISSIONS],
+            permissions: [...LEAVE_VIEW_PERMISSIONS, ...EMPLOYEE_VIEW_PERMISSIONS],
           },
           {
             label: 'Leave Calendar',
             icon: 'calendar_month',
             route: '/hr/leave/calendar',
-            permissions: [...EMPLOYEE_VIEW_PERMISSIONS],
+            permissions: [...LEAVE_VIEW_PERMISSIONS, ...EMPLOYEE_VIEW_PERMISSIONS],
           },
           {
             label: 'Leave Policies',
             icon: 'policy',
             route: '/hr/leave/policies',
-            permissions: [...EMPLOYEE_VIEW_PERMISSIONS],
+            permissions: [...LEAVE_VIEW_PERMISSIONS, ...EMPLOYEE_VIEW_PERMISSIONS],
           },
           {
             label: 'Leave Types',
             icon: 'category',
             route: '/hr/leave/types',
-            permissions: [...EMPLOYEE_VIEW_PERMISSIONS],
+            permissions: [...LEAVE_VIEW_PERMISSIONS, ...EMPLOYEE_VIEW_PERMISSIONS],
           },
           {
             label: 'Holiday Calendar',
             icon: 'celebration',
             route: '/hr/leave/holidays',
-            permissions: [...EMPLOYEE_VIEW_PERMISSIONS],
+            permissions: [...LEAVE_VIEW_PERMISSIONS, ...EMPLOYEE_VIEW_PERMISSIONS],
           },
           {
             label: 'Leave Reports',
             icon: 'assessment',
             route: '/hr/leave/reports',
-            permissions: [...EMPLOYEE_VIEW_PERMISSIONS],
+            permissions: [...LEAVE_VIEW_PERMISSIONS, ...EMPLOYEE_VIEW_PERMISSIONS],
           },
         ],
       },
       {
         label: 'Payroll Management',
         icon: 'payments',
-        permissions: [...EMPLOYEE_VIEW_PERMISSIONS],
+        permissions: [...PAYROLL_MENU_PERMISSIONS],
         children: [
           {
             label: 'Payroll Dashboard',
@@ -955,9 +991,24 @@ export const navItems: NavItem[] = [
             route: '/hr/payroll/payslips',
           },
           {
-            label: 'Reimbursements & Claims',
-            icon: 'request_quote',
+            label: 'Claim Approvals',
+            icon: 'fact_check',
             route: '/hr/payroll/claims',
+          },
+          {
+            label: 'Reimbursement Payments',
+            icon: 'payments',
+            route: '/hr/payroll/claims/payments',
+          },
+          {
+            label: 'Loan Committee',
+            icon: 'gavel',
+            route: '/hr/loans/committee',
+          },
+          {
+            label: 'Loan Disbursement',
+            icon: 'payments',
+            route: '/hr/loans/disburse',
           },
           {
             label: 'TA/DA Management',
@@ -1008,6 +1059,34 @@ export const navItems: NavItem[] = [
       ...LEAVE_VIEW_PERMISSIONS,
     ],
     children: [
+      {
+        label: 'My Leave',
+        icon: 'flight',
+        route: '/hr/leave/mine',
+        permissions: [...MY_LEAVE_PERMISSIONS],
+      },
+      {
+        label: 'Loan & Salary Advances',
+        icon: 'account_balance_wallet',
+        route: '/hr/loans/mine',
+        permissions: [
+          ...EMPLOYEE_VIEW_PERMISSIONS,
+          'hr.attendance.mark',
+          'hr.attendance.view.team',
+          ...LEAVE_VIEW_PERMISSIONS,
+        ],
+      },
+      {
+        label: 'My Reimbursements',
+        icon: 'request_quote',
+        route: '/hr/reimbursements/mine',
+        permissions: [
+          ...EMPLOYEE_VIEW_PERMISSIONS,
+          'hr.attendance.mark',
+          'hr.attendance.view.team',
+          ...LEAVE_VIEW_PERMISSIONS,
+        ],
+      },
       {
         label: 'Attendance',
         icon: 'schedule',
@@ -1063,11 +1142,24 @@ export const navItems: NavItem[] = [
           },
         ],
       },
+    ],
+  },
+  {
+    label: 'Team',
+    icon: 'groups',
+    permissions: ['hr.attendance.view.team', ...EMPLOYEE_VIEW_PERMISSIONS],
+    children: [
       {
-        label: 'My Leave',
-        icon: 'flight',
-        route: '/hr/leave/mine',
-        permissions: [...LEAVE_VIEW_PERMISSIONS],
+        label: 'Team Reimbursements',
+        icon: 'groups',
+        route: '/hr/reimbursements/team',
+        permissions: ['hr.attendance.view.team', ...EMPLOYEE_VIEW_PERMISSIONS],
+      },
+      {
+        label: 'Loan & Salary Advances',
+        icon: 'account_balance_wallet',
+        route: '/hr/loans/team',
+        permissions: ['hr.attendance.view.team', ...EMPLOYEE_VIEW_PERMISSIONS],
       },
     ],
   },

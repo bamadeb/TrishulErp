@@ -1,0 +1,5 @@
+flowchart LR
+    HR[HR reviews 26th to 25th] --> Ready{Cycle ended and days valid?}
+    Ready -->|Yes| Lock[Month locked]
+    Ready -->|No| Block[Lock refused]
+    Lock --> Pay[Payroll can use the cycle]

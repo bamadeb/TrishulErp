@@ -1,0 +1,149 @@
+<header class="plan-head">
+  <div>
+    <p class="crumb">HR Management / Recruitment / Configuration</p>
+    <h1>Recruitment Configuration</h1>
+    <p>Manage recruitment masters that are already stored. Nothing on this page is sample data.</p>
+  </div>
+</header>
+
+<div class="cfg-tiles">
+  @for (item of sections; track item.key) {
+    <button type="button" class="cfg-tile" [class.active]="section().key === item.key" (click)="choose(item)">
+      <span class="kpi-icon {{ item.tone }}"><mat-icon>{{ item.icon }}</mat-icon></span>
+      <span>{{ item.label }}</span>
+    </button>
+  }
+</div>
+
+<div class="plan-tabs">
+  <div>
+    <h2>{{ section().label }}</h2>
+    <p>{{ section().note }}</p>
+  </div>
+  @if (section().kind !== 'notifications') {
+    <button class="add-plan" mat-flat-button color="primary" type="button" (click)="open()">+ {{ section().addLabel }}</button>
+  }
+</div>
+
+<div class="plan-filters">
+  <mat-form-field class="search-field" appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Search</mat-label>
+    <input matInput placeholder="Search by name" [ngModel]="search()" (ngModelChange)="search.set($event); page.set(1)" name="search" />
+  </mat-form-field>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Status</mat-label>
+    <mat-select [ngModel]="status()" (ngModelChange)="status.set($event); page.set(1)" name="status">
+      <mat-option value="">All</mat-option>
+      <mat-option value="Active">Active</mat-option>
+      <mat-option value="Inactive">Inactive</mat-option>
+    </mat-select>
+  </mat-form-field>
+  <button mat-stroked-button type="button" (click)="search.set(''); status.set(''); page.set(1)">Clear</button>
+  <button mat-stroked-button type="button" (click)="load()">Refresh</button>
+</div>
+
+@if (loading()) { <mat-progress-bar mode="indeterminate" /> }
+@if (error() && !drawer()) { <p class="error">{{ error() }}</p> }
+
+<section class="card">
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        @if (section().kind === 'notifications') {
+          <th>Event</th><th>In app</th><th>Email</th><th>Status</th>
+        } @else if (section().kind === 'approvals') {
+          <th>Kind</th><th>Level</th><th>Approver</th><th>Department</th><th>Status</th>
+        } @else {
+          <th>Code</th><th>Name</th><th>Status</th>
+        }
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (row of pageRows(); track row.id; let index = $index) {
+        <tr>
+          <td>{{ (page() - 1) * pageSize + index + 1 }}</td>
+          @if (section().kind === 'notifications') {
+            <td>{{ row.eventCode }}</td>
+            <td>{{ row.inApp ? 'Yes' : 'No' }}</td>
+            <td>{{ row.email ? 'Yes' : 'No' }}</td>
+          } @else if (section().kind === 'approvals') {
+            <td>{{ row.kind }}</td>
+            <td>{{ row.levelNo }}</td>
+            <td>{{ row.approverName }}</td>
+            <td>{{ row.departmentName || 'All departments' }}</td>
+          } @else {
+            <td>{{ row.code }}</td>
+            <td>{{ row.name }}</td>
+          }
+          <td><span [class]="row.isActive === false ? 'chip chip-rejected' : 'chip chip-approved'">{{ row.isActive === false ? 'Inactive' : 'Active' }}</span></td>
+          <td><button mat-icon-button type="button" aria-label="Edit" (click)="open(row)"><mat-icon>edit</mat-icon></button></td>
+        </tr>
+      } @empty {
+        <tr><td class="empty" colspan="6">No saved records in this section.</td></tr>
+      }
+    </tbody>
+  </table>
+  <div class="pager">
+    <span>Showing {{ pageRows().length ? (page() - 1) * pageSize + 1 : 0 }} – {{ (page() - 1) * pageSize + pageRows().length }} of {{ rows().length }}</span>
+    <span>
+      @for (number of pages(); track number) {
+        <button mat-button type="button" [disabled]="number === page()" (click)="page.set(number)">{{ number }}</button>
+      }
+    </span>
+  </div>
+</section>
+
+@if (drawer()) {
+  <div class="drawer-backdrop" (click)="close()"></div>
+  <aside class="drawer">
+    <header>
+      <h2>{{ form['id'] ? 'Edit' : 'Add' }} {{ section().label }}</h2>
+      <button mat-icon-button type="button" aria-label="Close" (click)="close()"><mat-icon>close</mat-icon></button>
+    </header>
+    <div class="drawer-body">
+      @if (error()) { <p class="error">{{ error() }}</p> }
+      @if (section().kind === 'approvals') {
+        <mat-form-field appearance="outline" class="wide"><mat-label>Kind</mat-label>
+          <mat-select [(ngModel)]="form['kind']" name="kind"><mat-option value="manpower">Manpower</mat-option><mat-option value="offer">Offer</mat-option></mat-select>
+        </mat-form-field>
+        <mat-form-field appearance="outline" class="wide"><mat-label>Level</mat-label><input matInput type="number" [(ngModel)]="form['levelNo']" name="level" /></mat-form-field>
+        <mat-form-field appearance="outline" class="wide"><mat-label>Department</mat-label>
+          <mat-select [(ngModel)]="form['departmentId']" name="department"><mat-option [value]="null">All departments</mat-option>
+            @for (option of departments(); track option.id) { <mat-option [value]="option.id">{{ option.name }}</mat-option> }
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field appearance="outline" class="wide"><mat-label>Approver</mat-label>
+          <mat-select [(ngModel)]="form['approverEmployeeId']" name="approver">
+            @for (option of employees(); track option.id) { <mat-option [value]="option.id">{{ option.name }}</mat-option> }
+          </mat-select>
+        </mat-form-field>
+      } @else if (section().kind === 'notifications') {
+        <p>{{ form['eventCode'] }}</p>
+        <mat-slide-toggle [(ngModel)]="form['inApp']" name="inApp">In app</mat-slide-toggle>
+        <mat-slide-toggle [(ngModel)]="form['email']" name="email">Email</mat-slide-toggle>
+      } @else {
+        <mat-form-field appearance="outline" class="wide"><mat-label>Code</mat-label><input matInput [(ngModel)]="form['code']" name="code" placeholder="Short code" /></mat-form-field>
+        <mat-form-field appearance="outline" class="wide"><mat-label>Name</mat-label><input matInput [(ngModel)]="form['name']" name="name" placeholder="Enter name" /></mat-form-field>
+        @if (section().kind === 'rounds') {
+          <mat-form-field appearance="outline" class="wide"><mat-label>Sequence</mat-label><input matInput type="number" [(ngModel)]="form['sequenceNo']" name="sequence" /></mat-form-field>
+        }
+        @if (section().kind === 'tasks') {
+          <mat-form-field appearance="outline" class="wide"><mat-label>Description</mat-label><textarea matInput rows="2" [(ngModel)]="form['description']" name="description"></textarea></mat-form-field>
+        }
+        @if (section().kind === 'templates') {
+          <mat-form-field appearance="outline" class="wide"><mat-label>Letter body</mat-label><textarea matInput rows="4" [(ngModel)]="form['body']" name="body"></textarea></mat-form-field>
+        }
+      }
+      <div class="cfg-status">
+        <span>Status</span>
+        <mat-slide-toggle [(ngModel)]="form['isActive']" name="active">{{ form['isActive'] ? 'Active' : 'Inactive' }}</mat-slide-toggle>
+      </div>
+    </div>
+    <footer>
+      <button mat-stroked-button type="button" (click)="close()">Cancel</button>
+      <button mat-flat-button color="primary" type="button" (click)="save()" [disabled]="saving()">Save</button>
+    </footer>
+  </aside>
+}

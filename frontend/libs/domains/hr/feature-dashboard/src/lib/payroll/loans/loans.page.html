@@ -1,0 +1,447 @@
+<trishul-page-header [title]="heading()" [subtitle]="subheading()">
+  @if (audience() === 'mine' || audience() === 'team') {
+    <button mat-stroked-button type="button" (click)="openPolicy()"><mat-icon>menu_book</mat-icon> Loan Policy &amp; Guidelines</button>
+  }
+  @if (audience() === 'mine') {
+    <button mat-flat-button color="primary" type="button" (click)="applying.set(true)">+ Apply for Loan / Advance</button>
+  }
+</trishul-page-header>
+@if (audience() === 'team') {
+  <p class="crumb">Manager / Team Management / Loan &amp; Salary Advances</p>
+}
+@if (loading()) {
+  <mat-progress-bar mode="indeterminate" />
+}
+@if (error()) {
+  <p class="banner">{{ error() }}</p>
+}
+
+@if (board(); as board) {
+  <section class="kpis">
+    <button type="button" class="kpi total" (click)="openTab(audience() === 'finance' ? 'payable' : 'all')">
+      <mat-icon>description</mat-icon>
+      <span><small>{{ audience() === 'team' ? 'Total Requests' : 'Total' }}</small><strong>{{ board.total }}</strong></span>
+    </button>
+    <button type="button" class="kpi pending" (click)="openTab('pending')">
+      <mat-icon>hourglass_top</mat-icon>
+      <span><small>Pending with Me</small><strong>{{ board.pending }}</strong></span>
+    </button>
+    <button type="button" class="kpi forwarded" (click)="openTab('forwarded')">
+      <mat-icon>forward_to_inbox</mat-icon>
+      <span><small>Forwarded to Committee</small><strong>{{ board.forwarded }}</strong></span>
+    </button>
+    <button type="button" class="kpi approved" (click)="openTab('approved')">
+      <mat-icon>check_circle</mat-icon>
+      <span><small>Approved</small><strong>{{ board.approved }}</strong></span>
+    </button>
+    <button type="button" class="kpi rejected" (click)="openTab('rejected')">
+      <mat-icon>cancel</mat-icon>
+      <span><small>Rejected</small><strong>{{ board.rejected }}</strong></span>
+    </button>
+  </section>
+}
+
+<nav class="tabs" aria-label="Loan requests">
+  @for (item of tabs(); track item.id) {
+    <button type="button" [class.active]="tab() === item.id" (click)="openTab(item.id)">
+      {{ item.label }}
+      <span class="count">({{ item.count }})</span>
+    </button>
+  }
+</nav>
+
+<section class="table-card">
+  <div class="filters">
+    <label class="search-box">
+      <mat-icon>search</mat-icon>
+      <input [placeholder]="audience() === 'mine' ? 'Application no. or purpose' : 'Employee, ID or application no.'" [value]="search()" (change)="search.set($any($event.target).value); page.set(1); reload()" />
+    </label>
+    <select [value]="requestType()" (change)="requestType.set($any($event.target).value); page.set(1); reload()">
+      <option value="">Request type</option>
+      <option>Loan</option>
+      <option>Salary advance</option>
+    </select>
+    <select [value]="purpose()" (change)="purpose.set($any($event.target).value); page.set(1); reload()">
+      <option value="">Purpose</option>
+      @for (item of board()?.purposes ?? []; track item) {
+        <option [value]="item">{{ item }}</option>
+      }
+    </select>
+    <input type="date" aria-label="From date" [value]="dateFrom()" (change)="dateFrom.set($any($event.target).value); page.set(1); reload()" />
+    <input type="date" aria-label="To date" [value]="dateTo()" (change)="dateTo.set($any($event.target).value); page.set(1); reload()" />
+    <button type="button" class="clear" (click)="clearFilters()">Clear</button>
+  </div>
+  @if (tab() === 'pending' && audience() === 'team') {
+    <div class="bulk">
+      <span>{{ selected().length }} selected</span>
+      <button mat-flat-button color="primary" type="button" [disabled]="!selected().length" (click)="forwardSelected()">Recommend &amp; forward to committee</button>
+    </div>
+  }
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr>
+          @if (tab() === 'pending' && audience() === 'team') { <th></th> }
+          <th>Application No.</th>
+          @if (audience() !== 'mine') { <th>Employee</th> }
+          <th>Request Type</th>
+          <th>Purpose</th>
+          <th>Amount</th>
+          <th>Tenure</th>
+          <th>Request Date</th>
+          @if (audience() !== 'mine') { <th>Service</th> }
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of rows(); track row.id) {
+          <tr>
+            @if (tab() === 'pending' && audience() === 'team') {
+              <td><mat-checkbox [checked]="selected().includes(row.id)" [disabled]="!row.canRecommend" (change)="toggle(row.id, $event.checked)" /></td>
+            }
+            <td>{{ row.applicationNo }}</td>
+            @if (audience() !== 'mine') {
+              <td>
+                <span class="who"><i>{{ initials(row.employeeName) }}</i> {{ row.employeeName }}<small>{{ row.employeeCode }}</small></span>
+              </td>
+            }
+            <td>{{ row.requestType }}</td>
+            <td>{{ row.purpose }}</td>
+            <td>{{ money(row.amount) }}</td>
+            <td>{{ row.installments ? row.installments + ' months' : '—' }}</td>
+            <td>{{ row.requestDate | date: 'dd MMM y' }}</td>
+            @if (audience() !== 'mine') { <td>{{ row.servicePeriod }}</td> }
+            <td><trishul-status-badge [status]="row.status" [severities]="severities" /></td>
+            <td>
+              <button type="button" class="view-link" (click)="open(row)">
+                <mat-icon>visibility</mat-icon>
+                {{ row.canRecommend || row.canDecide ? 'Review' : 'View' }}
+              </button>
+            </td>
+          </tr>
+        } @empty {
+          <tr><td class="empty" [attr.colspan]="audience() === 'mine' ? 8 : 10">No requests in this view.</td></tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <footer class="pager">
+    <button type="button" [disabled]="page() <= 1" (click)="go(page() - 1)">Previous</button>
+    <span>{{ page() }} / {{ pageCount() }}</span>
+    <button type="button" [disabled]="page() >= pageCount()" (click)="go(page() + 1)">Next</button>
+  </footer>
+</section>
+
+@if (detail(); as item) {
+  <div class="drawer-root">
+    <button class="backdrop" type="button" aria-label="Close" (click)="detail.set(null)"></button>
+    <aside class="drawer">
+      <header class="drawer-head">
+        <div>
+          <p class="eyebrow">{{ item.applicationNo }}</p>
+          <h2>{{ item.employeeName }}</h2>
+          <p>{{ item.employeeCode }} · {{ item.designation }}</p>
+        </div>
+        <button mat-icon-button type="button" aria-label="Close" (click)="detail.set(null)"><mat-icon>close</mat-icon></button>
+      </header>
+      <div class="drawer-body">
+        <trishul-status-badge [status]="item.status" [severities]="severities" />
+        <dl class="detail-grid">
+          <div><dt>Request type</dt><dd>{{ item.requestType }}</dd></div>
+          <div><dt>Purpose</dt><dd>{{ item.purpose }}</dd></div>
+          <div><dt>Requested amount</dt><dd>{{ money(item.amount) }}</dd></div>
+          <div><dt>Tenure</dt><dd>{{ item.installments ? item.installments + ' months' : 'Not set' }}</dd></div>
+          <div><dt>Request date</dt><dd>{{ item.requestDate | date: 'dd MMM y' }}</dd></div>
+          <div><dt>Needed on</dt><dd>{{ item.neededOn ? (item.neededOn | date: 'dd MMM y') : '—' }}</dd></div>
+          <div><dt>Department</dt><dd>{{ item.department }}</dd></div>
+          <div><dt>Joining</dt><dd>{{ item.dateOfJoining ? (item.dateOfJoining | date: 'dd MMM y') : '—' }}</dd></div>
+          <div><dt>Employment</dt><dd>{{ item.employmentType }}</dd></div>
+          <div><dt>Payroll</dt><dd>{{ item.payrollStatus }}</dd></div>
+          <div><dt>Reporting manager</dt><dd>{{ item.manager }}</dd></div>
+          <div><dt>Earlier loans</dt><dd>{{ item.previousClearance }}</dd></div>
+        </dl>
+        <p class="note">{{ item.hierarchy }}</p>
+        @if (item.remarks) {
+          <section class="note-card"><h3>Employee remarks</h3><p>{{ item.remarks }}</p></section>
+        }
+        <section class="note-card">
+          <h3>Document</h3>
+          @if (item.documentName) {
+            <button type="button" class="view-link" (click)="download(item)"><mat-icon>download</mat-icon> {{ item.documentName }}</button>
+          } @else {
+            <p>No document attached</p>
+          }
+        </section>
+        <section>
+          <h3>Eligibility</h3>
+          <ul class="checks">
+            @for (check of item.checks; track check.label) {
+              <li [attr.data-result]="check.result"><strong>{{ check.result }}</strong> {{ check.label }}<small>{{ check.detail }}</small></li>
+            }
+          </ul>
+        </section>
+        @if (item.schedule.length) {
+          <section>
+            <h3>Estimated repayment</h3>
+            <p class="note">Starts the month after disbursement. No interest rate is configured.</p>
+            <ul class="schedule">
+              @for (line of item.schedule; track line.month) {
+                <li><span>{{ line.month }}</span><b>{{ money(line.amount) }}</b></li>
+              }
+            </ul>
+          </section>
+        }
+        @if (item.recommendation) {
+          <p class="note">Recommendation: {{ item.recommendation }} {{ item.recommendationNote }}</p>
+        }
+        @if (item.committeeNote) {
+          <p class="note">Committee: {{ item.committeeNote }}</p>
+        }
+        <section class="timeline">
+          <h3>History</h3>
+          <ol>
+            @for (event of item.history; track event.at) {
+              <li><strong>{{ event.actor }}</strong> <em>{{ event.toStatus }}</em><small>{{ event.at | date: 'dd MMM y, HH:mm' }}</small><p>{{ event.remarks }}</p></li>
+            }
+          </ol>
+        </section>
+        <p class="note">{{ item.policyNote }}</p>
+        @if (item.canRecommend) {
+          <label>Recommendation
+            <select [value]="recommendation()" (change)="recommendation.set($any($event.target).value)">
+              <option>Recommended</option>
+              <option>Not recommended</option>
+              <option>Clarification</option>
+            </select>
+          </label>
+          <label>Comments <textarea [value]="comments()" (input)="comments.set($any($event.target).value)"></textarea></label>
+          <button mat-flat-button color="primary" type="button" (click)="sendRecommendation()">Save recommendation</button>
+        }
+        @if (item.canDecide) {
+          <label>Committee remarks <textarea [value]="comments()" (input)="comments.set($any($event.target).value)"></textarea></label>
+          <div class="row-actions">
+            <button mat-flat-button color="primary" type="button" (click)="decide(true)">Approve</button>
+            <button mat-stroked-button type="button" (click)="decide(false)">Reject</button>
+          </div>
+        }
+        @if (item.canDisburse) {
+          <label>Reference <input [value]="reference()" (input)="reference.set($any($event.target).value)" /></label>
+          <label>Paid on <input type="date" [value]="paidOn()" (change)="paidOn.set($any($event.target).value)" /></label>
+          <button mat-flat-button color="primary" type="button" (click)="pay()">Record disbursement</button>
+        }
+      </div>
+    </aside>
+  </div>
+}
+
+@if (applying()) {
+  <div class="drawer-root">
+    <button class="backdrop" type="button" aria-label="Close" (click)="applying.set(false)"></button>
+    <aside class="drawer">
+      <header class="drawer-head">
+        <h2>Apply</h2>
+        <button mat-icon-button type="button" aria-label="Close" (click)="applying.set(false)"><mat-icon>close</mat-icon></button>
+      </header>
+      <div class="drawer-body">
+        <label>Request type
+          <select [value]="form().requestType" (change)="form.set({ ...form(), requestType: $any($event.target).value })">
+            <option>Loan</option>
+            <option>Salary advance</option>
+          </select>
+        </label>
+        <label>Purpose
+          @if (form().requestType === 'Loan') {
+            <select [value]="form().purpose" (change)="form.set({ ...form(), purpose: $any($event.target).value })">
+              @for (item of board()?.purposes ?? []; track item) {
+                <option [value]="item">{{ item }}</option>
+              }
+            </select>
+          } @else {
+            <input [value]="form().purpose" (input)="form.set({ ...form(), purpose: $any($event.target).value })" />
+          }
+        </label>
+        <label>Amount <input type="number" min="1" step="0.01" [value]="form().amount" (input)="form.set({ ...form(), amount: $any($event.target).value })" /></label>
+        <label>Request date <input type="date" [value]="form().requestDate" (change)="form.set({ ...form(), requestDate: $any($event.target).value })" /></label>
+        <label>Needed on <input type="date" [value]="form().neededOn" (change)="form.set({ ...form(), neededOn: $any($event.target).value })" /></label>
+        @if (form().requestType === 'Loan') {
+          <label>Instalments (max 6) <input type="number" min="1" max="6" [value]="form().installments" (input)="form.set({ ...form(), installments: $any($event.target).value })" /></label>
+        }
+        <label>Remarks <textarea [value]="form().remarks" (input)="form.set({ ...form(), remarks: $any($event.target).value })"></textarea></label>
+        <label>Supporting document <input type="file" (change)="form.set({ ...form(), file: $any($event.target).files?.[0] ?? null })" /></label>
+        <p class="note">A loan is limited to ₹30,000 and six instalments. The reporting manager recommends it. The management committee gives the final decision.</p>
+      </div>
+      <footer class="drawer-actions">
+        <button mat-stroked-button type="button" (click)="applying.set(false)">Cancel</button>
+        <button mat-flat-button color="primary" type="button" (click)="submit()">Submit</button>
+      </footer>
+    </aside>
+  </div>
+}
+
+@if (policyOpen()) {
+  <div class="drawer-root">
+    <button class="backdrop" type="button" aria-label="Close policy" (click)="closePolicy()"></button>
+    <aside class="drawer policy" role="dialog" aria-modal="true" aria-labelledby="policy-title">
+      <header class="drawer-head">
+        <div>
+          <h2 id="policy-title">Loan Policy &amp; Guidelines</h2>
+          <p class="note">Eligibility, loan limits, repayment rules and approval process.</p>
+          <p class="policy-meta">
+            <span class="pill active">Active Policy</span>
+            @if (policy()?.effectiveOn) {
+              <span>Effective {{ policy()?.effectiveOn | date: 'dd MMM y' }}</span>
+            }
+            @if (policy()?.updatedOn) {
+              <span>Updated {{ policy()?.updatedOn | date: 'dd MMM y' }}</span>
+            }
+          </p>
+        </div>
+        <button mat-icon-button type="button" aria-label="Close" (click)="closePolicy()"><mat-icon>close</mat-icon></button>
+      </header>
+      <div class="policy-tabs" role="tablist">
+        <button type="button" role="tab" [class.active]="policyTab() === 'loan'" [attr.aria-selected]="policyTab() === 'loan'" (click)="policyTab.set('loan')">Employee Loan Policy</button>
+        <button type="button" role="tab" [class.active]="policyTab() === 'advance'" [attr.aria-selected]="policyTab() === 'advance'" (click)="policyTab.set('advance')">Salary Advance Policy</button>
+      </div>
+      <div class="drawer-body">
+        @if (policyError()) {
+          <p class="banner">{{ policyError() }}</p>
+        }
+        @if (policy(); as rules) {
+          @if (policyTab() === 'loan' && audience() === 'team') {
+            <section class="eligibility" [attr.data-result]="rules.eligible ? 'Eligible' : 'Not eligible'">
+              <div class="eligibility-head spread">
+                <mat-icon>check_circle</mat-icon>
+                <strong>Team Member Eligibility</strong>
+                <span class="pill">{{ rules.eligible ? 'Eligible' : 'Not eligible' }}</span>
+              </div>
+              <ul class="checks inline">
+                @for (check of rules.checks; track check.label) {
+                  <li [attr.data-result]="check.result">
+                    <mat-icon>{{ check.result === 'Eligible' ? 'check_circle' : check.result === 'Not eligible' ? 'cancel' : 'warning' }}</mat-icon>
+                    <span><strong>{{ check.label }}:</strong> {{ check.detail }}</span>
+                  </li>
+                }
+              </ul>
+            </section>
+            <h3>Employee Loan Policy</h3>
+            <ul class="policy-rows">
+              <li>
+                <mat-icon>checklist</mat-icon>
+                <strong>Permitted Purposes</strong>
+                <ul>
+                  @for (purpose of rules.purposes; track purpose) {
+                    <li>{{ purposeLabel(purpose) }}</li>
+                  }
+                </ul>
+              </li>
+              <li>
+                <mat-icon>currency_rupee</mat-icon>
+                <strong>Loan Amount</strong>
+                <p>Maximum loan amount: {{ money(rules.maximumAmount) }}.</p>
+              </li>
+              <li>
+                <mat-icon>calendar_month</mat-icon>
+                <strong>Repayment</strong>
+                <ul>
+                  <li>Recovered in max {{ rules.maxInstallments }} equal monthly instalments.</li>
+                  <li>Recovery starts from the month following disbursement.</li>
+                </ul>
+              </li>
+              <li>
+                <mat-icon>schedule</mat-icon>
+                <strong>Application Notice</strong>
+                <ul>
+                  <li>Submit the application at least {{ rules.noticeDays }} days in advance.</li>
+                  <li>Immediate application may be entertained in case of medical emergencies.</li>
+                </ul>
+              </li>
+              <li>
+                <mat-icon>history</mat-icon>
+                <strong>Previous Loans</strong>
+                <p>Loans shall be given only after clearance of earlier advances and loans.</p>
+              </li>
+              <li>
+                <mat-icon>verified</mat-icon>
+                <strong>Approval</strong>
+                <p>Loans shall be disbursed only on approval from the Management Committee. Approval will be at the sole discretion of Management.</p>
+              </li>
+            </ul>
+            <section class="flow-card">
+              <h3><mat-icon>info</mat-icon> Approval Workflow</h3>
+              <ol class="flow">
+                @for (step of teamLoanFlow; track step.title) {
+                  <li>
+                    <mat-icon>{{ step.icon }}</mat-icon>
+                    <span>{{ step.title }}<small>{{ step.detail }}</small></span>
+                  </li>
+                }
+              </ol>
+            </section>
+          } @else if (policyTab() === 'loan') {
+            <section class="eligibility" [attr.data-result]="rules.eligible ? 'Eligible' : 'Not eligible'">
+              <div class="eligibility-head">
+                <mat-icon>verified</mat-icon>
+                <div>
+                  <strong>Your Eligibility</strong>
+                  <span class="pill">{{ rules.eligible ? 'Eligible' : 'Not eligible' }}</span>
+                </div>
+              </div>
+              <p>{{ rules.summary }}</p>
+              <ul class="checks">
+                @for (check of rules.checks; track check.label) {
+                  <li [attr.data-result]="check.result">
+                    <mat-icon>{{ check.result === 'Eligible' ? 'check_circle' : check.result === 'Not eligible' ? 'cancel' : 'warning' }}</mat-icon>
+                    <span><strong>{{ check.label }}</strong><small>{{ check.detail }}</small></span>
+                  </li>
+                }
+              </ul>
+            </section>
+            <h3>Employee Loan Policy</h3>
+            <ul class="policy-list">
+              <li><mat-icon>badge</mat-icon><span><strong>Eligibility</strong><small>Permanent employee on active regular payroll, with at least one year of service.</small></span></li>
+              <li><mat-icon>checklist</mat-icon><span><strong>Permitted purpose</strong><small>{{ purposeList(rules.purposes) }}.</small></span></li>
+              <li><mat-icon>history</mat-icon><span><strong>Previous loan</strong><small>Earlier advances and loans must be fully cleared before a new loan is granted.</small></span></li>
+              <li><mat-icon>payments</mat-icon><span><strong>Maximum amount</strong><small>Up to {{ money(rules.maximumAmount) }}.</small></span></li>
+              <li><mat-icon>calendar_month</mat-icon><span><strong>Repayment</strong><small>At most {{ rules.maxInstallments }} equal monthly instalments. Recovery starts the month after disbursement. No interest rate is specified. {{ money(rules.maximumAmount) }} loan = {{ money(rules.illustrativeEmi) }} per month for {{ rules.maxInstallments }} months.</small></span></li>
+              <li><mat-icon>event</mat-icon><span><strong>Application notice</strong><small>Submit at least {{ rules.noticeDays }} days in advance. A medical emergency may be submitted immediately, with a supporting document.</small></span></li>
+              <li><mat-icon>gavel</mat-icon><span><strong>Approval</strong><small>Every loan needs Management Committee approval. Approval is at the sole discretion of Management. A manager recommendation and HR verification are not final approval.</small></span></li>
+            </ul>
+            <section class="flow-card">
+              <h3><mat-icon>info</mat-icon> Approval Workflow</h3>
+              <ol class="flow">
+                @for (step of loanFlow; track step.title) {
+                  <li>
+                    <mat-icon>{{ step.icon }}</mat-icon>
+                    <span>{{ step.title }}<small>{{ step.detail }}</small></span>
+                  </li>
+                }
+              </ol>
+            </section>
+          } @else {
+            <section class="eligibility" data-result="Requires verification">
+              <div class="eligibility-head">
+                <mat-icon>warning</mat-icon>
+                <div>
+                  <strong>Salary advance</strong>
+                  <span class="pill">Requires verification</span>
+                </div>
+              </div>
+              <p>{{ rules.salaryAdvanceSummary }}</p>
+            </section>
+            <ul class="policy-list">
+              <li><mat-icon>info</mat-icon><span><strong>Separate from employee loans</strong><small>The {{ money(rules.maximumAmount) }} cap and the {{ rules.maxInstallments }}-instalment rule do not apply to a salary advance.</small></span></li>
+              <li><mat-icon>history</mat-icon><span><strong>Earlier loans</strong><small>{{ checkDetail('Previous loan / advance') }} This is read from your record and blocks a new employee loan.</small></span></li>
+            </ul>
+          }
+        }
+      </div>
+      <footer class="drawer-actions">
+        <button mat-stroked-button type="button" (click)="closePolicy()">Close</button>
+        @if (audience() === 'mine') {
+          <button mat-flat-button color="primary" type="button" [disabled]="!policy()?.eligible" (click)="applyFromPolicy()">Apply for Loan</button>
+        }
+      </footer>
+    </aside>
+  </div>
+}

@@ -10,7 +10,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MatIconButton } from '@angular/material/button';
 import { MatFormField } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
@@ -208,6 +208,15 @@ export class Shell {
         ),
       );
     });
+    // Role edits clear the API cache. The next navigation reloads /me so this menu matches.
+    this.router.events
+      .pipe(
+        filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => {
+        void this.auth.loadCurrentUser().catch(() => undefined);
+      });
   }
 
   private filter(items: NavItem[]): NavItem[] {
@@ -220,10 +229,10 @@ export class Shell {
         if (!item.children) return item.route ? [item] : [];
         const children = this.filter(item.children);
         // A heading declared with no links stays visible. A heading whose
-        // links were all removed by permissions does not.
-        return children.length || item.children.length === 0
-          ? [{ ...item, children }]
-          : [];
+        // links were all removed by permissions does not, unless this heading
+        // is itself an explicit grant (showWithoutChildren).
+        const keep = children.length > 0 || item.children.length === 0 || item.showWithoutChildren === true;
+        return keep ? [{ ...item, children }] : [];
       });
   }
 }
