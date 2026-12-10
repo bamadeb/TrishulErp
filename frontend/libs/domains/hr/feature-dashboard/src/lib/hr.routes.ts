@@ -4,6 +4,9 @@ import { AuthStore, permissionGuard } from '@trishul/core-auth';
 import {
   EMPLOYEE_MANAGE_PERMISSION,
   EMPLOYEE_VIEW_PERMISSIONS,
+  HR_MANAGEMENT_VIEW,
+  ORGANIZATION_VIEW_PERMISSIONS,
+  RECRUITMENT_ACCESS,
 } from '@trishul/hr-data-access';
 import { HrDashboardPage } from './dashboard/hr-dashboard.page';
 import { OrganizationPage } from './organization/organization.page';
@@ -25,14 +28,20 @@ import { AttendanceRulesPage } from './attendance/attendance-rules.page';
 import { biometricRoutes } from './biometric/biometric.routes';
 import { faceAttendanceRoutes } from './face-attendance/face-attendance.routes';
 import { leaveRoutes } from './leave/leave.routes';
+import { recruitmentRoutes } from './recruitment/recruitment.routes';
 import { payrollRoutes } from './payroll/payroll.routes';
 import { FaPunchesPage } from './face-attendance/fa-punches.page';
 import { MyBankPage } from './payroll/bank/my-bank.page';
+import { ClaimsPage } from './payroll/claims/claims.page';
+import { LoansPage } from './payroll/loans/loans.page';
+import { RewardsPage } from './rewards/rewards.page';
 import { EmployeeFormPage } from './employees/form/employee-form.page';
 import { EmployeeListPage } from './employees/list/employee-list.page';
 
-const hrManage = { canActivate: [permissionGuard(EMPLOYEE_MANAGE_PERMISSION)] };
-const employeeView = { canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)] };
+const hrMenu = permissionGuard(HR_MANAGEMENT_VIEW);
+const hrManage = { canActivate: [hrMenu, permissionGuard(EMPLOYEE_MANAGE_PERMISSION)] };
+const employeeView = { canActivate: [hrMenu, permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)] };
+const organizationView = { canActivate: [hrMenu, permissionGuard(...ORGANIZATION_VIEW_PERMISSIONS)] };
 
 /** Admin/HR → org dashboard; reporting managers → approvals; employees → My Attendance. */
 function attendanceHomeRedirect(): string {
@@ -50,6 +59,48 @@ export const hrRoutes: Route[] = [
     title: 'HR Dashboard',
     ...employeeView,
     component: HrDashboardPage,
+  },
+  {
+    path: 'reimbursements/mine',
+    title: 'My Reimbursements',
+    canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS, 'hr.attendance.mark', 'hr.attendance.view.team')],
+    data: { audience: 'mine' },
+    component: ClaimsPage,
+  },
+  {
+    path: 'reimbursements/team',
+    title: 'Team Reimbursements',
+    canActivate: [permissionGuard('hr.attendance.view.team', ...EMPLOYEE_VIEW_PERMISSIONS)],
+    data: { audience: 'team' },
+    component: ClaimsPage,
+  },
+  {
+    path: 'loans/mine',
+    title: 'Loan & Salary Advances',
+    canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS, 'hr.attendance.mark', 'hr.attendance.view.team')],
+    data: { audience: 'mine' },
+    component: LoansPage,
+  },
+  {
+    path: 'loans/team',
+    title: 'Loan & Salary Advances',
+    canActivate: [permissionGuard('hr.attendance.view.team', ...EMPLOYEE_VIEW_PERMISSIONS)],
+    data: { audience: 'team' },
+    component: LoansPage,
+  },
+  {
+    path: 'loans/committee',
+    title: 'Loan Committee',
+    ...hrManage,
+    data: { audience: 'committee' },
+    component: LoansPage,
+  },
+  {
+    path: 'loans/disburse',
+    title: 'Loan Disbursement',
+    canActivate: [hrMenu, permissionGuard('hr.salary_component.manage', EMPLOYEE_MANAGE_PERMISSION)],
+    data: { audience: 'finance' },
+    component: LoansPage,
   },
   {
     path: 'me/bank',
@@ -79,13 +130,13 @@ export const hrRoutes: Route[] = [
     path: 'organization',
     title: 'Organization Management',
     data: { screenTitle: 'Organization Management' },
-    ...employeeView,
+    ...organizationView,
     component: OrganizationPage,
   },
   {
     path: 'reporting',
     title: 'Reporting Structure',
-    ...employeeView,
+    ...organizationView,
     component: ReportingStructurePage,
   },
   {
@@ -196,6 +247,134 @@ export const hrRoutes: Route[] = [
   {
     path: 'leave',
     children: leaveRoutes,
+  },
+  {
+    path: 'recruitment',
+    canActivate: [hrMenu, permissionGuard(...RECRUITMENT_ACCESS)],
+    children: recruitmentRoutes,
+  },
+  {
+    path: 'rewards',
+    pathMatch: 'full',
+    component: RewardsPage,
+    canActivate: [hrMenu, permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
+    data: { audience: 'hr', tab: 'Dashboard' },
+  },
+  {
+    path: 'rewards/nominations',
+    component: RewardsPage,
+    canActivate: [hrMenu, permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
+    data: { audience: 'hr', tab: 'Nominations' },
+  },
+  {
+    path: 'rewards/reviews',
+    component: RewardsPage,
+    canActivate: [hrMenu, permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
+    data: { audience: 'hr', tab: 'Pending Reviews' },
+  },
+  {
+    path: 'rewards/committee',
+    component: RewardsPage,
+    canActivate: [hrMenu, permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
+    data: { audience: 'committee', tab: 'Pending Reviews' },
+  },
+  {
+    path: 'rewards/winners',
+    component: RewardsPage,
+    canActivate: [hrMenu, permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
+    data: { audience: 'hr', tab: 'Award Winners' },
+  },
+  {
+    path: 'rewards/certificates',
+    component: RewardsPage,
+    canActivate: [hrMenu, permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
+    data: { audience: 'hr', tab: 'Certificates' },
+  },
+  {
+    path: 'rewards/notices',
+    component: RewardsPage,
+    canActivate: [hrMenu, permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
+    data: { audience: 'hr', tab: 'Notice Board' },
+  },
+  {
+    path: 'rewards/newsletter',
+    component: RewardsPage,
+    canActivate: [hrMenu, permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
+    data: { audience: 'hr', tab: 'Newsletter' },
+  },
+  {
+    path: 'rewards/reports',
+    component: RewardsPage,
+    canActivate: [hrMenu, permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
+    data: { audience: 'hr', tab: 'Reports' },
+  },
+  {
+    path: 'rewards/history',
+    component: RewardsPage,
+    canActivate: [hrMenu, permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
+    data: { audience: 'hr', tab: 'Nominations' },
+  },
+  {
+    path: 'rewards/configuration',
+    component: RewardsPage,
+    ...hrManage,
+    data: { audience: 'hr', tab: 'Configuration' },
+  },
+  {
+    path: 'rewards/hod',
+    component: RewardsPage,
+    canActivate: [permissionGuard('hr.attendance.view.team', ...EMPLOYEE_VIEW_PERMISSIONS)],
+    data: { audience: 'hod', tab: 'Pending Reviews' },
+  },
+  {
+    path: 'rewards/team',
+    pathMatch: 'full',
+    component: RewardsPage,
+    canActivate: [permissionGuard('hr.attendance.view.team', ...EMPLOYEE_VIEW_PERMISSIONS)],
+    data: { audience: 'team', tab: 'Team Nominations' },
+  },
+  {
+    path: 'rewards/team/pending',
+    component: RewardsPage,
+    canActivate: [permissionGuard('hr.attendance.view.team', ...EMPLOYEE_VIEW_PERMISSIONS)],
+    data: { audience: 'team', tab: 'Pending Team Reviews' },
+  },
+  {
+    path: 'rewards/team/approved',
+    component: RewardsPage,
+    canActivate: [permissionGuard('hr.attendance.view.team', ...EMPLOYEE_VIEW_PERMISSIONS)],
+    data: { audience: 'team', tab: 'Approved Nominations' },
+  },
+  {
+    path: 'rewards/team/history',
+    component: RewardsPage,
+    canActivate: [permissionGuard('hr.attendance.view.team', ...EMPLOYEE_VIEW_PERMISSIONS)],
+    data: { audience: 'team', tab: 'Team Award History' },
+  },
+  {
+    path: 'rewards/mine',
+    pathMatch: 'full',
+    component: RewardsPage,
+    canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS, 'hr.attendance.mark', 'hr.attendance.view.team')],
+    data: { audience: 'mine', tab: 'My Awards' },
+  },
+  {
+    path: 'rewards/mine/certificates',
+    component: RewardsPage,
+    canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS, 'hr.attendance.mark', 'hr.attendance.view.team')],
+    data: { audience: 'mine', tab: 'My Certificates' },
+  },
+  {
+    path: 'rewards/mine/winners',
+    component: RewardsPage,
+    canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS, 'hr.attendance.mark', 'hr.attendance.view.team')],
+    data: { audience: 'mine', tab: 'Company Award Winners' },
+  },
+  {
+    path: 'rewards/mine/notices',
+    component: RewardsPage,
+    canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS, 'hr.attendance.mark', 'hr.attendance.view.team')],
+    data: { audience: 'mine', tab: 'Recognition Notice Board' },
   },
   {
     path: 'payroll',

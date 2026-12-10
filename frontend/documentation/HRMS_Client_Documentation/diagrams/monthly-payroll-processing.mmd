@@ -1,0 +1,5 @@
+flowchart LR
+    User[Payroll user opens named month] --> Cycle[Attendance 26th to 25th]
+    Cycle --> Valid{Cycle locked and complete?}
+    Valid -->|Yes| Draft[Draft payslips]
+    Valid -->|No| Stop[Processing stops]

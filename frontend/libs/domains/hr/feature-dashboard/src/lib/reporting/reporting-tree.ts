@@ -1263,16 +1263,20 @@ function buildTeamForest(
         : null;
     if (lead?.status === 'Active') rosterIds.add(lead.id);
     const roster = [...rosterIds].map((id) => byId.get(id)).filter((person): person is ReportingPerson => !!person);
-    const grouped = new Map<number, ReportingPerson[]>();
-    const inside = (person: ReportingPerson): boolean => {
+    const leadId = lead?.status === 'Active' ? lead.id : null;
+    const parentOf = (person: ReportingPerson): number | null => {
+      if (leadId != null && person.id === leadId) return null;
       const managerId = person.managerId;
-      return managerId != null && managerId !== person.id && rosterIds.has(managerId);
+      if (managerId != null && managerId !== person.id && rosterIds.has(managerId)) return managerId;
+      return leadId;
     };
+    const grouped = new Map<number, ReportingPerson[]>();
     for (const person of roster) {
-      if (!inside(person)) continue;
-      const list = grouped.get(person.managerId ?? -1) ?? [];
+      const parent = parentOf(person);
+      if (parent == null) continue;
+      const list = grouped.get(parent) ?? [];
       list.push(person);
-      grouped.set(person.managerId ?? -1, list);
+      grouped.set(parent, list);
     }
     const keyOf = (person: ReportingPerson) => `p-${team.id}-${person.id}`;
     const placed = new Set<number>();
@@ -1281,7 +1285,7 @@ function buildTeamForest(
       node.children.forEach(remember);
     };
     const direct: PersonNode[] = [];
-    for (const person of roster.filter((row) => !inside(row)).sort(byName)) {
+    for (const person of roster.filter((row) => parentOf(row) == null).sort(byName)) {
       const node = personNode(person, 2, grouped, new Set(), keyOf);
       direct.push(node);
       remember(node);

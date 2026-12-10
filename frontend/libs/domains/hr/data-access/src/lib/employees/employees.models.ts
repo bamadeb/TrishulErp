@@ -58,5 +58,8 @@ export const EMPLOYEE_VIEW_PERMISSIONS = [
 ] as const;
 export const EMPLOYEE_MANAGE_PERMISSION = 'core.employee.manage';
 
+/** Opens the HR Management heading. Child menus still check their own codes. */
+export const HR_MANAGEMENT_VIEW = 'hr.management.view';
+
 /** Same row shape whether it came from the list or the detail endpoint. */
 export type EmployeeRow = EmployeeListItem;

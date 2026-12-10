@@ -36,6 +36,8 @@ from trishul_api.modules.hr.face_attendance.router import router as face_attenda
 from trishul_api.modules.hr.leave.router import router as leave_router
 from trishul_api.modules.hr.organization.router import router as organization_router
 from trishul_api.modules.hr.payroll.router import router as salary_component_router
+from trishul_api.modules.hr.rewards.router import router as rewards_router
+from trishul_api.modules.hr.recruitment.router import router as recruitment_router
 from trishul_api.modules.hr.reporting.router import router as reporting_router
 from trishul_api.modules.hr.tada.router import router as tada_router
 from trishul_api.modules.inv.barcode_router import router as inv_barcode_router
@@ -90,6 +92,8 @@ V1_ROUTERS: list[APIRouter] = [
     biometric_router,
     leave_router,
     salary_component_router,
+    rewards_router,
+    recruitment_router,
     tada_router,
     trk_router,
     inv_masters_router,

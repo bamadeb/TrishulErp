@@ -1,0 +1,4 @@
+flowchart LR
+    HR[HR opens exception] --> Choose{Status chosen?}
+    Choose -->|Present, Half day, Absent or On duty| Done[Day classified]
+    Choose -->|No status| Stay[Queue stays open]

@@ -1,0 +1,5 @@
+flowchart LR
+    HR[HR creates employee] --> Check{Valid master data?}
+    Check -->|Yes| Save[Employee saved]
+    Check -->|No| Stop[Save refused]
+    Save --> Use[Available to attendance, leave and payroll]

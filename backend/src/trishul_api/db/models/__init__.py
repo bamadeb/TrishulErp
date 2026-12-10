@@ -55,6 +55,19 @@ from trishul_api.db.models.face_attendance import (
 from trishul_api.db.models.generated import *  # noqa: F403
 from trishul_api.db.models.generated import __all__ as _generated
 from trishul_api.db.models.item_import import ItemImport, ItemImportLine
+from trishul_api.db.models.awards import (
+    AwardCategory,
+    AwardCommittee,
+    AwardCommitteeAssignment,
+    AwardCommitteeCategory,
+    AwardCommitteeMember,
+    AwardCommitteeVote,
+    AwardNewsletter,
+    AwardNotice,
+    AwardNomination,
+    AwardPolicy,
+)
+from trishul_api.db.models.loan import LoanApplication
 from trishul_api.db.models.leave import (
     CompOffAuthorization,
     CompOffCredit,
@@ -165,6 +178,17 @@ __all__ = [
     "LeavePolicyLine",
     "LeaveTypeSetting",
     "LeaveWeeklyRestGrant",
+    "AwardCategory",
+    "AwardCommittee",
+    "AwardCommitteeAssignment",
+    "AwardCommitteeCategory",
+    "AwardCommitteeMember",
+    "AwardCommitteeVote",
+    "AwardNewsletter",
+    "AwardNotice",
+    "AwardNomination",
+    "AwardPolicy",
+    "LoanApplication",
     "ItemImport",
     "ItemImportLine",
     "ItemPriceHistory",

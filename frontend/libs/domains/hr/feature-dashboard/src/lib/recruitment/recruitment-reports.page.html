@@ -1,0 +1,177 @@
+<header class="plan-head">
+  <div>
+    <p class="crumb">HR Management / Recruitment / Recruitment Reports</p>
+    <h1>Recruitment Reports</h1>
+    <p>Analyze recruitment performance, hiring status and recruitment KPIs. Figures come from stored records.</p>
+  </div>
+</header>
+
+@if (loading()) { <mat-progress-bar mode="indeterminate" /> }
+@if (error()) { <p class="error">{{ error() }}</p> }
+
+<section class="kpi-row">
+  @for (card of kpis(); track card.label) {
+    <button type="button" class="kpi {{ card.tone }}" (click)="chooseKpi(card.key)">
+      <span class="kpi-icon"><mat-icon>{{ card.icon }}</mat-icon></span>
+      <div><p>{{ card.label }}</p><strong>{{ card.value }}</strong></div>
+    </button>
+  }
+</section>
+
+<nav class="plan-tabs">
+  <div class="tabs">
+    <button type="button" [class.active]="tab() === 'standard'" (click)="tab.set('standard')">Standard Reports</button>
+    <button type="button" [class.active]="tab() === 'analytics'" (click)="tab.set('analytics')">Analytics &amp; Trends</button>
+    <button type="button" [class.active]="tab() === 'custom'" (click)="tab.set('custom')">Custom Reports</button>
+  </div>
+</nav>
+
+@if (tab() === 'standard') {
+  <div class="rep-layout">
+    <aside class="rep-nav">
+      <p>Report Categories</p>
+      @for (item of categories; track item.key) {
+        <button type="button" [class.active]="category().key === item.key" (click)="pick(item)">
+          <mat-icon>{{ item.icon }}</mat-icon>{{ item.label }}
+        </button>
+      }
+    </aside>
+    <section>
+      <h2>{{ category().label }}</h2>
+      <p class="hint">{{ note() || 'Rows are the stored report. Empty means no matching records.' }}</p>
+      <ng-container *ngTemplateOutlet="filters" />
+      @if (category().key === 'summary') {
+        <div class="rep-visuals">
+          <article class="card">
+            <h3>Hiring Status</h3>
+            <div class="donut" [style.background]="donut()"><span>{{ total(series('funnel')) }}<small>Applications</small></span></div>
+            @for (row of series('funnel'); track row.label) { <p>{{ row.label }} <strong>{{ row.value }}</strong></p> }
+            @if (!series('funnel').length) { <p class="empty">No applications are stored.</p> }
+          </article>
+          <article class="card">
+            <h3>Hiring Trend</h3>
+            @if (series('monthlyHiring').length) {
+              <svg viewBox="0 0 100 100" class="trend"><polyline [attr.points]="points()" /></svg>
+              @for (row of series('monthlyHiring'); track row.label) { <p>{{ row.label }} <strong>{{ row.value }}</strong></p> }
+            } @else { <p class="empty">No joining dates are stored.</p> }
+          </article>
+          <article class="card">
+            <h3>Hiring by Department</h3>
+            @for (row of series('vacanciesByDepartment'); track row.label) {
+              <div class="bar-row"><span>{{ row.label }}</span><span class="track"><span class="fill" [style.width.%]="(row.value / max(series('vacanciesByDepartment'))) * 100"></span></span><strong>{{ row.value }}</strong></div>
+            } @empty { <p class="empty">No open vacancies by department.</p> }
+          </article>
+        </div>
+      }
+      <ng-container *ngTemplateOutlet="table" />
+    </section>
+  </div>
+}
+
+@if (tab() === 'analytics') {
+  <ng-container *ngTemplateOutlet="filters" />
+  <div class="charts">
+    @for (chart of [
+      ['Monthly recruitment trends', 'monthlyHiring'],
+      ['Department-wise hiring', 'vacanciesByDepartment'],
+      ['Branch-wise hiring', 'vacanciesByBranch'],
+      ['Recruitment funnel', 'funnel'],
+      ['Offer acceptance', 'offerOutcome'],
+      ['Source performance', 'candidatesBySource']
+    ]; track chart[0]) {
+      <article class="card">
+        <h3>{{ chart[0] }}</h3>
+        @for (row of series(chart[1]); track row.label) {
+          <div class="bar-row"><span>{{ row.label }}</span><span class="track"><span class="fill" [style.width.%]="(row.value / max(series(chart[1]))) * 100"></span></span><strong>{{ row.value }}</strong></div>
+        } @empty { <p class="empty">No records for this chart.</p> }
+      </article>
+    }
+  </div>
+}
+
+@if (tab() === 'custom') {
+  <section class="card rep-custom">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Report</mat-label>
+      <mat-select [ngModel]="customCode()" (ngModelChange)="customCode.set($event); picked.set([]); runCustom()" name="customCode">
+        @for (code of reportCodes; track code) { <mat-option [value]="code">{{ code }}</mat-option> }
+      </mat-select>
+    </mat-form-field>
+    <div class="rep-fields">
+      @for (column of columns(); track column) {
+        <label><input type="checkbox" [checked]="picked().includes(column)" (change)="toggleColumn(column)" /> {{ label(column) }}</label>
+      }
+    </div>
+    <div class="rep-save">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Save as</mat-label><input matInput [ngModel]="savedName()" (ngModelChange)="savedName.set($event)" name="savedName" /></mat-form-field>
+      <button mat-stroked-button type="button" (click)="saveCustom()">Save on this browser</button>
+      <button mat-flat-button color="primary" type="button" (click)="runCustom()">Run</button>
+    </div>
+    @for (item of saved(); track item.name) {
+      <button mat-button type="button" (click)="runSaved(item)">{{ item.name }}</button>
+    }
+  </section>
+  <ng-container *ngTemplateOutlet="filters" />
+  <ng-container *ngTemplateOutlet="table" />
+}
+
+<ng-template #filters>
+  <div class="rep-filters">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>From</mat-label><input matInput type="date" [ngModel]="from()" (ngModelChange)="from.set($event)" name="from" /></mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>To</mat-label><input matInput type="date" [ngModel]="to()" (ngModelChange)="to.set($event)" name="to" /></mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Department</mat-label>
+      <mat-select [ngModel]="departmentId()" (ngModelChange)="departmentId.set($event)" name="department"><mat-option value="">All Departments</mat-option>
+        @for (option of departments(); track option.id) { <mat-option [value]="'' + option.id">{{ option.name }}</mat-option> }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Branch</mat-label>
+      <mat-select [ngModel]="branchId()" (ngModelChange)="branchId.set($event)" name="branch"><mat-option value="">All Branches</mat-option>
+        @for (option of branches(); track option.id) { <mat-option [value]="'' + option.id">{{ option.name }}</mat-option> }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Designation</mat-label>
+      <mat-select [ngModel]="designationId()" (ngModelChange)="designationId.set($event)" name="designation"><mat-option value="">All Designations</mat-option>
+        @for (option of designations(); track option.id) { <mat-option [value]="'' + option.id">{{ option.name }}</mat-option> }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Status</mat-label>
+      <mat-select [ngModel]="status()" (ngModelChange)="status.set($event)" name="status">
+        <mat-option value="">All Status</mat-option>
+        <mat-option value="Open">Open</mat-option>
+        <mat-option value="On Hold">On Hold</mat-option>
+        <mat-option value="Closed">Closed</mat-option>
+        <mat-option value="Approved">Approved</mat-option>
+      </mat-select>
+    </mat-form-field>
+    <button mat-flat-button color="primary" type="button" (click)="generate()">Generate Report</button>
+    <button mat-stroked-button type="button" (click)="clear()">Clear</button>
+  </div>
+</ng-template>
+
+<ng-template #table>
+  <section class="card">
+    <div class="rep-table-head">
+      <h3>Report Details</h3>
+      @if (canExport && category().code !== 'plans' && category().code !== 'branch') {
+        <button mat-stroked-button type="button" (click)="export()"><mat-icon>download</mat-icon> Export Excel</button>
+      }
+    </div>
+    <table>
+      <thead>
+        <tr>
+          @for (column of shownColumns(); track column) { <th>{{ label(column) }}</th> }
+          @if (!shownColumns().length) { <th>Report</th> }
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of pageRows(); track $index) {
+          <tr>@for (column of shownColumns(); track column) { <td>{{ cell(row, column) }}</td> }</tr>
+        } @empty { <tr><td class="empty" colspan="12">No records are stored for this report.</td></tr> }
+      </tbody>
+    </table>
+    <div class="pager">
+      <span>Showing {{ pageRows().length ? (page() - 1) * pageSize + 1 : 0 }} – {{ (page() - 1) * pageSize + pageRows().length }} of {{ visibleRows().length }}</span>
+      <span>@for (number of pages(); track number) { <button mat-button type="button" [disabled]="number === page()" (click)="page.set(number)">{{ number }}</button> }</span>
+    </div>
+  </section>
+</ng-template>

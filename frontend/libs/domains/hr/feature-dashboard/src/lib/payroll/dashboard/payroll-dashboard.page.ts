@@ -35,7 +35,6 @@ const MODULES: ModuleCard[] = [
   { name: 'Payroll Approvals', description: 'Approve monthly payroll', route: '/hr/payroll/approvals', icon: 'verified_user' },
   { name: 'Employee Bank Details', description: 'Manage employee bank accounts', route: '/hr/payroll/bank-details', icon: 'account_balance_wallet' },
   { name: 'Payslips', description: 'Generate and download payslips', route: '/hr/payroll/payslips', icon: 'receipt_long' },
-  { name: 'Reimbursements & Claims', description: 'Manage expense claims', route: '/hr/payroll/claims', icon: 'request_quote' },
   { name: 'TA/DA Management', description: 'Configure and process TA/DA', route: '/hr/payroll/tada', icon: 'two_wheeler' },
   { name: 'TA/DA Import', description: 'Import trip and TA/DA data', route: '/hr/payroll/tada-import', icon: 'upload_file' },
   { name: 'Statutory Compliance', description: 'PF, ESI, PT, TDS and other statutory', route: '/hr/payroll/compliance', icon: 'gavel' },

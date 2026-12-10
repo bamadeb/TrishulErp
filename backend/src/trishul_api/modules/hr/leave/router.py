@@ -117,6 +117,18 @@ router = APIRouter(prefix="/hr/leave", tags=["leave"])
 
 CAN_VIEW = Depends(require_permission("hr.leave.view", "hr.leave.manage"))
 CAN_APPLY = Depends(require_permission("hr.leave.apply", "hr.leave.manage"))
+# Own leave screen. Same codes as the My Leave menu, not the HR leave register.
+CAN_MINE = Depends(
+    require_permission(
+        "hr.leave.view",
+        "hr.leave.manage",
+        "hr.leave.apply",
+        "hr.attendance.mark",
+        "hr.attendance.view.team",
+        "core.employee.view",
+        "core.employee.manage",
+    )
+)
 CAN_MANAGE = Depends(require_permission("hr.leave.manage"))
 CAN_DECIDE = Depends(require_permission("hr.leave.approve", "hr.leave.manage"))
 TypeId = Annotated[int, Path(alias="leaveTypeId", gt=0)]
@@ -390,17 +402,17 @@ def leave_dashboard(query: DashQuery, actor: CurrentUserDep, db: DbSession) -> L
     return LeaveDashboardRepository(db).build(actor, query)
 
 
-@router.get("/mine/profile", summary="Signed-in employee profile for My Leave", dependencies=[CAN_VIEW])
+@router.get("/mine/profile", summary="Signed-in employee profile for My Leave", dependencies=[CAN_MINE])
 def leave_mine_profile(actor: CurrentUserDep, mine: Mine) -> MineProfile:
     return mine.profile(actor)
 
 
-@router.get("/mine/balances", summary="Signed-in employee leave balances", dependencies=[CAN_VIEW])
+@router.get("/mine/balances", summary="Signed-in employee leave balances", dependencies=[CAN_MINE])
 def leave_mine_balances(financial_year: Year, actor: CurrentUserDep, mine: Mine) -> MineBalances:
     return mine.balances(actor, financial_year)
 
 
-@router.get("/mine/comp-off", summary="Signed-in employee compensatory off balance", dependencies=[CAN_VIEW])
+@router.get("/mine/comp-off", summary="Signed-in employee compensatory off balance", dependencies=[CAN_MINE])
 def leave_mine_comp_off(financial_year: Year, actor: CurrentUserDep, mine: Mine) -> MineCompOff:
     return mine.comp_off(actor, financial_year)
 
@@ -507,22 +519,22 @@ def comp_off_lapse(db: DbSession) -> CompOffLapseResult:
     return CompOffLapseResult(lapsed=expire_due(db, employee_id=None, as_of=date.today()))
 
 
-@router.get("/mine/holidays", summary="Holidays for the signed-in employee's branch", dependencies=[CAN_VIEW])
+@router.get("/mine/holidays", summary="Holidays for the signed-in employee's branch", dependencies=[CAN_MINE])
 def leave_mine_holidays(query: HolidayQuery, actor: CurrentUserDep, mine: Mine) -> list[MineHoliday]:
     return mine.holidays(actor, query)
 
 
-@router.post("/mine/day-count", summary="Count leave days using company rules", dependencies=[CAN_APPLY])
+@router.post("/mine/day-count", summary="Count leave days using company rules", dependencies=[CAN_MINE])
 def leave_mine_day_count(data: MineDayCount, actor: CurrentUserDep, mine: Mine) -> MineDayCountResult:
     return MineDayCountResult(days=mine.count_days(actor, data))
 
 
-@router.get("/mine/requests", summary="Signed-in employee leave requests", dependencies=[CAN_VIEW])
+@router.get("/mine/requests", summary="Signed-in employee leave requests", dependencies=[CAN_MINE])
 def leave_mine_requests(query: MineQuery, actor: CurrentUserDep, mine: Mine) -> MineRequestPage:
     return mine.requests(actor, query)
 
 
-@router.post("/mine/requests", summary="Apply for leave", status_code=201, dependencies=[CAN_APPLY])
+@router.post("/mine/requests", summary="Apply for leave", status_code=201, dependencies=[CAN_MINE])
 def leave_mine_apply(data: MineApply, actor: CurrentUserDep, mine: Mine, response: Response) -> MineRequestDetail:
     created = mine.apply(actor, data)
     response.headers["Location"] = f"mine/requests/{created.request_id}"
@@ -532,7 +544,7 @@ def leave_mine_apply(data: MineApply, actor: CurrentUserDep, mine: Mine, respons
 @router.get(
     "/mine/requests/{requestId}",
     summary="One of the signed-in employee's leave requests",
-    dependencies=[CAN_VIEW],
+    dependencies=[CAN_MINE],
     responses=NOT_FOUND_RESPONSE,
 )
 def leave_mine_request(request_id: RequestId, actor: CurrentUserDep, mine: Mine) -> MineRequestDetail:
@@ -542,7 +554,7 @@ def leave_mine_request(request_id: RequestId, actor: CurrentUserDep, mine: Mine)
 @router.patch(
     "/mine/requests/{requestId}",
     summary="Change a pending leave request",
-    dependencies=[CAN_APPLY],
+    dependencies=[CAN_MINE],
     responses=NOT_FOUND_RESPONSE,
 )
 def leave_mine_update(request_id: RequestId, data: MineApply, actor: CurrentUserDep, mine: Mine) -> MineRequestDetail:
@@ -552,7 +564,7 @@ def leave_mine_update(request_id: RequestId, data: MineApply, actor: CurrentUser
 @router.post(
     "/mine/requests/{requestId}/cancel",
     summary="Cancel the signed-in employee's leave request",
-    dependencies=[CAN_APPLY],
+    dependencies=[CAN_MINE],
     responses=NOT_FOUND_RESPONSE,
 )
 def leave_mine_cancel(request_id: RequestId, actor: CurrentUserDep, mine: Mine) -> MineRequestDetail:

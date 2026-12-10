@@ -1,0 +1,6 @@
+flowchart LR
+    Emp[Employee applies AL, CL or CO] --> Rules{Balance, overlap and back-date ok?}
+    Rules -->|No| Refuse[No balance change]
+    Rules -->|Yes| Manager[Reporting manager]
+    Manager -->|Approve| Post[Balance updated]
+    Manager -->|Reject| Keep[Balance unchanged]

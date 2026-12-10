@@ -1,0 +1,116 @@
+<header class="plan-head">
+  <div>
+    <p class="crumb">HR Management / Recruitment</p>
+    <h1>{{ section().title }}</h1>
+    <p>{{ section().note }}</p>
+  </div>
+</header>
+@if (kpis().length) {
+  <section class="kpi-row">
+    @for (card of kpis(); track card.label) {
+      <article class="kpi {{ card.tone }}">
+        <span class="kpi-icon"><mat-icon>{{ card.icon }}</mat-icon></span>
+        <div><p>{{ card.label }}</p><strong>{{ card.value }}</strong></div>
+      </article>
+    }
+  </section>
+}
+<div class="plan-tabs">
+  <nav class="tabs"><button type="button" class="active">{{ section().title }}</button></nav>
+  @if (section().fields.length) {
+    <button class="add-plan" mat-flat-button color="primary" type="button" (click)="openForm()">Add</button>
+  }
+</div>
+@if (loading()) { <mat-progress-bar mode="indeterminate" /> }
+@if (error()) { <p class="error">{{ error() }}</p> }
+<div class="plan-filters">
+  @if (key() !== 'reports') {
+    <mat-form-field class="search-field" appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Search</mat-label>
+      <input matInput placeholder="Search" [ngModel]="search()" (ngModelChange)="search.set($event)" (keyup.enter)="reload()" name="search" />
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Status</mat-label>
+      <input matInput placeholder="All" [ngModel]="status()" (ngModelChange)="status.set($event)" (keyup.enter)="reload()" name="status" />
+    </mat-form-field>
+  } @else {
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Report</mat-label>
+      <mat-select [ngModel]="status()" (ngModelChange)="status.set($event); reload()" name="report">
+        @for (code of reports; track code) { <mat-option [value]="code">{{ code }}</mat-option> }
+      </mat-select>
+    </mat-form-field>
+    <button mat-stroked-button type="button" (click)="exportReport()">Export Excel</button>
+  }
+  <button mat-stroked-button type="button" (click)="status.set(''); search.set(''); reload()">Clear</button>
+  <button mat-stroked-button type="button" (click)="reload()">Refresh</button>
+</div>
+<section class="card">
+  <table>
+    <thead>
+      <tr>
+          @for (column of columns(); track column) { <th>{{ columnLabel(column) }}</th> }
+        @if (section().actions.length) { <th>Actions</th> }
+      </tr>
+    </thead>
+    <tbody>
+      @for (row of rows(); track row['id']) {
+        <tr>
+          @for (column of columns(); track column) { <td>{{ cell(row, column) }}</td> }
+          @if (section().actions.length) {
+            <td>
+              @for (action of section().actions; track action.label) {
+                <button mat-button type="button" (click)="act(action, row)">{{ action.label }}</button>
+              }
+            </td>
+          }
+        </tr>
+      } @empty {
+        @if (!loading() && !error()) {
+          <tr><td class="empty" [attr.colspan]="columns().length + 1">No records are stored for this screen.</td></tr>
+        }
+      }
+    </tbody>
+  </table>
+  @if (detail()) { <pre class="note">{{ detail() }}</pre> }
+</section>
+@if (formOpen()) {
+  <div class="drawer-backdrop" (click)="closeForm()"></div>
+  <aside class="drawer">
+    <header>
+      <h2>{{ section().title }}</h2>
+      <button mat-button type="button" (click)="closeForm()">Close</button>
+    </header>
+    <form class="drawer-body" (ngSubmit)="save()">
+      <div class="drawer-grid">
+        @for (field of section().fields; track field.key) {
+          @if (field.type === 'select') {
+            <mat-form-field appearance="outline">
+              <mat-label>{{ field.label }}</mat-label>
+              <mat-select [ngModel]="form()[field.key]" (ngModelChange)="patch(field.key, $event)" [name]="field.key" placeholder="Select">
+                <mat-option [value]="null">—</mat-option>
+                @for (option of options(field); track option.id) {
+                  <mat-option [value]="option.id">{{ option.name }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+          } @else if (field.type === 'textarea') {
+            <mat-form-field class="wide" appearance="outline">
+              <mat-label>{{ field.label }}</mat-label>
+              <textarea matInput rows="3" [ngModel]="form()[field.key]" (ngModelChange)="patch(field.key, $event)" [name]="field.key"></textarea>
+            </mat-form-field>
+          } @else {
+            <mat-form-field appearance="outline">
+              <mat-label>{{ field.label }}</mat-label>
+              <input matInput [type]="field.type || 'text'" [ngModel]="form()[field.key]" (ngModelChange)="patch(field.key, $event)" [name]="field.key" />
+            </mat-form-field>
+          }
+        }
+      </div>
+      <footer>
+        <button mat-button type="button" (click)="closeForm()">Cancel</button>
+        <button mat-flat-button color="primary" type="submit">Save</button>
+      </footer>
+    </form>
+  </aside>
+}

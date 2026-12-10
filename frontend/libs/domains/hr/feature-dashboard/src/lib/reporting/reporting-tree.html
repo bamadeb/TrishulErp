@@ -243,7 +243,9 @@
                 <span class="count">{{ node.direct }} Direct</span>
               }
               @if (teamSeat(node.person.id); as seat) {
-                <span class="count">{{ seat.memberCount }} Team</span>
+                @if (seat.teamLeadEmployeeId === node.person.id) {
+                  <span class="count">{{ seat.memberCount }} Team</span>
+                }
               }
               <span class="state" [class.off]="node.person.status !== 'Active'">{{ node.person.status }}</span>
             </span>

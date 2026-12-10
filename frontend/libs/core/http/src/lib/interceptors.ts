@@ -82,6 +82,11 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   );
 };
 
+function fieldLabel(field: string): string {
+  const words = field.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 function describeError(error: HttpErrorResponse): {
   summary: string;
   detail: string;
@@ -109,7 +114,9 @@ function describeError(error: HttpErrorResponse): {
       };
     case 400:
     case 422: {
-      const fieldErrors = Object.values(problem.errors ?? {}).flat();
+      const fieldErrors = Object.entries(problem.errors ?? {}).flatMap(([field, messages]) =>
+        messages.map((message) => `${fieldLabel(field)}: ${message === 'Field required' ? 'This field is required.' : message}`),
+      );
       return {
         summary: problem.title ?? 'Please check the form',
         detail:

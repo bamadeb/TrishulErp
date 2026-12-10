@@ -1,0 +1,5 @@
+flowchart LR
+    HR[Holiday calendar and Sunday off] --> Day[Non-working day]
+    Day --> Work{Worked and authorized?}
+    Work -->|Yes| CO[Eligible for Comp Off]
+    Work -->|No| NoPay[No holiday pay and no credit]

@@ -16,7 +16,11 @@ from trishul_api.modules.hr.reporting.schemas import (
 )
 from trishul_api.modules.hr.reporting.service import ReportingService
 
-router = APIRouter(prefix="/hr/reporting", tags=["reporting"])
+router = APIRouter(
+    prefix="/hr/reporting",
+    tags=["reporting"],
+    dependencies=[Depends(require_permission("hr.management.view"))],
+)
 
 CAN_VIEW = Depends(
     require_permission(

@@ -1,0 +1,6 @@
+flowchart LR
+    Draft[Draft run] --> Approver{Payroll approver}
+    Approver -->|Return| Back[Run returned]
+    Approver -->|Approve| Bank{Bank details accepted?}
+    Bank -->|Yes| File[Payment batch]
+    Bank -->|No| Hold[Employee left off the file]

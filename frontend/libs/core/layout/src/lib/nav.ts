@@ -9,6 +9,11 @@ export interface NavItem {
   permissions?: string[];
   /** Hide this entry when the user already has one of these (a wider role). */
   excludePermissions?: string[];
+  /**
+   * Keep this heading when the user holds `permissions` even if every child is hidden.
+   * Used when the heading itself is an explicit grant, such as HR Management.
+   */
+  showWithoutChildren?: boolean;
   children?: NavItem[];
 }
 

@@ -37,7 +37,11 @@ from trishul_api.modules.hr.organization.schemas import (
 )
 from trishul_api.modules.hr.organization.service import OrganizationService
 
-router = APIRouter(prefix="/hr", tags=["organization"])
+router = APIRouter(
+    prefix="/hr",
+    tags=["organization"],
+    dependencies=[Depends(require_permission("hr.management.view"))],
+)
 
 CAN_VIEW = Depends(require_permission("hr.organization.view", "hr.organization.manage"))
 CAN_MANAGE = Depends(require_permission("hr.organization.manage"))

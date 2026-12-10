@@ -1,0 +1,7 @@
+flowchart LR
+    Nom[Manager, HOD or HR nominates] --> Steps[Manager, HOD, then HR]
+    Steps --> Committee{Active committee for the award?}
+    Committee -->|No| Hold[Stays with HR]
+    Committee -->|Yes| Vote[Members vote under the saved rule]
+    Vote -->|Selected| Cert[Certificate, notice, newsletter]
+    Vote -->|Not selected| Close[Closed without cash]
