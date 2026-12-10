@@ -428,12 +428,6 @@ export const navItems: NavItem[] = [
         permissions: [...PRE_LEAD_PERMISSIONS],
       },
       {
-        label: 'Pipeline',
-        icon: 'view_kanban',
-        route: '/presales/pipeline',
-        permissions: [...PRE_OPPORTUNITY_PERMISSIONS],
-      },
-      {
         label: 'Deals',
         icon: 'handshake',
         route: '/presales/opportunities',
@@ -450,13 +444,7 @@ export const navItems: NavItem[] = [
         icon: 'leaderboard',
         route: '/presales/performance',
         permissions: [...PRE_USER_PERMISSIONS],
-      },
-      {
-        label: 'Performance rating',
-        icon: 'star_rate',
-        route: '/presales/sales-performance',
-        permissions: [...PRE_USER_PERMISSIONS],
-      },
+      }, 
       {
         label: 'Reports',
         icon: 'insights',

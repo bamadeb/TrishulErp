@@ -175,7 +175,7 @@ type QuotationType = NonNullable<QuotationCreate['quotationType']>;
                 <mat-option [value]="b.id">{{ b.name }}</mat-option>
               }
             </mat-select>
-            <mat-hint>The quotation number comes from this branch</mat-hint>
+            <mat-hint>Sets the quotation number</mat-hint>
             <mat-error>Choose the branch.</mat-error>
           </mat-form-field>
           <mat-form-field appearance="outline">

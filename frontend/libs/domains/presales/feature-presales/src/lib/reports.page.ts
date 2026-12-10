@@ -26,7 +26,6 @@ import {
   ApiClient,
   FunnelReport,
   TrishulApiModulesPresalesReportSchemasOverview as Overview,
-  PipelineReport,
   TargetOut,
   TeamTodayRow,
   TravelRow,
@@ -35,7 +34,6 @@ import {
   deleteSalesTarget,
   getActivityReport,
   getFunnelReport,
-  getPipelineReport,
   getPresalesOverview,
   getTeamToday,
   getTravelReport,
@@ -43,7 +41,6 @@ import {
   getWinLossReport,
   listSalesTargets,
   setSalesTarget,
-  takePipelineSnapshot,
   withRowVersion,
 } from '@trishul/core-api';
 import { AuthStore, HasPermission } from '@trishul/core-auth';
@@ -58,7 +55,6 @@ import { rupees } from './presales.shared';
 
 type TabKey =
   | 'funnel'
-  | 'pipeline'
   | 'winLoss'
   | 'activities'
   | 'targets'
@@ -68,7 +64,6 @@ type TabKey =
 
 const TAB_LABEL: Record<TabKey, string> = {
   funnel: 'Funnel',
-  pipeline: 'Pipeline',
   winLoss: 'Won and lost',
   activities: 'Activities',
   targets: 'Targets',
@@ -88,7 +83,7 @@ const FLAG_TEXT: Record<string, string> = {
 
 const iso = (d: Date): string => d.toISOString().slice(0, 10);
 
-/** Pre-sales reports: how the funnel, the pipeline, the targets and the team's field work are going. */
+/** Pre-sales reports: how the funnel, the targets and the team's field work are going. */
 @Component({
   selector: 'trishul-reports-page',
   imports: [
@@ -159,15 +154,7 @@ const iso = (d: Date): string => d.toISOString().slice(0, 10);
     <trishul-page-header
       title="Pre-sales reports"
       subtitle="How leads, deals, targets and field work are going"
-    >
-      <button
-        mat-stroked-button
-        *trishulHasPermission="targetPermission"
-        (click)="snapshot()"
-      >
-        Take today's pipeline snapshot
-      </button>
-    </trishul-page-header>
+    ></trishul-page-header>
 
     @if (overview(); as o) {
       <div class="tiles">
@@ -281,86 +268,6 @@ const iso = (d: Date): string => d.toISOString().slice(0, 10);
                           <tr>
                             <td colspan="5" class="empty">
                               No leads in this period.
-                            </td>
-                          </tr>
-                        }
-                      </tbody>
-                    </table>
-                  </div>
-                }
-              }
-              @case ('pipeline') {
-                @if (pipeline(); as p) {
-                  <div class="card">
-                    <h2>
-                      Open deals by stage
-                      <span class="muted">
-                        · {{ p.totalDeals }} deals · {{ money(p.totalValue) }} ·
-                        weighted {{ money(p.totalWeighted) }} ·
-                        {{ p.lateDeals }} late · {{ p.onHold }} on hold
-                      </span>
-                    </h2>
-                    <table class="plain">
-                      <thead>
-                        <tr>
-                          <th>Stage</th>
-                          <th class="num">Deals</th>
-                          <th class="num">Value</th>
-                          <th class="num">Weighted</th>
-                          <th class="num">Avg days</th>
-                          <th class="num">Late</th>
-                          <th></th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        @for (s of p.stages; track s.sequence) {
-                          <tr>
-                            <td>{{ s.sequence }}. {{ s.stageName }}</td>
-                            <td class="num">{{ s.deals }}</td>
-                            <td class="num">{{ money(s.value) }}</td>
-                            <td class="num">{{ money(s.weightedValue) }}</td>
-                            <td class="num">{{ s.averageDays ?? '—' }}</td>
-                            <td class="num" [class.negative]="s.late > 0">
-                              {{ s.late }}
-                            </td>
-                            <td class="barcell">
-                              <div
-                                class="bar"
-                                [style.width.%]="share(+s.value, +p.totalValue)"
-                              ></div>
-                            </td>
-                          </tr>
-                        } @empty {
-                          <tr>
-                            <td colspan="7" class="empty">No open deals.</td>
-                          </tr>
-                        }
-                      </tbody>
-                    </table>
-                  </div>
-                  <div class="card">
-                    <h2>Last 30 days</h2>
-                    <table class="plain">
-                      <thead>
-                        <tr>
-                          <th>Day</th>
-                          <th class="num">Deals</th>
-                          <th class="num">Value</th>
-                          <th class="num">Weighted</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        @for (t of p.trend; track t.snapshotDate) {
-                          <tr>
-                            <td>{{ t.snapshotDate | date: 'dd MMM' }}</td>
-                            <td class="num">{{ t.deals }}</td>
-                            <td class="num">{{ money(t.value) }}</td>
-                            <td class="num">{{ money(t.weightedValue) }}</td>
-                          </tr>
-                        } @empty {
-                          <tr>
-                            <td colspan="4" class="empty">
-                              The nightly snapshot has not run yet.
                             </td>
                           </tr>
                         }
@@ -813,7 +720,6 @@ export class ReportsPage {
   protected readonly tabs = computed<TabKey[]>(() => {
     const keys: TabKey[] = [
       'funnel',
-      'pipeline',
       'winLoss',
       'activities',
       'targets',
@@ -826,7 +732,6 @@ export class ReportsPage {
 
   protected readonly overview = signal<Overview | null>(null);
   protected readonly funnel = signal<FunnelReport | null>(null);
-  protected readonly pipeline = signal<PipelineReport | null>(null);
   protected readonly winLoss = signal<WinLossReport | null>(null);
   protected readonly activities = signal<ActivityRow[]>([]);
   protected readonly targets = signal<TargetOut[]>([]);
@@ -891,13 +796,6 @@ export class ReportsPage {
       case 'funnel':
         api.call(getFunnelReport, params).subscribe({
           next: (r) => this.funnel.set(r),
-          complete: done,
-          error: done,
-        });
-        break;
-      case 'pipeline':
-        api.call(getPipelineReport, params).subscribe({
-          next: (r) => this.pipeline.set(r),
           complete: done,
           error: done,
         });
@@ -985,19 +883,5 @@ export class ReportsPage {
         employeeId: this.employeeId(),
       })
       .subscribe((r) => this.targets.set(r));
-  }
-
-  protected snapshot(): void {
-    this.api.call(takePipelineSnapshot).subscribe(() =>
-      this.load(
-        'pipeline',
-        {
-          fromDate: this.from(),
-          toDate: this.to(),
-          employeeId: this.employeeId(),
-        },
-        this.month(),
-      ),
-    );
   }
 }

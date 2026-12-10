@@ -469,22 +469,26 @@ const ENTITY = 'pre.opportunity';
                 </td>
                 <td class="num">{{ money(q.total) }}</td>
                 <td class="actions">
-                  @if (d.status === 'Open' || d.status === 'On hold') {
-                    <button
-                      mat-button
-                      *trishulHasPermission="manage"
-                      (click)="useAsValue(d, q)"
-                    >
-                      Use as deal value
-                    </button>
-                    <button
-                      mat-button
-                      *trishulHasPermission="manage"
-                      (click)="unlink(d, q)"
-                    >
-                      Unlink
-                    </button>
-                  }
+                  <div
+                    style="display: flex; gap: 4px; justify-content: flex-end; white-space: nowrap"
+                  >
+                    @if (d.status === 'Open' || d.status === 'On hold') {
+                      <button
+                        mat-button
+                        *trishulHasPermission="manage"
+                        (click)="useAsValue(d, q)"
+                      >
+                        Use as deal value
+                      </button>
+                      <button
+                        mat-button
+                        *trishulHasPermission="manage"
+                        (click)="unlink(d, q)"
+                      >
+                        Unlink
+                      </button>
+                    }
+                  </div>
                 </td>
               </tr>
             } @empty {

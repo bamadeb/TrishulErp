@@ -56,6 +56,19 @@ type View = 'open' | 'overdue' | 'followUps' | 'done';
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './presales.scss',
+  styles: `
+    /* The row's buttons sit side by side (wrapping only when the screen is narrow), not one per line. */
+    td.actions {
+      width: auto;
+      min-width: 22rem;
+    }
+    .row-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 0.25rem 0.25rem;
+    }
+  `,
   template: `
     <trishul-page-header
       title="Sales activities"
@@ -133,51 +146,53 @@ type View = 'open' | 'overdue' | 'followUps' | 'done';
                   <div class="muted">{{ a.notes ?? '' }}</div>
                 </td>
                 <td class="actions">
-                  @if (!a.endedAt && mine(a)) {
-                    @if (!a.startedAt) {
+                  <div class="row-actions">
+                    @if (!a.endedAt && mine(a)) {
+                      @if (!a.startedAt) {
+                        <button
+                          mat-button
+                          *trishulHasPermission="manage"
+                          (click)="start(a)"
+                        >
+                          Start
+                        </button>
+                      }
                       <button
                         mat-button
                         *trishulHasPermission="manage"
-                        (click)="start(a)"
+                        (click)="edit(a)"
                       >
-                        Start
+                        Change
+                      </button>
+                      <button
+                        mat-button
+                        *trishulHasPermission="checkIn"
+                        (click)="check(a, 'in')"
+                      >
+                        Check in
+                      </button>
+                      <button
+                        mat-button
+                        *trishulHasPermission="checkIn"
+                        (click)="check(a, 'out')"
+                      >
+                        Check out
+                      </button>
+                      <button
+                        mat-button
+                        *trishulHasPermission="manage"
+                        (click)="complete(a)"
+                      >
+                        Complete
                       </button>
                     }
-                    <button
-                      mat-button
-                      *trishulHasPermission="manage"
-                      (click)="edit(a)"
-                    >
-                      Change
-                    </button>
-                    <button
-                      mat-button
-                      *trishulHasPermission="checkIn"
-                      (click)="check(a, 'in')"
-                    >
-                      Check in
-                    </button>
-                    <button
-                      mat-button
-                      *trishulHasPermission="checkIn"
-                      (click)="check(a, 'out')"
-                    >
-                      Check out
-                    </button>
-                    <button
-                      mat-button
-                      *trishulHasPermission="manage"
-                      (click)="complete(a)"
-                    >
-                      Complete
-                    </button>
-                  }
-                  <button mat-button (click)="history(a)">History</button>
-                  @if (view() === 'followUps' && a.leadId) {
-                    <a mat-button [routerLink]="['/presales/leads', a.leadId]"
-                      >Open lead</a
-                    >
-                  }
+                    <button mat-button (click)="history(a)">History</button>
+                    @if (view() === 'followUps' && a.leadId) {
+                      <a mat-button [routerLink]="['/presales/leads', a.leadId]"
+                        >Open lead</a
+                      >
+                    }
+                  </div>
                 </td>
               </tr>
             } @empty {

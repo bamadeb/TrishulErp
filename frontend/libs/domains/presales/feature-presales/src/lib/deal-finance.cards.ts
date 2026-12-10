@@ -128,6 +128,9 @@ const ADVANCE_STATUS: Record<string, StatusSeverity> = {
                 />
               </td>
               <td class="actions">
+                <div
+                  style="display: flex; flex-wrap: nowrap; gap: 4px; justify-content: flex-end; white-space: nowrap"
+                >
                 <ng-container *trishulHasPermission="manage">
                   @if (a.status === 'Docs pending') {
                     <button mat-button (click)="edit(a)">Edit</button>
@@ -148,6 +151,7 @@ const ADVANCE_STATUS: Record<string, StatusSeverity> = {
                     <button mat-button (click)="reject(a)">Rejected</button>
                   }
                 </ng-container>
+                </div>
               </td>
             </tr>
           } @empty {

@@ -94,7 +94,6 @@ const SHOWN = 6;
         <a routerLink="/presales/leads">Leads</a>
       }
       @if (canDeals()) {
-        <a routerLink="/presales/pipeline">Pipeline</a>
         <a routerLink="/presales/opportunities">Deals</a>
       }
       @if (canActivities()) {
@@ -239,7 +238,6 @@ const SHOWN = 6;
               }
             </tbody>
           </table>
-          <a routerLink="/presales/pipeline">Pipeline</a>
         </section>
 
         <section class="card" aria-label="Quotations waiting for the customer">
