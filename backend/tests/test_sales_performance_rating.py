@@ -182,6 +182,27 @@ def test_filters_narrow_the_people_and_the_deals(db: Session) -> None:
     assert by_source.everyone.lead_figures.leads_generated == 7
 
 
+def test_only_the_sales_department_is_rated_and_other_teams_are_left_out(db: Session) -> None:
+    build_team(db)
+    seed(db)
+    engine = db.get_bind()
+    # Biju moves to the service department and sits in a service team; he still has leads, deals and activities.
+    insert_row(engine, "hr.department", id=2, code="SERVICE", name="Service")
+    db.execute(text("update core.employee set department_id = 2 where id = :i"), {"i": COLLEAGUE})
+    insert_row(
+        engine, "core.team", id=3, branch_id=10, name="Service team", team_type="Service",
+        team_lead_employee_id=COLLEAGUE, department_id=2,
+    )  # fmt: skip
+    insert_row(engine, "core.team_member", team_id=3, employee_id=COLLEAGUE, from_date=date(2020, 1, 1))
+    db.commit()
+    d = dashboard(db)
+    assert COLLEAGUE not in {c.id for c in d.people} and ME in {c.id for c in d.people}
+    assert COLLEAGUE not in {o.id for o in d.options.people}
+    assert [t.name for t in d.options.teams] == ["North sales"]  # no Service team
+    assert d.everyone.lead_figures.leads_generated == 4  # Biju's leads are not in the totals either
+    assert dashboard(db, employee_id=COLLEAGUE).people == []
+
+
 def test_a_salesperson_sees_only_their_own_card(db: Session) -> None:
     build_team(db)
     seed(db)
