@@ -1,14 +1,14 @@
 """Employee loan and salary-advance applications. Disbursed balances stay on hr.employee_loan.
 
 Revision ID: 0076_loan_application
-Revises: 0075_sales_performance_rules
+Revises: 0075_sales_perf_rules
 Created: 2026-12-07
 """
 
 from alembic import op
 
 revision = "0076_loan_application"
-down_revision = "0075_sales_performance_rules"
+down_revision = "0075_sales_perf_rules"
 branch_labels = None
 depends_on = None
 
