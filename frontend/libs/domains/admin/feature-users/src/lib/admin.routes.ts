@@ -31,6 +31,7 @@ import { TeamFormPage } from './team-form.page';
 import { TeamListPage } from './team-list.page';
 import { UserFormPage } from './user-form.page';
 import { UserListPage } from './user-list.page';
+import { RegionBranchesPage } from './region-branches.page';
 import { WarehouseMapPage } from './warehouse-map.page';
 
 /** Lazy-loaded under /admin. */
@@ -156,6 +157,12 @@ export const adminRoutes: Route[] = [
     title: 'Warehouses & branch mapping',
     canActivate: [permissionGuard(...WAREHOUSE_VIEW_PERMISSIONS)],
     component: WarehouseMapPage,
+  },
+  {
+    path: 'regions',
+    title: 'Regions',
+    canActivate: [permissionGuard(...WAREHOUSE_VIEW_PERMISSIONS)],
+    component: RegionBranchesPage,
   },
   // Branch mapping is part of the Warehouses page (each warehouse with the branches it supplies).
   { path: 'branch-mapping', redirectTo: 'warehouses', pathMatch: 'full' },

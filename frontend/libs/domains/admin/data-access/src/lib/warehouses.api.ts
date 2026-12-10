@@ -2,6 +2,8 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
   ApiClient,
+  RegionBranch,
+  RegionOut,
   WarehouseBranch,
   WarehouseBranchCreate,
   WarehouseCreate,
@@ -11,6 +13,8 @@ import {
   createBranch,
   createWarehouse,
   getWarehouseMap,
+  listRegionBranches,
+  listRegions,
   updateBranchWarehouse,
   updateWarehouse,
   withRowVersion,
@@ -59,5 +63,15 @@ export class WarehouseApi {
       { branchId: branch.id, body: { warehouseId } },
       withRowVersion(branch.rowVersion),
     );
+  }
+
+  /** The regions (Coastal, West) for the dropdown, with their warehouse and branch counts. */
+  regions(): Observable<RegionOut[]> {
+    return this.api.call(listRegions);
+  }
+
+  /** The warehouses, branches and service points of one region. */
+  regionBranches(regionId: number): Observable<RegionBranch[]> {
+    return this.api.call(listRegionBranches, { regionId });
   }
 }

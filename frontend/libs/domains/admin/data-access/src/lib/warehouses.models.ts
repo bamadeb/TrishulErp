@@ -1,5 +1,7 @@
 export type {
   WarehouseBranch,
+  RegionBranch,
+  RegionOut,
   WarehouseBranchCreate,
   WarehouseCompany,
   WarehouseMap,

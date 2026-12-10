@@ -1421,7 +1421,7 @@ class Region(Audited, Base):
     id: Mapped[int] = mapped_column(sa.BigInteger(), primary_key=True)
     code: Mapped[str] = mapped_column(sa.NVARCHAR(10))
     name: Mapped[str] = mapped_column(sa.NVARCHAR(80))
-    warehouse_id: Mapped[int] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.branch.id"))
+    warehouse_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.branch.id"), doc="Unused since migration 0085: a region has many warehouses")
     created_at: Mapped[dt.datetime] = mapped_column(mssql.DATETIME2(0), server_default=sa.FetchedValue())
     created_by_user_id: Mapped[int | None] = mapped_column(sa.BigInteger())
     updated_at: Mapped[dt.datetime | None] = mapped_column(mssql.DATETIME2(0))

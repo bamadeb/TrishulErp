@@ -194,6 +194,12 @@ export const navItems: NavItem[] = [
         permissions: [...WAREHOUSE_VIEW_PERMISSIONS],
       },
       {
+        label: 'Regions',
+        icon: 'map',
+        route: '/admin/regions',
+        permissions: [...WAREHOUSE_VIEW_PERMISSIONS],
+      },
+      {
         label: 'Storage locations',
         icon: 'shelves',
         route: '/inventory/locations',

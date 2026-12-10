@@ -105,6 +105,7 @@ class WarehouseService:
             name=data.name.strip(),
             branch_type=data.branch_type,
             parent_warehouse_id=warehouse.id if warehouse else None,
+            region_id=warehouse.region_id if warehouse else None,
             created_by_user_id=self._actor.id,
         )
         self._save(row)
@@ -139,7 +140,7 @@ class WarehouseService:
         if data.warehouse_id is not None:
             self._active_warehouse(data.warehouse_id)
         row.parent_warehouse_id = data.warehouse_id
-        row.region_id = None  # regions are not used: the warehouse is the only grouping
+        row.region_id = self._active_warehouse(data.warehouse_id).region_id if data.warehouse_id is not None else None
         self._touch(row)
         self._save(row)
         return self._branch(row, self._names())

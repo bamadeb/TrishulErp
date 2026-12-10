@@ -77,3 +77,31 @@ class WarehouseBranchCreate(InputModel):
     company_id: int | None = Field(
         None, gt=0, description="The company it belongs to; blank = the warehouse's company."
     )
+
+
+class RegionOut(ApiModel):
+    """A region (Coastal, West): the dealer grouping of warehouses and the branches they supply."""
+
+    id: int
+    code: str
+    name: str
+    warehouse_count: int = Field(description="Active warehouses in the region.")
+    branch_count: int = Field(description="Active branches and service points in the region.")
+
+
+class RegionBranch(ApiModel):
+    """A warehouse, branch or service point in a region, with the warehouse that supplies it."""
+
+    id: int
+    code: str
+    name: str
+    branch_type: str
+    warehouse_id: int | None
+    warehouse_name: str | None
+    location_count: int = Field(description="Stock locations the site holds.")
+    is_active: bool
+    row_version: RowVersion
+
+
+class WarehouseRegionUpdate(InputModel):
+    region_id: int = Field(gt=0, description="The region the warehouse, and every branch it supplies, moves to.")
