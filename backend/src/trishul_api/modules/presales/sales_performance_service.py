@@ -12,7 +12,8 @@ percentage with nothing to divide) is left out and the score is scaled over the 
 it. Someone with no leads, no activities and no deals in the period is not rated. Bands: 85+ Excellent, 70+ Good,
 50+ Average, else Needs improvement.
 
-Teams are the departments the salespeople belong to; a manager is the person their employee record reports to. Records
+Only people of the SALES department are rated, whoever else logs a pre-sales record. Teams are the ones in Team
+Management that those people belong to; a manager is the person their employee record reports to. Records
 come through the same visibility rules as the rest of pre-sales, so a salesperson sees only their own card.
 """
 
@@ -150,22 +151,18 @@ class SalesPerformanceService:
         deals = self._base._opportunities(base, lo, hi)
         tasks = self._base._tasks(base, lo, hi)
 
-        # The people in view: anyone with records in the period, and the sales department even when idle.
+        # The people in view: the active sales department, idle or not. Someone from another department (an admin, a
+        # service engineer) who logs a pre-sales record is not rated here, and neither is their team.
         team_viewer = self._actor.can("pre.performance.view")
         own = self._actor.employee_id
-        owners: set[int] = {a.employee_id for a, _, _ in tasks}
-        owners |= {lead.assigned_to_employee_id for lead, _ in leads if lead.assigned_to_employee_id}
-        owners |= {o.salesperson_employee_id for o, _, _ in deals}
-        if team_viewer:
-            owners |= set(
-                self._db.scalars(
-                    select(Employee.id)
-                    .join(Department, Department.id == Employee.department_id)
-                    .where(Department.code == SALES_DEPARTMENT, Employee.is_active)
-                )
+        sales_people: set[int] = set(
+            self._db.scalars(
+                select(Employee.id)
+                .join(Department, Department.id == Employee.department_id)
+                .where(Department.code == SALES_DEPARTMENT, Employee.is_active)
             )
-        else:
-            owners = {own} if own is not None else set()
+        )
+        owners: set[int] = sales_people if team_viewer else ({own} & sales_people if own is not None else set())
         employees = {e.id: e for e in self._db.scalars(select(Employee).where(Employee.id.in_(owners or [0])))}
         pool = [i for i in owners if i in employees]
 
