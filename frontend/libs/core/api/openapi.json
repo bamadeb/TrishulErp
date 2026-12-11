@@ -27782,6 +27782,44 @@
               "title": "Followupdue"
             },
             "description": "Only leads with a follow-up due today or earlier."
+          },
+          {
+            "name": "leadMonth",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only leads that came in during this month (any day of it).",
+              "title": "Leadmonth"
+            },
+            "description": "Only leads that came in during this month (any day of it)."
+          },
+          {
+            "name": "expectedMonth",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only leads expected to buy in this month (any day).",
+              "title": "Expectedmonth"
+            },
+            "description": "Only leads expected to buy in this month (any day)."
           }
         ],
         "responses": {
@@ -91310,6 +91348,556 @@
           }
         }
       }
+    },
+    "/pre/leads/import-template": {
+      "get": {
+        "tags": [
+          "presales"
+        ],
+        "summary": "The sample lead list workbook (.xlsx) for importing leads",
+        "operationId": "get_lead_import_template",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {}
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/pre/leads/assignment-workload": {
+      "get": {
+        "tags": [
+          "presales"
+        ],
+        "summary": "How busy each salesperson is, to choose who a lead goes to",
+        "operationId": "list_lead_assignment_workload",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "branchId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Branchid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LeadWorkloadItem"
+                  },
+                  "title": "Response List Lead Assignment Workload"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pre/leads/import": {
+      "post": {
+        "tags": [
+          "presales"
+        ],
+        "summary": "Import leads from an Excel or CSV lead list; a dry run only checks it",
+        "operationId": "import_leads",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_import_leads"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeadImportResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The file cannot be used (type, size or content).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/pre/leads/{leadId}/feedback": {
+      "get": {
+        "tags": [
+          "presales"
+        ],
+        "summary": "The dated feedback on a lead, oldest first",
+        "operationId": "list_lead_feedback",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "leadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Leadid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LeadFeedbackItem"
+                  },
+                  "title": "Response List Lead Feedback"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "presales"
+        ],
+        "summary": "Add dated feedback to a lead",
+        "operationId": "create_lead_feedback",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "leadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Leadid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeadFeedbackIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LeadFeedbackItem"
+                  },
+                  "title": "Response Create Lead Feedback"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The status doesn't allow this, or a duplicate was found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pre/leads/{leadId}/feedback/{feedbackId}": {
+      "delete": {
+        "tags": [
+          "presales"
+        ],
+        "summary": "Remove a feedback remark",
+        "operationId": "delete_lead_feedback",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "leadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Leadid"
+            }
+          },
+          {
+            "name": "feedbackId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Feedbackid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another user changed the record since it was loaded; reload and retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "The If-Match header with the record's rowVersion is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -130488,6 +131076,58 @@
             ],
             "title": "Expectedpurchasemonth"
           },
+          "expectedPurchaseNote": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expectedpurchasenote",
+            "description": "The month as the customer put it, e.g. OCT/NOV or after Durga Puja."
+          },
+          "leadDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leaddate",
+            "description": "The day the enquiry came in. Default: today when capturing, unchanged when editing."
+          },
+          "locationText": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locationtext",
+            "description": "Town or area, as written by the client."
+          },
+          "requirementNote": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requirementnote",
+            "description": "What the prospect asked for, in words."
+          },
           "assignedToEmployeeId": {
             "anyOf": [
               {
@@ -130795,6 +131435,51 @@
             ],
             "title": "Expectedpurchasemonth"
           },
+          "expectedPurchaseNote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expectedpurchasenote"
+          },
+          "leadDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leaddate"
+          },
+          "locationText": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locationtext"
+          },
+          "requirementNote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requirementnote"
+          },
           "assignedToEmployeeId": {
             "anyOf": [
               {
@@ -130947,6 +131632,13 @@
             "type": "array",
             "title": "History"
           },
+          "feedback": {
+            "items": {
+              "$ref": "#/components/schemas/LeadFeedbackItem"
+            },
+            "type": "array",
+            "title": "Feedback"
+          },
           "rowVersion": {
             "type": "string",
             "title": "Rowversion"
@@ -130979,6 +131671,10 @@
           "quantity",
           "applicationLookupId",
           "expectedPurchaseMonth",
+          "expectedPurchaseNote",
+          "leadDate",
+          "locationText",
+          "requirementNote",
           "assignedToEmployeeId",
           "assignedToName",
           "status",
@@ -130995,6 +131691,7 @@
           "lastTripBy",
           "ongoingTripBy",
           "history",
+          "feedback",
           "rowVersion"
         ],
         "title": "LeadDetail"
@@ -131201,6 +131898,51 @@
             ],
             "title": "Expectedpurchasemonth"
           },
+          "expectedPurchaseNote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expectedpurchasenote"
+          },
+          "leadDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leaddate"
+          },
+          "locationText": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locationtext"
+          },
+          "requirementNote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requirementnote"
+          },
           "nextFollowUpAt": {
             "anyOf": [
               {
@@ -131212,6 +131954,34 @@
               }
             ],
             "title": "Nextfollowupat"
+          },
+          "feedbackCount": {
+            "type": "integer",
+            "title": "Feedbackcount",
+            "default": 0
+          },
+          "lastFeedbackDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastfeedbackdate"
+          },
+          "lastFeedbackText": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastfeedbacktext"
           },
           "stars": {
             "anyOf": [
@@ -131284,7 +132054,14 @@
           "assignedToName",
           "interestedModelName",
           "expectedPurchaseMonth",
+          "expectedPurchaseNote",
+          "leadDate",
+          "locationText",
+          "requirementNote",
           "nextFollowUpAt",
+          "feedbackCount",
+          "lastFeedbackDate",
+          "lastFeedbackText",
           "stars",
           "ongoingTripBy",
           "tripCount",
@@ -131396,7 +132173,11 @@
               "TATA HITACHI",
               "Website",
               "Old customer",
-              "Other"
+              "Other",
+              "Indiamart",
+              "Tele calling",
+              "Expo",
+              "Demo"
             ],
             "title": "Sourcetype"
           },
@@ -131439,7 +132220,11 @@
               "TATA HITACHI",
               "Website",
               "Old customer",
-              "Other"
+              "Other",
+              "Indiamart",
+              "Tele calling",
+              "Expo",
+              "Demo"
             ],
             "title": "Sourcetype"
           },
@@ -132010,6 +132795,58 @@
               }
             ],
             "title": "Expectedpurchasemonth"
+          },
+          "expectedPurchaseNote": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expectedpurchasenote",
+            "description": "The month as the customer put it, e.g. OCT/NOV or after Durga Puja."
+          },
+          "leadDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leaddate",
+            "description": "The day the enquiry came in. Default: today when capturing, unchanged when editing."
+          },
+          "locationText": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locationtext",
+            "description": "Town or area, as written by the client."
+          },
+          "requirementNote": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requirementnote",
+            "description": "What the prospect asked for, in words."
           },
           "assignedToEmployeeId": {
             "anyOf": [
@@ -181148,6 +181985,333 @@
           "regionId"
         ],
         "title": "WarehouseRegionUpdate"
+      },
+      "Body_import_leads": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "description": "The lead list (.xlsx or .csv)"
+          },
+          "dryRun": {
+            "type": "boolean",
+            "title": "Dryrun",
+            "description": "True: check the file and save nothing.",
+            "default": true
+          },
+          "branchId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branchid",
+            "description": "Default: the user's branch."
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_import_leads"
+      },
+      "LeadFeedbackIn": {
+        "properties": {
+          "feedbackDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feedbackdate",
+            "description": "Default: today. Can't be in the future."
+          },
+          "feedbackText": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Feedbacktext"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "feedbackText"
+        ],
+        "title": "LeadFeedbackIn"
+      },
+      "LeadFeedbackItem": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "sequenceNo": {
+            "type": "integer",
+            "title": "Sequenceno"
+          },
+          "feedbackDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Feedbackdate"
+          },
+          "feedbackText": {
+            "type": "string",
+            "title": "Feedbacktext"
+          },
+          "createdBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Createdby"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "rowVersion": {
+            "type": "string",
+            "title": "Rowversion"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "sequenceNo",
+          "feedbackDate",
+          "feedbackText",
+          "createdBy",
+          "createdAt",
+          "rowVersion"
+        ],
+        "title": "LeadFeedbackItem"
+      },
+      "LeadImportResult": {
+        "properties": {
+          "dryRun": {
+            "type": "boolean",
+            "title": "Dryrun",
+            "description": "True: nothing was saved, this is a preview."
+          },
+          "fileName": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "totalRows": {
+            "type": "integer",
+            "title": "Totalrows"
+          },
+          "ready": {
+            "type": "integer",
+            "title": "Ready",
+            "description": "Rows that can be (dry run) or were (applied) imported."
+          },
+          "skipped": {
+            "type": "integer",
+            "title": "Skipped"
+          },
+          "errors": {
+            "type": "integer",
+            "title": "Errors"
+          },
+          "feedbackRemarks": {
+            "type": "integer",
+            "title": "Feedbackremarks",
+            "description": "Dated feedback remarks that come with the ready rows."
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/LeadImportRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dryRun",
+          "fileName",
+          "totalRows",
+          "ready",
+          "skipped",
+          "errors",
+          "feedbackRemarks",
+          "notes",
+          "rows"
+        ],
+        "title": "LeadImportResult"
+      },
+      "LeadImportRow": {
+        "properties": {
+          "rowNumber": {
+            "type": "integer",
+            "title": "Rownumber",
+            "description": "The row in the file (the header is row 1 or later)."
+          },
+          "prospectName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prospectname"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Ready",
+              "Imported",
+              "Skipped",
+              "Error"
+            ],
+            "title": "Status"
+          },
+          "leadNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leadno",
+            "description": "Set once the lead has been created."
+          },
+          "messages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Messages",
+            "description": "Why the row was skipped or refused."
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings",
+            "description": "Things that were not matched and were left out or kept as text."
+          }
+        },
+        "type": "object",
+        "required": [
+          "rowNumber",
+          "prospectName",
+          "phone",
+          "status",
+          "leadNo",
+          "messages",
+          "warnings"
+        ],
+        "title": "LeadImportRow"
+      },
+      "LeadWorkloadItem": {
+        "properties": {
+          "employeeId": {
+            "type": "integer",
+            "title": "Employeeid"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "branchName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branchname"
+          },
+          "openLeads": {
+            "type": "integer",
+            "title": "Openleads",
+            "description": "Leads that are New, Contacted or Qualified."
+          },
+          "notContacted": {
+            "type": "integer",
+            "title": "Notcontacted",
+            "description": "Of those, leads still New: nobody has contacted the prospect yet."
+          },
+          "newLast7Days": {
+            "type": "integer",
+            "title": "Newlast7Days",
+            "description": "Open leads captured in the last 7 days."
+          },
+          "overdueFollowUps": {
+            "type": "integer",
+            "title": "Overduefollowups",
+            "description": "Open leads whose next follow-up date has passed."
+          },
+          "openDeals": {
+            "type": "integer",
+            "title": "Opendeals"
+          },
+          "activitiesToday": {
+            "type": "integer",
+            "title": "Activitiestoday",
+            "description": "Visits, calls and tasks planned for today and not done yet."
+          },
+          "isLightest": {
+            "type": "boolean",
+            "title": "Islightest",
+            "description": "The fewest open leads of the people listed."
+          }
+        },
+        "type": "object",
+        "required": [
+          "employeeId",
+          "name",
+          "branchName",
+          "openLeads",
+          "notContacted",
+          "newLast7Days",
+          "overdueFollowUps",
+          "openDeals",
+          "activitiesToday",
+          "isLightest"
+        ],
+        "title": "LeadWorkloadItem"
       }
     },
     "securitySchemes": {

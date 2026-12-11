@@ -14,7 +14,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from trishul_api.db.models.base import Base
 
-LeadSourceSourceType = Literal["Referral", "Walk in", "Campaign", "Service engineer", "TATA HITACHI", "Website", "Old customer", "Other"]
+LeadSourceSourceType = Literal["Referral", "Walk in", "Campaign", "Service engineer", "TATA HITACHI", "Website", "Old customer", "Other", "Indiamart", "Tele calling", "Expo", "Demo"]
 CampaignCampaignType = Literal["Expo", "Demo", "Mela", "Digital", "Other"]
 LeadStatus = Literal["New", "Contacted", "Qualified", "Converted", "Lost"]
 OpportunityFinanceMode = Literal["Cash", "Financed"]

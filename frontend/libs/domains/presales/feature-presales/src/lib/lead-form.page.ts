@@ -31,17 +31,21 @@ import {
   ApiClient,
   DuplicateMatch,
   LeadCreate,
+  LeadWorkloadItem,
   createLead,
   findLeadDuplicates,
   getLead,
+  listLeadAssignmentWorkload,
   updateLead,
   withRowVersion,
   withoutErrorToast,
 } from '@trishul/core-api';
 import {
   NO_PRESALES_OPTIONS,
+  PRE_LEAD_ASSIGN,
   PresalesLookups,
 } from '@trishul/presales-data-access';
+import { AuthStore } from '@trishul/core-auth';
 import { PageHeader, confirmAction } from '@trishul/shared-ui';
 import { currentFix } from './presales.shared';
 
@@ -82,10 +86,12 @@ const PHONE = /^\+?[0-9]{8,14}$/;
             <mat-label>Name</mat-label>
             <input matInput formControlName="prospectName" maxlength="120" />
           </mat-form-field>
-          <mat-form-field appearance="outline">
-            <mat-label>Firm</mat-label>
-            <input matInput formControlName="companyName" maxlength="200" />
-          </mat-form-field>
+          @if (showMore()) {
+            <mat-form-field appearance="outline">
+              <mat-label>Firm</mat-label>
+              <input matInput formControlName="companyName" maxlength="200" />
+            </mat-form-field>
+          }
           <mat-form-field appearance="outline">
             <mat-label>Phone</mat-label>
             <input
@@ -100,33 +106,48 @@ const PHONE = /^\+?[0-9]{8,14}$/;
               <mat-error>Enter a valid phone number.</mat-error>
             }
           </mat-form-field>
+          @if (showMore()) {
+            <mat-form-field appearance="outline">
+              <mat-label>Alternate phone</mat-label>
+              <input
+                matInput
+                formControlName="alternatePhone"
+                inputmode="tel"
+                maxlength="14"
+              />
+            </mat-form-field>
+          }
+          @if (showMore()) {
+            <mat-form-field appearance="outline">
+              <mat-label>Email</mat-label>
+              <input
+                matInput
+                type="email"
+                formControlName="email"
+                maxlength="120"
+              />
+            </mat-form-field>
+          }
           <mat-form-field appearance="outline">
-            <mat-label>Alternate phone</mat-label>
+            <mat-label>Location</mat-label>
             <input
               matInput
-              formControlName="alternatePhone"
-              inputmode="tel"
-              maxlength="14"
+              formControlName="locationText"
+              maxlength="200"
+              placeholder="Town or area"
             />
           </mat-form-field>
-          <mat-form-field appearance="outline">
-            <mat-label>Email</mat-label>
-            <input
-              matInput
-              type="email"
-              formControlName="email"
-              maxlength="120"
-            />
-          </mat-form-field>
-          <mat-form-field appearance="outline">
-            <mat-label>District</mat-label>
-            <mat-select formControlName="districtId">
-              <mat-option [value]="null">—</mat-option>
-              @for (d of options().districts; track d.id) {
-                <mat-option [value]="d.id">{{ d.name }}</mat-option>
-              }
-            </mat-select>
-          </mat-form-field>
+          @if (showMore()) {
+            <mat-form-field appearance="outline">
+              <mat-label>District</mat-label>
+              <mat-select formControlName="districtId">
+                <mat-option [value]="null">—</mat-option>
+                @for (d of options().districts; track d.id) {
+                  <mat-option [value]="d.id">{{ d.name }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+          }
         </div>
         @if (duplicates().length) {
           <p class="muted" role="status">
@@ -142,15 +163,17 @@ const PHONE = /^\+?[0-9]{8,14}$/;
       <div class="card">
         <h2>Interest</h2>
         <div class="form-grid">
-          <mat-form-field appearance="outline">
-            <mat-label>Brand</mat-label>
-            <mat-select formControlName="principalId">
-              <mat-option [value]="null">—</mat-option>
-              @for (b of options().brands; track b.id) {
-                <mat-option [value]="b.id">{{ b.name }}</mat-option>
-              }
-            </mat-select>
-          </mat-form-field>
+          @if (showMore()) {
+            <mat-form-field appearance="outline">
+              <mat-label>Brand</mat-label>
+              <mat-select formControlName="principalId">
+                <mat-option [value]="null">—</mat-option>
+                @for (b of options().brands; track b.id) {
+                  <mat-option [value]="b.id">{{ b.name }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+          }
           <mat-form-field appearance="outline">
             <mat-label>Machine model</mat-label>
             <mat-select formControlName="interestedModelId">
@@ -160,31 +183,55 @@ const PHONE = /^\+?[0-9]{8,14}$/;
               }
             </mat-select>
           </mat-form-field>
-          <mat-form-field appearance="outline">
-            <mat-label>Quantity</mat-label>
-            <input
-              matInput
-              type="number"
-              min="1"
-              max="999"
-              formControlName="quantity"
-            />
-          </mat-form-field>
-          <mat-form-field appearance="outline">
-            <mat-label>Application</mat-label>
-            <mat-select formControlName="applicationLookupId">
-              <mat-option [value]="null">—</mat-option>
-              @for (a of options().applications; track a.id) {
-                <mat-option [value]="a.id">{{ a.label }}</mat-option>
-              }
-            </mat-select>
-          </mat-form-field>
+          @if (showMore()) {
+            <mat-form-field appearance="outline">
+              <mat-label>Quantity</mat-label>
+              <input
+                matInput
+                type="number"
+                min="1"
+                max="999"
+                formControlName="quantity"
+              />
+            </mat-form-field>
+          }
+          @if (showMore()) {
+            <mat-form-field appearance="outline">
+              <mat-label>Application</mat-label>
+              <mat-select formControlName="applicationLookupId">
+                <mat-option [value]="null">—</mat-option>
+                @for (a of options().applications; track a.id) {
+                  <mat-option [value]="a.id">{{ a.label }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+          }
           <mat-form-field appearance="outline">
             <mat-label>Expected purchase month</mat-label>
             <input
               matInput
               type="month"
               formControlName="expectedPurchaseMonth"
+            />
+          </mat-form-field>
+          @if (showMore()) {
+            <mat-form-field appearance="outline">
+              <mat-label>Expected month, in words</mat-label>
+              <input
+                matInput
+                formControlName="expectedPurchaseNote"
+                maxlength="60"
+                placeholder="OCT/NOV, after Durga Puja"
+              />
+            </mat-form-field>
+          }
+          <mat-form-field appearance="outline">
+            <mat-label>Requirement</mat-label>
+            <input
+              matInput
+              formControlName="requirementNote"
+              maxlength="300"
+              placeholder="Requirement of BHL"
             />
           </mat-form-field>
         </div>
@@ -202,15 +249,27 @@ const PHONE = /^\+?[0-9]{8,14}$/;
             </mat-select>
           </mat-form-field>
           <mat-form-field appearance="outline">
-            <mat-label>Campaign</mat-label>
-            <mat-select formControlName="campaignId">
-              <mat-option [value]="null">—</mat-option>
-              @for (c of options().campaigns; track c.id) {
-                <mat-option [value]="c.id">{{ c.name }}</mat-option>
-              }
-            </mat-select>
+            <mat-label>Lead date</mat-label>
+            <input
+              matInput
+              type="date"
+              formControlName="leadDate"
+              [max]="today"
+            />
+            <mat-hint>The day the enquiry came in</mat-hint>
           </mat-form-field>
-          @if (!leadId()) {
+          @if (showMore()) {
+            <mat-form-field appearance="outline">
+              <mat-label>Campaign</mat-label>
+              <mat-select formControlName="campaignId">
+                <mat-option [value]="null">—</mat-option>
+                @for (c of options().campaigns; track c.id) {
+                  <mat-option [value]="c.id">{{ c.name }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+          }
+          @if (!leadId() && (showMore() || options().branches.length > 1)) {
             <mat-form-field appearance="outline">
               <mat-label>Branch</mat-label>
               <mat-select formControlName="branchId">
@@ -220,21 +279,25 @@ const PHONE = /^\+?[0-9]{8,14}$/;
               </mat-select>
             </mat-form-field>
           }
-          <mat-form-field appearance="outline">
-            <mat-label>Assigned to</mat-label>
-            <mat-select formControlName="assignedToEmployeeId">
-              <mat-option [value]="null">Me</mat-option>
-              @for (e of options().employees; track e.id) {
-                <mat-option [value]="e.id">{{ e.name }}</mat-option>
-              }
-            </mat-select>
-            <mat-hint
-              >Giving a lead to someone else needs the assign
-              permission</mat-hint
-            >
-          </mat-form-field>
+          @if (canAssign) {
+            <mat-form-field appearance="outline">
+              <mat-label>Assigned to</mat-label>
+              <mat-select formControlName="assignedToEmployeeId">
+                <mat-option [value]="null">{{
+                  leadId() ? 'Keep as is' : 'Unassigned'
+                }}</mat-option>
+                @for (e of options().employees; track e.id) {
+                  <mat-option [value]="e.id">{{ employeeLabel(e) }}</mat-option>
+                }
+              </mat-select>
+              <mat-hint
+                >Open leads per salesperson are shown; the lightest load is
+                marked</mat-hint
+              >
+            </mat-form-field>
+          }
         </div>
-        @if (!leadId()) {
+        @if (!leadId() && showMore()) {
           <button mat-button type="button" (click)="useMyLocation()">
             {{
               located()
@@ -244,6 +307,14 @@ const PHONE = /^\+?[0-9]{8,14}$/;
           </button>
         }
       </div>
+
+      <button mat-button type="button" (click)="showMore.set(!showMore())">
+        {{
+          showMore()
+            ? 'Fewer details'
+            : 'More details (firm, brand, quantity, campaign ...)'
+        }}
+      </button>
 
       <div class="form-actions">
         <a mat-button routerLink="..">Cancel</a>
@@ -274,6 +345,13 @@ export class LeadFormPage implements OnInit {
   protected readonly loading = signal(false);
   protected readonly saving = signal(false);
   protected readonly located = signal(false);
+  /** Only someone who may assign leads picks the owner; a salesperson's own lead is theirs. */
+  protected readonly canAssign =
+    inject(AuthStore).hasPermission(PRE_LEAD_ASSIGN);
+  private readonly workload = signal<Map<number, LeadWorkloadItem>>(new Map());
+  /** The quick form shows what a lead needs; the rest opens with "More details" (and when a lead already has it). */
+  protected readonly showMore = signal(false);
+  protected readonly today = new Date().toISOString().slice(0, 10);
   protected readonly duplicates = signal<DuplicateMatch[]>([]);
   private rowVersion = '';
   private coords: { latitude: number; longitude: number } | null = null;
@@ -293,6 +371,7 @@ export class LeadFormPage implements OnInit {
       Validators.pattern(PHONE),
     ),
     email: new FormControl<string | null>(null, Validators.email),
+    locationText: new FormControl<string | null>(null),
     districtId: new FormControl<number | null>(null),
     principalId: new FormControl<number | null>(null),
     interestedModelId: new FormControl<number | null>(null),
@@ -302,6 +381,9 @@ export class LeadFormPage implements OnInit {
     ]),
     applicationLookupId: new FormControl<number | null>(null),
     expectedPurchaseMonth: new FormControl<string | null>(null),
+    expectedPurchaseNote: new FormControl<string | null>(null),
+    requirementNote: new FormControl<string | null>(null),
+    leadDate: new FormControl<string | null>(null),
     leadSourceId: new FormControl<number | null>(null, Validators.required),
     campaignId: new FormControl<number | null>(null),
     branchId: new FormControl<number | null>(null),
@@ -320,7 +402,22 @@ export class LeadFormPage implements OnInit {
     return brand === null ? all : all.filter((m) => m.principalId === brand);
   });
 
+  /** "Asha Das · 12 open", with the lightest load marked, once the workload has arrived. */
+  protected employeeLabel(e: { id: number; name: string }): string {
+    const w = this.workload().get(e.id);
+    return w
+      ? `${e.name} · ${w.openLeads} open${w.isLightest ? ' · lightest' : ''}`
+      : e.name;
+  }
+
   ngOnInit(): void {
+    if (this.canAssign) {
+      this.api
+        .call(listLeadAssignmentWorkload, {})
+        .subscribe((people) =>
+          this.workload.set(new Map(people.map((p) => [p.employeeId, p]))),
+        );
+    }
     const id = this.leadId();
     if (id === undefined) {
       const branches = this.options().branches;
@@ -332,6 +429,19 @@ export class LeadFormPage implements OnInit {
     this.api.call(getLead, { leadId: id }).subscribe({
       next: (lead) => {
         this.rowVersion = lead.rowVersion;
+        this.showMore.set(
+          !!(
+            lead.companyName ||
+            lead.alternatePhone ||
+            lead.email ||
+            lead.districtId ||
+            lead.principalId ||
+            lead.quantity ||
+            lead.applicationLookupId ||
+            lead.campaignId ||
+            lead.expectedPurchaseNote
+          ),
+        );
         this.form.patchValue({
           ...lead,
           expectedPurchaseMonth:
@@ -373,6 +483,7 @@ export class LeadFormPage implements OnInit {
       phone: v.phone,
       alternatePhone: v.alternatePhone || null,
       email: v.email || null,
+      locationText: v.locationText || null,
       districtId: v.districtId,
       principalId: v.principalId,
       interestedModelId: v.interestedModelId,
@@ -381,6 +492,9 @@ export class LeadFormPage implements OnInit {
       expectedPurchaseMonth: v.expectedPurchaseMonth
         ? `${v.expectedPurchaseMonth}-01`
         : null,
+      expectedPurchaseNote: v.expectedPurchaseNote || null,
+      requirementNote: v.requirementNote || null,
+      leadDate: v.leadDate || null,
       leadSourceId: v.leadSourceId as number,
       campaignId: v.campaignId,
       branchId: v.branchId,

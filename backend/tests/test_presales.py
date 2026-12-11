@@ -18,7 +18,15 @@ from trishul_api.modules.presales.activity_schemas import (
     FollowUpQuery,
 )
 from trishul_api.modules.presales.activity_service import ActivityService
-from trishul_api.modules.presales.lead_schemas import LeadAssign, LeadCreate, LeadLose, LeadNote, LeadQualify, LeadQuery
+from trishul_api.modules.presales.lead_schemas import (
+    LeadAssign,
+    LeadCreate,
+    LeadFeedbackIn,
+    LeadLose,
+    LeadNote,
+    LeadQualify,
+    LeadQuery,
+)
 from trishul_api.modules.presales.lead_service import LeadService
 from trishul_api.modules.presales.master_schemas import CampaignIn, CompetitorIn, LeadSourceIn
 from trishul_api.modules.presales.master_service import MasterService
@@ -491,3 +499,161 @@ def test_form_options_lists_what_the_forms_need(db: Session) -> None:
     assert [b.name for b in options.branches] == ["Bhubaneswar"]
     assert {r.code for r in options.lost_reasons} == {"PRICE", "NO_BUDGET"}
     assert options.models[0].principal_id == BRAND
+
+
+# ---------------------------------------------------------------- lead list fields and feedback
+
+
+def test_the_client_lead_list_fields_are_saved_and_the_date_defaults_to_today(db: Session) -> None:
+    detail = LeadService(db, sales_user()).create(
+        lead_data(
+            location_text="Patia",
+            requirement_note="Requirement of BHL in Dushera",
+            expected_purchase_note="OCT/NOV",
+        )
+    )
+    assert detail.lead_date == date.today()
+    assert (detail.location_text, detail.requirement_note, detail.expected_purchase_note) == (
+        "Patia",
+        "Requirement of BHL in Dushera",
+        "OCT/NOV",
+    )
+
+
+def test_a_lead_can_be_back_dated_but_not_dated_in_the_future(db: Session) -> None:
+    earlier = date.today() - timedelta(days=40)
+    assert LeadService(db, sales_user()).create(lead_data(lead_date=earlier)).lead_date == earlier
+    with pytest.raises(ApiError):
+        LeadService(db, sales_user()).create(lead_data(phone="9437099999", lead_date=date.today() + timedelta(days=1)))
+
+
+def test_an_old_lead_keeps_a_stale_expected_month_when_edited(db: Session) -> None:
+    service = LeadService(db, sales_user())
+    lead = service.create(lead_data())
+    stale = (date.today().replace(day=1) - timedelta(days=40)).replace(day=1)
+    row = db.scalar(select(Lead).where(Lead.id == lead.id))
+    row.expected_purchase_month = stale
+    db.commit()
+    updated = service.update(lead.id, row.row_version, lead_data(expected_purchase_month=stale, location_text="Puri"))
+    assert updated.expected_purchase_month == stale and updated.location_text == "Puri"
+
+
+def test_feedback_is_numbered_in_order_shown_in_the_list_and_can_be_removed(db: Session) -> None:
+    service = LeadService(db, sales_user())
+    lead = service.create(lead_data())
+    service.add_feedback(
+        lead.id, LeadFeedbackIn(feedback_text="After rain", feedback_date=date.today() - timedelta(days=9))
+    )
+    items = service.add_feedback(lead.id, LeadFeedbackIn(feedback_text="  Planning after Durga Puja  "))
+    assert [(f.sequence_no, f.feedback_text) for f in items] == [(1, "After rain"), (2, "Planning after Durga Puja")]
+    assert service.get(lead.id).feedback == items
+    listed = next(i for i in service.search(LeadQuery()).items if i.id == lead.id)
+    assert (listed.feedback_count, listed.last_feedback_text) == (2, "Planning after Durga Puja")
+    service.remove_feedback(lead.id, items[0].id, items[0].row_version)
+    assert [f.sequence_no for f in service.feedback(lead.id)] == [2]
+
+
+def test_feedback_cannot_be_future_dated_and_only_the_writer_or_a_manager_removes_it(db: Session) -> None:
+    mine = LeadService(db, sales_user())
+    lead = mine.create(lead_data())
+    with pytest.raises(ApiError):
+        mine.add_feedback(lead.id, LeadFeedbackIn(feedback_text="x", feedback_date=date.today() + timedelta(days=1)))
+    item = mine.add_feedback(lead.id, LeadFeedbackIn(feedback_text="Call back"))[0]
+    other = LeadService(db, sales_user(id=77, employee_id=COLLEAGUE, permissions=SALES_PERMS | {"pre.lead.view.team"}))
+    with pytest.raises(Forbidden):
+        other.remove_feedback(lead.id, item.id, item.row_version)
+    LeadService(db, boss_user()).remove_feedback(lead.id, item.id, item.row_version)
+    assert mine.feedback(lead.id) == []
+
+
+def test_the_lead_list_filters_by_lead_month_and_expected_month(db: Session) -> None:
+    service = LeadService(db, sales_user())
+    old_date = (date.today().replace(day=1) - timedelta(days=45)).replace(day=1)
+    service.create(lead_data(lead_date=old_date))
+    service.create(lead_data(phone="9437011111"))
+    assert len(service.search(LeadQuery(lead_month=old_date)).items) == 1
+    assert len(service.search(LeadQuery(lead_month=date.today())).items) == 1
+    month = date.today().replace(day=1)
+    service.create(lead_data(phone="9437022222", expected_purchase_month=month))
+    assert len(service.search(LeadQuery(expected_month=month)).items) == 1
+
+
+# ---------------------------------------------------------------- ownership and the workload shown when assigning
+
+
+def test_a_lead_given_to_someone_else_leaves_the_creators_list(db: Session) -> None:
+    mine = LeadService(db, sales_user())
+    lead = mine.create(lead_data())
+    assert [x.id for x in mine.search(LeadQuery()).items] == [lead.id]
+    LeadService(db, boss_user()).assign(lead.id, LeadAssign(employee_id=COLLEAGUE))
+    assert mine.search(LeadQuery()).items == []
+    with pytest.raises(NotFound):
+        mine.get(lead.id)
+    colleague = LeadService(db, sales_user(id=77, employee_id=COLLEAGUE))
+    assert [x.id for x in colleague.search(LeadQuery()).items] == [lead.id]
+    assert colleague.get(lead.id).history[0].changed_by is not None  # who captured it stays on record
+
+
+def test_someone_who_assigns_leaves_a_captured_lead_unassigned_until_they_choose(db: Session) -> None:
+    boss = LeadService(db, boss_user())
+    assert boss.create(lead_data()).assigned_to_employee_id is None
+    assert (
+        boss.create(lead_data(phone="9437011112", assigned_to_employee_id=COLLEAGUE)).assigned_to_employee_id
+        == COLLEAGUE
+    )
+    assert boss.create(lead_data(phone="9437011113", assigned_to_employee_id=BOSS)).assigned_to_employee_id == BOSS
+    assert LeadService(db, sales_user()).create(lead_data(phone="9437011114")).assigned_to_employee_id == ME
+
+
+def test_the_workload_counts_each_salespersons_open_leads_and_marks_the_lightest(db: Session) -> None:
+    from trishul_api.modules.presales.lead_workload_service import LeadWorkloadService
+
+    mine = LeadService(db, sales_user())
+    first = mine.create(lead_data())
+    mine.create(lead_data(phone="9437011112"))
+    mine.contact(first.id, LeadNote())
+    boss = LeadService(db, boss_user())
+    boss.create(lead_data(phone="9437011113", assigned_to_employee_id=COLLEAGUE))
+    lost = boss.create(lead_data(phone="9437011114", assigned_to_employee_id=COLLEAGUE))
+    boss.lose(lost.id, LeadLose(reason_lookup_id=lookup(db, "LOST_REASON", "PRICE")))
+    insert_row(
+        db.get_bind(), "pre.sales_activity", employee_id=ME, lead_id=first.id, activity_type="Call",
+        planned_at=utcnow(), started_at=utcnow() - timedelta(days=3), ended_at=utcnow() - timedelta(days=2),
+        next_follow_up_at=utcnow() - timedelta(days=1), created_by_user_id=USER,
+    )  # fmt: skip
+    insert_row(
+        db.get_bind(), "pre.sales_activity", employee_id=ME, activity_type="Visit", planned_at=utcnow(),
+        created_by_user_id=USER,
+    )  # fmt: skip
+    team = {w.employee_id: w for w in LeadWorkloadService(db, boss_user()).team()}
+    assert set(team) == {ME, COLLEAGUE, BOSS}
+    asha, biju, chitra = team[ME], team[COLLEAGUE], team[BOSS]
+    assert (asha.open_leads, asha.not_contacted, asha.new_last_7_days) == (2, 1, 2)
+    assert (asha.overdue_follow_ups, asha.activities_today) == (1, 1)
+    assert biju.open_leads == 1  # the lost lead is not load
+    assert (chitra.open_leads, chitra.is_lightest) == (0, True)
+    assert not asha.is_lightest and not biju.is_lightest
+    assert LeadWorkloadService(db, boss_user()).team()[0].employee_id == BOSS  # lightest first
+
+
+def test_only_someone_who_assigns_may_see_the_workload(db: Session) -> None:
+    from trishul_api.modules.presales.lead_workload_service import LeadWorkloadService
+
+    with pytest.raises(Forbidden):
+        LeadWorkloadService(db, sales_user()).team()
+
+
+def test_fixed_lead_paths_are_not_taken_for_a_lead_id() -> None:
+    from starlette.routing import Match
+
+    from trishul_api.modules.presales.router import router
+
+    for method, path, name in (
+        ("GET", "/pre/leads/import-template", "get_lead_import_template"),
+        ("GET", "/pre/leads/assignment-workload", "list_lead_assignment_workload"),
+        ("GET", "/pre/leads/duplicates", "find_lead_duplicates"),
+        ("POST", "/pre/leads/import", "import_leads"),
+    ):
+        scope = {"type": "http", "method": method, "path": path}
+        first = next(r for r in router.routes if r.matches(scope)[0] == Match.FULL)  # type: ignore[attr-defined]
+        assert first.name == name, f"{method} {path} is answered by {first.name}"  # type: ignore[attr-defined]

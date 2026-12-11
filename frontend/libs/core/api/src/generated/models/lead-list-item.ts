@@ -7,14 +7,20 @@ export interface LeadListItem {
   companyName: (string | null);
   createdAt: string;
   expectedPurchaseMonth: (string | null);
+  expectedPurchaseNote: (string | null);
+  feedbackCount: number;
   id: number;
   interestedModelName: (string | null);
+  lastFeedbackDate: (string | null);
+  lastFeedbackText: (string | null);
 
   /**
    * When the latest of those trips started.
    */
   lastTripAt: (string | null);
+  leadDate: (string | null);
   leadNo: string;
+  locationText: (string | null);
   nextFollowUpAt: (string | null);
 
   /**
@@ -23,6 +29,7 @@ export interface LeadListItem {
   ongoingTripBy: (string | null);
   phone: string;
   prospectName: string;
+  requirementNote: (string | null);
   rowVersion: string;
   sourceName: string;
   stars: (number | null);

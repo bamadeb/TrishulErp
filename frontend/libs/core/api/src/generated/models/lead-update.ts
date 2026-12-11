@@ -35,8 +35,23 @@ export interface LeadUpdate {
   districtId?: (number | null);
   email?: (string | null);
   expectedPurchaseMonth?: (string | null);
+
+  /**
+   * The month as the customer put it, e.g. OCT/NOV or after Durga Puja.
+   */
+  expectedPurchaseNote?: (string | null);
   interestedModelId?: (number | null);
+
+  /**
+   * The day the enquiry came in. Default: today when capturing, unchanged when editing.
+   */
+  leadDate?: (string | null);
   leadSourceId: number;
+
+  /**
+   * Town or area, as written by the client.
+   */
+  locationText?: (string | null);
   phone: string;
   pincodeId?: (number | null);
 
@@ -48,6 +63,11 @@ export interface LeadUpdate {
   quantity?: (number | null);
   referredByCustomerId?: (number | null);
   referredByEmployeeId?: (number | null);
+
+  /**
+   * What the prospect asked for, in words.
+   */
+  requirementNote?: (string | null);
 
   /**
    * The salesperson's own visit (sales activity) this lead came out of. It is linked to the new lead, so the trips made for that visit show in the lead's trip history. Only used when creating.

@@ -60,6 +60,10 @@ export const SOURCE_TYPES = [
   'Website',
   'Old customer',
   'Other',
+  'Indiamart',
+  'Tele calling',
+  'Expo',
+  'Demo',
 ] as const;
 export const FINANCER_TYPES = ['Bank', 'NBFC', 'OEM captive'] as const;
 export const CAMPAIGN_TYPES = [

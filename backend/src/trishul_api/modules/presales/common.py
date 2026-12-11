@@ -123,10 +123,12 @@ def visible_leads(actor: CurrentUser) -> list[ColumnElement[bool]]:
     if actor.branch_ids is not None:
         conditions.append(Lead.branch_id.in_(actor.branch_ids))
     if not actor.can(LEAD_VIEW_TEAM):
-        own = [Lead.created_by_user_id == actor.id]
+        # A salesperson sees the leads they own. (Someone with no employee record has no leads of their own to be
+        # assigned, so they see what they captured.) A lead given to someone else leaves their list.
         if actor.employee_id is not None:
-            own.append(Lead.assigned_to_employee_id == actor.employee_id)
-        conditions.append(or_(*own))
+            conditions.append(Lead.assigned_to_employee_id == actor.employee_id)
+        else:
+            conditions.append(Lead.created_by_user_id == actor.id)
     if actor.principal_ids is not None:
         conditions.append(or_(Lead.principal_id.is_(None), Lead.principal_id.in_(actor.principal_ids)))
     return conditions

@@ -21,15 +21,22 @@ import { MatPaginator, PageEvent } from '@angular/material/paginator';
 import { MatProgressBar } from '@angular/material/progress-bar';
 import { MatOption, MatSelect } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
-import { ApiClient, ListLeads$Params, listLeads } from '@trishul/core-api';
+import {
+  ApiClient,
+  ListLeads$Params,
+  assignLead,
+  listLeads,
+} from '@trishul/core-api';
 import { HasPermission } from '@trishul/core-auth';
 import {
   NO_PRESALES_OPTIONS,
+  PRE_LEAD_ASSIGN,
   PRE_LEAD_MANAGE,
   PresalesLookups,
 } from '@trishul/presales-data-access';
 import { PageHeader, StatusBadge } from '@trishul/shared-ui';
 import { Subject, debounceTime, distinctUntilChanged } from 'rxjs';
+import { AssignLeadData, AssignLeadDialog } from './assign-lead.dialog';
 import { SalesOngoingTripDialog } from './sales-ongoing-trip.dialog';
 import { SalesTripsPreviewDialog } from './sales-trips-preview.dialog';
 import { starsText } from './rating-card.component';
@@ -93,6 +100,9 @@ import { LEAD_STATUS, LEAD_STATUSES, pagedList } from './presales.shared';
       title="Leads"
       subtitle="Enquiries and referrals before they become deals"
     >
+      <a mat-stroked-button routerLink="import" *trishulHasPermission="assign"
+        ><mat-icon>upload_file</mat-icon>Import</a
+      >
       <a mat-flat-button routerLink="new" *trishulHasPermission="manage"
         ><mat-icon>add</mat-icon>New lead</a
       >
@@ -107,7 +117,7 @@ import { LEAD_STATUS, LEAD_STATUSES, pagedList } from './presales.shared';
         <input
           matInput
           type="search"
-          placeholder="Name, firm, phone or lead no"
+          placeholder="Name, firm, phone, location or lead no"
           aria-label="Search leads"
           (input)="search$.next($any($event.target).value)"
         />
@@ -149,6 +159,26 @@ import { LEAD_STATUS, LEAD_STATUSES, pagedList } from './presales.shared';
         </mat-select>
       </mat-form-field>
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Lead month</mat-label>
+        <input
+          matInput
+          type="month"
+          (change)="
+            update({ leadMonth: monthStart($any($event.target).value) })
+          "
+        />
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Expected month</mat-label>
+        <input
+          matInput
+          type="month"
+          (change)="
+            update({ expectedMonth: monthStart($any($event.target).value) })
+          "
+        />
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>Show</mat-label>
         <mat-select [value]="view()" (valueChange)="setView($event)">
           <mat-option value="all">All leads</mat-option>
@@ -172,8 +202,10 @@ import { LEAD_STATUS, LEAD_STATUSES, pagedList } from './presales.shared';
               <th>Prospect</th>
               <th>Phone</th>
               <th>Interested in</th>
+              <th>Location</th>
               <th>Source · branch</th>
               <th>Assigned to</th>
+              <th>Latest feedback</th>
               <th>Next follow-up</th>
               <th>Rating</th>
               <th>Status</th>
@@ -188,7 +220,7 @@ import { LEAD_STATUS, LEAD_STATUSES, pagedList } from './presales.shared';
                 <td>
                   <a class="name" [routerLink]="[l.id]">{{ l.leadNo }}</a>
                   <div class="muted">
-                    {{ l.createdAt | date: 'dd MMM yyyy' }}
+                    {{ l.leadDate ?? l.createdAt | date: 'dd MMM yyyy' }}
                   </div>
                 </td>
                 <td>
@@ -202,15 +234,55 @@ import { LEAD_STATUS, LEAD_STATUSES, pagedList } from './presales.shared';
                   {{ l.interestedModelName ?? '—' }}
                   @if (l.expectedPurchaseMonth) {
                     <div class="muted">
-                      {{ l.expectedPurchaseMonth | date: 'MMM yyyy' }}
+                      {{ l.expectedPurchaseMonth | date: 'MMM yyyy'
+                      }}{{
+                        l.expectedPurchaseNote
+                          ? ' · ' + l.expectedPurchaseNote
+                          : ''
+                      }}
                     </div>
+                  } @else if (l.expectedPurchaseNote) {
+                    <div class="muted">{{ l.expectedPurchaseNote }}</div>
+                  }
+                  @if (l.requirementNote) {
+                    <div class="muted">{{ l.requirementNote }}</div>
                   }
                 </td>
+                <td>{{ l.locationText ?? '—' }}</td>
                 <td>
                   {{ l.sourceName }}
                   <div class="muted">{{ l.branchName }}</div>
                 </td>
-                <td>{{ l.assignedToName ?? 'Unassigned' }}</td>
+                <td>
+                  {{ l.assignedToName ?? 'Unassigned' }}
+                  @if (
+                    !l.assignedToName &&
+                    (l.status === 'New' ||
+                      l.status === 'Contacted' ||
+                      l.status === 'Qualified')
+                  ) {
+                    <button
+                      mat-button
+                      type="button"
+                      *trishulHasPermission="assign"
+                      (click)="assignTo(l.id, l.leadNo)"
+                    >
+                      Assign
+                    </button>
+                  }
+                </td>
+                <td>
+                  @if (l.lastFeedbackText) {
+                    {{ l.lastFeedbackText }}
+                    <div class="muted">
+                      {{ l.lastFeedbackDate | date: 'dd MMM yyyy' }} ·
+                      {{ l.feedbackCount }}
+                      {{ l.feedbackCount === 1 ? 'remark' : 'remarks' }}
+                    </div>
+                  } @else {
+                    <span class="muted">—</span>
+                  }
+                </td>
                 <td class="nowrap">
                   {{
                     l.nextFollowUpAt
@@ -281,7 +353,7 @@ import { LEAD_STATUS, LEAD_STATUSES, pagedList } from './presales.shared';
               </tr>
             } @empty {
               <tr>
-                <td colspan="12" class="empty">
+                <td colspan="14" class="empty">
                   {{ list.loading() ? 'Loading…' : 'No leads match.' }}
                 </td>
               </tr>
@@ -304,6 +376,23 @@ export class LeadListPage {
   private readonly api = inject(ApiClient);
   private readonly dialog = inject(MatDialog);
 
+  /** Pick a salesperson, with their workload in view, for a lead nobody has yet. */
+  protected assignTo(leadId: number, leadNo: string): void {
+    this.dialog
+      .open<AssignLeadDialog, AssignLeadData, number>(AssignLeadDialog, {
+        data: { label: 'Lead ' + leadNo },
+        width: '52rem',
+        maxWidth: '95vw',
+      })
+      .afterClosed()
+      .subscribe((employeeId) => {
+        if (!employeeId) return;
+        this.api
+          .call(assignLead, { leadId, body: { employeeId } })
+          .subscribe(() => this.list.reload());
+      });
+  }
+
   /** Show the latest trips made for the lead. */
   protected showTrips(leadId: number, leadNo: string): void {
     this.dialog.open(SalesTripsPreviewDialog, {
@@ -321,7 +410,12 @@ export class LeadListPage {
       maxWidth: '95vw',
     });
   }
+  /** "2026-10" from a month input as the first day of that month, or null when cleared. */
+  protected monthStart(value: string): string | null {
+    return value ? `${value}-01` : null;
+  }
   protected readonly manage = PRE_LEAD_MANAGE;
+  protected readonly assign = PRE_LEAD_ASSIGN;
   protected readonly statuses = LEAD_STATUSES;
   protected readonly stars = starsText;
   protected readonly severity = LEAD_STATUS;

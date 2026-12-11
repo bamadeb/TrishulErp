@@ -5,5 +5,5 @@ export interface LeadSourceIn {
   code: string;
   isActive?: boolean;
   name: string;
-  sourceType: 'Referral' | 'Walk in' | 'Campaign' | 'Service engineer' | 'TATA HITACHI' | 'Website' | 'Old customer' | 'Other';
+  sourceType: 'Referral' | 'Walk in' | 'Campaign' | 'Service engineer' | 'TATA HITACHI' | 'Website' | 'Old customer' | 'Other' | 'Indiamart' | 'Tele calling' | 'Expo' | 'Demo';
 }

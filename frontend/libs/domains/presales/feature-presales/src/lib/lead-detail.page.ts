@@ -1,4 +1,5 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
+import { LeadFeedbackCard } from './lead-feedback-card.component';
 import { RatingCard } from './rating-card.component';
 import {
   ChangeDetectionStrategy,
@@ -20,6 +21,7 @@ import {
   ActivityListItem,
   ApiClient,
   LeadDetail,
+  LeadFeedbackItem,
   OpportunityDetail,
   OpportunityListItem,
   assignLead,
@@ -31,7 +33,7 @@ import {
   qualifyLead,
   reopenLead,
 } from '@trishul/core-api';
-import { HasPermission } from '@trishul/core-auth';
+import { AuthStore, HasPermission } from '@trishul/core-auth';
 import {
   NO_PRESALES_OPTIONS,
   PRE_ACTIVITY_MANAGE,
@@ -43,6 +45,7 @@ import {
 import { PageHeader, StatusBadge } from '@trishul/shared-ui';
 import { Observable } from 'rxjs';
 import { PlanActivityDialog, checkInOut } from './activity.dialogs';
+import { AssignLeadData, AssignLeadDialog } from './assign-lead.dialog';
 import { ConvertLeadDialog } from './opportunity-dialogs';
 import { LoseLeadDialog, LoseResult, PickDialog } from './lead-dialogs';
 import { LEAD_STATUS } from './presales.shared';
@@ -53,6 +56,7 @@ import { SalesTripsPreviewDialog } from './sales-trips-preview.dialog';
 @Component({
   selector: 'trishul-lead-detail-page',
   imports: [
+    LeadFeedbackCard,
     RatingCard,
     DatePipe,
     DecimalPipe,
@@ -233,6 +237,14 @@ import { SalesTripsPreviewDialog } from './sales-trips-preview.dialog';
             <dd>{{ l.districtName ?? '—' }}</dd>
           </div>
           <div>
+            <dt>Location</dt>
+            <dd>{{ l.locationText ?? '—' }}</dd>
+          </div>
+          <div>
+            <dt>Requirement</dt>
+            <dd>{{ l.requirementNote ?? '—' }}</dd>
+          </div>
+          <div>
             <dt>Interested in</dt>
             <dd>
               {{ l.interestedModelName ?? '—'
@@ -250,6 +262,8 @@ import { SalesTripsPreviewDialog } from './sales-trips-preview.dialog';
                 l.expectedPurchaseMonth
                   ? (l.expectedPurchaseMonth | date: 'MMM yyyy')
                   : '—'
+              }}{{
+                l.expectedPurchaseNote ? ' · ' + l.expectedPurchaseNote : ''
               }}
             </dd>
           </div>
@@ -275,11 +289,24 @@ import { SalesTripsPreviewDialog } from './sales-trips-preview.dialog';
             </div>
           }
           <div>
+            <dt>Lead date</dt>
+            <dd>
+              {{ l.leadDate ? (l.leadDate | date: 'dd MMM yyyy') : '—' }}
+            </dd>
+          </div>
+          <div>
             <dt>Captured</dt>
             <dd>{{ l.createdAt | date: 'dd MMM yyyy, HH:mm' }}</dd>
           </div>
         </dl>
       </div>
+
+      <trishul-lead-feedback-card
+        [leadId]="l.id"
+        [items]="l.feedback"
+        [canManage]="canManage()"
+        (changed)="setFeedback($event)"
+      />
 
       <div class="card">
         <h2>Activities ({{ activities().length }})</h2>
@@ -382,6 +409,7 @@ export class LeadDetailPage implements OnInit {
       maxWidth: '95vw',
     });
   }
+  private readonly auth = inject(AuthStore);
   private readonly snack = inject(MatSnackBar);
   private readonly router = inject(Router);
   /** Route parameter `leadId`. */
@@ -400,6 +428,12 @@ export class LeadDetailPage implements OnInit {
   });
   protected readonly lead = signal<LeadDetail | null>(null);
   protected readonly activities = signal<ActivityListItem[]>([]);
+  protected readonly canManage = computed(
+    () => this.auth.hasPermission(PRE_LEAD_MANAGE) && this.open(),
+  );
+  protected setFeedback(feedback: LeadFeedbackItem[]): void {
+    this.lead.update((l) => (l ? { ...l, feedback } : l));
+  }
   protected readonly open = computed(() => {
     const status = this.lead()?.status;
     return status === 'New' || status === 'Contacted' || status === 'Qualified';
@@ -489,14 +523,10 @@ export class LeadDetailPage implements OnInit {
 
   protected reassign(l: LeadDetail): void {
     this.dialog
-      .open<PickDialog, unknown, number>(PickDialog, {
-        data: {
-          title: 'Assign lead',
-          label: 'Salesperson',
-          confirmText: 'Assign',
-          options: this.options().employees,
-          current: l.assignedToEmployeeId,
-        },
+      .open<AssignLeadDialog, AssignLeadData, number>(AssignLeadDialog, {
+        data: { label: 'Lead ' + l.leadNo, current: l.assignedToEmployeeId },
+        width: '52rem',
+        maxWidth: '95vw',
       })
       .afterClosed()
       .subscribe((employeeId) => {

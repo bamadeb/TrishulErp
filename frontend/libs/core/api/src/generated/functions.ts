@@ -747,6 +747,18 @@ export type { ListPerformanceRules$Params as ListPerformanceRules$Params } from 
 export { listPerformanceRules as listPerformanceRules } from './fn/presales/list-performance-rules';
 export type { UpdatePerformanceRule$Params as UpdatePerformanceRule$Params } from './fn/presales/update-performance-rule';
 export { updatePerformanceRule as updatePerformanceRule } from './fn/presales/update-performance-rule';
+export type { GetLeadImportTemplate$Params as GetLeadImportTemplate$Params } from './fn/presales/get-lead-import-template';
+export { getLeadImportTemplate as getLeadImportTemplate } from './fn/presales/get-lead-import-template';
+export type { ListLeadAssignmentWorkload$Params as ListLeadAssignmentWorkload$Params } from './fn/presales/list-lead-assignment-workload';
+export { listLeadAssignmentWorkload as listLeadAssignmentWorkload } from './fn/presales/list-lead-assignment-workload';
+export type { ImportLeads$Params as ImportLeads$Params } from './fn/presales/import-leads';
+export { importLeads as importLeads } from './fn/presales/import-leads';
+export type { ListLeadFeedback$Params as ListLeadFeedback$Params } from './fn/presales/list-lead-feedback';
+export { listLeadFeedback as listLeadFeedback } from './fn/presales/list-lead-feedback';
+export type { CreateLeadFeedback$Params as CreateLeadFeedback$Params } from './fn/presales/create-lead-feedback';
+export { createLeadFeedback as createLeadFeedback } from './fn/presales/create-lead-feedback';
+export type { DeleteLeadFeedback$Params as DeleteLeadFeedback$Params } from './fn/presales/delete-lead-feedback';
+export { deleteLeadFeedback as deleteLeadFeedback } from './fn/presales/delete-lead-feedback';
 export type { ListOrganizationDepartments$Params as ListOrganizationDepartments$Params } from './fn/organization/list-organization-departments';
 export { listOrganizationDepartments as listOrganizationDepartments } from './fn/organization/list-organization-departments';
 export type { CreateOrganizationDepartment$Params as CreateOrganizationDepartment$Params } from './fn/organization/create-organization-department';

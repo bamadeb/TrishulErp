@@ -7,5 +7,5 @@ export interface LeadSourceOut {
   isActive: boolean;
   name: string;
   rowVersion: string;
-  sourceType: 'Referral' | 'Walk in' | 'Campaign' | 'Service engineer' | 'TATA HITACHI' | 'Website' | 'Old customer' | 'Other';
+  sourceType: 'Referral' | 'Walk in' | 'Campaign' | 'Service engineer' | 'TATA HITACHI' | 'Website' | 'Old customer' | 'Other' | 'Indiamart' | 'Tele calling' | 'Expo' | 'Demo';
 }

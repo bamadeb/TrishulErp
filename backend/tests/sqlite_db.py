@@ -88,6 +88,8 @@ def sqlite_engine(tables: Iterable[str]) -> Engine:
     tables = list(tables)
     if any(t in ("pre.lead", "pre.opportunity") for t in tables):
         tables += [t for t in ("trk.trackable_activity", "trk.trip") if t not in tables]
+    if "pre.lead" in tables and "pre.lead_feedback" not in tables:  # the lead detail and list read its feedback
+        tables.append("pre.lead_feedback")
     # One shared connection; FastAPI runs sync endpoints on worker threads, one request at a time here.
     engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
 

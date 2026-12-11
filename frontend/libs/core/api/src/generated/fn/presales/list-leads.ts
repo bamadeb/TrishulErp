@@ -28,6 +28,16 @@ export interface ListLeads$Params {
  * Only leads with a follow-up due today or earlier.
  */
   followUpDue?: boolean;
+
+/**
+ * Only leads that came in during this month (any day of it).
+ */
+  leadMonth?: (string | null);
+
+/**
+ * Only leads expected to buy in this month (any day).
+ */
+  expectedMonth?: (string | null);
 }
 
 export function listLeads(http: HttpClient, rootUrl: string, params?: ListLeads$Params, context?: HttpContext): Observable<StrictHttpResponse<PageLeadListItem>> {
@@ -43,6 +53,8 @@ export function listLeads(http: HttpClient, rootUrl: string, params?: ListLeads$
     rb.query('assignedToEmployeeId', params.assignedToEmployeeId, {});
     rb.query('unassigned', params.unassigned, {});
     rb.query('followUpDue', params.followUpDue, {});
+    rb.query('leadMonth', params.leadMonth, {});
+    rb.query('expectedMonth', params.expectedMonth, {});
   }
 
   return http.request(

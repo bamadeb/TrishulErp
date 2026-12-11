@@ -6,6 +6,7 @@ import {
   PRE_USER_PERMISSIONS,
   PRE_OPPORTUNITY_PERMISSIONS,
   PRE_SOP_MANAGE,
+  PRE_LEAD_ASSIGN,
   PRE_LEAD_MANAGE,
   PRE_LEAD_PERMISSIONS,
   PRE_MASTER_MANAGE,
@@ -16,6 +17,7 @@ import { ActivitiesPage } from './activities.page';
 import { PresalesDashboardPage } from './dashboard.page';
 import { LeadDetailPage } from './lead-detail.page';
 import { LeadFormPage } from './lead-form.page';
+import { LeadImportPage } from './lead-import.page';
 import { LeadListPage } from './lead-list.page';
 import { LeadTripsPage } from './lead-trips.page';
 import { PresalesMastersPage } from './masters.page';
@@ -46,6 +48,12 @@ export const presalesRoutes: Route[] = [
     title: 'Leads',
     canActivate: [LEADS],
     component: LeadListPage,
+  },
+  {
+    path: 'leads/import',
+    title: 'Import leads',
+    canActivate: [permissionGuard(PRE_LEAD_ASSIGN)],
+    component: LeadImportPage,
   },
   {
     path: 'leads/new',

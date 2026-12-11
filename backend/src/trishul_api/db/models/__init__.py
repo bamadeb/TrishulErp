@@ -9,7 +9,6 @@ the SQL (a migration) or scripts/model_options.toml and re-run the generator.
 
 # Hand-written until the generator is re-run against the migrated DB (see trk.py).
 from trishul_api.db.models import presales as _presales_columns  # noqa: F401  (extends generated tables)
-from trishul_api.db.models.presales import OpportunityItem
 from trishul_api.db.models.accounting import (
     ACCOUNT_ROLES,
     AccountRole,
@@ -33,6 +32,18 @@ from trishul_api.db.models.accounting import (
     VoucherVoucherType,
 )
 from trishul_api.db.models.asc import ContractVisitDay
+from trishul_api.db.models.awards import (
+    AwardCategory,
+    AwardCommittee,
+    AwardCommitteeAssignment,
+    AwardCommitteeCategory,
+    AwardCommitteeMember,
+    AwardCommitteeVote,
+    AwardNewsletter,
+    AwardNomination,
+    AwardNotice,
+    AwardPolicy,
+)
 from trishul_api.db.models.base import Audited, Base
 from trishul_api.db.models.biometric import (
     BiometricDevice,
@@ -55,19 +66,6 @@ from trishul_api.db.models.face_attendance import (
 from trishul_api.db.models.generated import *  # noqa: F403
 from trishul_api.db.models.generated import __all__ as _generated
 from trishul_api.db.models.item_import import ItemImport, ItemImportLine
-from trishul_api.db.models.awards import (
-    AwardCategory,
-    AwardCommittee,
-    AwardCommitteeAssignment,
-    AwardCommitteeCategory,
-    AwardCommitteeMember,
-    AwardCommitteeVote,
-    AwardNewsletter,
-    AwardNotice,
-    AwardNomination,
-    AwardPolicy,
-)
-from trishul_api.db.models.loan import LoanApplication
 from trishul_api.db.models.leave import (
     CompOffAuthorization,
     CompOffCredit,
@@ -81,8 +79,10 @@ from trishul_api.db.models.leave import (
     LeaveTypeSetting,
     LeaveWeeklyRestGrant,
 )
+from trishul_api.db.models.loan import LoanApplication
 from trishul_api.db.models.machine import MachineEngineer
 from trishul_api.db.models.payroll_payment import PayrollPayment, PayrollPaymentBatch
+from trishul_api.db.models.presales import LeadFeedback, OpportunityItem
 from trishul_api.db.models.price_import import ItemPriceHistory, PriceImport, PriceImportLine
 from trishul_api.db.models.rating import (
     EntityRating,
@@ -226,6 +226,7 @@ __all__ = [
     "TrkTripVehicleTypeMaster",
     "WorkLocation",
     "EntityRating",
+    "LeadFeedback",
     "OpportunityItem",
     "PerformanceRating",
     "RatingAssessment",

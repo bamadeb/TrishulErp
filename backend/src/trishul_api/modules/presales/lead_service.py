@@ -3,9 +3,10 @@
     New --contact--> Contacted --qualify--> Qualified --(convert, phase 2)--> Converted
      \\______________\\___________________lose___________/---> Lost --reopen--> Contacted
 
-Who sees what: see common.visible_leads. A salesperson captures a lead for themself; assigning to someone else
-needs pre.lead.assign. A phone number already on an open lead is refused unless the user confirms (allow_duplicate),
-and the duplicates check also looks at customers and contacts.
+Who sees what: see common.visible_leads. A salesperson captures a lead for themself and owns it; assigning to someone
+else needs pre.lead.assign, and someone who has it leaves the lead unassigned until they choose a salesperson.
+A phone number already on an open lead is refused unless the user confirms (allow_duplicate), and the duplicates
+check also looks at customers and contacts.
 """
 
 from datetime import date
@@ -31,6 +32,7 @@ from trishul_api.db.models import (
     Employee,
     EntityRating,
     Lead,
+    LeadFeedback,
     LeadSource,
     LookupValue,
     MachineModel,
@@ -57,6 +59,8 @@ from trishul_api.modules.presales.lead_schemas import (
     LeadAssign,
     LeadCreate,
     LeadDetail,
+    LeadFeedbackIn,
+    LeadFeedbackItem,
     LeadHistoryItem,
     LeadListItem,
     LeadLose,
@@ -78,7 +82,12 @@ _SORT: SortColumns = {
     "status": Lead.status,
     "createdAt": Lead.created_at,
     "expectedPurchaseMonth": Lead.expected_purchase_month,
+    "leadDate": Lead.lead_date,
 }
+
+
+def _next_month(first: date) -> date:
+    return date(first.year + (first.month == 12), first.month % 12 + 1, 1)
 
 
 def _full_name(first: Any, last: Any) -> Any:
@@ -105,6 +114,21 @@ class LeadService:
             .correlate(Lead)
             .scalar_subquery()
         )
+        feedback_count = (
+            select(func.count())
+            .where(LeadFeedback.lead_id == Lead.id, LeadFeedback.is_active)
+            .correlate(Lead)
+            .scalar_subquery()
+        )
+        last_feedback = (
+            select(LeadFeedback.id)
+            .where(LeadFeedback.lead_id == Lead.id, LeadFeedback.is_active)
+            .order_by(LeadFeedback.feedback_date.desc(), LeadFeedback.sequence_no.desc())
+            .limit(1)
+            .correlate(Lead)
+            .scalar_subquery()
+        )
+        last_feedback_row = aliased(LeadFeedback)
         # Who is travelling for the lead now: trips of its activities (and its deals') not yet stopped.
         trip_employee = aliased(Employee)
         ongoing_by = (
@@ -136,6 +160,13 @@ class LeadService:
                 _full_name(assignee.first_name, assignee.last_name).label("assigned_to_name"),
                 MachineModel.model_name.label("interested_model_name"),
                 Lead.expected_purchase_month,
+                Lead.expected_purchase_note,
+                Lead.lead_date,
+                Lead.location_text,
+                Lead.requirement_note,
+                feedback_count.label("feedback_count"),
+                last_feedback_row.feedback_date.label("last_feedback_date"),
+                last_feedback_row.feedback_text.label("last_feedback_text"),
                 follow_up.label("next_follow_up_at"),
                 EntityRating.stars.label("stars"),
                 ongoing_by.label("ongoing_trip_by"),
@@ -149,6 +180,7 @@ class LeadService:
             .join(Branch, Branch.id == Lead.branch_id)
             .outerjoin(assignee, assignee.id == Lead.assigned_to_employee_id)
             .outerjoin(MachineModel, MachineModel.id == Lead.interested_model_id)
+            .outerjoin(last_feedback_row, last_feedback_row.id == last_feedback)
             .outerjoin(EntityRating, (EntityRating.subject == "Lead") & (EntityRating.entity_id == Lead.id))
             .where(*visible_leads(self._actor))
         )
@@ -164,6 +196,14 @@ class LeadService:
             statement = statement.where(Lead.assigned_to_employee_id.is_(None))
         if query.follow_up_due:
             statement = statement.where(Lead.status.in_(OPEN_LEAD_STATUSES), follow_up <= now())
+        if query.lead_month is not None:
+            first = query.lead_month.replace(day=1)
+            statement = statement.where(Lead.lead_date >= first, Lead.lead_date < _next_month(first))
+        if query.expected_month is not None:
+            first = query.expected_month.replace(day=1)
+            statement = statement.where(
+                Lead.expected_purchase_month >= first, Lead.expected_purchase_month < _next_month(first)
+            )
         if query.search:
             term = query.search.strip()
             statement = statement.where(
@@ -172,6 +212,7 @@ class LeadService:
                     Lead.company_name.contains(term, autoescape=True),
                     Lead.phone.contains(term, autoescape=True),
                     Lead.lead_no.contains(term, autoescape=True),
+                    Lead.location_text.contains(term, autoescape=True),
                 )
             )
         statement = order_by_sort(statement, query.sort, _SORT, default="-createdAt", tiebreaker=Lead.id.desc())
@@ -232,6 +273,10 @@ class LeadService:
             quantity=lead.quantity,
             application_lookup_id=lead.application_lookup_id,
             expected_purchase_month=lead.expected_purchase_month,
+            expected_purchase_note=lead.expected_purchase_note,
+            lead_date=lead.lead_date,
+            location_text=lead.location_text,
+            requirement_note=lead.requirement_note,
             assigned_to_employee_id=lead.assigned_to_employee_id,
             assigned_to_name=(f"{assignee.first_name} {assignee.last_name or ''}".strip() if assignee else None),
             status=lead.status,
@@ -252,6 +297,7 @@ class LeadService:
                 LeadHistoryItem(from_status=a, to_status=b, changed_at=c, changed_by=d, remarks=e)
                 for a, b, c, d, e in history
             ],
+            feedback=self._feedback(lead.id),
             row_version=lead.row_version,
         )
 
@@ -311,7 +357,7 @@ class LeadService:
         if branch is None or not self._actor.can_use_branch(branch_id):
             raise err("branchId", "You can't use that branch.")
         assignee_id = self._assignee(data.assigned_to_employee_id)
-        self._check_refs(data, branch_id)
+        self._check_refs(data, branch_id, None)
         if not data.allow_duplicate:
             open_duplicate = self._db.scalar(
                 select(Lead.lead_no).where(
@@ -332,6 +378,7 @@ class LeadService:
             created_by_user_id=self._actor.id,
         )
         self._fill(lead, data, assignee_id)
+        lead.lead_date = data.lead_date or date.today()
         self._db.add(lead)
         self._db.flush()
         if data.source_activity_id is not None:
@@ -350,8 +397,10 @@ class LeadService:
         assignee_id = lead.assigned_to_employee_id
         if data.assigned_to_employee_id not in (None, lead.assigned_to_employee_id):
             assignee_id = self._assignee(data.assigned_to_employee_id)
-        self._check_refs(data, lead.branch_id)
+        self._check_refs(data, lead.branch_id, lead.expected_purchase_month)
         self._fill(lead, data, assignee_id)
+        if data.lead_date is not None:
+            lead.lead_date = data.lead_date
         self._touch(lead)
         self._commit()
         refresh_quietly(self._db, "Lead", lead.id)
@@ -378,11 +427,14 @@ class LeadService:
         lead.expected_purchase_month = (
             data.expected_purchase_month.replace(day=1) if data.expected_purchase_month else None
         )
+        lead.expected_purchase_note = data.expected_purchase_note
+        lead.location_text = data.location_text
+        lead.requirement_note = data.requirement_note
         lead.assigned_to_employee_id = assignee_id
         if data.captured_latitude is not None and data.captured_longitude is not None:
             lead.captured_latitude, lead.captured_longitude = data.captured_latitude, data.captured_longitude
 
-    def _check_refs(self, data: LeadCreate, branch_id: int) -> None:
+    def _check_refs(self, data: LeadCreate, branch_id: int, current_month: date | None) -> None:
         db = self._db
         source = db.get(LeadSource, data.lead_source_id)
         if source is None or not source.is_active:
@@ -399,13 +451,21 @@ class LeadService:
             raise err("referredByCustomerId", "That customer does not exist.")
         if data.referred_by_employee_id is not None and db.get(Employee, data.referred_by_employee_id) is None:
             raise err("referredByEmployeeId", "That employee does not exist.")
-        if data.expected_purchase_month is not None and data.expected_purchase_month < date.today().replace(day=1):
+        month = data.expected_purchase_month
+        # An old lead keeps the month it was saved with; only a month newly chosen must not be in the past.
+        if month is not None and month < date.today().replace(day=1) and month.replace(day=1) != current_month:
             raise err("expectedPurchaseMonth", "The expected month can't be in the past.")
+        if data.lead_date is not None and data.lead_date > date.today():
+            raise err("leadDate", "The lead date can't be in the future.")
 
     def _assignee(self, employee_id: int | None) -> int | None:
-        """A salesperson takes their own lead; handing it to anyone else needs pre.lead.assign."""
+        """A salesperson takes their own lead; handing it to anyone else needs pre.lead.assign.
+
+        Someone who may assign leads (an admin, a sales manager) leaves a lead unassigned until they pick a person."""
         own = self._actor.employee_id
-        if employee_id is None or employee_id == own:
+        if employee_id is None:
+            return None if self._actor.can(LEAD_ASSIGN) else own
+        if employee_id == own:
             return own
         if not self._actor.can(LEAD_ASSIGN):
             raise Forbidden("Assigning a lead to someone else needs the lead assign permission.")
@@ -480,6 +540,68 @@ class LeadService:
                 remarks=remarks,
             )
         )
+
+    # ------------------------------------------------------------------ feedback
+
+    def _feedback(self, lead_id: int) -> list[LeadFeedbackItem]:
+        by = aliased(AppUser)
+        rows = self._db.execute(
+            select(LeadFeedback, by.username)
+            .outerjoin(by, by.id == LeadFeedback.created_by_user_id)
+            .where(LeadFeedback.lead_id == lead_id, LeadFeedback.is_active)
+            .order_by(LeadFeedback.sequence_no)
+        ).all()
+        return [
+            LeadFeedbackItem(
+                id=f.id,
+                sequence_no=f.sequence_no,
+                feedback_date=f.feedback_date,
+                feedback_text=f.feedback_text,
+                created_by=username,
+                created_at=f.created_at,
+                row_version=f.row_version,
+            )
+            for f, username in rows
+        ]
+
+    def feedback(self, lead_id: int) -> list[LeadFeedbackItem]:
+        return self._feedback(self._visible(lead_id).id)
+
+    def add_feedback(self, lead_id: int, data: LeadFeedbackIn) -> list[LeadFeedbackItem]:
+        lead = self._manageable(lead_id)
+        when = data.feedback_date or date.today()
+        if when > date.today():
+            raise err("feedbackDate", "The feedback date can't be in the future.")
+        last = self._db.scalar(select(func.max(LeadFeedback.sequence_no)).where(LeadFeedback.lead_id == lead.id))
+        self._db.add(
+            LeadFeedback(
+                lead_id=lead.id,
+                sequence_no=(last or 0) + 1,
+                feedback_date=when,
+                feedback_text=data.feedback_text.strip(),
+                created_by_user_id=self._actor.id,
+            )
+        )
+        self._touch(lead)
+        self._commit()
+        return self._feedback(lead.id)
+
+    def remove_feedback(self, lead_id: int, feedback_id: int, expected: bytes) -> None:
+        """Whoever wrote the remark takes it back; so can someone who may assign leads."""
+        lead = self._manageable(lead_id)
+        row = self._db.scalar(
+            select(LeadFeedback).where(
+                LeadFeedback.id == feedback_id, LeadFeedback.lead_id == lead.id, LeadFeedback.is_active
+            )
+        )
+        if row is None:
+            raise NotFound("No such feedback on this lead.")
+        check_row_version(row.row_version, expected)
+        if row.created_by_user_id != self._actor.id and not self._actor.can(LEAD_ASSIGN):
+            raise Forbidden("Only the person who wrote it, or a lead manager, can remove this feedback.")
+        row.is_active = False
+        row.updated_at, row.updated_by_user_id = now(), self._actor.id
+        self._commit()
 
     # ------------------------------------------------------------------ helpers
 

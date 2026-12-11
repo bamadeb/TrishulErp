@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path, Query, Response
+from fastapi import APIRouter, Depends, File, Form, Path, Query, Response, UploadFile
 
 from trishul_api.auth import CurrentUserDep, DbSession, require_permission
 from trishul_api.common.concurrency import if_match_row_version
@@ -64,11 +64,17 @@ from trishul_api.modules.presales.finance_schemas import (
     FinanceSanction,
 )
 from trishul_api.modules.presales.finance_service import FinanceService
+from trishul_api.modules.presales.lead_import_schemas import LeadImportResult
+from trishul_api.modules.presales.lead_import_service import MAX_BYTES as LEAD_IMPORT_MAX_BYTES
+from trishul_api.modules.presales.lead_import_service import XLSX as LEAD_IMPORT_XLSX
+from trishul_api.modules.presales.lead_import_service import LeadImportService
 from trishul_api.modules.presales.lead_schemas import (
     DuplicateMatch,
     LeadAssign,
     LeadCreate,
     LeadDetail,
+    LeadFeedbackIn,
+    LeadFeedbackItem,
     LeadListItem,
     LeadLose,
     LeadNote,
@@ -77,6 +83,8 @@ from trishul_api.modules.presales.lead_schemas import (
     LeadUpdate,
 )
 from trishul_api.modules.presales.lead_service import LeadService
+from trishul_api.modules.presales.lead_workload_schemas import LeadWorkloadItem
+from trishul_api.modules.presales.lead_workload_service import LeadWorkloadService
 from trishul_api.modules.presales.master_schemas import (
     CampaignIn,
     CampaignOut,
@@ -189,6 +197,14 @@ def get_sales_activity_repository(db: DbSession) -> SalesActivityRepository:
 SalesActivityRepo = Annotated[SalesActivityRepository, Depends(get_sales_activity_repository)]
 
 
+def _lead_import(db: DbSession, actor: CurrentUserDep) -> LeadImportService:
+    return LeadImportService(db, actor)
+
+
+def _lead_workload(db: DbSession, actor: CurrentUserDep) -> LeadWorkloadService:
+    return LeadWorkloadService(db, actor)
+
+
 def _leads(db: DbSession, actor: CurrentUserDep) -> LeadService:
     return LeadService(db, actor)
 
@@ -275,6 +291,8 @@ Bridge = Annotated[DealBridgeService, Depends(_bridge)]
 Opportunities = Annotated[OpportunityService, Depends(_opportunities)]
 Sop = Annotated[SopService, Depends(_sop)]
 Leads = Annotated[LeadService, Depends(_leads)]
+LeadImports = Annotated[LeadImportService, Depends(_lead_import)]
+LeadWorkloads = Annotated[LeadWorkloadService, Depends(_lead_workload)]
 Activities = Annotated[ActivityService, Depends(_activities)]
 Masters = Annotated[MasterService, Depends(_masters)]
 
@@ -409,6 +427,37 @@ def find_lead_duplicates(
 
 
 @router.get(
+    "/leads/import-template",
+    summary="The sample lead list workbook (.xlsx) for importing leads",
+    dependencies=[CAN_ASSIGN_LEADS],
+    response_class=Response,
+    responses={200: {"content": {LEAD_IMPORT_XLSX: {}}}},
+)
+def get_lead_import_template(imports: LeadImports) -> Response:
+    return Response(
+        content=imports.template(),
+        media_type=LEAD_IMPORT_XLSX,
+        headers={
+            "Content-Disposition": 'attachment; filename="lead-import-template.xlsx"',
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, no-store",
+        },
+    )
+
+
+@router.get(
+    "/leads/assignment-workload",
+    summary="How busy each salesperson is, to choose who a lead goes to",
+    dependencies=[CAN_ASSIGN_LEADS],
+)
+def list_lead_assignment_workload(
+    workload: LeadWorkloads,
+    branch_id: Annotated[int | None, Query(alias="branchId", gt=0)] = None,
+) -> list[LeadWorkloadItem]:
+    return workload.team(branch_id)
+
+
+@router.get(
     "/leads/{leadId}/trips",
     summary="Trips salespeople made for a lead (visits, demos ...), with distance and GPS figures",
     description="A salesperson sees their own trips; reviewers (trk.trip.view.team) see everyone's. The GPS trail of "
@@ -486,6 +535,59 @@ def lose_lead(lead_id: LeadId, data: LeadLose, leads: Leads) -> LeadDetail:
 )
 def reopen_lead(lead_id: LeadId, data: LeadNote, leads: Leads) -> LeadDetail:
     return leads.reopen(lead_id, data)
+
+
+@router.post(
+    "/leads/import",
+    summary="Import leads from an Excel or CSV lead list; a dry run only checks it",
+    dependencies=[CAN_ASSIGN_LEADS],
+    responses={400: problem_response("The file cannot be used (type, size or content).")},
+)
+def import_leads(
+    imports: LeadImports,
+    file: Annotated[UploadFile, File(description="The lead list (.xlsx or .csv)")],
+    dry_run: Annotated[bool, Form(alias="dryRun", description="True: check the file and save nothing.")] = True,
+    branch_id: Annotated[int | None, Form(alias="branchId", description="Default: the user's branch.")] = None,
+) -> LeadImportResult:
+    raw = file.file.read(LEAD_IMPORT_MAX_BYTES + 1)
+    return imports.run(file.filename or "leads.xlsx", raw, dry_run, branch_id)
+
+
+@router.get(
+    "/leads/{leadId}/feedback",
+    summary="The dated feedback on a lead, oldest first",
+    dependencies=[CAN_SEE_LEADS],
+    responses=NOT_FOUND_RESPONSE,
+)
+def list_lead_feedback(lead_id: LeadId, leads: Leads) -> list[LeadFeedbackItem]:
+    return leads.feedback(lead_id)
+
+
+@router.post(
+    "/leads/{leadId}/feedback",
+    summary="Add dated feedback to a lead",
+    dependencies=[CAN_MANAGE_LEADS],
+    responses=ACTION_RESPONSES,
+)
+def create_lead_feedback(lead_id: LeadId, data: LeadFeedbackIn, leads: Leads) -> list[LeadFeedbackItem]:
+    return leads.add_feedback(lead_id, data)
+
+
+@router.delete(
+    "/leads/{leadId}/feedback/{feedbackId}",
+    summary="Remove a feedback remark",
+    status_code=204,
+    dependencies=[CAN_MANAGE_LEADS],
+    responses=UPDATE_RESPONSES,
+)
+def delete_lead_feedback(
+    lead_id: LeadId,
+    feedback_id: Annotated[int, Path(alias="feedbackId", gt=0)],
+    row_version: RowVersionDep,
+    leads: Leads,
+) -> Response:
+    leads.remove_feedback(lead_id, feedback_id, row_version)
+    return Response(status_code=204)
 
 
 # ---------------------------------------------------------------- activities

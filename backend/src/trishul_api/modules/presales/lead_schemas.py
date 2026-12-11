@@ -17,6 +17,8 @@ class LeadQuery(PageQuery):
     assigned_to_employee_id: int | None = None
     unassigned: bool = False
     follow_up_due: bool = Field(False, description="Only leads with a follow-up due today or earlier.")
+    lead_month: dt.date | None = Field(None, description="Only leads that came in during this month (any day of it).")
+    expected_month: dt.date | None = Field(None, description="Only leads expected to buy in this month (any day).")
 
 
 class LeadCreate(InputModel):
@@ -37,6 +39,14 @@ class LeadCreate(InputModel):
     quantity: int | None = Field(None, ge=1, le=999)
     application_lookup_id: int | None = None
     expected_purchase_month: dt.date | None = None
+    expected_purchase_note: str | None = Field(
+        None, max_length=60, description="The month as the customer put it, e.g. OCT/NOV or after Durga Puja."
+    )
+    lead_date: dt.date | None = Field(
+        None, description="The day the enquiry came in. Default: today when capturing, unchanged when editing."
+    )
+    location_text: str | None = Field(None, max_length=200, description="Town or area, as written by the client.")
+    requirement_note: str | None = Field(None, max_length=300, description="What the prospect asked for, in words.")
     assigned_to_employee_id: int | None = Field(None, description="Default: the person who captured it.")
     captured_latitude: Decimal | None = Field(None, ge=-90, le=90)
     captured_longitude: Decimal | None = Field(None, ge=-180, le=180)
@@ -83,7 +93,14 @@ class LeadListItem(ApiModel):
     assigned_to_name: str | None
     interested_model_name: str | None
     expected_purchase_month: dt.date | None
+    expected_purchase_note: str | None
+    lead_date: dt.date | None
+    location_text: str | None
+    requirement_note: str | None
     next_follow_up_at: UtcDateTime | None
+    feedback_count: int = 0
+    last_feedback_date: dt.date | None = None
+    last_feedback_text: str | None = None
     stars: int | None
     ongoing_trip_by: str | None = Field(
         None, description="The salesperson who is on a trip for this lead now (started, not yet stopped)."
@@ -129,6 +146,10 @@ class LeadDetail(ApiModel):
     quantity: int | None
     application_lookup_id: int | None
     expected_purchase_month: dt.date | None
+    expected_purchase_note: str | None
+    lead_date: dt.date | None
+    location_text: str | None
+    requirement_note: str | None
     assigned_to_employee_id: int | None
     assigned_to_name: str | None
     status: LeadStatus
@@ -145,6 +166,22 @@ class LeadDetail(ApiModel):
     last_trip_by: str | None = Field(None, description="The salesperson of the latest trip.")
     ongoing_trip_by: str | None = Field(None, description="The salesperson on a trip for this lead now.")
     history: list[LeadHistoryItem]
+    feedback: list["LeadFeedbackItem"] = Field(default_factory=list)
+    row_version: RowVersion
+
+
+class LeadFeedbackIn(InputModel):
+    feedback_date: dt.date | None = Field(None, description="Default: today. Can't be in the future.")
+    feedback_text: str = Field(min_length=1, max_length=500)
+
+
+class LeadFeedbackItem(ApiModel):
+    id: int
+    sequence_no: int
+    feedback_date: dt.date
+    feedback_text: str
+    created_by: str | None
+    created_at: UtcDateTime
     row_version: RowVersion
 
 
