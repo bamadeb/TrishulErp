@@ -14,3 +14,4 @@ export * from './lib/asc.models';
 export * from './lib/asc.api';
 export * from './lib/asc-list.store';
 export * from './lib/service-report.api';
+export * from './lib/sla-rule.api';

@@ -14,6 +14,7 @@ import {
   SERVICE_CALL_IMPORT_PERMISSION,
   SERVICE_CALL_OPEN_PERMISSIONS,
   SERVICE_CALL_VIEW_PERMISSIONS,
+  SLA_RULES_PERMISSION,
   TRIP_HISTORY_VIEW_PERMISSIONS,
 } from '@trishul/service-data-access';
 import { AscFormPage } from './asc-form.page';
@@ -33,6 +34,7 @@ import { MachineListPage } from './machine-list.page';
 import { MyTripsPage } from './my-trips.page';
 import { ServiceReportPage } from './service-report.page';
 import { ServiceReportsListPage } from './service-reports-list.page';
+import { SlaRulesPage } from './sla-rules.page';
 import { TripHistoryPage } from './trip-history.page';
 
 /** Lazy-loaded under /service. */
@@ -151,6 +153,12 @@ export const serviceRoutes: Route[] = [
     title: 'Inspection checklists',
     canActivate: [permissionGuard(...CHECKLIST_VIEW_PERMISSIONS)],
     component: ChecklistTemplatesPage,
+  },
+  {
+    path: 'sla-rules',
+    title: 'SLA rules',
+    canActivate: [permissionGuard(SLA_RULES_PERMISSION)],
+    component: SlaRulesPage,
   },
   {
     path: 'calls/:callId',

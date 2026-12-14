@@ -79,6 +79,7 @@ import {
   SERVICE_CALL_OPEN_PERMISSIONS,
   SERVICE_CALL_IMPORT_PERMISSION,
   SERVICE_CALL_VIEW_PERMISSIONS,
+  SLA_RULES_PERMISSION,
 } from '@trishul/service-data-access';
 
 /** Payroll menu and the payroll API accept the same codes. */
@@ -168,6 +169,12 @@ export const navItems: NavItem[] = [
         icon: 'checklist',
         route: '/service/checklists',
         permissions: [...CHECKLIST_VIEW_PERMISSIONS],
+      },
+      {
+        label: 'SLA rules',
+        icon: 'timer',
+        route: '/service/sla-rules',
+        permissions: [SLA_RULES_PERMISSION],
       },
       {
         label: 'Import calls',
