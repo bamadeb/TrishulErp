@@ -52,6 +52,7 @@ import {
 } from '@trishul/purchases-data-access';
 import {
   PRE_ACTIVITY_PERMISSIONS,
+  PRE_LEAD_ASSIGN,
   PRE_LEAD_PERMISSIONS,
   PRE_MASTER_MANAGE,
   PRE_OPPORTUNITY_PERMISSIONS,
@@ -451,6 +452,12 @@ export const navItems: NavItem[] = [
         icon: 'person_search',
         route: '/presales/leads',
         permissions: [...PRE_LEAD_PERMISSIONS],
+      },
+      {
+        label: 'Assign leads',
+        icon: 'assignment_ind',
+        route: '/presales/leads/assign',
+        permissions: [PRE_LEAD_ASSIGN],
       },
       {
         label: 'Deals',

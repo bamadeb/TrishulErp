@@ -1,0 +1,232 @@
+<trishul-page-header
+  title="Assign leads"
+  subtitle="Tick open leads nobody has yet, compare how busy each salesperson is, and assign"
+/>
+
+<div class="board">
+  <section class="panel" aria-label="Unassigned leads">
+    <header class="panel-head">
+      <h2>Waiting for a salesperson</h2>
+      <span class="count">{{ leadsPage().total }}</span>
+    </header>
+
+    <div class="filters">
+      <mat-form-field class="search" appearance="outline" subscriptSizing="dynamic">
+        <mat-icon matPrefix>search</mat-icon>
+        <input
+          matInput
+          type="search"
+          placeholder="Name, company, phone, lead no, place"
+          aria-label="Search unassigned leads"
+          (input)="onSearch($any($event.target).value)"
+        />
+      </mat-form-field>
+    </div>
+
+    <div class="tick-bar">
+      <mat-checkbox
+        [checked]="allOnPageTicked()"
+        [indeterminate]="ticked().size > 0 && !allOnPageTicked()"
+        [disabled]="!leadsPage().items.length || saving()"
+        (change)="toggleAllOnPage()"
+      >
+        Tick all on this page
+      </mat-checkbox>
+      @if (ticked().size) {
+      <span class="muted">{{ ticked().size }} ticked</span>
+      <button mat-button type="button" (click)="clearTicks()">Clear</button>
+      }
+    </div>
+
+    <div class="progress">
+      @if (loadingLeads()) {
+      <mat-progress-bar mode="indeterminate" />
+      }
+    </div>
+
+    <ul class="leads">
+      @for (lead of leadsPage().items; track lead.id) {
+      <li class="lead-row" [class.selected]="isTicked(lead)">
+        <mat-checkbox
+          class="tick"
+          [checked]="isTicked(lead)"
+          [disabled]="saving()"
+          [attr.aria-label]="'Tick ' + lead.leadNo"
+          (change)="toggleLead(lead)"
+        />
+        <button type="button" class="lead" (click)="selectOnly(lead)">
+          <span class="lead-top">
+            <span class="strong">{{ lead.leadNo }}</span>
+            <span class="pill">{{ lead.status }}</span>
+            <span class="pill source">{{ lead.sourceName }}</span>
+          </span>
+          <span class="strong">
+            {{ lead.prospectName }}
+            @if (lead.companyName) { · {{ lead.companyName }} }
+          </span>
+          <span class="muted line">
+            <mat-icon>call</mat-icon>{{ lead.phone }}
+            @if (lead.locationText) {
+            <mat-icon>location_on</mat-icon>{{ lead.locationText }}
+            }
+          </span>
+          @if (lead.interestedModelName || lead.expectedPurchaseMonth) {
+          <span class="muted line">
+            <mat-icon>precision_manufacturing</mat-icon>
+            {{ lead.interestedModelName ?? 'Model not chosen' }}
+            @if (lead.expectedPurchaseMonth) {
+            · buying {{ lead.expectedPurchaseMonth | date: 'MMM yyyy' }}
+            }
+          </span>
+          }
+          @if (lead.requirementNote) {
+          <span class="note-text">{{ lead.requirementNote }}</span>
+          }
+          <span class="muted">
+            Came in {{ (lead.leadDate ?? lead.createdAt) | date: 'dd MMM yyyy' }}
+            · {{ lead.branchName }}
+          </span>
+        </button>
+      </li>
+      } @empty {
+      @if (!loadingLeads()) {
+      <li class="empty">Every open lead has a salesperson.</li>
+      }
+      }
+    </ul>
+
+    <mat-paginator
+      [length]="leadsPage().total"
+      [pageIndex]="query().page - 1"
+      [pageSize]="query().pageSize"
+      [pageSizeOptions]="[20, 50, 100]"
+      (page)="onPage($event)"
+      aria-label="Unassigned leads pages"
+    />
+  </section>
+
+  <section class="panel people-panel" aria-label="Salespeople">
+    <header class="panel-head">
+      <h2>Salespeople</h2>
+      <mat-form-field class="find" appearance="outline" subscriptSizing="dynamic">
+        <mat-icon matPrefix>person_search</mat-icon>
+        <input
+          matInput
+          type="search"
+          placeholder="Find"
+          aria-label="Find a salesperson"
+          (input)="filter.set($any($event.target).value)"
+        />
+      </mat-form-field>
+    </header>
+
+    <p class="for-leads">
+      @if (tickedLeads().length === 1) {
+      Assigning <b>{{ tickedLeads()[0].leadNo }}</b> — {{ tickedLeads()[0].prospectName }}.
+      <a [routerLink]="['/presales/leads', tickedLeads()[0].id]" target="_blank">Open lead</a>
+      } @else if (tickedLeads().length) {
+      Assigning <b>{{ tickedLeads().length }} leads</b> to one salesperson.
+      } @else {
+      Tick one or more leads on the left, then pick who gets them.
+      }
+    </p>
+
+    <div class="branch-toggle">
+      <mat-slide-toggle
+        [checked]="sameBranch()"
+        [disabled]="!leadBranch()"
+        (change)="sameBranch.set($event.checked)"
+      >
+        @if (leadBranch(); as branch) {
+        Only {{ branch }} salespeople
+        } @else {
+        Only the lead's branch
+        }
+      </mat-slide-toggle>
+    </div>
+
+    <div class="progress">
+      @if (loadingPeople()) {
+      <mat-progress-bar mode="indeterminate" />
+      }
+    </div>
+
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Salesperson</th>
+            <th class="num" title="New, contacted or qualified">Open leads</th>
+            <th class="num" title="Still New: nobody has contacted the prospect">Not contacted</th>
+            <th class="num" title="Open leads captured in the last 7 days">New (7d)</th>
+            <th class="num" title="Next follow-up date has passed">Overdue</th>
+            <th class="num">Open deals</th>
+            <th class="num" title="Planned for today and not done">Today</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (p of shownPeople(); track p.employeeId) {
+          <tr
+            class="person"
+            [class.picked]="salespersonId() === p.employeeId"
+            [attr.aria-selected]="salespersonId() === p.employeeId"
+            tabindex="0"
+            (click)="pick(p)"
+            (keydown.enter)="pick(p)"
+          >
+            <td>
+              <div class="name">
+                <mat-icon class="radio">{{
+                  salespersonId() === p.employeeId ? 'radio_button_checked' : 'radio_button_unchecked'
+                }}</mat-icon>
+                <span class="strong">{{ p.name }}</span>
+                @if (p.isLightest) {
+                <span class="tag">Lightest load</span>
+                }
+              </div>
+              @if (p.branchName) {
+              <div class="muted indent">{{ p.branchName }}</div>
+              }
+            </td>
+            <td class="num"><span class="load">{{ p.openLeads }}</span></td>
+            <td class="num">{{ p.notContacted }}</td>
+            <td class="num">{{ p.newLast7Days }}</td>
+            <td class="num" [class.over]="p.overdueFollowUps > 0">{{ p.overdueFollowUps }}</td>
+            <td class="num">{{ p.openDeals }}</td>
+            <td class="num">{{ p.activitiesToday }}</td>
+          </tr>
+          } @empty {
+          <tr>
+            <td class="empty" colspan="7">
+              @if (!loadingPeople()) {
+              @if (people().length) { No salesperson matches. } @else { No salespeople found for your branches. }
+              }
+            </td>
+          </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <div class="assign-bar">
+      <span class="summary">
+        @if (salesperson(); as p) {
+        <b>{{ p.name }}</b> has {{ p.openLeads }} open
+        {{ p.openLeads === 1 ? 'lead' : 'leads' }}
+        @if (tickedLeads().length) { · will get {{ tickedLeads().length }} more }
+        } @else {
+        <span class="muted">No salesperson picked.</span>
+        }
+      </span>
+      <button
+        mat-flat-button
+        type="button"
+        [disabled]="!salesperson() || !tickedLeads().length || saving()"
+        (click)="assign()"
+      >
+        <mat-icon>assignment_ind</mat-icon>
+        {{ saving() ? 'Assigning…' : tickedLeads().length > 1 ? 'Assign ' + tickedLeads().length + ' leads' : 'Assign' }}
+      </button>
+    </div>
+  </section>
+</div>

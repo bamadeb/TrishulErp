@@ -1,0 +1,306 @@
+// Leads on the left, salespeople on the right; stacked on a narrower screen. Same look as the call assign board.
+.board {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 1rem;
+  align-items: start;
+
+  @media (max-width: 1100px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.panel {
+  min-width: 0;
+  overflow: hidden;
+  background: var(--mat-sys-surface);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-medium);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 6%);
+}
+
+// The salespeople stay in view while scrolling through the leads.
+.people-panel {
+  position: sticky;
+  top: 1rem;
+
+  @media (max-width: 1100px) {
+    position: static;
+  }
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+
+  h2 {
+    margin: 0;
+    font: var(--mat-sys-title-medium);
+  }
+}
+
+.count {
+  min-width: 1.75rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  text-align: center;
+  font: var(--mat-sys-label-large);
+  color: var(--mat-sys-on-primary-container);
+  background: var(--mat-sys-primary-container);
+}
+
+.find {
+  width: 12rem;
+}
+
+.filters {
+  display: flex;
+  gap: 0.75rem;
+  padding: 0 1rem 0.5rem;
+
+  .search {
+    flex: 1 1 14rem;
+  }
+}
+
+.tick-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.5rem;
+  padding: 0 0.5rem;
+}
+
+// Reserve the bar's height so rows don't jump while loading.
+.progress {
+  height: 4px;
+}
+
+.leads {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lead-row {
+  display: flex;
+  align-items: flex-start;
+  border-top: 1px solid var(--mat-sys-outline-variant);
+  border-left: 3px solid transparent;
+  transition: background-color 120ms ease;
+
+  &:hover {
+    background: var(--mat-sys-surface-container-high);
+  }
+
+  &.selected {
+    border-left-color: var(--mat-sys-primary);
+    background: var(--mat-sys-primary-container);
+    color: var(--mat-sys-on-primary-container);
+
+    .muted {
+      color: inherit;
+    }
+  }
+
+  .tick {
+    flex: none;
+    margin-top: 0.4rem;
+  }
+}
+
+.lead {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+  padding: 0.75rem 1rem 0.75rem 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: -2px;
+  }
+}
+
+.lead-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.pill {
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
+  font: var(--mat-sys-label-small);
+  background: var(--mat-sys-secondary-container);
+  color: var(--mat-sys-on-secondary-container);
+
+  &.source {
+    background: var(--mat-sys-surface-container-highest);
+    color: var(--mat-sys-on-surface-variant);
+  }
+}
+
+.strong {
+  font-weight: 600;
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+
+  mat-icon {
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+    font-size: 1rem;
+  }
+
+  mat-icon:not(:first-child) {
+    margin-left: 0.5rem;
+  }
+}
+
+.muted {
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.note-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  line-height: 1.35;
+}
+
+.for-leads {
+  margin: 0;
+  padding: 0 1rem 0.5rem;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.branch-toggle {
+  padding: 0 1rem 0.75rem;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  min-width: 600px;
+  border-collapse: collapse;
+}
+
+th {
+  padding: 0.5rem 0.75rem;
+  background: var(--mat-sys-surface-container);
+  font-weight: 600;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-align: left;
+  color: var(--mat-sys-on-surface-variant);
+  white-space: nowrap;
+}
+
+td {
+  padding: 0.5rem 0.75rem;
+  border-top: 1px solid var(--mat-sys-outline-variant);
+}
+
+.num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.person {
+  cursor: pointer;
+
+  &:hover {
+    background: var(--mat-sys-surface-container-high);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: -2px;
+  }
+
+  &.picked {
+    background: var(--mat-sys-secondary-container);
+    color: var(--mat-sys-on-secondary-container);
+  }
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.radio {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  font-size: 1.25rem;
+  color: var(--mat-sys-primary);
+}
+
+.indent {
+  padding-left: 1.65rem;
+}
+
+.tag {
+  padding: 0.0625rem 0.5rem;
+  border-radius: 1rem;
+  font: var(--mat-sys-label-small);
+  background: var(--mat-sys-tertiary-container);
+  color: var(--mat-sys-on-tertiary-container);
+}
+
+// The number to compare: how many open leads each person already has.
+.load {
+  font: var(--mat-sys-title-medium);
+}
+
+.over {
+  color: var(--mat-sys-error);
+  font-weight: 600;
+}
+
+.assign-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--mat-sys-outline-variant);
+}
+
+.summary {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.empty {
+  padding: 2rem;
+  text-align: center;
+  color: var(--mat-sys-on-surface-variant);
+}

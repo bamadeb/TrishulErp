@@ -103,6 +103,9 @@ import { LEAD_STATUS, LEAD_STATUSES, pagedList } from './presales.shared';
       <a mat-stroked-button routerLink="import" *trishulHasPermission="assign"
         ><mat-icon>upload_file</mat-icon>Import</a
       >
+      <a mat-stroked-button routerLink="assign" *trishulHasPermission="assign"
+        ><mat-icon>assignment_ind</mat-icon>Assign leads</a
+      >
       <a mat-flat-button routerLink="new" *trishulHasPermission="manage"
         ><mat-icon>add</mat-icon>New lead</a
       >

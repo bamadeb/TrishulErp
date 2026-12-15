@@ -15,6 +15,7 @@ import {
 } from '@trishul/presales-data-access';
 import { ActivitiesPage } from './activities.page';
 import { PresalesDashboardPage } from './dashboard.page';
+import { LeadAssignPage } from './lead-assign.page';
 import { LeadDetailPage } from './lead-detail.page';
 import { LeadFormPage } from './lead-form.page';
 import { LeadImportPage } from './lead-import.page';
@@ -54,6 +55,12 @@ export const presalesRoutes: Route[] = [
     title: 'Import leads',
     canActivate: [permissionGuard(PRE_LEAD_ASSIGN)],
     component: LeadImportPage,
+  },
+  {
+    path: 'leads/assign',
+    title: 'Assign leads',
+    canActivate: [permissionGuard(PRE_LEAD_ASSIGN)],
+    component: LeadAssignPage,
   },
   {
     path: 'leads/new',
