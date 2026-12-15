@@ -67,9 +67,9 @@ CAN_SELF = Depends(
     require_permission("core.employee.view", "core.employee.manage", "hr.attendance.mark")
 )
 CAN_MANAGE = Depends(require_permission("core.employee.manage"))
-CAN_REVIEW = Depends(require_permission("core.employee.manage", "hr.attendance.view.team"))
+CAN_REVIEW = Depends(require_permission("core.employee.manage", "hr.attendance.view.team", "hr.team.regularization.view"))
 CAN_LIST_REG = Depends(
-    require_permission("core.employee.manage", "hr.attendance.view.team", "hr.attendance.mark")
+    require_permission("core.employee.manage", "hr.attendance.view.team", "hr.attendance.mark", "hr.team.regularization.view")
 )
 CAN_MANAGE_SHIFTS = Depends(require_permission("hr.attendance.shift.manage"))
 CAN_MANAGE_RULES = Depends(require_permission("hr.attendance.rules.manage"))

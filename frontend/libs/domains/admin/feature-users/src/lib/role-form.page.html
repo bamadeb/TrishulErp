@@ -52,8 +52,9 @@
         <div>
           <h2>Permissions</h2>
           <p class="lead">
-            {{ selected().size }} of {{ totalPermissions() }} selected. Users
-            holding this role may do everything ticked here.
+            {{ selected().size }} of {{ totalPermissions() }} selected. A tick
+            grants that action. It does not grant the other actions in the
+            group, and it does not widen whose records the user can see.
           </p>
         </div>
         <mat-form-field

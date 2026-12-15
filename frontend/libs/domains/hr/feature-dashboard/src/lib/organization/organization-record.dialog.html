@@ -221,6 +221,11 @@
             <input matInput maxlength="500" [value]="form().logoUrl" (input)="setText('logoUrl', $event)" />
           </mat-form-field>
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Employee code prefix</mat-label>
+            <input matInput maxlength="2" [value]="form().employeeCodePrefix" (input)="setText('employeeCodePrefix', $event)" />
+            <mat-hint>Two letters. Employee codes become this prefix plus four digits.</mat-hint>
+          </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>Fiscal year start month</mat-label>
             <input
               matInput

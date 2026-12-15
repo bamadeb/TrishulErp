@@ -1,4 +1,5 @@
 import { BreakpointObserver } from '@angular/cdk/layout';
+import { HttpClient } from '@angular/common/http';
 import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -37,6 +38,7 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { filter, map, startWith } from 'rxjs';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { ApiConfiguration, withoutErrorToast } from '@trishul/core-api';
 import {
   AuthService,
   AuthSession,
@@ -46,7 +48,7 @@ import {
 } from '@trishul/core-auth';
 import { AlertBell } from './alerts/alert-bell';
 import { ChangePasswordDialog } from './change-password.dialog';
-import { NAV_ITEMS, NavItem } from './nav';
+import { NAV_ITEMS, NavItem, NavPipelineState } from './nav';
 
 /** Application frame: top bar with branch / brand context, permission-aware side menu, page outlet. */
 @Component({
@@ -116,6 +118,15 @@ export class Shell {
     ),
     { initialValue: this.router.url.split(/[?#]/)[0] },
   );
+  /** Candidate list status, shared with the tabs on the Candidates page. */
+  private readonly currentStatus = toSignal(
+    this.router.events.pipe(
+      filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+      map(() => String(this.router.parseUrl(this.router.url).queryParams['status'] || '')),
+      startWith(String(this.router.parseUrl(this.router.url).queryParams['status'] || '')),
+    ),
+    { initialValue: '' },
+  );
 
   /** The user's role beside their name: the only one, or the first and how many more. */
   protected readonly roleLabel = computed(() => {
@@ -132,6 +143,10 @@ export class Shell {
    * on screen opens by itself (on sign-in and on each navigation), so the user still sees where they are.
    */
   private readonly expanded = signal<ReadonlySet<string>>(new Set());
+  private readonly http = inject(HttpClient);
+  private readonly apiConfig = inject(ApiConfiguration);
+  protected readonly pipeline = inject(NavPipelineState);
+  private readonly offerPending = signal(0);
 
   protected isCollapsed(label: string): boolean {
     return !this.expanded().has(label);
@@ -157,11 +172,65 @@ export class Shell {
     return [...own, ...(item.children ?? []).flatMap((child) => this.routesOf(child))];
   }
 
-  protected toggleGroup(label: string): void {
+  protected toggleGroup(label: string, item?: NavItem): void {
+    const opening = this.isCollapsed(label);
+    const onAll = !!item?.pipeline && !!item.route && this.currentPath() === item.route && (this.currentStatus() || 'all') === 'all';
+    if (item?.pipeline && item.route && (opening || !onAll)) {
+      this.expanded.update((current) => new Set([...current, label]));
+      void this.router.navigate([item.route], { queryParams: this.linkQuery(item) ?? undefined });
+      return;
+    }
     this.expanded.update((current) => {
       const next = new Set(current);
-      if (!next.delete(label)) next.add(label);
+      if (opening) next.add(label);
+      else next.delete(label);
       return next;
+    });
+    if (opening && item?.route) {
+      void this.router.navigate([item.route], { queryParams: this.linkQuery(item) ?? undefined });
+    }
+  }
+
+  protected openPipeline(item: NavItem, event: Event): void {
+    event.preventDefault();
+    this.closeMenuOnCompact();
+    const status = item.query?.['status'] || 'all';
+    this.pipeline.listStatus.set(status);
+    void this.router.navigate([item.route || '/hr/recruitment/candidates'], {
+      queryParams: this.linkQuery(item) ?? {},
+    });
+  }
+
+  protected linkQuery(item: NavItem): Record<string, string | number> | null {
+    const query: Record<string, string | number> = { ...(item.query ?? {}) };
+    const id = this.pipeline.candidateId();
+    if (id) query['candidateId'] = id;
+    return Object.keys(query).length ? query : null;
+  }
+
+  /** Each status link is active only for the same filter the Candidates page is showing. */
+  protected pipelineLinkActive(item: NavItem): boolean {
+    if (!item.route || this.currentPath() !== item.route) return false;
+    if (item.route !== '/hr/recruitment/candidates') return true;
+    return (this.currentStatus() || 'all') === (item.query?.['status'] ?? 'all');
+  }
+
+  protected statusCount(key: string | undefined): number {
+    return key ? this.pipeline.counts()[key] ?? 0 : 0;
+  }
+
+  protected alertCount(key: string | undefined): number {
+    return key === 'offerApprovals' ? this.offerPending() : 0;
+  }
+
+  private loadOfferBadge(): void {
+    if (!this.auth.hasAnyPermission(['hr.offer.view', 'hr.offer.manage', 'hr.recruitment.approve', 'hr.recruitment.reject'])) return;
+    this.http.get<{ counts?: { pending?: number } }>(`${this.apiConfig.rootUrl}/hr/recruitment/offers/approvals`, {
+      params: { status: 'pending', page: '1', pageSize: '1' },
+      context: withoutErrorToast(),
+    }).subscribe({
+      next: (data) => this.offerPending.set(Number(data.counts?.pending || 0)),
+      error: () => undefined,
     });
   }
 
@@ -216,7 +285,30 @@ export class Shell {
       )
       .subscribe(() => {
         void this.auth.loadCurrentUser().catch(() => undefined);
+        this.loadOfferBadge();
+        this.loadCandidateCounts();
+        this.syncCandidateStatus();
       });
+    this.loadOfferBadge();
+    this.loadCandidateCounts();
+  }
+
+  private syncCandidateStatus(): void {
+    if (this.currentPath() !== '/hr/recruitment/candidates') return;
+    const status = String(this.router.parseUrl(this.router.url).queryParams['status'] || 'all');
+    this.pipeline.listStatus.set(status);
+  }
+
+  private loadCandidateCounts(): void {
+    if (this.currentPath() === '/hr/recruitment/candidates') return;
+    if (!this.auth.hasAnyPermission(['hr.candidate.view', 'hr.candidate.manage'])) return;
+    this.http.get<{ counts?: Record<string, number> }>(`${this.apiConfig.rootUrl}/hr/recruitment/candidates`, {
+      params: { page: '1', pageSize: '1' },
+      context: withoutErrorToast(),
+    }).subscribe({
+      next: (data) => { if (data.counts) this.pipeline.setCounts(data.counts); },
+      error: () => undefined,
+    });
   }
 
   private filter(items: NavItem[]): NavItem[] {
@@ -226,7 +318,7 @@ export class Shell {
         return !item.permissions || this.auth.hasAnyPermission(item.permissions);
       })
       .flatMap((item) => {
-        if (!item.children) return item.route ? [item] : [];
+        if (!item.children) return item.route || item.heading ? [item] : [];
         const children = this.filter(item.children);
         // A heading declared with no links stays visible. A heading whose
         // links were all removed by permissions does not, unless this heading

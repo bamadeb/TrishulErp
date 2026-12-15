@@ -1,9 +1,37 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { ApiConfiguration } from '@trishul/core-api';
+import { ApiConfiguration, withoutErrorToast } from '@trishul/core-api';
 
 export const RECRUITMENT_ACCESS = [
+  'hr.recruitment.dashboard.view',
+  'hr.manpower.view',
+  'hr.manpower.manage',
+  'hr.manpower.request.view',
+  'hr.manpower.request.manage',
+  'hr.job_requisition.view',
+  'hr.job_requisition.manage',
+  'hr.job_posting.view',
+  'hr.job_posting.manage',
+  'hr.candidate.view',
+  'hr.candidate.manage',
+  'hr.candidate.screen.view',
+  'hr.candidate.screen.manage',
+  'hr.interview.view',
+  'hr.interview.manage',
+  'hr.interview.feedback',
+  'hr.selection.view',
+  'hr.selection.manage',
+  'hr.offer.view',
+  'hr.offer.manage',
+  'hr.background.view',
+  'hr.background.manage',
+  'hr.prejoining.view',
+  'hr.prejoining.manage',
+  'hr.onboarding.view',
+  'hr.onboarding.manage',
+  'hr.induction.view',
+  'hr.induction.manage',
   'hr.recruitment.view',
   'hr.recruitment.create',
   'hr.recruitment.edit',
@@ -15,6 +43,8 @@ export const RECRUITMENT_ACCESS = [
   'hr.recruitment.export',
   'hr.recruitment.configure',
   'hr.recruitment.salary',
+  'hr.recruitment.report.view',
+  'hr.team.recruitment.view',
 ] as const;
 
 export const RECRUITMENT_VIEW = 'hr.recruitment.view';
@@ -26,6 +56,9 @@ export const RECRUITMENT_SALARY = 'hr.recruitment.salary';
 export interface RecruitmentList {
   items: Record<string, unknown>[];
   total?: number;
+  counts?: Record<string, unknown>;
+  openings?: Record<string, unknown>[];
+  verifiers?: Record<string, unknown>[];
   summary?: Record<string, unknown>;
   ready?: Record<string, unknown>[];
   history?: Record<string, unknown>[];
@@ -39,6 +72,11 @@ export interface RecruitmentFilters {
   branchId?: string;
   financialYear?: string;
   joiningMonth?: string;
+  recruiterId?: number | '';
+  period?: string;
+  mine?: number;
+  designationId?: number | '';
+  requisitionId?: number | '';
   page?: number;
   pageSize?: number;
 }
@@ -68,14 +106,19 @@ export class RecruitmentApi {
     return this.http.get<Record<string, unknown>>(this.url(path));
   }
 
-  save(path: string, body: Record<string, unknown>, id?: number): Observable<Record<string, unknown>> {
+  save(path: string, body: Record<string, unknown>, id?: number, quiet = false): Observable<Record<string, unknown>> {
+    const options = quiet ? { context: withoutErrorToast() } : undefined;
     return id
-      ? this.http.put<Record<string, unknown>>(this.url(`${path}/${id}`), body)
-      : this.http.post<Record<string, unknown>>(this.url(path), body);
+      ? this.http.put<Record<string, unknown>>(this.url(`${path}/${id}`), body, options)
+      : this.http.post<Record<string, unknown>>(this.url(path), body, options);
   }
 
-  post(path: string, body: Record<string, unknown> = {}): Observable<Record<string, unknown>> {
-    return this.http.post<Record<string, unknown>>(this.url(path), body);
+  offerLetter(offerId: number): Observable<Blob> {
+    return this.http.get(this.url(`/offers/${offerId}/letter`), { responseType: 'blob', context: withoutErrorToast() });
+  }
+
+  post(path: string, body: Record<string, unknown> = {}, quiet = false): Observable<Record<string, unknown>> {
+    return this.http.post<Record<string, unknown>>(this.url(path), body, quiet ? { context: withoutErrorToast() } : undefined);
   }
 
   uploadDocument(candidateId: number, file: File, documentTypeId?: number): Observable<Record<string, unknown>> {

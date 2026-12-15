@@ -23,6 +23,7 @@ from trishul_api.db.models import (
     EmployeeProfile,
     EmploymentHistory,
 )
+from trishul_api.modules.core.employees.codes import allocate_employee_code
 from trishul_api.modules.core.employees.photos import data_url, decode_photo, read_photo, store_photo
 from trishul_api.modules.core.employees.repository import EmployeeRepository
 from trishul_api.modules.core.employees.schemas import (
@@ -70,11 +71,10 @@ class EmployeeService:
         return self._detail(employee_id)
 
     def create(self, actor: CurrentUser, data: EmployeeCreate) -> EmployeeDetail:
-        code = data.employee_code.strip()
-        self._check_unique_code(code, None)
         if data.mobile:
             self._check_unique_mobile(data.mobile, None)
         self._check_references(data, employee_id=None)
+        code = allocate_employee_code(self._db, data.company_id)
 
         employee = Employee(
             employee_code=code,
@@ -98,10 +98,8 @@ class EmployeeService:
         check_row_version(employee.row_version, expected_row_version)
         changed = data.model_fields_set
 
-        if "employee_code" in changed and data.employee_code:
-            code = data.employee_code.strip()
-            self._check_unique_code(code, employee.id)
-            employee.employee_code = code
+        if "employee_code" in changed and data.employee_code and data.employee_code.strip() != employee.employee_code:
+            raise ApiError("Employee codes are assigned by the company and cannot be changed.")
         if "mobile" in changed:
             if data.mobile:
                 self._check_unique_mobile(data.mobile, employee.id)

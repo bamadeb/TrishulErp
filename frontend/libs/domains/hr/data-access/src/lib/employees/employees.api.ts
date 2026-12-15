@@ -88,6 +88,13 @@ export class EmployeesApi {
     return this.api.call(listCompanies);
   }
 
+  /** Next code for the company. Does not reserve the number. */
+  previewEmployeeCode(companyId: number): Observable<{ companyId: number; employeeCode: string }> {
+    return this.http.get<{ companyId: number; employeeCode: string }>(
+      `${this.config.rootUrl}/core/companies/${companyId}/employee-code-preview`,
+    );
+  }
+
   departments(): Observable<DepartmentOption[]> {
     return this.api.call(listDepartments);
   }

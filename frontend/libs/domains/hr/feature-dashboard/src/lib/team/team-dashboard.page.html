@@ -1,0 +1,103 @@
+<header class="team-head">
+  <p class="crumb">Team Management</p>
+  <h1>Team Dashboard</h1>
+  @if (data(); as overview) {
+    <p>{{ scopeText(overview) }} · {{ overview.roles.join(' · ') }}</p>
+  }
+</header>
+
+@if (error()) { <p class="error">{{ error() }}</p> }
+@if (!data() && !error()) { <p>Loading team strength…</p> }
+
+@if (data(); as overview) {
+  <section class="team-kpis">
+    <article><p>Employees</p><strong>{{ overview.kpis.totalEmployees }}</strong></article>
+    <article><p>Active</p><strong>{{ overview.kpis.activeEmployees }}</strong></article>
+    <article><p>Departments</p><strong>{{ overview.kpis.departments }}</strong></article>
+    <article><p>HODs</p><strong>{{ overview.kpis.hods }}</strong></article>
+    <article><p>Managers</p><strong>{{ overview.kpis.managers }}</strong></article>
+    <article><p>Teams</p><strong>{{ overview.kpis.teams }}</strong></article>
+    <article><p>Direct reports</p><strong>{{ overview.kpis.directReports }}</strong></article>
+    <article><p>Indirect reports</p><strong>{{ overview.kpis.indirectReports }}</strong></article>
+    <article><p>Present today</p><strong>{{ overview.kpis.presentToday }}</strong></article>
+    <article><p>Absent today</p><strong>{{ overview.kpis.absentToday }}</strong></article>
+    <article><p>On leave</p><strong>{{ overview.kpis.onLeave }}</strong></article>
+    <article><p>Open punches</p><strong>{{ overview.kpis.missingPunches }}</strong></article>
+    <article><p>Pending leave</p><strong>{{ overview.kpis.pendingLeave }}</strong></article>
+    <article><p>Pending regularization</p><strong>{{ overview.kpis.pendingRegularization }}</strong></article>
+    <article><p>No manager</p><strong>{{ overview.kpis.withoutManager }}</strong></article>
+    <article><p>No team</p><strong>{{ overview.kpis.withoutTeam }}</strong></article>
+  </section>
+
+  <section class="team-grid">
+    @if (canDirectory()) {
+      <a routerLink="/hr/team/directory"><mat-icon>groups</mat-icon><strong>Team Directory</strong><span>People in this scope.</span></a>
+    }
+    @if (canPending()) {
+      <a routerLink="/hr/team/pending"><mat-icon>task_alt</mat-icon><strong>Pending Approvals</strong><span>Leave, regularization and recruitment selection waiting in this scope.</span></a>
+    }
+    @if (canRegularization()) {
+      <a routerLink="/hr/attendance/regularization"><mat-icon>edit_note</mat-icon><strong>Attendance Regularization</strong><span>Use the existing approval screen.</span></a>
+    }
+    @if (canCompOff()) {
+      <a routerLink="/hr/attendance/holiday-work"><mat-icon>event_available</mat-icon><strong>Team Comp Off</strong><span>Existing holiday-work screen.</span></a>
+    }
+    @if (canClaims()) {
+      <a routerLink="/hr/reimbursements/team"><mat-icon>request_quote</mat-icon><strong>Team TA/DA</strong><span>Existing reimbursement workflow.</span></a>
+    }
+    @if (canLoans()) {
+      <a routerLink="/hr/loans/team"><mat-icon>account_balance_wallet</mat-icon><strong>Loans</strong><span>Existing loan workflow.</span></a>
+    }
+  </section>
+
+  <section class="team-split">
+    <article>
+      <h2>Department strength</h2>
+      @for (row of overview.departments; track row.id) {
+        @if (canDirectory()) {
+          <a [routerLink]="['/hr/team/directory']" [queryParams]="{ departmentId: row.id }">
+            <span>{{ row.name }} · {{ row.hod }}</span><strong>{{ row.total }}</strong>
+          </a>
+        } @else {
+          <p><span>{{ row.name }} · {{ row.hod }}</span><strong>{{ row.total }}</strong></p>
+        }
+      }
+      @if (!overview.departments.length) { <p>No department is in this scope.</p> }
+    </article>
+    <article>
+      <h2>Manager strength</h2>
+      @for (row of overview.managers; track row.id) {
+        @if (canDirectory()) {
+          <a [routerLink]="['/hr/team/directory']" [queryParams]="{ managerId: row.id }">
+            <span>{{ row.name }} · direct {{ row.direct }} · indirect {{ row.indirect }}</span><strong>{{ row.total }}</strong>
+          </a>
+        } @else {
+          <p><span>{{ row.name }} · direct {{ row.direct }} · indirect {{ row.indirect }}</span><strong>{{ row.total }}</strong></p>
+        }
+      }
+      @if (!overview.managers.length) { <p>No reporting line is in this scope.</p> }
+    </article>
+    <article>
+      <h2>Team strength</h2>
+      @for (row of overview.teams; track row.id) {
+        @if (canDirectory()) {
+          <a [routerLink]="['/hr/team/directory']" [queryParams]="{ teamId: row.id }">
+            <span>{{ row.name }} · {{ row.lead }} · {{ row.department }}</span><strong>{{ row.total }}</strong>
+          </a>
+        } @else {
+          <p><span>{{ row.name }} · {{ row.lead }} · {{ row.department }}</span><strong>{{ row.total }}</strong></p>
+        }
+      }
+      @if (!overview.teams.length) { <p>No team assignment is in this scope.</p> }
+    </article>
+  </section>
+
+  @if (overview.unassigned.length) {
+    <section class="team-list">
+      <h2>Employees without a reporting manager</h2>
+      @for (row of overview.unassigned; track row.id) {
+        <p>{{ row.name }}</p>
+      }
+    </section>
+  }
+}

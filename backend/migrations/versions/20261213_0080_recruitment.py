@@ -568,11 +568,11 @@ WHERE NOT EXISTS (SELECT 1 FROM hr.recruitment_source s WHERE s.code = v.code);
 
 INSERT INTO hr.recruitment_round (code, name, sequence_no)
 SELECT v.code, v.name, v.sequence_no FROM (VALUES
-    (N'HR', N'HR Interview', 10),
-    (N'TECH', N'Technical Interview', 20),
-    (N'FUNC', N'Functional Interview', 30),
-    (N'MGR', N'Managerial Interview', 40),
-    (N'FINAL', N'Final Interview', 50)
+    (N'TECH', N'Technical Interview', 1),
+    (N'HR', N'HR Interview', 2),
+    (N'FUNC', N'Functional Interview', 3),
+    (N'MGR', N'Managerial Interview', 4),
+    (N'FINAL', N'Final Interview', 5)
 ) v(code, name, sequence_no)
 WHERE NOT EXISTS (SELECT 1 FROM hr.recruitment_round s WHERE s.code = v.code);
 
@@ -640,7 +640,7 @@ SELECT v.event_code, 1, 1 FROM (VALUES
 WHERE NOT EXISTS (SELECT 1 FROM hr.recruitment_notify_rule r WHERE r.event_code = v.event_code);
 
 INSERT INTO core.permission (code, module, description)
-SELECT v.code, N'Recruitment', v.description
+SELECT v.code, N'HR', v.description
 FROM (VALUES
     (N'hr.recruitment.view', N'View recruitment records in the signed-in scope.'),
     (N'hr.recruitment.create', N'Create recruitment records.'),

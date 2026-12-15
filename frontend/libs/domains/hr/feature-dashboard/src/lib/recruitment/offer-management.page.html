@@ -1,0 +1,158 @@
+<header class="plan-head">
+  <div>
+    <p class="crumb">Recruitment / Offer Management</p>
+    <h1>Offer Management</h1>
+    <p>Manage offer letters, track candidate responses and update offer status.</p>
+  </div>
+  <button mat-flat-button color="primary" type="button" (click)="createOffer()">+ Create Offer</button>
+</header>
+
+@if (error()) { <p class="error">{{ error() }}</p> }
+
+<section class="kpis">
+  <button type="button" class="kpi kpi-sent" (click)="setQueue('sent')"><mat-icon>mail</mat-icon><span><small>Offers Sent</small><strong>{{ count('issuedCount') }}</strong></span></button>
+  <button type="button" class="kpi kpi-accepted" (click)="setQueue('accepted')"><mat-icon>check_circle</mat-icon><span><small>Accepted</small><strong>{{ count('acceptedCount') }}</strong></span></button>
+  <button type="button" class="kpi kpi-declined" (click)="setQueue('declined')"><mat-icon>cancel</mat-icon><span><small>Declined</small><strong>{{ count('declinedCount') }}</strong></span></button>
+  <button type="button" class="kpi kpi-awaiting" (click)="setQueue('awaiting')"><mat-icon>hourglass_top</mat-icon><span><small>Awaiting Response</small><strong>{{ count('awaitingCount') }}</strong></span></button>
+  <button type="button" class="kpi kpi-expiring" (click)="setQueue('expiring')"><mat-icon>event</mat-icon><span><small>Expiring Soon</small><strong>{{ count('expiringCount') }}</strong></span></button>
+</section>
+
+<nav class="queues">
+  <button type="button" [class.active]="queue() === 'all'" (click)="setQueue('all')">All Offers ({{ count('allCount') }})</button>
+  <button type="button" [class.active]="queue() === 'sent'" (click)="setQueue('sent')">Sent ({{ count('sentCount') }})</button>
+  <button type="button" [class.active]="queue() === 'accepted'" (click)="setQueue('accepted')">Accepted ({{ count('acceptedCount') }})</button>
+  <button type="button" [class.active]="queue() === 'declined'" (click)="setQueue('declined')">Declined ({{ count('declinedCount') }})</button>
+  <button type="button" [class.active]="queue() === 'awaiting'" (click)="setQueue('awaiting')">Awaiting Response ({{ count('awaitingCount') }})</button>
+  <button type="button" [class.active]="queue() === 'expired'" (click)="setQueue('expired')">Expired ({{ count('expiredCount') }})</button>
+</nav>
+
+<section class="list-card">
+  <div class="filters">
+    <input [value]="search()" (input)="search.set(fromInput($event))" (change)="applyFilters()" placeholder="Search by candidate name, offer ID or job title..." />
+    <select [value]="requisitionId()" (change)="requisitionId.set(fromSelect($event)); applyFilters()">
+      <option value="">Job Opening: All</option>
+      @for (item of openings(); track item['id']) { <option [value]="item['id']">{{ item['name'] }}</option> }
+    </select>
+    <select [value]="departmentId()" (change)="departmentId.set(fromSelect($event)); applyFilters()">
+      <option value="">Department: All</option>
+      @for (item of departments(); track item['id']) { <option [value]="item['id']">{{ item['name'] }}</option> }
+    </select>
+    <select [value]="queue()" (change)="setQueue($any(fromSelect($event)))">
+      <option value="all">Status: All</option>
+      <option value="sent">Sent</option>
+      <option value="accepted">Accepted</option>
+      <option value="declined">Declined</option>
+      <option value="awaiting">Awaiting Response</option>
+      <option value="expired">Expired</option>
+    </select>
+    <button type="button" class="text-btn" (click)="clearFilters()">Clear</button>
+    <button type="button" class="text-btn" (click)="load()"><mat-icon>refresh</mat-icon> Refresh</button>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Offer ID</th>
+        <th>Candidate Name</th>
+        <th>Job Opening</th>
+        <th>Department</th>
+        <th>Offer Sent On</th>
+        <th>Status</th>
+        <th>Response Date</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (row of rows(); track row['id']) {
+        <tr>
+          <td>{{ row['offerNo'] }}</td>
+          <td>
+            <span class="person">
+              <span class="avatar">{{ initials(row['fullName']) }}</span>
+              <span><strong>{{ row['fullName'] }}</strong><small>{{ row['email'] }}</small></span>
+            </span>
+          </td>
+          <td>{{ row['jobTitle'] || '—' }}</td>
+          <td>{{ row['departmentName'] || '—' }}</td>
+          <td>{{ day(row['sentOn']) }}</td>
+          <td><span [class]="statusClass(row)">{{ statusLabel(row) }}</span></td>
+          <td>{{ day(row['responseOn']) }}</td>
+          <td class="actions">
+            <button type="button" class="icon-btn" aria-label="View offer" (click)="open(row)"><mat-icon>visibility</mat-icon></button>
+            <button type="button" class="icon-btn" aria-label="Update offer status" (click)="open(row)"><mat-icon>more_horiz</mat-icon></button>
+          </td>
+        </tr>
+      } @empty {
+        @if (!loading()) { <tr><td class="empty" colspan="8">No offers match this view.</td></tr> }
+      }
+    </tbody>
+  </table>
+
+  <footer class="pager">
+    <span>Showing {{ rows().length ? (page() - 1) * pageSize() + 1 : 0 }}–{{ (page() - 1) * pageSize() + rows().length }} of {{ total() }} offers</span>
+    <span class="pager-controls">
+      Rows per page:
+      <select [value]="pageSize()" (change)="changePageSize(fromSelect($event))">
+        <option value="5">5</option>
+        <option value="10">10</option>
+        <option value="25">25</option>
+      </select>
+      <button type="button" [disabled]="page() === 1" (click)="showPage(page() - 1)">‹</button>
+      @for (number of pages(); track number) {
+        <button type="button" [class.active]="number === page()" (click)="showPage(number)">{{ number }}</button>
+      }
+      <button type="button" [disabled]="page() === pageCount()" (click)="showPage(page() + 1)">›</button>
+    </span>
+  </footer>
+</section>
+
+@if (selected(); as offer) {
+  <div class="backdrop" (click)="close()"></div>
+  <aside class="status-drawer" role="dialog" aria-labelledby="offer-status-title">
+    <header>
+      <h2 id="offer-status-title">Update Offer Status</h2>
+      <button type="button" class="icon-btn" aria-label="Close" (click)="close()"><mat-icon>close</mat-icon></button>
+    </header>
+    <div class="drawer-body">
+      <div class="who">
+        <span class="avatar">{{ initials(offer['fullName']) }}</span>
+        <span><strong>{{ offer['fullName'] }}</strong><small>{{ offer['jobTitle'] || '—' }}</small></span>
+        <button type="button" class="link" (click)="viewProfile(offer)">View Profile</button>
+      </div>
+      <dl class="facts">
+        <div><dt>Offer ID</dt><dd>{{ offer['offerNo'] }}</dd></div>
+        <div><dt>Offer Sent On</dt><dd>{{ day(offer['sentOn']) }}</dd></div>
+        <div><dt>Current Status</dt><dd><span [class]="statusClass(offer)">{{ statusLabel(offer) }}</span></dd></div>
+      </dl>
+      <h3>Update Status</h3>
+      <label class="choice"><input type="radio" name="offerResponse" value="Accepted" [checked]="response() === 'Accepted'" (change)="response.set('Accepted')" [disabled]="!canUpdate()" /> Mark as Accepted</label>
+      <label class="choice"><input type="radio" name="offerResponse" value="Declined" [checked]="response() === 'Declined'" (change)="response.set('Declined')" [disabled]="!canUpdate()" /> Mark as Declined</label>
+      <label class="choice"><input type="radio" name="offerResponse" value="Awaiting" [checked]="response() === 'Awaiting'" (change)="response.set('Awaiting')" [disabled]="!canUpdate()" /> Awaiting Response</label>
+      @if (response() === 'Accepted') {
+        <div class="pair">
+          <label>Acceptance Date<input type="date" [value]="acceptanceDate()" (input)="acceptanceDate.set(fromInput($event))" [disabled]="!canUpdate()" /></label>
+          <label>Acceptance Method
+            <select [value]="method()" (change)="method.set(fromSelect($event))" [disabled]="!canUpdate()">
+              <option>Email</option>
+              <option>Phone</option>
+              <option>In person</option>
+            </select>
+          </label>
+        </div>
+      }
+      <label class="stack">Remarks
+        <textarea rows="3" [value]="remarks()" (input)="remarks.set(fromInput($event))" [disabled]="!canUpdate()" placeholder="Candidate response"></textarea>
+      </label>
+      <label class="upload">Upload Acceptance Email (Optional)
+        <input type="file" (change)="chooseFile($event)" [disabled]="!canUpdate()" />
+        @if (fileName()) { <span>{{ fileName() }} <button type="button" (click)="clearFile()">Remove</button></span> }
+      </label>
+      @if (!canUpdate()) { <p class="hint">Status can be updated after the offer has been sent.</p> }
+      @if (detailError()) { <p class="error">{{ detailError() }}</p> }
+    </div>
+    <footer>
+      <button mat-stroked-button type="button" (click)="close()">Cancel</button>
+      <button mat-flat-button color="primary" type="button" [disabled]="!canUpdate() || saving() || response() === 'Awaiting'" (click)="updateStatus()">Update Status</button>
+    </footer>
+  </aside>
+}

@@ -1,0 +1,177 @@
+<header class="plan-head">
+  <div>
+    <p class="crumb">Recruitment / Background Verification</p>
+    <h1>Background Verification</h1>
+    <p>Manage and track candidate background verification along with joining readiness.</p>
+  </div>
+  <button mat-flat-button color="primary" type="button" (click)="initiate()">+ Initiate Verification</button>
+</header>
+
+@if (error()) { <p class="error">{{ error() }}</p> }
+
+<section class="kpis">
+  <button type="button" class="kpi" (click)="setQueue('all')"><mat-icon>groups</mat-icon><span><small>Total Cases</small><strong>{{ count('allCount') }}</strong></span></button>
+  <button type="button" class="kpi kpi-ok" (click)="setQueue('Verified')"><mat-icon>check_circle</mat-icon><span><small>Verified</small><strong>{{ count('verifiedCount') }}</strong></span></button>
+  <button type="button" class="kpi kpi-go" (click)="setQueue('In Progress')"><mat-icon>sync</mat-icon><span><small>In Progress</small><strong>{{ count('progressCount') }}</strong></span></button>
+  <button type="button" class="kpi kpi-wait" (click)="setQueue('Pending')"><mat-icon>schedule</mat-icon><span><small>Pending</small><strong>{{ count('pendingCount') }}</strong></span></button>
+  <button type="button" class="kpi kpi-bad" (click)="setQueue('Failed')"><mat-icon>cancel</mat-icon><span><small>Failed</small><strong>{{ count('failedCount') }}</strong></span></button>
+</section>
+
+<nav class="queues">
+  <button type="button" [class.active]="queue() === 'all'" (click)="setQueue('all')">All ({{ count('allCount') }})</button>
+  <button type="button" [class.active]="queue() === 'In Progress'" (click)="setQueue('In Progress')">In Progress ({{ count('progressCount') }})</button>
+  <button type="button" [class.active]="queue() === 'Verified'" (click)="setQueue('Verified')">Verified ({{ count('verifiedCount') }})</button>
+  <button type="button" [class.active]="queue() === 'Failed'" (click)="setQueue('Failed')">Failed ({{ count('failedCount') }})</button>
+  <button type="button" [class.active]="queue() === 'On Hold'" (click)="setQueue('On Hold')">On Hold ({{ count('holdCount') }})</button>
+</nav>
+
+<section class="list-card">
+  <div class="filters">
+    <input [value]="search()" (input)="search.set(fromInput($event))" (change)="applyFilters()" placeholder="Search by candidate name, offer ID or job title..." />
+    <select [value]="departmentId()" (change)="departmentId.set(fromSelect($event)); applyFilters()">
+      <option value="">Department: All</option>
+      @for (item of departments(); track item['id']) { <option [value]="item['id']">{{ item['name'] }}</option> }
+    </select>
+    <select [value]="verifierId()" (change)="verifierId.set(fromSelect($event)); applyFilters()">
+      <option value="">Verifier: All</option>
+      @for (item of verifiers(); track item['id']) { <option [value]="item['id']">{{ item['name'] }}</option> }
+    </select>
+    <input type="month" [value]="joiningMonth()" (change)="joiningMonth.set(fromInput($event)); applyFilters()" aria-label="Joining month" />
+    <button type="button" class="text-btn" (click)="load()"><mat-icon>refresh</mat-icon> Refresh</button>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>Candidate Name</th><th>Offer ID</th><th>Job Opening</th><th>Verification Status</th><th>Joining Date</th><th>Overall Progress</th><th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (row of rows(); track row['id']) {
+        <tr>
+          <td><span class="person"><span class="avatar">{{ initials(row['fullName']) }}</span><span><strong>{{ row['fullName'] }}</strong><small>{{ row['email'] }}</small></span></span></td>
+          <td>{{ row['offerNo'] }}</td>
+          <td>{{ row['jobTitle'] || '—' }}</td>
+          <td><span [class]="statusClass(row['caseStatus'])">{{ row['caseStatus'] }}</span></td>
+          <td>{{ day(row['expectedJoining']) }}</td>
+          <td class="progress"><span>{{ progress(row) }}%</span><i [style.width.%]="progress(row)"></i></td>
+          <td><button type="button" class="icon-btn" aria-label="Open verification" (click)="open(row)"><mat-icon>visibility</mat-icon></button></td>
+        </tr>
+      } @empty {
+        @if (!loading()) { <tr><td class="empty" colspan="7">No verification cases yet. Accept an offer to start one.</td></tr> }
+      }
+    </tbody>
+  </table>
+  <footer class="pager">
+    <span>Showing {{ rows().length ? (page() - 1) * pageSize() + 1 : 0 }}–{{ (page() - 1) * pageSize() + rows().length }} of {{ total() }} cases</span>
+    <span class="pager-controls">
+      Rows per page:
+      <select [value]="pageSize()" (change)="changePageSize(fromSelect($event))"><option value="5">5</option><option value="10">10</option><option value="25">25</option></select>
+      <button type="button" [disabled]="page() === 1" (click)="showPage(page() - 1)">‹</button>
+      @for (number of pages(); track number) { <button type="button" [class.active]="number === page()" (click)="showPage(number)">{{ number }}</button> }
+      <button type="button" [disabled]="page() === pageCount()" (click)="showPage(page() + 1)">›</button>
+    </span>
+  </footer>
+</section>
+
+@if (detail(); as opened) {
+  <div class="backdrop" (click)="close()"></div>
+  <aside class="status-drawer" role="dialog">
+    @if (caseRow(); as person) {
+      <header>
+        <span class="person"><span class="avatar">{{ initials(person['fullName']) }}</span><span><strong>{{ person['fullName'] }}</strong><small>{{ person['jobTitle'] }} | {{ person['offerNo'] }}</small></span></span>
+        <button type="button" class="icon-btn" aria-label="Close" (click)="close()"><mat-icon>close</mat-icon></button>
+      </header>
+      <nav class="drawer-tabs">
+        <button type="button" [class.active]="tab() === 'checks'" (click)="tab.set('checks')">Verification</button>
+        <button type="button" [class.active]="tab() === 'candidate'" (click)="tab.set('candidate')">Candidate Info</button>
+        <button type="button" [class.active]="tab() === 'activity'" (click)="tab.set('activity')">Activity</button>
+      </nav>
+      <div class="drawer-body">
+        @if (tab() === 'checks') {
+          <ol class="steps">
+            <li class="done">Offer Accepted</li>
+            <li [class.done]="person['caseStatus'] === 'Verified'" [class.current]="person['caseStatus'] !== 'Verified'">BGV {{ person['caseStatus'] }}</li>
+            <li [class.done]="person['prejoiningStatus'] === 'Confirmed'">Pre-Joining</li>
+            <li>Onboarding</li>
+          </ol>
+          <div class="check-head"><h3>Verification Checklist</h3><strong>{{ progress(person) }}% ({{ person['documentsVerified'] || 0 }} of {{ person['documentsTotal'] || 0 }})</strong></div>
+          @if (!documents().length) {
+            <p class="warn">No verification checklist is configured for this case. Mark as Verified stays unavailable until the checklist exists.</p>
+            @if (canManage()) {
+              <button type="button" class="text-btn" [disabled]="saving()" (click)="initialize()">Initialize default checklist</button>
+            }
+          }
+          @for (item of documents(); track item['id']) {
+            <article class="check">
+              <div class="check-title">
+                <mat-icon>{{ item['verificationStatus'] === 'Verified' ? 'check_circle' : item['verificationStatus'] === 'Rejected' ? 'cancel' : 'radio_button_unchecked' }}</mat-icon>
+                <span><strong>{{ item['documentType'] }}</strong><small>{{ checkLabel(item) }}</small></span>
+              </div>
+              <label class="file">
+                @if (item['hasFile']) { <span>{{ item['fileName'] }}</span> } @else { <span>No document uploaded</span> }
+                @if (canManage()) { <input type="file" (change)="uploadCheck(item, $event)" /> }
+              </label>
+              @if (canManage()) {
+                <div class="check-fields">
+                  <select [value]="checkLabel(item)" (change)="item['draftStatus'] = fromSelect($event)">
+                    <option>Pending</option>
+                    <option>Verified</option>
+                    <option>Failed</option>
+                  </select>
+                  <input [value]="item['draftRemarks'] ?? item['remarks'] ?? ''" (input)="item['draftRemarks'] = fromInput($event)" placeholder="Remarks" />
+                  <input type="date" [value]="checkDate(item)" (change)="item['draftDate'] = fromInput($event)" aria-label="Verification date" />
+                  <button type="button" [disabled]="saving()" (click)="saveCheck(item)">Save</button>
+                </div>
+              }
+              @if (item['verifierName']) { <small>Verifier: {{ item['verifierName'] }}</small> }
+            </article>
+          }
+          @if (person['caseStatus'] === 'Verified' && person['verifiedBy']) {
+            <p class="hint">Verified by {{ person['verifiedBy'] }}@if (person['verifiedOn']) { on {{ day(person['verifiedOn']) }} }</p>
+          }
+          <div class="facts">
+            <div><small>Planned Joining</small><strong>{{ day(person['expectedJoining']) }}</strong></div>
+            <div><small>Joining Readiness</small><strong>{{ readiness(person) }}</strong></div>
+          </div>
+        } @else if (tab() === 'candidate') {
+          <dl class="info">
+            <div><dt>Email</dt><dd>{{ person['email'] || '—' }}</dd></div>
+            <div><dt>Mobile</dt><dd>{{ person['mobile'] || '—' }}</dd></div>
+            <div><dt>Location</dt><dd>{{ person['currentLocation'] || '—' }}</dd></div>
+            <div><dt>Department</dt><dd>{{ person['departmentName'] || '—' }}</dd></div>
+            <div><dt>Offer</dt><dd>{{ person['offerNo'] }} · {{ person['offerStatus'] }}</dd></div>
+          </dl>
+        } @else {
+          @for (item of activity(); track $index) {
+            <p class="activity"><strong>{{ item['message'] }}</strong><small>{{ day(item['createdAt']) }}</small></p>
+          } @empty { <p class="hint">No activity is stored for this case.</p> }
+        }
+        @if (detailError()) { <p class="error">{{ detailError() }}</p> }
+      </div>
+      <footer>
+        @if (statusForm()) {
+          <form class="status-form" (submit)="$event.preventDefault(); saveStatusForm()">
+            <label>New Status<strong>{{ statusForm() }}</strong></label>
+            <textarea [value]="statusRemarks()" (input)="statusRemarks.set(fromInput($event))" placeholder="Remarks" rows="2"></textarea>
+            @if (statusForm() === 'Failed' || statusForm() === 'On Hold') { <small>Remarks are required.</small> }
+            <label>Verification date<input type="date" [value]="statusDate()" (change)="statusDate.set(fromInput($event))" /></label>
+            <div class="status-actions">
+              <button type="button" (click)="cancelStatus()">Cancel</button>
+              <button type="submit" [disabled]="saving()">Save Changes</button>
+            </div>
+          </form>
+        } @else {
+          <select [disabled]="!canManage()" (change)="beginStatus($event)">
+            <option value="">Update Status</option>
+            <option value="Pending">Pending</option>
+            <option value="In Progress">In Progress</option>
+            <option value="On Hold">On Hold</option>
+            <option value="Verified">Verified</option>
+            <option value="Failed">Failed</option>
+          </select>
+          <button mat-flat-button color="primary" type="button" [disabled]="!canMarkVerified() || saving()" (click)="markVerified()">Mark as Verified</button>
+        }
+      </footer>
+    }
+  </aside>
+}

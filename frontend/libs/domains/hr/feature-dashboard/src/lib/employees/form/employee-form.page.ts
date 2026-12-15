@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   effect,
   inject,
   input,
@@ -9,7 +10,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import {
   AbstractControl,
   FormControl,
@@ -54,6 +55,7 @@ import {
   finalize,
   map,
   of,
+  startWith,
   switchMap,
 } from 'rxjs';
 import {
@@ -86,7 +88,7 @@ const ACTIVE_SEVERITY: Record<string, StatusSeverity> = {
   Inactive: 'neutral',
 };
 const STEP_FIELDS: readonly (readonly string[])[] = [
-  ['employeeCode', 'firstName', 'lastName', 'mobile', 'email', 'personalEmail'],
+  ['firstName', 'lastName', 'mobile', 'email', 'personalEmail'],
   ['companyId', 'branchId', 'departmentId', 'designationId', 'manager'],
   ['employeeType', 'status', 'dateOfJoining', 'dateOfExit', 'mobilePlatform'],
   ['emergencyPhone'],
@@ -193,6 +195,8 @@ export class EmployeeFormPage {
   protected readonly photoError = signal<string | null>(null);
   protected readonly documents = signal<{ name: string }[]>([]);
   protected readonly today = new Date();
+  protected readonly codeLoading = signal(false);
+  protected readonly codeError = signal('');
 
   protected readonly branches = computed(
     () => this.auth.user()?.branches ?? [],
@@ -278,6 +282,8 @@ export class EmployeeFormPage {
 
   constructor() {
     if (!this.canManage) this.form.disable();
+    this.form.controls.employeeCode.disable({ emitEvent: false });
+    this.watchCompanyCode(inject(DestroyRef));
     this.form.controls.currentAddress.valueChanges.subscribe((value) => {
       if (this.sameAddress()) {
         this.form.controls.permanentAddress.setValue(value, { emitEvent: false });
@@ -379,8 +385,13 @@ export class EmployeeFormPage {
 
   protected save(): void {
     this.form.markAllAsTouched();
-    if (this.form.invalid || this.saving()) {
+    if (this.form.invalid || this.saving() || this.codeLoading()) {
+      if (this.codeLoading()) this.codeError.set('Wait for the employee code to finish generating.');
       this.focusInvalidStep();
+      return;
+    }
+    if (!this.employee() && this.codeError()) {
+      this.step.set(0);
       return;
     }
     const v = this.form.getRawValue();
@@ -424,7 +435,11 @@ export class EmployeeFormPage {
     request
       .pipe(
         finalize(() => this.saving.set(false)),
-        catchError(() => EMPTY), // the error toast has been shown
+        catchError((err) => {
+          const detail = err?.error?.detail;
+          if (typeof detail === 'string' && detail) this.codeError.set(detail);
+          return EMPTY;
+        }),
       )
       .subscribe((saved) => {
         this.actions.notify(
@@ -475,6 +490,7 @@ export class EmployeeFormPage {
       emergencyName: '',
       emergencyPhone: null,
     });
+    this.form.controls.employeeCode.disable({ emitEvent: false });
     this.sameAddress.set(true);
     this.clearScreenOnly();
     this.finishEditState();
@@ -595,9 +611,46 @@ export class EmployeeFormPage {
     this.step.set(0);
   }
 
+  private watchCompanyCode(destroyRef: DestroyRef): void {
+    this.form.controls.companyId.valueChanges
+      .pipe(
+        startWith(this.form.controls.companyId.value),
+        switchMap((companyId) => {
+          if (this.employee() || companyId == null) {
+            this.codeLoading.set(false);
+            if (!this.employee() && companyId == null) {
+              this.codeError.set('');
+              this.form.controls.employeeCode.setValue('', { emitEvent: false });
+            }
+            return of(null);
+          }
+          this.codeLoading.set(true);
+          this.codeError.set('');
+          return this.api.previewEmployeeCode(companyId).pipe(
+            catchError((err) => {
+              const detail = err?.error?.detail;
+              this.codeError.set(
+                typeof detail === 'string' && detail
+                  ? detail
+                  : 'The employee code could not be generated.',
+              );
+              return of(null);
+            }),
+            finalize(() => this.codeLoading.set(false)),
+          );
+        }),
+        takeUntilDestroyed(destroyRef),
+      )
+      .subscribe((preview) => {
+        if (this.employee()) return;
+        this.form.controls.employeeCode.setValue(preview?.employeeCode ?? '', { emitEvent: false });
+      });
+  }
+
   private finishEditState(): void {
     this.applySameAddress();
     if (!this.canManage) this.form.disable({ emitEvent: false });
+    this.form.controls.employeeCode.disable({ emitEvent: false });
     this.form.markAsPristine();
   }
 }

@@ -114,9 +114,16 @@
           <div class="grid-3">
             <mat-form-field appearance="outline" subscriptSizing="dynamic">
               <mat-label>Employee Code</mat-label>
-              <input matInput formControlName="employeeCode" autocomplete="off" />
-              <mat-error>A unique employee code is required.</mat-error>
+              <input matInput formControlName="employeeCode" readonly autocomplete="off" />
+              @if (codeLoading()) {
+                <mat-hint>Generating employee code…</mat-hint>
+              } @else if (!employee() && !codeError()) {
+                <mat-hint>Generated from the selected company. It cannot be typed.</mat-hint>
+              }
             </mat-form-field>
+            @if (codeError()) {
+              <span class="photo-error">{{ codeError() }}</span>
+            }
             <mat-form-field appearance="outline" subscriptSizing="dynamic">
               <mat-label>First Name</mat-label>
               <input matInput formControlName="firstName" />

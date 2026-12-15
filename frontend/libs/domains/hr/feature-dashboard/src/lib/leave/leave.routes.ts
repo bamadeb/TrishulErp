@@ -5,7 +5,6 @@ import {
   HR_MANAGEMENT_VIEW,
   LEAVE_REQUEST_PERMISSIONS,
   LEAVE_VIEW_PERMISSIONS,
-  MY_LEAVE_PERMISSIONS,
 } from '@trishul/hr-data-access';
 import { HrPlaceholderPage } from '../dashboard/hr-placeholder.page';
 import { LeaveBalancePage } from './leave-balance.page';
@@ -24,7 +23,7 @@ const view = { canActivate: [permissionGuard(...LEAVE_VIEW_PERMISSIONS)] };
 const hr = {
   canActivate: [
     permissionGuard(HR_MANAGEMENT_VIEW),
-    permissionGuard(...LEAVE_VIEW_PERMISSIONS, ...EMPLOYEE_VIEW_PERMISSIONS),
+    permissionGuard(...LEAVE_VIEW_PERMISSIONS, ...EMPLOYEE_VIEW_PERMISSIONS, 'hr.leave.dashboard.view', 'hr.leave.calendar.view', 'hr.leave.report.view', 'hr.leave.holiday.manage'),
   ],
 };
 /** The approval queue: leave view and an approver / HR permission. */
@@ -48,7 +47,7 @@ export const leaveRoutes: Route[] = [
   {
     path: 'mine',
     title: 'My Leave',
-    canActivate: [permissionGuard(...MY_LEAVE_PERMISSIONS)],
+    canActivate: [permissionGuard('ess.dashboard.view')],
     component: LeaveMinePage,
   },
   { path: 'employees', title: 'Employee Leaves', ...hr, component: LeaveEmployeesPage },

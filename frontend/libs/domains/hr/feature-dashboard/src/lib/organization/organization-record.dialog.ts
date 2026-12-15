@@ -55,6 +55,7 @@ interface OrgForm {
   pan: string;
   cin: string;
   logoUrl: string;
+  employeeCodePrefix: string;
   fiscalYearStartMonth: number;
   employeeId: number | null;
   reportingManagerId: number | null;
@@ -100,6 +101,7 @@ function blankForm(): OrgForm {
     pan: '',
     cin: '',
     logoUrl: '',
+    employeeCodePrefix: '',
     fiscalYearStartMonth: 4,
     employeeId: null,
     reportingManagerId: null,
@@ -184,7 +186,7 @@ export class OrganizationRecordDialog {
           form.stateId !== null
         );
       case 'companies':
-        return form.code.trim().length > 0 && form.legalName.trim().length > 0;
+        return form.code.trim().length > 0 && form.legalName.trim().length > 0 && /^[A-Za-z]{2}$/.test(form.employeeCodePrefix.trim());
       case 'hierarchy':
         return this.data.mode === 'edit' || form.employeeId !== null;
     }
@@ -217,7 +219,7 @@ export class OrganizationRecordDialog {
     this.form.update((form) => ({ ...form, isActive: value }));
   }
 
-  protected setText<K extends 'code' | 'name' | 'grade' | 'address' | 'phone' | 'email' | 'legalName' | 'tradeName' | 'pan' | 'cin' | 'logoUrl'>(
+  protected setText<K extends 'code' | 'name' | 'grade' | 'address' | 'phone' | 'email' | 'legalName' | 'tradeName' | 'pan' | 'cin' | 'logoUrl' | 'employeeCodePrefix'>(
     field: K,
     event: Event,
   ): void {
@@ -374,6 +376,7 @@ export class OrganizationRecordDialog {
               address: row.address ?? '',
               stateId: row.stateId,
               logoUrl: row.logoUrl ?? '',
+              employeeCodePrefix: row.employeeCodePrefix ?? '',
               fiscalYearStartMonth: row.fiscalYearStartMonth,
             }));
             this.lines.set([
@@ -384,6 +387,7 @@ export class OrganizationRecordDialog {
               { label: 'CIN', value: shown(row.cin) },
               { label: 'State', value: shown(row.stateName) },
               { label: 'Address', value: shown(row.address) },
+              { label: 'Employee code prefix', value: shown(row.employeeCodePrefix) },
               { label: 'Fiscal year starts', value: `Month ${row.fiscalYearStartMonth}` },
               { label: 'Employees', value: String(row.employeeCount) },
               { label: 'Status', value: row.isActive ? 'Active' : 'Inactive' },
@@ -503,6 +507,7 @@ export class OrganizationRecordDialog {
           address: text(form.address),
           stateId: form.stateId,
           logoUrl: text(form.logoUrl),
+          employeeCodePrefix: form.employeeCodePrefix.trim().toUpperCase(),
           fiscalYearStartMonth: form.fiscalYearStartMonth,
         };
         return this.data.mode === 'create'

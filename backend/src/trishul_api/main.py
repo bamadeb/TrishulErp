@@ -40,6 +40,7 @@ from trishul_api.modules.hr.rewards.router import router as rewards_router
 from trishul_api.modules.hr.recruitment.router import router as recruitment_router
 from trishul_api.modules.hr.reporting.router import router as reporting_router
 from trishul_api.modules.hr.tada.router import router as tada_router
+from trishul_api.modules.hr.team.router import router as team_router
 from trishul_api.modules.inv.barcode_router import router as inv_barcode_router
 from trishul_api.modules.inv.binmove_router import router as inv_binmove_router
 from trishul_api.modules.inv.count_router import router as inv_count_router
@@ -97,6 +98,7 @@ V1_ROUTERS: list[APIRouter] = [
     rewards_router,
     recruitment_router,
     tada_router,
+    team_router,
     trk_router,
     inv_masters_router,
     inv_items_router,

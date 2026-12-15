@@ -8,6 +8,7 @@ export interface CompanyCreate {
   fiscalYearStartMonth?: number;
   legalName: string;
   logoUrl?: (string | null);
+  employeeCodePrefix?: (string | null);
   pan?: (string | null);
   stateId?: (number | null);
   tradeName?: (string | null);

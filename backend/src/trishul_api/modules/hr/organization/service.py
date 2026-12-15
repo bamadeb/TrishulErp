@@ -1,5 +1,6 @@
 """Organization masters on the existing department, designation, branch, company and employee tables."""
 
+import re
 from datetime import UTC, datetime
 from typing import Any
 
@@ -236,8 +237,11 @@ class OrganizationService:
         row = Company(
             code=data.code, legal_name=data.legal_name, trade_name=data.trade_name, pan=data.pan, cin=data.cin,
             address=data.address, state_id=data.state_id, logo_url=data.logo_url,
-            fiscal_year_start_month=data.fiscal_year_start_month, created_by_user_id=actor.id,
+            fiscal_year_start_month=data.fiscal_year_start_month,
+            employee_code_prefix=self._code_prefix(data.employee_code_prefix),
+            created_by_user_id=actor.id,
         )
+        self._unique_prefix(row.employee_code_prefix, None)
         return self.get_company(self._save(row, "Company"))
 
     def update_company(
@@ -260,9 +264,13 @@ class OrganizationService:
                 "state_id",
                 "logo_url",
                 "fiscal_year_start_month",
+                "employee_code_prefix",
                 "is_active",
             ),
         )
+        if "employee_code_prefix" in data.model_fields_set:
+            row.employee_code_prefix = self._code_prefix(row.employee_code_prefix)
+            self._unique_prefix(row.employee_code_prefix, company_id)
         self._refs({"stateId": (State, row.state_id)}, active=False)
         self._touch(row, actor)
         self._save(row, "Company")
@@ -293,6 +301,27 @@ class OrganizationService:
         self._touch(row, actor)
         self._save(row, "Employee")
         return self.get_hierarchy_member(employee_id)
+
+    def _code_prefix(self, value: str | None) -> str | None:
+        if value is None or not str(value).strip():
+            return None
+        prefix = str(value).strip().upper()
+        if not re.fullmatch(r"[A-Z]{2}", prefix):
+            raise ApiError(
+                "Employee code prefix must be exactly two letters.",
+                {"employeeCodePrefix": ["Use two letters, such as TT."]},
+            )
+        return prefix
+
+    def _unique_prefix(self, prefix: str | None, company_id: int | None) -> None:
+        if not prefix:
+            return
+        statement = select(Company.id).where(Company.employee_code_prefix == prefix)
+        if company_id is not None:
+            statement = statement.where(Company.id != company_id)
+        owner = self._db.scalar(statement)
+        if owner is not None:
+            raise AlreadyExists(f"Another company already uses the employee code prefix {prefix}.")
 
     def _row(self, row: dict[str, Any] | None, label: str) -> dict[str, Any]:
         if row is None:

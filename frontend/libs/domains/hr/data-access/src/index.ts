@@ -22,3 +22,4 @@ export * from './lib/biometric/biometric.api';
 export * from './lib/attendance/attendance.api';
 export * from './lib/face-attendance/face-attendance.api';
 export * from './lib/recruitment/recruitment.api';
+export * from './lib/team/team.api';
