@@ -6,6 +6,7 @@
  * Only the fields sent are changed; send parentCategoryId null to make it a top category.
  */
 export interface CategoryUpdate {
+  defaultHsnSacId?: (number | null);
   defaultUomId?: (number | null);
   isActive?: (boolean | null);
   itemNature?: ('Machine' | 'Spare part' | 'Lubricant' | 'Attachment' | 'Service' | 'Consumable' | null);

@@ -127,6 +127,8 @@ class CategoryOut(ApiModel):
     item_nature: ItemCategoryItemNature
     default_uom_id: int | None
     default_uom_code: str | None
+    default_hsn_sac_id: int | None
+    default_hsn_code: str | None
     item_count: int
     is_active: bool
     row_version: RowVersion
@@ -138,6 +140,7 @@ class CategoryCreate(InputModel):
     parent_category_id: int | None = Field(None, description="Set to make this a subcategory.")
     item_nature: ItemCategoryItemNature = "Spare part"
     default_uom_id: int | None = None
+    default_hsn_sac_id: int | None = Field(None, description="HSN / SAC a new item of this category starts with.")
 
 
 class CategoryUpdate(InputModel):
@@ -147,6 +150,7 @@ class CategoryUpdate(InputModel):
     parent_category_id: int | None = None
     item_nature: ItemCategoryItemNature | None = None
     default_uom_id: int | None = None
+    default_hsn_sac_id: int | None = None
     is_active: bool | None = None
 
 

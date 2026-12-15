@@ -117428,6 +117428,18 @@
               }
             ],
             "title": "Defaultuomid"
+          },
+          "defaultHsnSacId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Defaulthsnsacid",
+            "description": "HSN / SAC a new item of this category starts with."
           }
         },
         "additionalProperties": false,
@@ -117649,6 +117661,28 @@
             ],
             "title": "Defaultuomcode"
           },
+          "defaultHsnSacId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Defaulthsnsacid"
+          },
+          "defaultHsnCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Defaulthsncode"
+          },
           "itemCount": {
             "type": "integer",
             "title": "Itemcount"
@@ -117674,6 +117708,8 @@
           "itemNature",
           "defaultUomId",
           "defaultUomCode",
+          "defaultHsnSacId",
+          "defaultHsnCode",
           "itemCount",
           "isActive",
           "rowVersion"
@@ -117735,6 +117771,17 @@
               }
             ],
             "title": "Defaultuomid"
+          },
+          "defaultHsnSacId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Defaulthsnsacid"
           },
           "isActive": {
             "anyOf": [

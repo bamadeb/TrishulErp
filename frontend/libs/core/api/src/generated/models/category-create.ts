@@ -3,6 +3,11 @@
 
 export interface CategoryCreate {
   code: string;
+
+  /**
+   * HSN / SAC a new item of this category starts with.
+   */
+  defaultHsnSacId?: (number | null);
   defaultUomId?: (number | null);
   itemNature?: 'Machine' | 'Spare part' | 'Lubricant' | 'Attachment' | 'Service' | 'Consumable';
   name: string;
