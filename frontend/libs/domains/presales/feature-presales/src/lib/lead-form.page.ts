@@ -3,17 +3,23 @@ import {
   Component,
   OnInit,
   computed,
+  effect,
   inject,
   input,
   signal,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { debounceTime, distinctUntilChanged, filter, switchMap } from 'rxjs';
 import {
   FormControl,
   FormGroup,
   ReactiveFormsModule,
   Validators,
 } from '@angular/forms';
+import {
+  MatAutocomplete,
+  MatAutocompleteTrigger,
+} from '@angular/material/autocomplete';
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import {
@@ -31,11 +37,13 @@ import {
   ApiClient,
   DuplicateMatch,
   LeadCreate,
+  LeadCustomerOption,
   LeadWorkloadItem,
   createLead,
   findLeadDuplicates,
   getLead,
   listLeadAssignmentWorkload,
+  listLeadCustomers,
   updateLead,
   withRowVersion,
   withoutErrorToast,
@@ -65,6 +73,8 @@ const PHONE = /^\+?[0-9]{8,14}$/;
     MatInput,
     MatSelect,
     MatOption,
+    MatAutocomplete,
+    MatAutocompleteTrigger,
     MatProgressBar,
     PageHeader,
   ],
@@ -81,6 +91,37 @@ const PHONE = /^\+?[0-9]{8,14}$/;
     <form [formGroup]="form" (ngSubmit)="save()">
       <div class="card">
         <h2>Prospect</h2>
+        @if (linkedCustomer(); as c) {
+          <p class="linked">
+            Existing customer: <strong>{{ c }}</strong>
+            <button mat-button type="button" (click)="unlinkCustomer()">
+              Not this customer
+            </button>
+          </p>
+        } @else {
+          <mat-form-field appearance="outline" class="customer-search">
+            <mat-label>Existing customer (optional)</mat-label>
+            <input
+              matInput
+              [formControl]="customerSearch"
+              [matAutocomplete]="customerAuto"
+              placeholder="Search by name, code or phone"
+            />
+            <mat-hint
+              >Pick one if the enquiry is from a customer we have</mat-hint
+            >
+          </mat-form-field>
+          <mat-autocomplete
+            #customerAuto="matAutocomplete"
+            (optionSelected)="pickCustomer($event.option.value)"
+          >
+            @for (c of customerOptions(); track c.id) {
+              <mat-option [value]="c">
+                {{ c.name }} · {{ c.code }}{{ c.phone ? ' · ' + c.phone : '' }}
+              </mat-option>
+            }
+          </mat-autocomplete>
+        }
         <div class="form-grid">
           <mat-form-field appearance="outline">
             <mat-label>Name</mat-label>
@@ -101,7 +142,7 @@ const PHONE = /^\+?[0-9]{8,14}$/;
               maxlength="14"
               (blur)="checkDuplicates()"
             />
-            <mat-hint>8 to 14 digits, with + for a country code</mat-hint>
+            <mat-hint>8 to 14 digits, + allowed</mat-hint>
             @if (form.controls.phone.touched && form.controls.phone.invalid) {
               <mat-error>Enter a valid phone number.</mat-error>
             }
@@ -176,12 +217,27 @@ const PHONE = /^\+?[0-9]{8,14}$/;
           }
           <mat-form-field appearance="outline">
             <mat-label>Machine model</mat-label>
-            <mat-select formControlName="interestedModelId">
-              <mat-option [value]="null">—</mat-option>
-              @for (m of models(); track m.id) {
+            <input
+              matInput
+              type="text"
+              autocomplete="off"
+              placeholder="Type to search"
+              [formControl]="modelText"
+              [matAutocomplete]="modelAuto"
+              (input)="onModelInput()"
+              (blur)="syncModelText()"
+            />
+            <mat-autocomplete
+              #modelAuto="matAutocomplete"
+              [displayWith]="modelLabel"
+              (optionSelected)="pickModel($event.option.value)"
+            >
+              @for (m of filteredModels(); track m.id) {
                 <mat-option [value]="m.id">{{ m.name }}</mat-option>
+              } @empty {
+                <mat-option disabled>No model matches</mat-option>
               }
-            </mat-select>
+            </mat-autocomplete>
           </mat-form-field>
           @if (showMore()) {
             <mat-form-field appearance="outline">
@@ -290,15 +346,17 @@ const PHONE = /^\+?[0-9]{8,14}$/;
                   <mat-option [value]="e.id">{{ employeeLabel(e) }}</mat-option>
                 }
               </mat-select>
-              <mat-hint
-                >Open leads per salesperson are shown; the lightest load is
-                marked</mat-hint
-              >
+              <mat-hint>Lightest load is marked</mat-hint>
             </mat-form-field>
           }
         </div>
         @if (!leadId() && showMore()) {
-          <button mat-button type="button" (click)="useMyLocation()">
+          <button
+            mat-button
+            type="button"
+            style="margin-top: 0.75rem"
+            (click)="useMyLocation()"
+          >
             {{
               located()
                 ? 'Location saved with the lead'
@@ -353,6 +411,12 @@ export class LeadFormPage implements OnInit {
   protected readonly showMore = signal(false);
   protected readonly today = new Date().toISOString().slice(0, 10);
   protected readonly duplicates = signal<DuplicateMatch[]>([]);
+  /** The existing customer this enquiry is from, if one was picked (the lead is then linked to them). */
+  protected readonly linkedCustomer = signal<string | null>(null);
+  protected readonly customerOptions = signal<LeadCustomerOption[]>([]);
+  protected readonly customerSearch = new FormControl('', {
+    nonNullable: true,
+  });
   private rowVersion = '';
   private coords: { latitude: number; longitude: number } | null = null;
 
@@ -384,6 +448,7 @@ export class LeadFormPage implements OnInit {
     expectedPurchaseNote: new FormControl<string | null>(null),
     requirementNote: new FormControl<string | null>(null),
     leadDate: new FormControl<string | null>(null),
+    customerId: new FormControl<number | null>(null),
     leadSourceId: new FormControl<number | null>(null, Validators.required),
     campaignId: new FormControl<number | null>(null),
     branchId: new FormControl<number | null>(null),
@@ -401,6 +466,88 @@ export class LeadFormPage implements OnInit {
     const all = this.options().models;
     return brand === null ? all : all.filter((m) => m.principalId === brand);
   });
+  /** What is typed in the model box; the chosen model is kept in the form as `interestedModelId`. */
+  protected readonly modelText = new FormControl('', { nonNullable: true });
+  private readonly modelTerm = signal('');
+  private readonly modelId = toSignal(
+    this.form.controls.interestedModelId.valueChanges,
+    { initialValue: null },
+  );
+  /** The models whose name contains every word typed. */
+  protected readonly filteredModels = computed(() => {
+    const words = this.modelTerm().toLowerCase().split(/\s+/).filter(Boolean);
+    return this.models().filter((m) => {
+      const name = m.name.toLowerCase();
+      return words.every((w) => name.includes(w));
+    });
+  });
+
+  constructor() {
+    this.customerSearch.valueChanges
+      .pipe(
+        filter((v) => typeof v === 'string' && v.trim().length >= 2),
+        debounceTime(250),
+        distinctUntilChanged(),
+        switchMap((search) =>
+          this.api.call(listLeadCustomers, { search: search.trim() }),
+        ),
+        takeUntilDestroyed(),
+      )
+      .subscribe((options) => this.customerOptions.set(options));
+    // Show the chosen model's name in the box (when a lead is loaded, or a brand change keeps the model).
+    effect(() => {
+      const id = this.modelId();
+      const model = this.options().models.find((m) => m.id === id);
+      if (model && this.modelText.value !== model.name) {
+        this.modelText.setValue(model.name, { emitEvent: false });
+      }
+    });
+  }
+
+  /** Link the lead to an existing customer and fill in what we already know about them. */
+  protected pickCustomer(c: LeadCustomerOption): void {
+    this.form.patchValue({
+      customerId: c.id,
+      prospectName: c.name,
+      phone: c.phone ?? this.form.controls.phone.value,
+      email: c.email ?? this.form.controls.email.value,
+    });
+    this.linkedCustomer.set(`${c.name} (${c.code})`);
+    this.customerSearch.setValue('', { emitEvent: false });
+    this.customerOptions.set([]);
+    this.duplicates.set([]);
+  }
+
+  protected unlinkCustomer(): void {
+    this.form.controls.customerId.setValue(null);
+    this.linkedCustomer.set(null);
+  }
+
+  protected onModelInput(): void {
+    this.modelTerm.set(this.modelText.value);
+    // Typing again unchooses the model until one is picked from the list.
+    this.form.controls.interestedModelId.setValue(null);
+  }
+
+  protected pickModel(id: number): void {
+    this.form.controls.interestedModelId.setValue(id);
+    this.modelText.setValue(this.modelLabel(id), { emitEvent: false });
+    this.modelTerm.set('');
+  }
+
+  /** The box shows a model's name, not its id (the autocomplete hands us the id of the picked option). */
+  protected readonly modelLabel = (value: unknown): string =>
+    this.options().models.find((m) => m.id === value)?.name ??
+    (typeof value === 'string' ? value : '');
+
+  /** Leaving the box: show the chosen model's name, or nothing when none is chosen. */
+  protected syncModelText(): void {
+    const model = this.options().models.find(
+      (m) => m.id === this.form.controls.interestedModelId.value,
+    );
+    this.modelText.setValue(model?.name ?? '', { emitEvent: false });
+    this.modelTerm.set('');
+  }
 
   /** "Asha Das · 12 open", with the lightest load marked, once the workload has arrived. */
   protected employeeLabel(e: { id: number; name: string }): string {
@@ -442,6 +589,9 @@ export class LeadFormPage implements OnInit {
             lead.expectedPurchaseNote
           ),
         );
+        if (lead.customerId) {
+          this.linkedCustomer.set(lead.customerName ?? 'Customer');
+        }
         this.form.patchValue({
           ...lead,
           expectedPurchaseMonth:
@@ -455,7 +605,9 @@ export class LeadFormPage implements OnInit {
 
   protected checkDuplicates(): void {
     const phone = this.form.controls.phone;
-    if (phone.invalid || !phone.value) return;
+    // An existing customer's own number is expected; nothing to warn about.
+    if (phone.invalid || !phone.value || this.form.controls.customerId.value)
+      return;
     this.api
       .call(findLeadDuplicates, {
         phone: phone.value,
@@ -495,6 +647,7 @@ export class LeadFormPage implements OnInit {
       expectedPurchaseNote: v.expectedPurchaseNote || null,
       requirementNote: v.requirementNote || null,
       leadDate: v.leadDate || null,
+      customerId: v.customerId,
       leadSourceId: v.leadSourceId as number,
       campaignId: v.campaignId,
       branchId: v.branchId,

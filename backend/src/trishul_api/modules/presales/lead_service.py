@@ -58,6 +58,7 @@ from trishul_api.modules.presales.lead_schemas import (
     DuplicateMatch,
     LeadAssign,
     LeadCreate,
+    LeadCustomerOption,
     LeadDetail,
     LeadFeedbackIn,
     LeadFeedbackItem,
@@ -153,6 +154,8 @@ class LeadService:
                 Lead.lead_no,
                 Lead.prospect_name,
                 Lead.company_name,
+                Lead.customer_id,
+                Customer.name.label("customer_name"),
                 Lead.phone,
                 Lead.status,
                 LeadSource.name.label("source_name"),
@@ -179,6 +182,7 @@ class LeadService:
             .join(LeadSource, LeadSource.id == Lead.lead_source_id)
             .join(Branch, Branch.id == Lead.branch_id)
             .outerjoin(assignee, assignee.id == Lead.assigned_to_employee_id)
+            .outerjoin(Customer, Customer.id == Lead.customer_id)
             .outerjoin(MachineModel, MachineModel.id == Lead.interested_model_id)
             .outerjoin(last_feedback_row, last_feedback_row.id == last_feedback)
             .outerjoin(EntityRating, (EntityRating.subject == "Lead") & (EntityRating.entity_id == Lead.id))
@@ -217,6 +221,32 @@ class LeadService:
             )
         statement = order_by_sort(statement, query.sort, _SORT, default="-createdAt", tiebreaker=Lead.id.desc())
         return paginate(self._db, statement, query, LeadListItem)
+
+    def customers(self, search: str | None) -> list[LeadCustomerOption]:
+        """Active customers to pick from when the enquiry is from an existing customer (by name, code or phone)."""
+        require(self._actor, LEAD_MANAGE, "Capturing a lead needs the lead permission.")
+        statement = select(Customer).where(Customer.is_active).order_by(Customer.name).limit(20)
+        term = (search or "").strip()
+        if term:
+            statement = statement.where(
+                or_(
+                    Customer.name.contains(term, autoescape=True),
+                    Customer.code.contains(term, autoescape=True),
+                    Customer.primary_phone.contains(term, autoescape=True),
+                    Customer.alternate_phone.contains(term, autoescape=True),
+                )
+            )
+        return [
+            LeadCustomerOption(
+                id=c.id,
+                code=c.code,
+                name=c.name,
+                phone=c.primary_phone,
+                email=c.email,
+                customer_type=c.customer_type,
+            )
+            for c in self._db.scalars(statement)
+        ]
 
     def trips(self, lead_id: int) -> list[LeadTripHistoryItem]:
         """Trips made for the lead, oldest first: a salesperson sees their own, a reviewer everyone's."""
@@ -258,6 +288,8 @@ class LeadService:
             source_name=name(LeadSource, lead.lead_source_id, "name") or "",
             campaign_id=lead.campaign_id,
             campaign_name=name(Campaign, lead.campaign_id, "name"),
+            customer_id=lead.customer_id,
+            customer_name=name(Customer, lead.customer_id, "name"),
             referred_by_customer_id=lead.referred_by_customer_id,
             referred_by_employee_id=lead.referred_by_employee_id,
             prospect_name=lead.prospect_name,
@@ -358,7 +390,8 @@ class LeadService:
             raise err("branchId", "You can't use that branch.")
         assignee_id = self._assignee(data.assigned_to_employee_id)
         self._check_refs(data, branch_id, None)
-        if not data.allow_duplicate:
+        # A repeat enquiry from an existing customer is expected to share their phone number: no duplicate check.
+        if not data.allow_duplicate and data.customer_id is None:
             open_duplicate = self._db.scalar(
                 select(Lead.lead_no).where(
                     or_(Lead.phone == data.phone, Lead.alternate_phone == data.phone),
@@ -410,6 +443,7 @@ class LeadService:
         lead.principal_id = data.principal_id
         lead.lead_source_id = data.lead_source_id
         lead.campaign_id = data.campaign_id
+        lead.customer_id = data.customer_id
         lead.referred_by_customer_id = data.referred_by_customer_id
         lead.referred_by_employee_id = data.referred_by_employee_id
         lead.prospect_name = data.prospect_name
@@ -439,6 +473,10 @@ class LeadService:
         source = db.get(LeadSource, data.lead_source_id)
         if source is None or not source.is_active:
             raise err("leadSourceId", "Choose an active lead source.")
+        if data.customer_id is not None:
+            customer = db.get(Customer, data.customer_id)
+            if customer is None or not customer.is_active:
+                raise err("customerId", "Choose an active customer.")
         if data.campaign_id is not None and db.get(Campaign, data.campaign_id) is None:
             raise err("campaignId", "That campaign does not exist.")
         if data.principal_id is not None:

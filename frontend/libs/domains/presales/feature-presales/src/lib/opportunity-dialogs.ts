@@ -85,11 +85,13 @@ const FORM = 'display: grid; gap: 0.5rem; min-width: 24rem';
           <mat-form-field appearance="outline">
             <mat-label>Customer</mat-label>
             <mat-select formControlName="existingCustomerId">
-              <mat-option [value]="null"
-                >Create a new customer ({{
-                  lead.companyName || lead.prospectName
-                }})</mat-option
-              >
+              @if (!lead.customerId) {
+                <mat-option [value]="null"
+                  >Create a new customer ({{
+                    lead.companyName || lead.prospectName
+                  }})</mat-option
+                >
+              }
               @for (c of customers(); track c.id) {
                 <mat-option [value]="c.id"
                   >Use existing: {{ c.name
@@ -215,6 +217,18 @@ export class ConvertLeadDialog {
   });
 
   constructor() {
+    if (this.lead.customerId) {
+      // The enquiry came from a customer we already have: the deal goes on their account.
+      this.customers.set([
+        {
+          id: this.lead.customerId,
+          kind: 'Customer',
+          name: this.lead.customerName ?? 'Customer',
+        } as DuplicateMatch,
+      ]);
+      this.form.patchValue({ existingCustomerId: this.lead.customerId });
+      return;
+    }
     if (this.again) return;
     this.api
       .call(findLeadDuplicates, {

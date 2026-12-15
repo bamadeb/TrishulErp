@@ -225,6 +225,9 @@ import { LEAD_STATUS, LEAD_STATUSES, pagedList } from './presales.shared';
                 </td>
                 <td>
                   {{ l.prospectName }}
+                  @if (l.customerName) {
+                    <div class="muted">Existing customer</div>
+                  }
                   @if (l.companyName) {
                     <div class="muted">{{ l.companyName }}</div>
                   }

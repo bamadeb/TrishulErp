@@ -504,6 +504,7 @@ export type { JournalParty } from './models/journal-party';
 export type { JournalVoucherCreate } from './models/journal-voucher-create';
 export type { LeadAssign } from './models/lead-assign';
 export type { LeadCreate } from './models/lead-create';
+export type { LeadCustomerOption } from './models/lead-customer-option';
 export type { LeadDetail } from './models/lead-detail';
 export type { LeadFeedbackIn } from './models/lead-feedback-in';
 export type { LeadFeedbackItem } from './models/lead-feedback-item';
@@ -1912,6 +1913,8 @@ export type { CreateLeadFeedback$Params as CreateLeadFeedback$Params } from './f
 export { createLeadFeedback as createLeadFeedback } from './fn/presales/create-lead-feedback';
 export type { DeleteLeadFeedback$Params as DeleteLeadFeedback$Params } from './fn/presales/delete-lead-feedback';
 export { deleteLeadFeedback as deleteLeadFeedback } from './fn/presales/delete-lead-feedback';
+export type { ListLeadCustomers$Params as ListLeadCustomers$Params } from './fn/presales/list-lead-customers';
+export { listLeadCustomers as listLeadCustomers } from './fn/presales/list-lead-customers';
 export type { ListOrganizationDepartments$Params as ListOrganizationDepartments$Params } from './fn/organization/list-organization-departments';
 export { listOrganizationDepartments as listOrganizationDepartments } from './fn/organization/list-organization-departments';
 export type { CreateOrganizationDepartment$Params as CreateOrganizationDepartment$Params } from './fn/organization/create-organization-department';

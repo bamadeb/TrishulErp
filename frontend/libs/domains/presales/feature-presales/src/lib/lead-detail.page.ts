@@ -267,6 +267,12 @@ import { SalesTripsPreviewDialog } from './sales-trips-preview.dialog';
               }}
             </dd>
           </div>
+          @if (l.customerName) {
+            <div>
+              <dt>Existing customer</dt>
+              <dd>{{ l.customerName }}</dd>
+            </div>
+          }
           <div>
             <dt>Source</dt>
             <dd>

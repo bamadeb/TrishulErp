@@ -72,6 +72,7 @@ from trishul_api.modules.presales.lead_schemas import (
     DuplicateMatch,
     LeadAssign,
     LeadCreate,
+    LeadCustomerOption,
     LeadDetail,
     LeadFeedbackIn,
     LeadFeedbackItem,
@@ -443,6 +444,17 @@ def get_lead_import_template(imports: LeadImports) -> Response:
             "Cache-Control": "private, no-store",
         },
     )
+
+
+@router.get(
+    "/leads/customers",
+    summary="Existing customers to pick from when capturing a lead (by name, code or phone)",
+    dependencies=[CAN_MANAGE_LEADS],
+)
+def list_lead_customers(
+    leads: Leads, search: Annotated[str | None, Query(max_length=100)] = None
+) -> list[LeadCustomerOption]:
+    return leads.customers(search)
 
 
 @router.get(

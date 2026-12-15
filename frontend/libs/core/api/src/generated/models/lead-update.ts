@@ -32,6 +32,11 @@ export interface LeadUpdate {
    */
   clientUuid?: (string | null);
   companyName?: (string | null);
+
+  /**
+   * The existing customer this enquiry is from. A repeat enquiry is not a duplicate.
+   */
+  customerId?: (number | null);
   districtId?: (number | null);
   email?: (string | null);
   expectedPurchaseMonth?: (string | null);

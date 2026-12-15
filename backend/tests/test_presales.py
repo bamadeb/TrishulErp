@@ -657,3 +657,37 @@ def test_fixed_lead_paths_are_not_taken_for_a_lead_id() -> None:
         scope = {"type": "http", "method": method, "path": path}
         first = next(r for r in router.routes if r.matches(scope)[0] == Match.FULL)  # type: ignore[attr-defined]
         assert first.name == name, f"{method} {path} is answered by {first.name}"  # type: ignore[attr-defined]
+
+
+def test_a_model_label_does_not_repeat_its_code() -> None:
+    from trishul_api.modules.presales.master_service import _model_label
+
+    assert _model_label("EX-200 PRIME", "EX-200 PRIME") == "EX-200 PRIME"
+    assert _model_label("EX210", "Excavator 210") == "EX210 Excavator 210"
+    assert _model_label("ANY-BHL", "BHL (any backhoe loader)") == "BHL (any backhoe loader)"
+    assert _model_label("TH-76", "") == "TH-76"
+
+
+def test_a_lead_from_an_existing_customer_is_linked_and_skips_the_duplicate_check(db: Session) -> None:
+    service = LeadService(db, sales_user())
+    service.create(lead_data(phone="9437000001"))  # same phone as the customer and an open lead
+    lead = service.create(lead_data(phone="9437000001", prospect_name="Mahanadi Coal", customer_id=CUSTOMER))
+    detail = service.get(lead.id)
+    assert detail.customer_id == CUSTOMER
+    assert detail.customer_name == "Mahanadi Coal"
+    listed = next(i for i in service.search(LeadQuery()).items if i.id == lead.id)
+    assert listed.customer_name == "Mahanadi Coal"
+
+
+def test_a_lead_cannot_be_linked_to_a_customer_that_does_not_exist(db: Session) -> None:
+    with pytest.raises(ApiError):
+        LeadService(db, sales_user()).create(lead_data(customer_id=99999))
+
+
+def test_customers_can_be_searched_by_name_or_phone(db: Session) -> None:
+    service = LeadService(db, sales_user())
+    assert [c.id for c in service.customers("mahanadi")] == [CUSTOMER]
+    assert [c.id for c in service.customers("9437000001")] == [CUSTOMER]
+    assert service.customers("zzz") == []
+    with pytest.raises(Forbidden):
+        LeadService(db, make_user(permissions=frozenset())).customers(None)

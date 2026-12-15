@@ -6,6 +6,7 @@ sal.quotation.accepted_*     0074: how the customer accepted it (mode, who, date
 pre.opportunity_item         0074: the machine lines of a deal
 pre.lead.lead_date etc.      0086: the client's lead-list fields (date, location, requirement, month note)
 pre.lead_feedback            0086: dated remarks on a lead
+pre.lead.customer_id         0089: the existing customer an enquiry is from
 """
 
 import datetime as dt
@@ -42,6 +43,11 @@ if "lead_date" not in Lead.__table__.c:
     Lead.requirement_note = sa.Column("requirement_note", sa.NVARCHAR(300), nullable=True)  # type: ignore[attr-defined]
     Lead.expected_purchase_note = sa.Column(  # type: ignore[attr-defined]
         "expected_purchase_note", sa.NVARCHAR(60), nullable=True
+    )
+if "customer_id" not in Lead.__table__.c:
+    # 0089: the existing customer the enquiry is from.
+    Lead.customer_id = sa.Column(  # type: ignore[attr-defined]
+        "customer_id", sa.BigInteger(), sa.ForeignKey("core.customer.id"), nullable=True
     )
 
 if "sent_at" not in Quotation.__table__.c:

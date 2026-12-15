@@ -172,7 +172,7 @@ class MasterService:
             branches=[PresalesOption(id=i, name=n) for i, n in branch_rows],
             brands=[PresalesOption(id=i, name=n) for i, n in db.execute(brand_statement)],
             models=[
-                ModelOption(id=i, name=f"{code} {name}".strip(), principal_id=p)
+                ModelOption(id=i, name=_model_label(code, name), principal_id=p)
                 for i, code, name, p in db.execute(
                     select(MachineModel.id, MachineModel.model_code, MachineModel.model_name, MachineModel.principal_id)
                     .where(MachineModel.is_active)
@@ -244,3 +244,11 @@ class MasterService:
             raise Conflict("The record could not be saved; it clashes with an existing one.") from error
         self._db.refresh(row)
         return out.model_validate(row)  # type: ignore[attr-defined,no-any-return]
+
+
+def _model_label(code: str, name: str) -> str:
+    """"EX-210 Excavator 210"; just the name when it already says the code (EX-200 PRIME) or the code is a stand-in."""
+    name = (name or "").strip()
+    if not name or code.upper().startswith("ANY-"):
+        return name or code
+    return name if code.lower() in name.lower() else f"{code} {name}".strip()

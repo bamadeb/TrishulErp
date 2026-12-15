@@ -31,6 +31,7 @@ TABLES = [
     "core.status_history",
     "core.number_series",
     "core.machine_model",
+    "core.customer",
     "pre.lead",
     "pre.lead_source",
     "pre.entity_rating",

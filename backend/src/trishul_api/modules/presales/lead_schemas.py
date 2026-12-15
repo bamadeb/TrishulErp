@@ -26,6 +26,9 @@ class LeadCreate(InputModel):
     principal_id: int | None = Field(None, description="Brand; needed before the lead can be qualified.")
     lead_source_id: int
     campaign_id: int | None = None
+    customer_id: int | None = Field(
+        None, description="The existing customer this enquiry is from. A repeat enquiry is not a duplicate."
+    )
     referred_by_customer_id: int | None = None
     referred_by_employee_id: int | None = None
     prospect_name: str = Field(min_length=1, max_length=120)
@@ -86,6 +89,8 @@ class LeadListItem(ApiModel):
     lead_no: str
     prospect_name: str
     company_name: str | None
+    customer_id: int | None = None
+    customer_name: str | None = Field(None, description="Set when the enquiry is from an existing customer.")
     phone: str
     status: LeadStatus
     source_name: str
@@ -131,6 +136,8 @@ class LeadDetail(ApiModel):
     source_name: str
     campaign_id: int | None
     campaign_name: str | None
+    customer_id: int | None
+    customer_name: str | None
     referred_by_customer_id: int | None
     referred_by_employee_id: int | None
     prospect_name: str
@@ -183,6 +190,15 @@ class LeadFeedbackItem(ApiModel):
     created_by: str | None
     created_at: UtcDateTime
     row_version: RowVersion
+
+
+class LeadCustomerOption(ApiModel):
+    id: int
+    code: str
+    name: str
+    phone: str
+    email: str | None
+    customer_type: str
 
 
 class DuplicateMatch(ApiModel):

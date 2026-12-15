@@ -18,6 +18,8 @@ export interface LeadDetail {
   companyName: (string | null);
   convertedCustomerId: (number | null);
   createdAt: string;
+  customerId: (number | null);
+  customerName: (string | null);
   districtId: (number | null);
   districtName: (string | null);
   email: (string | null);

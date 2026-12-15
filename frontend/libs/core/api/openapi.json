@@ -91898,6 +91898,95 @@
           }
         }
       }
+    },
+    "/pre/leads/customers": {
+      "get": {
+        "tags": [
+          "presales"
+        ],
+        "summary": "Existing customers to pick from when capturing a lead (by name, code or phone)",
+        "operationId": "list_lead_customers",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LeadCustomerOption"
+                  },
+                  "title": "Response List Lead Customers"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -130937,6 +131026,18 @@
             ],
             "title": "Campaignid"
           },
+          "customerId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customerid",
+            "description": "The existing customer this enquiry is from. A repeat enquiry is not a duplicate."
+          },
           "referredByCustomerId": {
             "anyOf": [
               {
@@ -131282,6 +131383,28 @@
               }
             ],
             "title": "Campaignname"
+          },
+          "customerId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customerid"
+          },
+          "customerName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customername"
           },
           "referredByCustomerId": {
             "anyOf": [
@@ -131656,6 +131779,8 @@
           "sourceName",
           "campaignId",
           "campaignName",
+          "customerId",
+          "customerName",
           "referredByCustomerId",
           "referredByEmployeeId",
           "prospectName",
@@ -131840,6 +131965,29 @@
               }
             ],
             "title": "Companyname"
+          },
+          "customerId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customerid"
+          },
+          "customerName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customername",
+            "description": "Set when the enquiry is from an existing customer."
           },
           "phone": {
             "type": "string",
@@ -132047,6 +132195,8 @@
           "leadNo",
           "prospectName",
           "companyName",
+          "customerId",
+          "customerName",
           "phone",
           "status",
           "sourceName",
@@ -132656,6 +132806,18 @@
               }
             ],
             "title": "Campaignid"
+          },
+          "customerId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customerid",
+            "description": "The existing customer this enquiry is from. A repeat enquiry is not a duplicate."
           },
           "referredByCustomerId": {
             "anyOf": [
@@ -182312,6 +182474,51 @@
           "isLightest"
         ],
         "title": "LeadWorkloadItem"
+      },
+      "LeadCustomerOption": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "phone": {
+            "type": "string",
+            "title": "Phone"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "customerType": {
+            "type": "string",
+            "title": "Customertype"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "name",
+          "phone",
+          "email",
+          "customerType"
+        ],
+        "title": "LeadCustomerOption"
       }
     },
     "securitySchemes": {

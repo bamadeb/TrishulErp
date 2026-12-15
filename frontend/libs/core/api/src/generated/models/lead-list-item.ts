@@ -6,6 +6,12 @@ export interface LeadListItem {
   branchName: string;
   companyName: (string | null);
   createdAt: string;
+  customerId: (number | null);
+
+  /**
+   * Set when the enquiry is from an existing customer.
+   */
+  customerName: (string | null);
   expectedPurchaseMonth: (string | null);
   expectedPurchaseNote: (string | null);
   feedbackCount: number;

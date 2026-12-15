@@ -811,8 +811,10 @@ class OpportunityService:
 
     def _customer_for(self, lead: Lead, branch: Branch, data: ConvertLead) -> Customer:
         db = self._db
-        if data.existing_customer_id is not None:
-            customer = db.get(Customer, data.existing_customer_id)
+        # A lead captured for an existing customer is converted for that customer.
+        existing_id = data.existing_customer_id or lead.customer_id
+        if existing_id is not None:
+            customer = db.get(Customer, existing_id)
             if customer is None or not customer.is_active:
                 raise err("existingCustomerId", "Choose an active customer.")
             return customer

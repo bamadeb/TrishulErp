@@ -498,6 +498,7 @@ export type { JournalParty } from './models/journal-party';
 export type { JournalVoucherCreate } from './models/journal-voucher-create';
 export type { LeadAssign } from './models/lead-assign';
 export type { LeadCreate } from './models/lead-create';
+export type { LeadCustomerOption } from './models/lead-customer-option';
 export type { LeadDetail } from './models/lead-detail';
 export type { LeadFeedbackIn } from './models/lead-feedback-in';
 export type { LeadFeedbackItem } from './models/lead-feedback-item';
