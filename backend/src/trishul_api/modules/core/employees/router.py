@@ -10,6 +10,7 @@ from trishul_api.modules.core.employees.schemas import (
     CompanyOption,
     DepartmentOption,
     DesignationOption,
+    EmployeeCodePreview,
     EmployeeCreate,
     EmployeeDetail,
     EmployeeDirectoryPage,
@@ -18,6 +19,7 @@ from trishul_api.modules.core.employees.schemas import (
     EmploymentConfirm,
     EmploymentEvent,
 )
+from trishul_api.modules.core.employees.codes import preview_employee_code
 from trishul_api.modules.core.employees.service import EmployeeService
 
 router = APIRouter(prefix="/core", tags=["employees"])
@@ -116,6 +118,15 @@ def deactivate_employee(employee_id: EmployeeId, actor: CurrentUserDep, employee
 )
 def activate_employee(employee_id: EmployeeId, actor: CurrentUserDep, employees: Employees) -> EmployeeDetail:
     return employees.activate(actor, employee_id)
+
+
+@router.get(
+    "/companies/{companyId}/employee-code-preview",
+    summary="Next employee code for a company, without reserving it",
+    dependencies=[CAN_MANAGE],
+)
+def preview_company_employee_code(company_id: Annotated[int, Path(alias="companyId")], db: DbSession) -> EmployeeCodePreview:
+    return EmployeeCodePreview(company_id=company_id, employee_code=preview_employee_code(db, company_id))
 
 
 @router.get("/companies", summary="Companies, for the employee form", dependencies=[CAN_VIEW])

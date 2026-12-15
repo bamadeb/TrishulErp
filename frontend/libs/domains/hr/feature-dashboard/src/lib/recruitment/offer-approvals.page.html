@@ -1,0 +1,159 @@
+<header class="plan-head">
+  <div>
+    <p class="crumb">HR Management / Recruitment / Offer Approvals</p>
+    <h1>Offer Approvals</h1>
+    <p>Review and approve candidate offers as per the configured approval workflow.</p>
+  </div>
+</header>
+
+@if (error()) { <p class="error">{{ error() }}</p> }
+
+<section class="approval-kpis">
+  <button type="button" class="kpi kpi-amber" (click)="setQueue('pending')">
+    <mat-icon>description</mat-icon>
+    <strong>{{ counts()['pending'] || 0 }}</strong>
+    <small>Pending Approvals</small>
+  </button>
+  <button type="button" class="kpi kpi-blue" [class.active]="mine()" (click)="showMine()">
+    <mat-icon>person</mat-icon>
+    <strong>{{ counts()['mine'] || 0 }}</strong>
+    <small>My Pending</small>
+  </button>
+  <button type="button" class="kpi kpi-green" (click)="setQueue('approved')">
+    <mat-icon>check_circle</mat-icon>
+    <strong>{{ counts()['approved'] || 0 }}</strong>
+    <small>Approved Offers</small>
+  </button>
+  <button type="button" class="kpi kpi-rose" (click)="setQueue('rejected')">
+    <mat-icon>cancel</mat-icon>
+    <strong>{{ counts()['rejected'] || 0 }}</strong>
+    <small>Rejected Offers</small>
+  </button>
+</section>
+
+<nav class="approval-tabs">
+  <button type="button" [class.active]="queue() === 'pending' && !mine()" (click)="setQueue('pending')">Pending ({{ counts()['pending'] || 0 }})</button>
+  <button type="button" [class.active]="queue() === 'approved'" (click)="setQueue('approved')">Approved ({{ counts()['approved'] || 0 }})</button>
+  <button type="button" [class.active]="queue() === 'rejected'" (click)="setQueue('rejected')">Rejected ({{ counts()['rejected'] || 0 }})</button>
+  <button type="button" [class.active]="queue() === 'all'" (click)="setQueue('all')">All Requests ({{ counts()['all'] || 0 }})</button>
+</nav>
+
+<section class="list-card">
+  <div class="filters">
+    <input [value]="search()" (input)="search.set(fromInput($event))" (change)="applyFilters()" placeholder="Search by candidate name or offer ID" />
+    <select [value]="departmentId()" (change)="departmentId.set(fromSelect($event)); applyFilters()">
+      <option value="">Department: All</option>
+      @for (item of departments(); track item['id']) { <option [value]="item['id']">{{ item['name'] }}</option> }
+    </select>
+    <select [value]="branchId()" (change)="branchId.set(fromSelect($event)); applyFilters()">
+      <option value="">Branch: All</option>
+      @for (item of branches(); track item['id']) { <option [value]="item['id']">{{ item['name'] }}</option> }
+    </select>
+    <select [value]="designationId()" (change)="designationId.set(fromSelect($event)); applyFilters()">
+      <option value="">Designation: All</option>
+      @for (item of designations(); track item['id']) { <option [value]="item['id']">{{ item['name'] }}</option> }
+    </select>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>Offer ID</th><th>Candidate</th><th>Position</th><th>Department</th><th>Proposed CTC</th><th>Joining Date</th><th>Approval Level</th><th>Status</th><th></th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (row of rows(); track row['id']) {
+        <tr>
+          <td>{{ row['offerNo'] }}</td>
+          <td><span class="avatar">{{ initials(row['fullName']) }}</span> <strong>{{ row['fullName'] }}</strong><br /><small>{{ row['email'] }}</small></td>
+          <td>{{ row['jobTitle'] || row['designationName'] || '—' }}</td>
+          <td>{{ row['departmentName'] || '—' }}</td>
+          <td>{{ money(row['annualCtc']) }}@if (row['annualCtc']) { <br /><small>Annual</small> }</td>
+          <td>{{ day(row['joiningDate']) }}</td>
+          <td><span class="level">{{ levelText(row) }}</span></td>
+          <td><span [class]="statusClass(row['status'])">{{ row['status'] === 'Pending Approval' ? 'Pending' : row['status'] }}</span></td>
+          <td><button type="button" class="icon-btn" aria-label="Review offer" (click)="open(row)"><mat-icon>visibility</mat-icon></button></td>
+        </tr>
+      } @empty {
+        @if (!loading()) { <tr><td class="empty" colspan="9">No offers match this view.</td></tr> }
+      }
+    </tbody>
+  </table>
+  <div class="pager">
+    <span>Showing {{ total() ? (page() - 1) * pageSize + 1 : 0 }}–{{ (page() - 1) * pageSize + rows().length }} of {{ total() }}</span>
+    <span>
+      <button type="button" [disabled]="page() === 1" (click)="showPage(page() - 1)">Previous</button>
+      <button type="button" [disabled]="page() >= pageCount()" (click)="showPage(page() + 1)">Next</button>
+    </span>
+  </div>
+</section>
+
+@if (detail(); as opened) {
+  <div class="drawer-backdrop" (click)="close()"></div>
+  <aside class="drawer" role="dialog">
+    <header>
+      <h2>Offer Approval Details</h2>
+      <button type="button" aria-label="Close" (click)="close()"><mat-icon>close</mat-icon></button>
+    </header>
+    <nav>
+      <button type="button" [class.active]="detailTab() === 'details'" (click)="detailTab.set('details')">Offer Details</button>
+      <button type="button" [class.active]="detailTab() === 'history'" (click)="detailTab.set('history')">Approval History</button>
+    </nav>
+    @if (offer(); as item) {
+      @if (detailTab() === 'details') {
+        <div class="drawer-body">
+          <div class="offer-id">
+            <mat-icon>description</mat-icon>
+            <div>
+              <strong>{{ item['offerNo'] }}</strong>
+              <small>{{ levelText(item) }}@if (item['submittedAt']) { · Submitted on {{ when(item['submittedAt']) }} }</small>
+            </div>
+            <span [class]="statusClass(item['status'])">{{ item['status'] === 'Pending Approval' ? 'Pending Approval' : item['status'] }}</span>
+          </div>
+          <h3>Candidate Information</h3>
+          <dl>
+            <div><dt>Name</dt><dd>{{ item['fullName'] }}</dd></div>
+            <div><dt>Email</dt><dd>{{ item['email'] || '—' }}</dd></div>
+            <div><dt>Phone</dt><dd>{{ item['mobile'] || '—' }}</dd></div>
+            <div><dt>Experience</dt><dd>{{ item['totalExperience'] || '—' }}</dd></div>
+            <div><dt>Education</dt><dd>{{ item['qualification'] || '—' }}</dd></div>
+          </dl>
+          <h3>Offer Information</h3>
+          <dl>
+            <div><dt>Position</dt><dd>{{ item['jobTitle'] || '—' }}</dd></div>
+            <div><dt>Department</dt><dd>{{ item['departmentName'] || '—' }}</dd></div>
+            <div><dt>Branch</dt><dd>{{ item['branchName'] || '—' }}</dd></div>
+            <div><dt>Proposed CTC</dt><dd>{{ money(item['annualCtc']) }}@if (item['annualCtc']) { (Annual) }</dd></div>
+            <div><dt>Joining Date</dt><dd>{{ day(item['joiningDate']) }}</dd></div>
+            <div><dt>Notice Period</dt><dd>{{ item['noticeDays'] ? item['noticeDays'] + ' Days' : '—' }}</dd></div>
+            <div><dt>Employment Type</dt><dd>{{ item['employmentType'] || '—' }}</dd></div>
+            <div><dt>Reporting To</dt><dd>{{ item['reportingTo'] || '—' }}</dd></div>
+            <div><dt>Offer Valid Till</dt><dd>{{ day(item['validUntil']) }}</dd></div>
+          </dl>
+        </div>
+      } @else {
+        <div class="drawer-body">
+          @for (step of history(); track $index) {
+            <article class="history-row">
+              <strong>{{ step['action'] }} · Level {{ step['levelNo'] }}</strong>
+              <small>{{ step['approverName'] || 'Approver' }}@if (step['decidedAt']) { · {{ when(step['decidedAt']) }} }</small>
+              @if (step['comments']) { <p>{{ step['comments'] }}</p> }
+            </article>
+          } @empty { <p class="hint">No approval history is stored for this offer.</p> }
+        </div>
+      }
+      @if (canApprove() || canReject()) {
+        <footer>
+          <label>Comments *</label>
+          <textarea rows="3" maxlength="500" [ngModel]="comments()" (ngModelChange)="comments.set($event)" name="offerComments" placeholder="Enter your comments"></textarea>
+          @if (detailError()) { <p class="error">{{ detailError() }}</p> }
+          <div class="actions">
+            @if (canApprove()) { <button type="button" class="approve" [disabled]="saving() || !comments().trim()" (click)="decide('Approved')">Approve</button> }
+            @if (canReject()) { <button type="button" class="reject" [disabled]="saving() || !comments().trim()" (click)="decide('Rejected')">Reject</button> }
+          </div>
+        </footer>
+      } @else if (detailError()) {
+        <p class="error">{{ detailError() }}</p>
+      }
+    }
+  </aside>
+}

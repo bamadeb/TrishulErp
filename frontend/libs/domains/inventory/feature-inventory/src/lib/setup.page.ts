@@ -131,6 +131,7 @@ const CODE = '^[A-Za-z0-9][A-Za-z0-9_./-]*$';
                 <th>Code</th>
                 <th>Nature</th>
                 <th>Default unit</th>
+                <th>Default HSN</th>
                 <th class="num">Items</th>
                 <th>Status</th>
                 <th></th>
@@ -159,6 +160,7 @@ const CODE = '^[A-Za-z0-9][A-Za-z0-9_./-]*$';
                   <td>{{ c.code }}</td>
                   <td>{{ c.itemNature }}</td>
                   <td>{{ c.defaultUomCode ?? '—' }}</td>
+                  <td>{{ c.defaultHsnCode ?? '—' }}</td>
                   <td class="num">{{ c.itemCount }}</td>
                   <td>{{ c.isActive ? 'Active' : 'Inactive' }}</td>
                   <td class="actions">
@@ -556,6 +558,17 @@ export class SetupPage {
     return withNone ? [{ value: null, label: '—' }, ...options] : options;
   }
 
+  /** Active HSN / SAC codes with their GST; the current one stays listed even if it was deactivated. */
+  private hsnOptions(current: number | null): FieldOption[] {
+    const options: FieldOption[] = this.hsnCodes()
+      .filter((h) => h.isActive || h.id === current)
+      .map((h) => ({
+        value: h.id,
+        label: `${h.code} · ${num(h.gstPct)}% GST${h.description ? ' · ' + h.description : ''}`,
+      }));
+    return [{ value: null, label: '—' }, ...options];
+  }
+
   protected editCategory(
     category: CategoryOut | null,
     parent?: CategoryOut,
@@ -599,6 +612,14 @@ export class SetupPage {
         type: 'select' as const,
         options: this.uomOptions(true),
       },
+      {
+        key: 'defaultHsnSacId',
+        label: 'Default HSN / SAC',
+        type: 'select' as const,
+        options: this.hsnOptions(category?.defaultHsnSacId ?? null),
+        hint: 'New items of this category start with this code (and its GST).',
+        wide: true,
+      },
       ...(category
         ? [{ key: 'isActive', label: 'Active', type: 'checkbox' as const }]
         : []),
@@ -617,6 +638,7 @@ export class SetupPage {
             parentCategoryId: parent?.id ?? null,
             itemNature: parent?.itemNature ?? 'Spare part',
             defaultUomId: parent?.defaultUomId ?? null,
+            defaultHsnSacId: parent?.defaultHsnSacId ?? null,
           },
       save: (v) =>
         category

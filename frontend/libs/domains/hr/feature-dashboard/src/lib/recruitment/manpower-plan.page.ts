@@ -16,6 +16,26 @@ interface NamedOption {
   departmentId?: number | null;
 }
 
+interface HistoryActor {
+  name: string;
+  meta: string;
+  when: string;
+}
+
+interface HistoryCard {
+  id: string;
+  financialYear: string;
+  planCode: string;
+  department: string;
+  submitter: HistoryActor | null;
+  decisionLabel: string;
+  decisionIcon: string;
+  decisionTone: string;
+  decider: HistoryActor | null;
+  remarks: string;
+  status: string;
+}
+
 interface PlanRow {
   id: number;
   financialYear: string;
@@ -125,6 +145,8 @@ export class ManpowerPlanPage {
   protected readonly total = signal(0);
   protected readonly summary = signal<Record<string, unknown>>({});
   protected readonly history = signal<Record<string, unknown>[]>([]);
+  protected readonly historyPage = signal(1);
+  protected readonly historyPageSize = 10;
   protected readonly years = signal<string[]>([currentFinancialYear()]);
   protected readonly departments = signal<NamedOption[]>([]);
   protected readonly designationList = signal<NamedOption[]>([]);
@@ -171,6 +193,7 @@ export class ManpowerPlanPage {
         this.total.set(data.total ?? data.items?.length ?? 0);
         this.summary.set(data.summary || {});
         this.history.set(data.history || []);
+        this.historyPage.set(1);
         const years = data.financialYears?.length ? data.financialYears : [currentFinancialYear()];
         if (!years.includes(this.financialYear())) years.unshift(this.financialYear());
         this.years.set(years);
@@ -219,10 +242,115 @@ export class ManpowerPlanPage {
   protected chip(status: string): string {
     const key = status.toLowerCase();
     if (key.includes('approv') && !key.includes('pending')) return 'chip chip-approved';
-    if (key.includes('pending')) return 'chip chip-pending';
+    if (key.includes('pending') || key.includes('return') || key.includes('sent back')) return 'chip chip-pending';
     if (key.includes('submit')) return 'chip chip-submitted';
     if (key.includes('reject')) return 'chip chip-rejected';
     return 'chip chip-draft';
+  }
+
+  protected historyCards(): HistoryCard[] {
+    const cards = this.allHistoryCards();
+    const start = (this.historyPage() - 1) * this.historyPageSize;
+    return cards.slice(start, start + this.historyPageSize);
+  }
+
+  protected historyCardTotal(): number {
+    return this.allHistoryCards().length;
+  }
+
+  protected historyPages(): number[] {
+    const count = Math.max(1, Math.ceil(this.historyCardTotal() / this.historyPageSize));
+    return Array.from({ length: count }, (_, index) => index + 1);
+  }
+
+  protected historyStatusIcon(status: string): string {
+    const key = status.toLowerCase();
+    if (key.includes('approv') && !key.includes('pending')) return 'check';
+    if (key.includes('reject')) return 'close';
+    if (key.includes('return')) return 'undo';
+    return 'schedule';
+  }
+
+  private allHistoryCards(): HistoryCard[] {
+    const grouped = new Map<string, Record<string, unknown>[]>();
+    for (const row of this.history()) {
+      const key = String(row['entityId'] ?? row['id']);
+      grouped.set(key, [...(grouped.get(key) || []), row]);
+    }
+    return [...grouped.values()].map((rows) => this.toHistoryCard(rows));
+  }
+
+  private toHistoryCard(rows: Record<string, unknown>[]): HistoryCard {
+    const first = rows[0];
+    const yearText = String(first['financialYear'] || '');
+    const year = (yearText.match(/\d{4}/) || ['0000'])[0];
+    const actions = rows.map((row) => ({ row, action: this.historyAction(row) }));
+    const latest = actions[0]?.action || '';
+    const submit = actions.find((item) => item.action === 'Submitted' || item.action === 'Resubmitted');
+    const decided = actions.find((item) => ['Approved', 'Rejected', 'Returned', 'On Hold'].includes(item.action));
+    const awaiting = !['Approved', 'Rejected', 'Returned', 'On Hold'].includes(latest);
+    const outcome = awaiting ? null : decided;
+    const remarks = this.historyField(outcome?.row || submit?.row || first, 'remarks');
+    const action = outcome?.action || 'Approved';
+    return {
+      id: String(first['entityId'] ?? first['id']),
+      financialYear: yearText || 'Not Available',
+      planCode: `MPP-${year}-${String(first['entityId'] ?? '').padStart(3, '0')}`,
+      department: this.historyField(first, 'departmentName', 'department_name'),
+      submitter: submit ? this.historyActor(submit.row) : null,
+      decisionLabel: this.decisionTitle(action),
+      decisionIcon: action === 'Rejected' ? 'cancel' : action === 'Returned' ? 'undo' : action === 'On Hold' ? 'pause_circle' : 'check_circle',
+      decisionTone: action === 'Rejected' ? 'tone-reject' : action === 'Returned' || action === 'On Hold' ? 'tone-wait' : 'tone-decision',
+      decider: outcome ? this.historyActor(outcome.row) : null,
+      remarks: remarks === 'Not Available' ? '—' : remarks,
+      status: awaiting ? 'Pending' : action,
+    };
+  }
+
+  private historyActor(row: Record<string, unknown>): HistoryActor {
+    const code = this.historyField(row, 'employeeCode', 'employee_code');
+    const designation = this.historyField(row, 'designationName', 'designation_name');
+    const meta = [code, designation].filter((part) => part !== 'Not Available').join(' · ');
+    return {
+      name: this.historyField(row, 'employeeName', 'employee_name'),
+      meta: meta || 'Not Available',
+      when: this.historyWhen(this.historyField(row, 'createdAt', 'created_at')),
+    };
+  }
+
+  private historyWhen(value: string): string {
+    const match = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}:\d{2}:\d{2})/.exec(value);
+    if (!match) return value;
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return `${match[3]}-${months[Number(match[2]) - 1]}-${match[1]} ${match[4]}`;
+  }
+
+  private decisionTitle(action: string): string {
+    if (action === 'Rejected') return 'Rejected By';
+    if (action === 'Returned') return 'Returned By';
+    if (action === 'On Hold') return 'On Hold By';
+    return 'Approved By';
+  }
+
+  protected historyAction(row: Record<string, unknown>): string {
+    const label = String(row['actionLabel'] ?? row['action_label'] ?? '').trim();
+    if (label) return label;
+    const message = String(row['message'] ?? '').trim();
+    if (message.startsWith('Approved')) return 'Approved';
+    if (message.startsWith('Rejected')) return 'Rejected';
+    if (message.startsWith('Sent Back')) return 'Returned';
+    if (message.startsWith('On Hold')) return 'On Hold';
+    if (/submitted/i.test(message)) return /again|resubmit/i.test(message) ? 'Resubmitted' : 'Submitted';
+    if (/saved/i.test(message)) return 'Saved';
+    return 'Not Available';
+  }
+
+  protected historyField(row: Record<string, unknown>, ...keys: string[]): string {
+    for (const key of keys) {
+      const text = row[key] == null ? '' : String(row[key]).trim();
+      if (text) return text;
+    }
+    return 'Not Available';
   }
 
   protected priorityChip(priority: string): string {

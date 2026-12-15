@@ -25,7 +25,7 @@ def upgrade() -> None:
     op.execute(
         """
         INSERT INTO [core].[permission] ([code], [module], [description])
-        SELECT N'hr.management.view', N'HR Management', N'Allows access to the HR Management parent menu.'
+        SELECT N'hr.management.view', N'HR', N'Allows access to the HR Management parent menu.'
         WHERE NOT EXISTS (
             SELECT 1 FROM [core].[permission] WHERE [code] = N'hr.management.view'
         );

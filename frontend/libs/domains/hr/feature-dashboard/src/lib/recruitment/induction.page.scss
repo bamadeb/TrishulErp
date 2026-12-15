@@ -1,0 +1,6 @@
+:host { display: block; }
+.workspace-drawer { position: fixed; top: 0.75rem; right: 0.75rem; bottom: 0.75rem; left: max(0.75rem, calc(100vw - 56rem)); overflow: auto; background: #fff; border-radius: 16px; padding: 1rem; z-index: 30; }
+.drawer-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.35); z-index: 20; }
+.summary-mini { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; }
+.summary-mini span { background: #f8fafc; border-radius: 8px; padding: 0.45rem; }
+.summary-mini small, .summary-mini strong { display: block; }

@@ -425,6 +425,8 @@ CAN_COMP = Depends(
         "hr.attendance.mark",
         "hr.attendance.view.team",
         "core.employee.manage",
+        "hr.team.comp_off.view",
+        "hr.team.comp_off.approve",
     )
 )
 

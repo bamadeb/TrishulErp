@@ -80,6 +80,7 @@ class Company(Base):
     updated_at: Mapped[dt.datetime | None] = mapped_column(mssql.DATETIME2(0))
     updated_by_user_id: Mapped[int | None] = mapped_column(sa.BigInteger())
     is_active: Mapped[bool] = mapped_column(sa.Boolean(), server_default=sa.FetchedValue())
+    employee_code_prefix: Mapped[str | None] = mapped_column(sa.NVARCHAR(2), doc="Two letters prefixed to generated employee codes")
     row_version: Mapped[bytes] = mapped_column(mssql.ROWVERSION(), server_default=sa.FetchedValue(), server_onupdate=sa.FetchedValue())
 
     __mapper_args__ = {"version_id_col": row_version, "version_id_generator": False}
@@ -783,7 +784,7 @@ class Employee(Base):
 
     id: Mapped[int] = mapped_column(sa.BigInteger(), primary_key=True)
     company_id: Mapped[int] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.company.id"), doc="Company")
-    employee_code: Mapped[str] = mapped_column(sa.NVARCHAR(20), doc="Employee code")
+    employee_code: Mapped[str] = mapped_column(sa.NVARCHAR(20), unique=True, doc="Employee code")
     first_name: Mapped[str] = mapped_column(sa.NVARCHAR(60), doc="First name")
     last_name: Mapped[str | None] = mapped_column(sa.NVARCHAR(60), doc="Last name")
     mobile: Mapped[str | None] = mapped_column(sa.NVARCHAR(15), doc="Mobile")
@@ -884,7 +885,7 @@ class Permission(Audited, Base):
 
     id: Mapped[int] = mapped_column(sa.BigInteger(), primary_key=True)
     code: Mapped[str] = mapped_column(sa.NVARCHAR(80), doc="Permission code")
-    module: Mapped[str] = mapped_column(sa.NVARCHAR(20), doc="Module")
+    module: Mapped[str] = mapped_column(sa.NVARCHAR(30), doc="Module")
     description: Mapped[str | None] = mapped_column(sa.NVARCHAR(300), doc="What it allows")
     created_at: Mapped[dt.datetime] = mapped_column(mssql.DATETIME2(0), server_default=sa.FetchedValue())
     created_by_user_id: Mapped[int | None] = mapped_column(sa.BigInteger())

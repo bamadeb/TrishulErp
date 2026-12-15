@@ -1,3 +1,770 @@
+@if (key() === 'requests') {
+  <header class="plan-head">
+    <div>
+      <p class="crumb">HR Management / Recruitment</p>
+      <h1>Manpower Requests</h1>
+      <p>Only an approved request can become a requisition, unless an authorized exception is recorded.</p>
+    </div>
+    @if (canCreateRequest()) {
+      <button class="add-plan" mat-flat-button color="primary" type="button" (click)="openForm()">Create Manpower Request</button>
+    }
+  </header>
+  <section class="kpi-row">
+    @for (card of kpis(); track card.label) {
+      <article class="kpi {{ card.tone }}">
+        <span class="kpi-icon"><mat-icon>{{ card.icon }}</mat-icon></span>
+        <div><p>{{ card.label }}</p><strong>{{ card.value }}</strong></div>
+      </article>
+    }
+  </section>
+  <nav class="tabs">
+    <button type="button" [class.active]="requestTab() === 'all'" (click)="setRequestTab('all')">Manpower Requests</button>
+    <button type="button" [class.active]="requestTab() === 'mine'" (click)="setRequestTab('mine')">My Requests</button>
+  </nav>
+  @if (loading()) { <mat-progress-bar mode="indeterminate" /> }
+  @if (error() && !formOpen()) { <p class="error">{{ error() }}</p> }
+  <div class="request-filters">
+    <mat-form-field class="search-field" appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Search</mat-label>
+      <input matInput placeholder="Search by Request ID, Designation or Department" [ngModel]="search()" (ngModelChange)="search.set($event)" (keyup.enter)="applyRequestFilters()" name="requestSearch" />
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Status</mat-label>
+      <mat-select [ngModel]="status()" (ngModelChange)="status.set($event); applyRequestFilters()" name="requestStatus">
+        <mat-option value="">All</mat-option>
+        @for (item of requestStatuses; track item) { <mat-option [value]="item">{{ statusLabel(item) }}</mat-option> }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Period</mat-label>
+      <mat-select [ngModel]="period()" (ngModelChange)="period.set($event); applyRequestFilters()" name="requestPeriod">
+        <mat-option value="">All Time</mat-option>
+        <mat-option value="month">This Month</mat-option>
+        <mat-option value="quarter">Last 3 Months</mat-option>
+        <mat-option value="year">This Year</mat-option>
+      </mat-select>
+    </mat-form-field>
+    <button mat-icon-button type="button" aria-label="Apply filters" (click)="applyRequestFilters()"><mat-icon>filter_list</mat-icon></button>
+  </div>
+  <section class="card">
+    <table class="request-table">
+      <thead>
+        <tr>
+          <th>Request ID</th><th>Designation</th><th>Department</th><th>Positions</th>
+          <th>Request Type</th><th>Priority</th><th>Status</th><th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of rows(); track row['id']) {
+          <tr>
+            <td>{{ row['requestNo'] }}</td>
+            <td>{{ row['designationName'] || '—' }}</td>
+            <td>{{ row['departmentName'] }}</td>
+            <td>{{ row['positions'] }}</td>
+            <td>{{ row['requestType'] }}</td>
+            <td><span [class]="priorityClass(requestText(row, 'priority'))">{{ row['priority'] }}</span></td>
+            <td class="status-cell">
+              <span [class]="statusClass(requestText(row, 'status'))">{{ statusLabel(requestText(row, 'status')) }}</span>
+              @if (requestText(row, 'status') === 'Pending Approval' && row['pendingWith']) {
+                <small>{{ row['pendingWith'] }}</small>
+              }
+              @if (requestText(row, 'status') === 'Approved' && row['approvedBy']) {
+                <small>{{ row['approvedBy'] }}</small>
+              }
+            </td>
+            <td>
+              <div class="row-actions">
+                <button class="icon-btn" type="button" aria-label="View request" (click)="openView(row)"><mat-icon>visibility</mat-icon></button>
+                @if (canSubmit(row) || canDecide(row)) {
+                  <button mat-icon-button type="button" [matMenuTriggerFor]="requestMenu" aria-label="Actions"><mat-icon>more_horiz</mat-icon></button>
+                  <mat-menu #requestMenu="matMenu">
+                    @if (canSubmit(row)) { <button mat-menu-item type="button" (click)="act({ label: 'Submit', kind: 'submit' }, row)">Submit</button> }
+                    @if (canDecide(row)) { <button mat-menu-item type="button" (click)="openDecision(row)">Decide</button> }
+                  </mat-menu>
+                }
+              </div>
+            </td>
+          </tr>
+        } @empty {
+          @if (!loading()) {
+            <tr><td class="empty" colspan="8">No manpower requests are stored for this view.</td></tr>
+          }
+        }
+      </tbody>
+    </table>
+    <div class="pager">
+      <span>Showing {{ total() ? (requestPage() - 1) * requestPageSize + 1 : 0 }}–{{ (requestPage() - 1) * requestPageSize + rows().length }} of {{ total() }} requests</span>
+      <span>
+        <button mat-icon-button type="button" aria-label="Previous page" [disabled]="requestPage() === 1" (click)="showRequestPage(requestPage() - 1)"><mat-icon>chevron_left</mat-icon></button>
+        @for (number of requestPages(); track number) {
+          <button mat-button type="button" [disabled]="number === requestPage()" (click)="showRequestPage(number)">{{ number }}</button>
+        }
+        <button mat-icon-button type="button" aria-label="Next page" [disabled]="requestPage() >= requestPages().length" (click)="showRequestPage(requestPage() + 1)"><mat-icon>chevron_right</mat-icon></button>
+      </span>
+    </div>
+  </section>
+} @else if (key() === 'candidates') {
+<header class="plan-head">
+  <div>
+    <p class="crumb">HR Management / Recruitment</p>
+    <h1>Candidates</h1>
+    <p>Manage job applications, screen candidates, and track hiring progress.</p>
+  </div>
+  @if (section().fields.length) {
+    <button class="add-plan" mat-flat-button color="primary" type="button" (click)="openForm()">+ Add Candidate</button>
+  }
+</header>
+<section class="kpi-row">
+  <article class="kpi kpi-blue"><span class="kpi-icon"><mat-icon>groups</mat-icon></span><div><p>Total Candidates</p><strong>{{ candidateCount('allCount') }}</strong></div></article>
+  <article class="kpi kpi-amber"><span class="kpi-icon"><mat-icon>description</mat-icon></span><div><p>New Applications</p><strong>{{ candidateCount('newCount') }}</strong></div></article>
+  <article class="kpi kpi-green"><span class="kpi-icon"><mat-icon>task_alt</mat-icon></span><div><p>Shortlisted</p><strong>{{ candidateCount('shortlistedCount') }}</strong></div></article>
+  <article class="kpi kpi-lilac"><span class="kpi-icon"><mat-icon>event</mat-icon></span><div><p>Interview Scheduled</p><strong>{{ candidateCount('interviewCount') }}</strong></div></article>
+  <article class="kpi kpi-rose"><span class="kpi-icon"><mat-icon>cancel</mat-icon></span><div><p>Rejected</p><strong>{{ candidateCount('rejectedCount') }}</strong></div></article>
+</section>
+<nav class="candidate-tabs">
+  @for (tab of candidateTabs; track tab[0]) {
+    <button type="button" [class.active]="candidateTab() === tab[0]" (click)="setCandidateTab(tab[0])">{{ tab[1] }} ({{ candidateCount(tab[2]) }})</button>
+  }
+</nav>
+@if (loading()) { <mat-progress-bar mode="indeterminate" /> }
+@if (error() && !formOpen() && !viewedCandidate()) { <p class="error">{{ error() }}</p> }
+<div class="request-filters">
+  <mat-form-field class="search-field" appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Search</mat-label>
+    <input matInput placeholder="Search candidate..." [ngModel]="search()" (ngModelChange)="search.set($event)" (keyup.enter)="applyCandidateFilters()" name="candidateSearch" />
+  </mat-form-field>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Job Opening</mat-label>
+    <mat-select [ngModel]="candidateRequisition()" (ngModelChange)="candidateRequisition.set($event); applyCandidateFilters()" name="candidateOpening">
+      <mat-option value="">All</mat-option>
+      @for (option of lookupRows('openRequisitions'); track option['id']) { <mat-option [value]="option['id']">{{ option['name'] }}</mat-option> }
+    </mat-select>
+  </mat-form-field>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Department</mat-label>
+    <mat-select [ngModel]="candidateDepartment()" (ngModelChange)="candidateDepartment.set($event); applyCandidateFilters()" name="candidateDepartment">
+      <mat-option value="">All</mat-option>
+      @for (option of lookupRows('departments'); track option['id']) { <mat-option [value]="option['id']">{{ option['name'] }}</mat-option> }
+    </mat-select>
+  </mat-form-field>
+  <button mat-stroked-button type="button" (click)="search.set(''); candidateDepartment.set(''); candidateRequisition.set(''); candidateTab.set('all'); applyCandidateFilters()">Clear</button>
+</div>
+<section class="card">
+  <table class="candidate-table">
+    <thead>
+      <tr>
+        <th>Candidate ID</th><th>Candidate Name</th><th>Job Applied</th><th>Experience</th><th>Location</th><th>Applied Date</th><th>Status</th><th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (row of rows(); track row['id']) {
+        <tr class="candidate-row" (click)="openCandidate(row)">
+          <td>{{ row['candidateNo'] }}</td>
+          <td>
+            <span class="candidate-person">
+              <span class="avatar" [attr.data-tone]="initials(row['fullName']).length">{{ initials(row['fullName']) }}</span>
+              <span><strong>{{ row['fullName'] }}</strong><small>{{ row['email'] || '—' }}</small></span>
+            </span>
+          </td>
+          <td>{{ row['jobTitle'] || '—' }}</td>
+          <td>{{ row['totalExperience'] || '—' }}</td>
+          <td>{{ row['currentLocation'] || '—' }}</td>
+          <td>{{ candidateDate(row['appliedOn']) }}</td>
+          <td><span [class]="statusClass(requestText(row, 'status'))">{{ candidateStatusLabel(requestText(row, 'status')) }}</span></td>
+          <td (click)="$event.stopPropagation()">
+            <button class="icon-btn" type="button" aria-label="View candidate" (click)="openCandidate(row)"><mat-icon>visibility</mat-icon></button>
+            <button mat-icon-button type="button" [matMenuTriggerFor]="candidateMenu" aria-label="Actions"><mat-icon>more_horiz</mat-icon></button>
+            <mat-menu #candidateMenu="matMenu">
+              <button mat-menu-item type="button" (click)="openCandidate(row)">View</button>
+            </mat-menu>
+          </td>
+        </tr>
+      } @empty {
+        @if (!loading()) { <tr><td class="empty" colspan="8">No candidates are stored for this view.</td></tr> }
+      }
+    </tbody>
+  </table>
+  <div class="pager">
+    <span>Showing {{ total() ? (requestPage() - 1) * candidatePageSize + 1 : 0 }}–{{ (requestPage() - 1) * candidatePageSize + rows().length }} of {{ total() }} candidates</span>
+    <span>
+      <button mat-icon-button type="button" aria-label="Previous page" [disabled]="requestPage() === 1" (click)="showRequestPage(requestPage() - 1)"><mat-icon>chevron_left</mat-icon></button>
+      @for (number of candidatePages(); track number) {
+        <button mat-button type="button" [disabled]="number === requestPage()" (click)="showRequestPage(number)">{{ number }}</button>
+      }
+      <button mat-icon-button type="button" aria-label="Next page" [disabled]="requestPage() >= candidatePages().length" (click)="showRequestPage(requestPage() + 1)"><mat-icon>chevron_right</mat-icon></button>
+    </span>
+  </div>
+</section>
+@if (viewedCandidate(); as person) {
+  <div class="drawer-backdrop" (click)="closeCandidate()"></div>
+  <aside class="drawer candidate-profile-drawer" role="dialog">
+    <header class="profile-head">
+      <span class="avatar profile-avatar">{{ initials(person['fullName']) }}</span>
+      <div class="profile-title">
+        <h2>{{ person['fullName'] }} <span [class]="hodApproved() ? 'chip chip-approved' : statusClass(requestText(person, 'status'))">{{ hodApproved() ? 'Selected' : candidateStatusLabel(requestText(person, 'status')) }}</span></h2>
+        <small>{{ person['candidateNo'] }}</small>
+        <p class="profile-meta">
+          <span><mat-icon>work_outline</mat-icon> {{ person['jobTitle'] || '—' }}</span>
+          <span><mat-icon>location_on</mat-icon> {{ person['currentLocation'] || '—' }}</span>
+          <span><mat-icon>schedule</mat-icon> {{ person['totalExperience'] || '—' }}</span>
+          <span><mat-icon>event</mat-icon> Applied on {{ candidateDate(person['appliedOn']) }}</span>
+        </p>
+      </div>
+      <button mat-stroked-button type="button" class="drawer-close" (click)="closeCandidate()"><mat-icon>close</mat-icon> Close</button>
+    </header>
+    <nav class="profile-tabs">
+      <button type="button" [class.active]="candidateDrawerTab() === 'profile'" (click)="showCandidateTab('profile')">Profile</button>
+      <button type="button" [class.active]="candidateDrawerTab() === 'screening'" (click)="showCandidateTab('screening')">Screening</button>
+      <button type="button" [class.active]="candidateDrawerTab() === 'interview'" (click)="showCandidateTab('interview')">Interview</button>
+      <button type="button" [class.active]="candidateDrawerTab() === 'selection'" (click)="showCandidateTab('selection')">Selection</button>
+      <button type="button" [class.active]="candidateDrawerTab() === 'offer'" (click)="showCandidateTab('offer')">Offer</button>
+      <button type="button" [class.active]="candidateDrawerTab() === 'notes'" (click)="showCandidateTab('notes')">Notes & Activity</button>
+    </nav>
+    <ol class="pipeline">
+      @for (label of pipeline; track label; let index = $index) {
+        <li [class.done]="pipelineIndex() > index + 1" [class.current]="pipelineIndex() === index + 1">
+          <span>{{ pipelineIndex() > index + 1 ? '✓' : index + 1 }}</span>{{ label }}
+        </li>
+      }
+    </ol>
+    <div class="drawer-body">
+      @if (candidateDrawerTab() === 'profile') {
+        <section class="request-block">
+          <h3>Profile</h3>
+          <div class="detail-grid">
+            <div class="detail-item"><small>Email</small><strong>{{ profilePerson()['email'] || person['email'] || '—' }}</strong></div>
+            <div class="detail-item"><small>Mobile</small><strong>{{ profilePerson()['mobile'] || '—' }}</strong></div>
+            <div class="detail-item"><small>Qualification</small><strong>{{ profilePerson()['qualification'] || '—' }}</strong></div>
+            <div class="detail-item"><small>Institution</small><strong>{{ profilePerson()['institution'] || '—' }}</strong></div>
+            <div class="detail-item"><small>Current employer</small><strong>{{ profilePerson()['currentEmployer'] || '—' }}</strong></div>
+            <div class="detail-item"><small>Skills</small><strong>{{ profilePerson()['skills'] || '—' }}</strong></div>
+            <div class="detail-item"><small>Notice period</small><strong>{{ profilePerson()['noticePeriod'] || '—' }}</strong></div>
+            <div class="detail-item"><small>Preferred location</small><strong>{{ profilePerson()['preferredLocation'] || '—' }}</strong></div>
+          </div>
+        </section>
+      } @else if (candidateDrawerTab() === 'screening') {
+        <section class="request-block">
+          <h3><mat-icon>fact_check</mat-icon> Screening & Evaluation @if (screeningRecord()) { <span class="chip chip-approved">Completed</span> }</h3>
+          @if (screeningRecord(); as saved) {
+            <div class="stage-banner">
+              <mat-icon>lock</mat-icon>
+              <div>
+                <strong>Screening completed</strong>
+                <p>{{ screeningLockMessage() }}</p>
+                <small>Reviewed by {{ saved['screenedBy'] || '—' }} · {{ candidateDateTime(saved['createdAt']) }}</small>
+              </div>
+            </div>
+          } @else if (screeningLocked()) {
+            <p class="hint">No screening record is stored for this candidate.</p>
+          }
+          <p class="section-label">Resume</p>
+          @for (file of profileList('documents'); track file['id']) {
+            <div class="resume-row">
+              <mat-icon>description</mat-icon>
+              <span>{{ file['fileName'] }}</span>
+              <button mat-icon-button type="button" aria-label="Download" (click)="downloadCandidateFile(file['id'], file['fileName'])"><mat-icon>download</mat-icon></button>
+            </div>
+          } @empty {
+            <p class="hint">No resume is stored for this candidate.</p>
+          }
+          @if (screeningRecord() || !screeningLocked()) {
+          <p class="section-label">Screening checklist</p>
+          <table class="check-table">
+            <thead><tr><th>Criteria</th><th>Status</th><th>Remarks</th></tr></thead>
+            <tbody>
+              @for (item of screenCriteria; track item[0]) {
+                <tr>
+                  <td>{{ item[1] }}</td>
+                  <td>
+                    <select [ngModel]="screenChecks()[item[0]]" (ngModelChange)="setScreenCheck(item[0], $event)" [name]="'check-' + item[0]" [disabled]="!canEditScreening()">
+                      <option value="met">Met</option>
+                      <option value="review">To review</option>
+                      <option value="gap">Not met</option>
+                    </select>
+                  </td>
+                  <td>{{ screenRemark(item[2]) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+          <p class="section-label">Overall screening decision *</p>
+          <div class="decision-choices">
+            <label><input type="radio" name="screenDecision" value="Shortlisted" [ngModel]="screenDecision()" (ngModelChange)="screenDecision.set($event)" [disabled]="!canEditScreening()" /> Shortlist for interview</label>
+            <label><input type="radio" name="screenDecision" value="Rejected" [ngModel]="screenDecision()" (ngModelChange)="screenDecision.set($event)" [disabled]="!canEditScreening()" /> Reject</label>
+            <label><input type="radio" name="screenDecision" value="On Hold" [ngModel]="screenDecision()" (ngModelChange)="screenDecision.set($event)" [disabled]="!canEditScreening()" /> Put on hold</label>
+          </div>
+          <mat-form-field class="wide" appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Screening remarks *</mat-label>
+            <textarea matInput rows="3" maxlength="500" [readonly]="!canEditScreening()" [ngModel]="screenNotes()" (ngModelChange)="screenNotes.set($event)" name="screenNotes"></textarea>
+            <mat-hint align="end">{{ screenNotes().length }}/500</mat-hint>
+          </mat-form-field>
+          }
+        </section>
+      } @else if (candidateDrawerTab() === 'interview') {
+        @if (scheduleOpen()) {
+          <section class="request-block">
+            <h3><mat-icon>event</mat-icon> {{ interviewForm()['id'] ? 'Edit schedule' : 'Schedule ' + (interviewForm()['roundTitle'] || 'interview') }}</h3>
+            <div class="posting-grid">
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>Round</mat-label>
+                <input matInput [ngModel]="interviewForm()['roundTitle']" name="roundTitle" disabled />
+              </mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>Date</mat-label>
+                <input matInput [matDatepicker]="interviewPicker" [ngModel]="asDate(interviewForm()['interviewDate'])" (dateChange)="patchInterview('interviewDate', isoDay($event.value))" name="interviewDate" />
+                <mat-datepicker-toggle matIconSuffix [for]="interviewPicker" />
+                <mat-datepicker #interviewPicker />
+              </mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Start</mat-label><input matInput type="time" [ngModel]="interviewForm()['startTime']" (ngModelChange)="patchInterview('startTime', $event)" name="startTime" /></mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>End</mat-label><input matInput type="time" [ngModel]="interviewForm()['endTime']" (ngModelChange)="patchInterview('endTime', $event)" name="endTime" /></mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>Mode</mat-label>
+                <mat-select [ngModel]="interviewForm()['mode']" (ngModelChange)="patchInterview('mode', $event)" name="interviewMode">
+                  <mat-option value="In person">In person</mat-option>
+                  <mat-option value="Video">Video</mat-option>
+                  <mat-option value="Phone">Phone</mat-option>
+                </mat-select>
+              </mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Place or link</mat-label><input matInput [ngModel]="interviewForm()['placeOrLink']" (ngModelChange)="patchInterview('placeOrLink', $event)" name="placeOrLink" /></mat-form-field>
+              <mat-form-field class="wide" appearance="outline" subscriptSizing="dynamic">
+                <mat-label>Interview panel</mat-label>
+                <mat-select multiple [ngModel]="interviewForm()['interviewerIds']" (ngModelChange)="patchInterview('interviewerIds', $event)" name="interviewerIds">
+                  @for (option of lookupRows('employees'); track option['id']) { <mat-option [value]="option['id']">{{ option['name'] }}</mat-option> }
+                </mat-select>
+              </mat-form-field>
+              <mat-form-field class="wide" appearance="outline" subscriptSizing="dynamic"><mat-label>Instructions</mat-label><textarea matInput rows="2" [ngModel]="interviewForm()['instructions']" (ngModelChange)="patchInterview('instructions', $event)" name="instructions"></textarea></mat-form-field>
+            </div>
+            <div class="card-actions">
+              <button mat-stroked-button type="button" (click)="scheduleOpen.set(false)">Cancel</button>
+              <button mat-flat-button color="primary" type="button" (click)="saveInterview()">Save schedule</button>
+            </div>
+          </section>
+        } @else if (activeInterview(); as interview) {
+          <div class="interview-split">
+            <div class="interview-side">
+            <section class="request-block">
+              <h3><mat-icon>format_list_numbered</mat-icon> Interview rounds</h3>
+              @for (card of roundCards(); track card['roundId']) {
+                <article class="round-card" [class.selected]="evaluationSelected(card)" (click)="applyEvaluation(card)">
+                  <div class="block-title">
+                    <strong>{{ card['roundNo'] }}. {{ card['title'] }}</strong>
+                    <span [class]="statusClass(requestText(card, 'workflowStatus'))">{{ card['workflowStatus'] }}</span>
+                  </div>
+                  @if (card['interviewNo']) { <p class="detail-line">{{ card['interviewNo'] }}</p> }
+                  <p class="detail-line"><mat-icon>event</mat-icon> {{ card['interviewDate'] ? candidateDate(card['interviewDate']) : 'Not scheduled' }}</p>
+                  <p class="detail-line"><mat-icon>schedule</mat-icon> {{ card['startTime'] ? clock(card['startTime']) + ' – ' + clock(card['endTime']) : '—' }}</p>
+                  <p class="detail-line"><mat-icon>videocam</mat-icon> {{ card['mode'] || '—' }} {{ card['placeOrLink'] || '' }}</p>
+                  <div class="detail-line"><mat-icon>groups</mat-icon>
+                    @for (member of parseList(card['panel']); track member['id']) {
+                      <span>{{ member['name'] }} {{ member['designation'] ? '(' + member['designation'] + ')' : '' }}</span>
+                    } @empty { <span>No panel is assigned.</span> }
+                  </div>
+                  @if (card['instructions']) { <p class="detail-line"><mat-icon>notes</mat-icon> {{ card['instructions'] }}</p> }
+                  <div class="card-actions">
+                    @if (canScheduleInterview() && card['canSchedule']) {
+                      <button mat-stroked-button type="button" (click)="scheduleRound(card)">Schedule interview</button>
+                    }
+                    @if (canScheduleInterview() && (card['rawStatus'] === 'Scheduled' || card['rawStatus'] === 'Rescheduled' || card['rawStatus'] === 'In Progress')) {
+                      <button mat-stroked-button type="button" (click)="editInterview(card['interviewId'])">Edit schedule</button>
+                    }
+                    @if (canScheduleInterview() && (card['rawStatus'] === 'Scheduled' || card['rawStatus'] === 'Rescheduled' || card['rawStatus'] === 'In Progress')) {
+                      <button mat-stroked-button type="button" (click)="beginCancel(card['interviewId'])">Cancel</button>
+                    }
+                    @if (canScheduleInterview() && (card['rawStatus'] === 'Scheduled' || card['rawStatus'] === 'Rescheduled')) {
+                      <button mat-stroked-button type="button" (click)="markInterview('In Progress', card['interviewId'])">Mark in progress</button>
+                    }
+                    @if (canScheduleInterview() && card['rawStatus'] === 'In Progress') {
+                      <button mat-stroked-button type="button" (click)="markInterview('Completed', card['interviewId'])">Mark completed</button>
+                    }
+                    @if (canSubmitFeedback() && card['workflowStatus'] === 'Completed – Feedback Pending') {
+                      <button mat-stroked-button type="button" (click)="applyEvaluation(card)">Submit feedback</button>
+                    }
+                  </div>
+                  @if (canScheduleInterview() && card['workflowStatus'] === 'Feedback Submitted') {
+                    <div class="decision-choices column">
+                      @if (card['code'] === 'TECH') {
+                        <label><input type="radio" [name]="'roundDecision' + card['roundId']" value="Next Round" [ngModel]="shownDecision(card)" (ngModelChange)="decisionValue.set($event)" /> Selected for HR round</label>
+                      } @else {
+                        <label><input type="radio" [name]="'roundDecision' + card['roundId']" value="Selected" [ngModel]="shownDecision(card)" (ngModelChange)="decisionValue.set($event)" /> Selected</label>
+                      }
+                      <label><input type="radio" [name]="'roundDecision' + card['roundId']" value="Rejected" [ngModel]="shownDecision(card)" (ngModelChange)="decisionValue.set($event)" /> Rejected</label>
+                      <label><input type="radio" [name]="'roundDecision' + card['roundId']" value="Hold" [ngModel]="shownDecision(card)" (ngModelChange)="decisionValue.set($event)" /> On hold</label>
+                    </div>
+                    <button mat-flat-button color="primary" type="button" (click)="recordDecision(card)">Record decision</button>
+                  }
+                  @if (cancelOpen() && selectedInterviewId() === card['interviewId']) {
+                    <mat-form-field class="wide" appearance="outline" subscriptSizing="dynamic">
+                      <mat-label>Cancellation reason</mat-label>
+                      <input matInput [ngModel]="cancelReason()" (ngModelChange)="cancelReason.set($event)" name="cancelReason" />
+                    </mat-form-field>
+                    <button mat-flat-button color="warn" type="button" (click)="markInterview('Cancelled', card['interviewId'])">Confirm cancel</button>
+                  }
+                </article>
+              } @empty {
+                <p class="hint">Technical and HR rounds are not configured.</p>
+              }
+            </section>
+            </div>
+            <section class="request-block">
+              <h3><mat-icon>star</mat-icon> {{ evaluationTitle() }}</h3>
+              @for (item of scoreKeys; track item[0]) {
+                <div class="score-row">
+                  <span>{{ item[1] }} *</span>
+                  <span class="stars">
+                    @for (star of [1, 2, 3, 4, 5]; track star) {
+                      <button type="button" [class.on]="scoreValue(item[0]) >= star" (click)="setScore(item[0], star)" [attr.aria-label]="star + ' stars'">★</button>
+                    }
+                  </span>
+                  <small>{{ scoreValue(item[0]) || 0 }}/5</small>
+                </div>
+              }
+              <mat-form-field class="wide" appearance="outline" subscriptSizing="dynamic"><mat-label>Strengths *</mat-label><textarea matInput rows="2" [readonly]="feedbackLocked()" [ngModel]="feedbackForm()['strengths']" (ngModelChange)="patchFeedback('strengths', $event)" name="strengths"></textarea></mat-form-field>
+              <mat-form-field class="wide" appearance="outline" subscriptSizing="dynamic"><mat-label>Areas for improvement</mat-label><textarea matInput rows="2" [readonly]="feedbackLocked()" [ngModel]="feedbackForm()['improvements']" (ngModelChange)="patchFeedback('improvements', $event)" name="improvements"></textarea></mat-form-field>
+              @if (formNote()) { <p class="error">{{ formNote() }}</p> }
+              @if (canSubmitFeedback() && !feedbackLocked()) {
+                <div class="card-actions">
+                  <button mat-stroked-button type="button" (click)="feedbackForm.set({ recommendation: 'Next Round' })">Cancel</button>
+                  <button mat-flat-button color="primary" type="button" (click)="submitFeedback()"><mat-icon>check</mat-icon> Submit feedback</button>
+                </div>
+              }
+            </section>
+          </div>
+          <section class="request-block">
+            <h3><mat-icon>rate_review</mat-icon> Interview feedback summary</h3>
+            <table class="check-table">
+              <thead><tr><th>Round</th><th>Interviewer</th><th>Rating</th><th>Recommendation</th><th>Comments</th></tr></thead>
+              <tbody>
+                @for (item of feedbackRows(); track $index) {
+                  <tr>
+                    <td>{{ item['roundName'] }}</td>
+                    <td>{{ item['interviewerName'] }}</td>
+                    <td>{{ ratingText(item['scores']) }}</td>
+                    <td>{{ recommendationLabel(item['recommendation']) }}</td>
+                    <td>{{ item['strengths'] || item['comments'] || '—' }}</td>
+                  </tr>
+                } @empty {
+                  <tr><td class="empty" colspan="5">No feedback has been submitted.</td></tr>
+                }
+              </tbody>
+            </table>
+            @if (canProceedToSelection()) {
+              <div class="proceed-selection">
+                @if (selectionNote()) { <p class="error">{{ selectionNote() }}</p> }
+                <button mat-flat-button color="primary" type="button" (click)="proceedToSelection()"><mat-icon>arrow_forward</mat-icon> Proceed to Selection</button>
+              </div>
+            }
+          </section>
+        } @else {
+          <section class="request-block">
+            <h3><mat-icon>event</mat-icon> Interview details</h3>
+            <p class="hint">No interview is scheduled.</p>
+            @if (canScheduleInterview()) {
+              <button mat-stroked-button type="button" (click)="scheduleRound(roundCards()[0])"><mat-icon>event</mat-icon> Schedule interview</button>
+            }
+          </section>
+        }
+      } @else if (candidateDrawerTab() === 'selection') {
+        @if (!selectionReady()) {
+          <section class="request-block">
+            <h3><mat-icon>how_to_reg</mat-icon> Selection & Approval</h3>
+            <p class="hint">Select the candidate in the HR round before opening selection.</p>
+          </section>
+        } @else {
+          <div class="selection-layout">
+            <aside class="selection-card">
+              <h3>Candidate Details</h3>
+              <div class="selection-person">
+                <span class="avatar">{{ initials(person['fullName']) }}</span>
+                <div>
+                  <strong>{{ person['fullName'] }}</strong>
+                  <small>{{ person['candidateNo'] }}</small>
+                </div>
+              </div>
+              <p class="detail-line"><mat-icon>work_outline</mat-icon> {{ currentApplication()['jobTitle'] || person['jobTitle'] || '—' }}</p>
+              <p class="detail-line"><mat-icon>apartment</mat-icon> {{ currentApplication()['departmentName'] || '—' }}</p>
+              <p class="detail-line"><mat-icon>location_on</mat-icon> {{ currentApplication()['branchName'] || person['currentLocation'] || '—' }}</p>
+              <p class="detail-line"><mat-icon>badge</mat-icon> Total Experience: {{ experienceLabel() }}</p>
+              <p class="detail-line"><mat-icon>event</mat-icon> Applied on: {{ candidateDate(person['appliedOn']) }}</p>
+              <h4>Interview Feedback Summary</h4>
+              @for (item of feedbackRows(); track $index) {
+                <div class="mini-feedback">
+                  <span>{{ item['roundName'] }}</span>
+                  <span class="chip chip-approved">{{ ratingText(item['scores']) }}</span>
+                  <span class="chip chip-approved">{{ recommendationLabel(item['recommendation']) }}</span>
+                </div>
+              } @empty { <p class="hint">No feedback has been submitted.</p> }
+            </aside>
+            <section class="selection-card">
+              <div class="selection-head">
+                <div>
+                  <h3><mat-icon>how_to_reg</mat-icon> Selection & Approval</h3>
+                  <p class="hint">Review interview feedback and approve the candidate for hire.</p>
+                </div>
+                @if (hodApproved()) {
+                  <span class="chip chip-approved">Selected</span>
+                } @else if (!latestSelection() || latestSelection()?.['decision'] !== 'Rejected') {
+                  <span class="chip chip-approved">Ready for Approval</span>
+                }
+              </div>
+              <h4><mat-icon>summarize</mat-icon> Interview Summary</h4>
+              <table class="check-table">
+                <thead><tr><th>Round</th><th>Interviewer</th><th>Rating</th><th>Recommendation</th><th>Comments</th></tr></thead>
+                <tbody>
+                  @for (item of feedbackRows(); track $index) {
+                    <tr>
+                      <td>{{ item['roundName'] }}</td>
+                      <td>{{ item['interviewerName'] || '—' }}</td>
+                      <td><span class="stars readonly">@for (star of [1, 2, 3, 4, 5]; track star) { <span [class.on]="star <= ratingNumber(item['scores'])">★</span> }</span> {{ ratingText(item['scores']) }}</td>
+                      <td><span class="chip chip-approved">{{ recommendationLabel(item['recommendation']) }}</span></td>
+                      <td>{{ item['strengths'] || item['comments'] || '—' }}</td>
+                    </tr>
+                  } @empty { <tr><td class="empty" colspan="5">No feedback has been submitted.</td></tr> }
+                </tbody>
+              </table>
+              <div class="summary-stats">
+                <div class="summary-stat"><small>Overall Rating</small><strong>{{ overallRating() }} / 5</strong></div>
+                <div class="summary-stat"><small>Overall Recommendation</small><strong>{{ overallRecommendation() }}</strong></div>
+              </div>
+              <h4><mat-icon>account_tree</mat-icon> Approval Workflow</h4>
+              <article class="approval-step">
+                <span class="step-index done">✓</span>
+                <div>
+                  <strong>HR Recommendation</strong>
+                  <p>Reviewed and recommended for hiring.</p>
+                  @if (hrFeedback(); as hr) {
+                    <small>By {{ hr['interviewerName'] || 'the interviewer' }}@if (hr['submittedAt']) { · {{ candidateDateTime(hr['submittedAt']) }} }</small>
+                  }
+                </div>
+                <span class="chip chip-approved">Recommended</span>
+              </article>
+              <article class="approval-step">
+                <span class="step-index" [class.done]="latestSelection()" [class.current]="!latestSelection()">{{ latestSelection() ? '✓' : '2' }}</span>
+                <div>
+                  <strong>Hiring Manager Review</strong>
+                  <p>Review interview outcome and provide decision.</p>
+                  @if (latestSelection(); as saved) {
+                    <small>By {{ saved['decidedBy'] || currentApplication()['hiringManagerName'] || 'Hiring manager' }}@if (saved['decidedByDesignation']) { ({{ saved['decidedByDesignation'] }}) } · {{ candidateDateTime(saved['createdAt']) }}</small>
+                  } @else {
+                    <div class="decision-choices">
+                      <label><input type="radio" name="managerDecision" value="Selected" [ngModel]="selectionDecision()" (ngModelChange)="selectionDecision.set($event)" /> Approve</label>
+                      <label><input type="radio" name="managerDecision" value="Rejected" [ngModel]="selectionDecision()" (ngModelChange)="selectionDecision.set($event)" /> Reject</label>
+                      <label><input type="radio" name="managerDecision" value="Hold" [ngModel]="selectionDecision()" (ngModelChange)="selectionDecision.set($event)" /> Put On Hold</label>
+                    </div>
+                    <mat-form-field class="wide" appearance="outline" subscriptSizing="dynamic">
+                      <mat-label>Enter remarks (optional)</mat-label>
+                      <textarea matInput rows="2" [ngModel]="selectionManagerNote()" (ngModelChange)="selectionManagerNote.set($event)" name="managerNote"></textarea>
+                    </mat-form-field>
+                  }
+                </div>
+                @if (latestSelection(); as saved) {
+                  <span class="chip chip-approved">{{ saved['decision'] === 'Hold' ? 'On Hold' : saved['decision'] }}</span>
+                } @else {
+                  <span class="chip chip-pending">Pending</span>
+                }
+              </article>
+              <article class="approval-step">
+                <span class="step-index" [class.done]="hodDecided()" [class.current]="!!latestSelection() && !hodDecided()">{{ hodDecided() ? '✓' : '3' }}</span>
+                <div>
+                  <strong>HOD Approval</strong>
+                  <p>Final approval from Head of Department.</p>
+                  @if (hodDecided()) {
+                    <small>By {{ latestSelection()?.['hodDecidedBy'] || currentApplication()['hodName'] }} · {{ candidateDateTime(latestSelection()?.['hodDecidedAt']) }}</small>
+                  } @else if (currentApplication()['hodName']) {
+                    <small>Pending with {{ currentApplication()['hodName'] }}@if (currentApplication()['hodDesignation']) { ({{ currentApplication()['hodDesignation'] }}) }</small>
+                  } @else {
+                    <small>No head of department is assigned for this department.</small>
+                  }
+                </div>
+                <span class="chip" [class]="hodChipClass()">{{ hodStatusLabel() }}</span>
+              </article>
+              <article class="approval-step">
+                <span class="step-index" [class.done]="hodApproved()">{{ hodApproved() ? '✓' : '4' }}</span>
+                <div><strong>Final Selection</strong><p>{{ hodApproved() ? 'Approved for hiring.' : 'Finalize the hiring decision.' }}</p></div>
+                <span class="chip" [class.chip-approved]="hodApproved()" [class.chip-pending]="!hodApproved()">{{ hodApproved() ? 'Selected' : 'Pending' }}</span>
+              </article>
+              @if (selectionNote()) { <p class="hint">{{ selectionNote() }}</p> }
+              <div class="card-actions">
+                @if (hodApproved()) {
+                  <button mat-flat-button color="primary" type="button" [disabled]="offerBusy()" (click)="proceedToOffer()"><mat-icon>arrow_forward</mat-icon> Proceed to Offer</button>
+                } @else {
+                  <button mat-stroked-button type="button" [disabled]="!!latestSelection()" (click)="saveSelectionDraft()"><mat-icon>save</mat-icon> Save as Draft</button>
+                  <button mat-flat-button color="primary" type="button" [disabled]="!!latestSelection()" (click)="submitSelection()"><mat-icon>check</mat-icon> Submit for Approval</button>
+                }
+              </div>
+            </section>
+            <aside class="selection-card">
+              <h3>Selection Decision *</h3>
+              <div class="decision-choices column">
+                <label><input type="radio" name="selectionDecision" value="Selected" [ngModel]="selectionDecision()" (ngModelChange)="selectionDecision.set($event)" [disabled]="!!latestSelection()" /> Selected for Hire</label>
+                <label><input type="radio" name="selectionDecision" value="Hold" [ngModel]="selectionDecision()" (ngModelChange)="selectionDecision.set($event)" [disabled]="!!latestSelection()" /> On Hold</label>
+                <label><input type="radio" name="selectionDecision" value="Rejected" [ngModel]="selectionDecision()" (ngModelChange)="selectionDecision.set($event)" [disabled]="!!latestSelection()" /> Rejected</label>
+              </div>
+              <mat-form-field class="wide" appearance="outline" subscriptSizing="dynamic">
+                <mat-label>Remarks *</mat-label>
+                <textarea matInput rows="4" [readonly]="!!latestSelection()" [ngModel]="selectionRemarks()" (ngModelChange)="selectionRemarks.set($event)" name="selectionRemarks"></textarea>
+              </mat-form-field>
+              @if (selectionNote() && !latestSelection()) { <p class="error">{{ selectionNote() }}</p> }
+            </aside>
+          </div>
+        }
+      } @else if (candidateDrawerTab() === 'offer') {
+        @if (!offerReady()) {
+          <section class="request-block">
+            <h3><mat-icon>description</mat-icon> Create Offer Letter</h3>
+            <p class="hint">Proceed to Offer from Selection after the head of department approves. The offer is created from that approval.</p>
+          </section>
+        } @else {
+          <div class="offer-layout">
+            <section class="request-block">
+              <h3><mat-icon>description</mat-icon> Create Offer Letter</h3>
+              @if (offerPhase() !== 'draft') {
+                <div class="stage-banner" [class.stage-rejected]="offerPhase() === 'rejected'">
+                  <mat-icon>{{ offerPhase() === 'rejected' ? 'cancel' : offerPhase() === 'approved' || offerPhase() === 'accepted' ? 'check_circle' : 'hourglass_top' }}</mat-icon>
+                  <div>
+                    <strong>{{ offerStatusLabel() }}</strong>
+                    <p>{{ offerStatusDetail() }}</p>
+                  </div>
+                </div>
+              }
+              <div class="offer-grid">
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                  <mat-label>Requisition No.</mat-label>
+                  <mat-select [ngModel]="currentApplication()['requisitionId']" name="offerRequisition" disabled>
+                    <mat-option [value]="currentApplication()['requisitionId']">{{ currentApplication()['requisitionNo'] }}</mat-option>
+                  </mat-select>
+                </mat-form-field>
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                  <mat-label>Job Title</mat-label>
+                  <input matInput [ngModel]="currentApplication()['jobTitle']" name="offerJobTitle" disabled />
+                </mat-form-field>
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                  <mat-label>Department</mat-label>
+                  <mat-select [ngModel]="currentApplication()['departmentId']" name="offerDepartment" disabled>
+                    <mat-option [value]="currentApplication()['departmentId']">{{ currentApplication()['departmentName'] }}</mat-option>
+                  </mat-select>
+                </mat-form-field>
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                  <mat-label>Branch</mat-label>
+                  <mat-select [ngModel]="currentApplication()['branchId']" name="offerBranch" disabled>
+                    <mat-option [value]="currentApplication()['branchId']">{{ currentApplication()['branchName'] }}</mat-option>
+                  </mat-select>
+                </mat-form-field>
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                  <mat-label>Designation</mat-label>
+                  <mat-select [ngModel]="offerForm()['designationId']" (ngModelChange)="patchOffer('designationId', $event)" name="offerDesignation" [disabled]="!canEditOffer()">
+                    @for (option of offerDesignations(); track option['id']) { <mat-option [value]="option['id']">{{ option['name'] }}</mat-option> }
+                  </mat-select>
+                </mat-form-field>
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                  <mat-label>Offer CTC (₹)</mat-label>
+                  <input matInput inputmode="decimal" [ngModel]="offerForm()['annualCtc']" (ngModelChange)="patchOffer('annualCtc', $event)" name="offerCtc" [disabled]="!canEditOffer()" />
+                </mat-form-field>
+                <div class="ctc-type">
+                  <span>CTC Type</span>
+                  <label><input type="radio" name="ctcType" value="Annual" [ngModel]="offerForm()['ctcType']" (ngModelChange)="patchOffer('ctcType', $event)" [disabled]="!canEditOffer()" /> Annual (CTC)</label>
+                  <label><input type="radio" name="ctcType" value="Monthly" [ngModel]="offerForm()['ctcType']" (ngModelChange)="patchOffer('ctcType', $event)" [disabled]="!canEditOffer()" /> Monthly</label>
+                </div>
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                  <mat-label>Joining Date</mat-label>
+                  <input matInput [matDatepicker]="joiningPicker" [ngModel]="asDate(offerForm()['joiningDate'])" (dateChange)="patchOffer('joiningDate', isoDay($event.value))" name="offerJoining" [disabled]="!canEditOffer()" />
+                  <mat-datepicker-toggle matIconSuffix [for]="joiningPicker" />
+                  <mat-datepicker #joiningPicker />
+                </mat-form-field>
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                  <mat-label>Notice Period</mat-label>
+                  <mat-select [ngModel]="offerForm()['noticeDays']" (ngModelChange)="patchOffer('noticeDays', $event)" name="offerNotice" [disabled]="!canEditOffer()">
+                    @for (days of offerNoticeOptions(); track days) { <mat-option [value]="days">{{ days }} Days</mat-option> }
+                  </mat-select>
+                </mat-form-field>
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                  <mat-label>Employment Type</mat-label>
+                  <mat-select [ngModel]="offerForm()['employmentType']" (ngModelChange)="patchOffer('employmentType', $event)" name="offerEmployment" [disabled]="!canEditOffer()">
+                    @for (type of offerEmploymentTypes(); track type) { <mat-option [value]="type">{{ type }}</mat-option> }
+                  </mat-select>
+                </mat-form-field>
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                  <mat-label>Offer Valid Till</mat-label>
+                  <input matInput [matDatepicker]="validPicker" [ngModel]="asDate(offerForm()['validUntil'])" (dateChange)="patchOffer('validUntil', isoDay($event.value))" name="offerValid" [disabled]="!canEditOffer()" />
+                  <mat-datepicker-toggle matIconSuffix [for]="validPicker" />
+                  <mat-datepicker #validPicker />
+                </mat-form-field>
+                <mat-form-field class="wide" appearance="outline" subscriptSizing="dynamic">
+                  <mat-label>Reporting To</mat-label>
+                  <mat-select [ngModel]="offerForm()['reportingManagerEmployeeId']" (ngModelChange)="patchOffer('reportingManagerEmployeeId', $event)" name="offerManager" [disabled]="!canEditOffer()">
+                    @for (option of lookupRows('employees'); track option['id']) { <mat-option [value]="option['id']">{{ option['name'] }}</mat-option> }
+                  </mat-select>
+                </mat-form-field>
+                <mat-form-field class="wide" appearance="outline" subscriptSizing="dynamic">
+                  <mat-label>Remarks (optional)</mat-label>
+                  <textarea matInput rows="3" maxlength="500" [ngModel]="offerForm()['terms']" (ngModelChange)="patchOffer('terms', $event)" name="offerTerms" [readonly]="!canEditOffer()"></textarea>
+                  <mat-hint align="end">{{ offerTermsLength() }}/500</mat-hint>
+                </mat-form-field>
+              </div>
+              @if (offerNote()) { <p class="hint">{{ offerNote() }}</p> }
+            </section>
+            <aside class="request-block offer-summary">
+              <h3><mat-icon>description</mat-icon> Offer Summary</h3>
+              <dl>
+                <div><dt>Candidate Name</dt><dd>{{ profilePerson()['fullName'] || person['fullName'] }}</dd></div>
+                <div><dt>Position</dt><dd>{{ currentApplication()['jobTitle'] || '—' }}</dd></div>
+                <div><dt>Department</dt><dd>{{ currentApplication()['departmentName'] || '—' }}</dd></div>
+                <div><dt>Branch</dt><dd>{{ currentApplication()['branchName'] || '—' }}</dd></div>
+                <div><dt>Proposed CTC</dt><dd>{{ formatInr(offerAnnual()) }}@if (offerAnnual()) { (Annual) }</dd></div>
+                <div><dt>Joining Date</dt><dd>{{ offerForm()['joiningDate'] ? candidateDate(offerForm()['joiningDate']) : '—' }}</dd></div>
+                <div><dt>Notice Period</dt><dd>{{ offerNoticeLabel() }}</dd></div>
+                <div><dt>Employment Type</dt><dd>{{ offerForm()['employmentType'] || '—' }}</dd></div>
+              </dl>
+              <div class="offer-file">
+                <mat-icon>picture_as_pdf</mat-icon>
+                <span>{{ offerForm()['offerNo'] || 'Offer_Letter_Preview.pdf' }}@if (!offerForm()['offerNo']) { (Preview) }</span>
+                <button mat-icon-button type="button" aria-label="Preview offer" [disabled]="offerBusy()" (click)="previewOffer()"><mat-icon>visibility</mat-icon></button>
+              </div>
+            </aside>
+          </div>
+        }
+      } @else {
+        <section class="request-block">
+          <h3><mat-icon>notes</mat-icon> Notes & Activity</h3>
+          @for (item of profileList('activity'); track $index) {
+            <div class="activity-row">
+              <strong>{{ item['message'] }}</strong>
+              <small>{{ candidateDate(item['createdAt']) }}</small>
+            </div>
+          } @empty {
+            <p class="hint">No activity is stored for this candidate.</p>
+          }
+        </section>
+      }
+      @if (error()) { <p class="error">{{ error() }}</p> }
+    </div>
+    <div class="profile-footer" [class.offer-actions]="candidateDrawerTab() === 'offer'">
+      @if (candidateDrawerTab() === 'offer' && offerReady() && canManageOffer()) {
+        @if (offerPhase() === 'draft') {
+          <button mat-stroked-button type="button" [disabled]="offerBusy() || !canEditOffer()" (click)="saveOffer()"><mat-icon>save</mat-icon> Save as Draft</button>
+          <button mat-stroked-button type="button" [disabled]="offerBusy()" (click)="previewOffer()"><mat-icon>visibility</mat-icon> Preview Offer</button>
+          <button mat-flat-button color="primary" type="button" [disabled]="offerBusy()" (click)="submitForApproval()"><mat-icon>send</mat-icon> Submit for Approval</button>
+        } @else if (offerPhase() === 'pending') {
+          <button mat-flat-button color="primary" type="button" disabled><mat-icon>hourglass_top</mat-icon> Awaiting Approval</button>
+        } @else if (offerPhase() === 'approved') {
+          <button mat-stroked-button type="button" [disabled]="offerBusy()" (click)="previewOffer()"><mat-icon>visibility</mat-icon> Preview Offer</button>
+          <button mat-flat-button color="primary" type="button" [disabled]="offerBusy()" (click)="sendOffer()"><mat-icon>send</mat-icon> Send Offer to Candidate</button>
+        } @else if (offerPhase() === 'sent') {
+          <button mat-flat-button color="primary" type="button" [disabled]="offerBusy()" (click)="viewSentOffer()"><mat-icon>visibility</mat-icon> View Sent Offer</button>
+        } @else if (offerPhase() === 'accepted') {
+          <button mat-flat-button color="primary" type="button" (click)="proceedToOnboarding()"><mat-icon>arrow_forward</mat-icon> Proceed to Onboarding</button>
+        } @else if (offerPhase() === 'rejected') {
+          <button mat-stroked-button type="button" [disabled]="offerBusy()" (click)="previewOffer()"><mat-icon>visibility</mat-icon> Preview Offer</button>
+          <button mat-flat-button color="primary" type="button" [disabled]="offerBusy()" (click)="submitForApproval()"><mat-icon>edit</mat-icon> Edit & Resubmit</button>
+        }
+      }
+      @if (candidateDrawerTab() === 'screening' && canEditScreening()) {
+        <button mat-stroked-button type="button" (click)="showCandidateTab('interview'); scheduleOpen.set(true)"><mat-icon>event</mat-icon> Schedule Interview</button>
+        <button mat-flat-button color="primary" type="button" (click)="saveScreening()"><mat-icon>check</mat-icon> Save Screening</button>
+      }
+    </div>
+  </aside>
+}
+} @else {
 <header class="plan-head">
   <div>
     <p class="crumb">HR Management / Recruitment</p>
@@ -29,10 +796,22 @@
       <mat-label>Search</mat-label>
       <input matInput placeholder="Search" [ngModel]="search()" (ngModelChange)="search.set($event)" (keyup.enter)="reload()" name="search" />
     </mat-form-field>
-    <mat-form-field appearance="outline" subscriptSizing="dynamic">
-      <mat-label>Status</mat-label>
-      <input matInput placeholder="All" [ngModel]="status()" (ngModelChange)="status.set($event)" (keyup.enter)="reload()" name="status" />
-    </mat-form-field>
+    @if (key() === 'postings') {
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Status</mat-label>
+        <mat-select [ngModel]="status()" (ngModelChange)="status.set($event); reload()" name="postingStatus">
+          <mat-option value="">All</mat-option>
+          <mat-option value="Draft">Draft</mat-option>
+          <mat-option value="Published">Published</mat-option>
+          <mat-option value="Closed">Closed</mat-option>
+        </mat-select>
+      </mat-form-field>
+    } @else {
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Status</mat-label>
+        <input matInput placeholder="All" [ngModel]="status()" (ngModelChange)="status.set($event)" (keyup.enter)="reload()" name="status" />
+      </mat-form-field>
+    }
   } @else {
     <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>Report</mat-label>
@@ -50,17 +829,31 @@
     <thead>
       <tr>
           @for (column of columns(); track column) { <th>{{ columnLabel(column) }}</th> }
-        @if (section().actions.length) { <th>Actions</th> }
+        @if (key() === 'postings' || section().actions.length) { <th>Actions</th> }
       </tr>
     </thead>
     <tbody>
       @for (row of rows(); track row['id']) {
         <tr>
           @for (column of columns(); track column) { <td>{{ cell(row, column) }}</td> }
+          @if (key() === 'postings') {
+            <td>
+              @if (canManagePosting() && row['status'] === 'Draft') {
+                <button mat-icon-button type="button" [matMenuTriggerFor]="postingMenu" aria-label="Actions"><mat-icon>more_horiz</mat-icon></button>
+                <mat-menu #postingMenu="matMenu">
+                  <button mat-menu-item type="button" (click)="editPosting(row)">Edit</button>
+                  <button mat-menu-item type="button" (click)="publishPosting(row)">Publish</button>
+                </mat-menu>
+              }
+            </td>
+          }
           @if (section().actions.length) {
             <td>
               @for (action of section().actions; track action.label) {
                 <button mat-button type="button" (click)="act(action, row)">{{ action.label }}</button>
+              }
+              @if (canDecide(row)) {
+                <button mat-button type="button" (click)="openDecision(row)">Decide</button>
               }
             </td>
           }
@@ -74,39 +867,274 @@
   </table>
   @if (detail()) { <pre class="note">{{ detail() }}</pre> }
 </section>
-@if (formOpen()) {
+}
+@if (formOpen() && key() === 'postings') {
+  <div class="drawer-backdrop" (click)="closeForm()"></div>
+  <aside class="drawer posting-drawer" role="dialog" aria-labelledby="posting-title">
+    <header>
+      <h2 id="posting-title"><mat-icon>campaign</mat-icon> {{ form()['id'] ? 'Edit Job Posting' : 'Add Job Posting' }}</h2>
+      <button mat-icon-button type="button" aria-label="Close" (click)="closeForm()"><mat-icon>close</mat-icon></button>
+    </header>
+    <form class="drawer-body" (ngSubmit)="save()">
+      <section class="posting-card">
+        <h3><mat-icon>info</mat-icon> 1. Basic Information</h3>
+        <div class="posting-grid">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Job Requisition *</mat-label>
+            <mat-select [ngModel]="form()['requisitionId']" (ngModelChange)="patch('requisitionId', $event)" name="requisitionId" placeholder="Select requisition">
+              @for (option of lookupRows('openRequisitions'); track option['id']) {
+                <mat-option [value]="option['id']">{{ option['name'] }}</mat-option>
+              }
+            </mat-select>
+            <mat-icon matPrefix>work_outline</mat-icon>
+          </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Job Title *</mat-label>
+            <input matInput [ngModel]="form()['title']" (ngModelChange)="patch('title', $event)" name="title" />
+          </mat-form-field>
+        </div>
+        <div class="posting-facts">
+          <div><small>Department</small><strong><mat-icon>apartment</mat-icon> {{ selectedRequisition()?.['departmentName'] || '—' }}</strong></div>
+          <div><small>Designation</small><strong><mat-icon>badge</mat-icon> {{ selectedRequisition()?.['designationName'] || '—' }}</strong></div>
+          <div><small>Branch</small><strong><mat-icon>location_on</mat-icon> {{ selectedRequisition()?.['branchName'] || '—' }}</strong></div>
+        </div>
+      </section>
+      <div class="posting-split">
+        <section class="posting-card">
+          <h3><mat-icon>event</mat-icon> 2. Application Settings</h3>
+          <div class="posting-grid">
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Application Start Date *</mat-label>
+              <input matInput [matDatepicker]="startPicker" [ngModel]="asDate(form()['openDate'])" (dateChange)="patchDate('openDate', $event.value)" name="openDate" />
+              <mat-datepicker-toggle matIconSuffix [for]="startPicker" />
+              <mat-datepicker #startPicker />
+            </mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Application Closing Date *</mat-label>
+              <input matInput [matDatepicker]="closePicker" [ngModel]="asDate(form()['closeDate'])" (dateChange)="patchDate('closeDate', $event.value)" name="closeDate" />
+              <mat-datepicker-toggle matIconSuffix [for]="closePicker" />
+              <mat-datepicker #closePicker />
+            </mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Audience *</mat-label>
+              <mat-select [ngModel]="form()['audience']" (ngModelChange)="patch('audience', $event)" name="audience">
+                <mat-option value="Internal">Internal</mat-option>
+                <mat-option value="External">External</mat-option>
+              </mat-select>
+              <mat-icon matPrefix>groups</mat-icon>
+            </mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Status *</mat-label>
+              <mat-select [ngModel]="form()['status']" (ngModelChange)="patch('status', $event)" name="postingFormStatus">
+                <mat-option value="Draft">Draft</mat-option>
+                <mat-option value="Published">Published</mat-option>
+              </mat-select>
+            </mat-form-field>
+            <div class="posting-readonly">
+              <small>Number of Vacancies *</small>
+              <strong><mat-icon>group</mat-icon> {{ selectedRequisition()?.['vacancies'] ?? '—' }}</strong>
+            </div>
+          </div>
+        </section>
+        <section class="posting-card">
+          <h3><mat-icon>tune</mat-icon> 4. Recruitment Settings</h3>
+          <div class="posting-grid posting-grid-3">
+            <div class="posting-readonly"><small>Employment Type *</small><strong>{{ selectedRequisition()?.['employmentType'] || '—' }}</strong></div>
+            <div class="posting-readonly"><small>Experience Required *</small><strong>{{ selectedRequisition()?.['experience'] || '—' }}</strong></div>
+            <div class="posting-readonly wide"><small>Salary Range (Optional)</small><strong><mat-icon>payments</mat-icon> {{ salaryText(selectedRequisition()) || '—' }}</strong></div>
+            <div class="posting-readonly"><small>Hiring Manager *</small><strong><mat-icon>person</mat-icon> {{ selectedRequisition()?.['hiringManagerName'] || '—' }}</strong></div>
+            <mat-form-field class="wide" appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Assigned Recruiter</mat-label>
+              <mat-select [ngModel]="form()['recruiterEmployeeId']" (ngModelChange)="patch('recruiterEmployeeId', $event)" name="recruiterEmployeeId" placeholder="Select Recruiter">
+                <mat-option [value]="null">Select Recruiter</mat-option>
+                @for (option of lookupRows('employees'); track option['id']) {
+                  <mat-option [value]="option['id']">{{ option['name'] }}</mat-option>
+                }
+              </mat-select>
+              <mat-icon matPrefix>person</mat-icon>
+            </mat-form-field>
+          </div>
+        </section>
+      </div>
+      <section class="posting-card">
+        <h3><mat-icon>description</mat-icon> 3. Job Description</h3>
+        <mat-form-field class="wide" appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Job description</mat-label>
+          <textarea matInput rows="5" [ngModel]="form()['description']" (ngModelChange)="patch('description', $event)" name="description" placeholder="Job Summary:&#10;• Brief overview of the role and purpose.&#10;&#10;Key Responsibilities:&#10;• List the main tasks and responsibilities.&#10;&#10;Required Skills &amp; Qualifications:&#10;• Mention the skills, education and certifications."></textarea>
+        </mat-form-field>
+      </section>
+      @if (error()) { <p class="error">{{ error() }}</p> }
+      <footer>
+        <button mat-stroked-button type="button" (click)="closeForm()">Cancel</button>
+        <button mat-flat-button color="primary" type="submit"><mat-icon>save</mat-icon> Save Job Opening</button>
+      </footer>
+    </form>
+  </aside>
+}
+@if (formOpen() && key() === 'candidates') {
+  <div class="drawer-backdrop" (click)="closeForm()"></div>
+  <aside class="drawer candidate-drawer" role="dialog" aria-labelledby="candidate-title">
+    <header>
+      <div>
+        <h2 id="candidate-title">Add Candidate</h2>
+        <p>Manually add a candidate (e.g., walk-in, referral or agency).</p>
+      </div>
+      <button mat-icon-button type="button" aria-label="Close" (click)="closeForm()"><mat-icon>close</mat-icon></button>
+    </header>
+    <form class="drawer-body candidate-wizard" novalidate (ngSubmit)="candidateStep() === 5 ? saveCandidate(false) : nextCandidateStep()">
+    <ol class="wizard-steps">
+      @for (label of candidateSteps; track label; let index = $index) {
+        <li [class.active]="candidateStep() === index" [class.done]="candidateStep() > index"><span>{{ index + 1 }}</span>{{ label }}</li>
+      }
+    </ol>
+      <div class="wizard-layout" [class.with-side]="candidateStep() === 0">
+        <section class="posting-card wizard-main">
+          @if (candidateStep() === 0) {
+            <h3><mat-icon>person</mat-icon> Personal Details</h3>
+            <div class="posting-grid">
+              <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Full Name *</mat-label><input matInput placeholder="Enter full name" [ngModel]="form()['name']" (ngModelChange)="patch('name', $event)" name="name" required /></mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Email Address *</mat-label><input matInput type="email" placeholder="Enter email address" [ngModel]="form()['email']" (ngModelChange)="patch('email', $event)" name="email" required /></mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Mobile Number *</mat-label><input matInput placeholder="Enter mobile number" [ngModel]="form()['mobile']" (ngModelChange)="patch('mobile', $event)" name="mobile" required /></mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Alternate Mobile</mat-label><input matInput placeholder="Enter alternate number" [ngModel]="form()['alternateContact']" (ngModelChange)="patch('alternateContact', $event)" name="alternateContact" /></mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Date of Birth</mat-label><input matInput [matDatepicker]="dobPicker" [ngModel]="asDate(form()['dateOfBirth'])" (dateChange)="patchDate('dateOfBirth', $event.value)" name="dateOfBirth" /><mat-datepicker-toggle matIconSuffix [for]="dobPicker" /><mat-datepicker #dobPicker /></mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Gender *</mat-label><mat-select [ngModel]="form()['gender']" (ngModelChange)="patch('gender', $event)" name="gender" placeholder="Select gender"><mat-option value="Male">Male</mat-option><mat-option value="Female">Female</mat-option><mat-option value="Other">Other</mat-option></mat-select></mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Marital Status</mat-label><mat-select [ngModel]="form()['maritalStatus']" (ngModelChange)="patch('maritalStatus', $event)" name="maritalStatus" placeholder="Select status"><mat-option value="Single">Single</mat-option><mat-option value="Married">Married</mat-option><mat-option value="Other">Other</mat-option></mat-select></mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Current Location</mat-label><input matInput placeholder="Enter current location" [ngModel]="form()['currentLocation']" (ngModelChange)="patch('currentLocation', $event)" name="currentLocation" /></mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Preferred Location</mat-label><mat-select [ngModel]="form()['preferredLocation']" (ngModelChange)="patch('preferredLocation', $event)" name="preferredLocation" placeholder="Select location"><mat-option value="">—</mat-option>@for (option of lookupRows('branches'); track option['id']) { <mat-option [value]="option['name']">{{ option['name'] }}</mat-option> }</mat-select></mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Source *</mat-label><mat-select [ngModel]="form()['sourceId']" (ngModelChange)="patch('sourceId', $event)" name="sourceId" placeholder="Select source">@for (option of lookupRows('sources'); track option['id']) { <mat-option [value]="option['id']">{{ option['name'] }}</mat-option> }</mat-select></mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Apply For Job *</mat-label><mat-select [ngModel]="form()['requisitionId']" (ngModelChange)="patch('requisitionId', $event)" name="requisitionId" placeholder="Select job opening">@for (option of lookupRows('openRequisitions'); track option['id']) { <mat-option [value]="option['id']">{{ option['name'] }}</mat-option> }</mat-select></mat-form-field>
+              <mat-form-field class="wide" appearance="outline" subscriptSizing="dynamic"><mat-label>Remarks</mat-label><textarea matInput rows="3" maxlength="500" placeholder="Add remarks (optional)" [ngModel]="form()['remarks']" (ngModelChange)="patch('remarks', $event)" name="remarks"></textarea><mat-hint align="end">{{ requestText(form(), 'remarks').length }}/500</mat-hint></mat-form-field>
+            </div>
+          } @else if (candidateStep() === 1) {
+            <h3><mat-icon>school</mat-icon> Education</h3>
+            <div class="posting-grid">
+              <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Qualification</mat-label><input matInput [ngModel]="form()['qualification']" (ngModelChange)="patch('qualification', $event)" name="qualification" /></mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Institution</mat-label><input matInput [ngModel]="form()['institution']" (ngModelChange)="patch('institution', $event)" name="institution" /></mat-form-field>
+            </div>
+          } @else if (candidateStep() === 2) {
+            <h3><mat-icon>work</mat-icon> Experience</h3>
+            <div class="posting-grid">
+              <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Total experience</mat-label><input matInput placeholder="e.g. 4 Years" [ngModel]="form()['totalExperience']" (ngModelChange)="patch('totalExperience', $event)" name="totalExperience" /></mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Relevant experience</mat-label><input matInput [ngModel]="form()['relevantExperience']" (ngModelChange)="patch('relevantExperience', $event)" name="relevantExperience" /></mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Current employer</mat-label><input matInput [ngModel]="form()['currentEmployer']" (ngModelChange)="patch('currentEmployer', $event)" name="currentEmployer" /></mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Current designation</mat-label><input matInput [ngModel]="form()['currentDesignation']" (ngModelChange)="patch('currentDesignation', $event)" name="currentDesignation" /></mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Notice period</mat-label><input matInput [ngModel]="form()['noticePeriod']" (ngModelChange)="patch('noticePeriod', $event)" name="noticePeriod" /></mat-form-field>
+            </div>
+          } @else if (candidateStep() === 3) {
+            <h3><mat-icon>info</mat-icon> Additional Info</h3>
+            <div class="posting-grid">
+              <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Skills</mat-label><input matInput [ngModel]="form()['skills']" (ngModelChange)="patch('skills', $event)" name="skills" /></mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Available from</mat-label><input matInput [matDatepicker]="availablePicker" [ngModel]="asDate(form()['availabilityDate'])" (dateChange)="patchDate('availabilityDate', $event.value)" name="availabilityDate" /><mat-datepicker-toggle matIconSuffix [for]="availablePicker" /><mat-datepicker #availablePicker /></mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Expected CTC</mat-label><input matInput type="number" min="0" [ngModel]="form()['expectedCtc']" (ngModelChange)="patch('expectedCtc', $event)" name="expectedCtc" /></mat-form-field>
+            </div>
+          } @else if (candidateStep() === 4) {
+            <h3><mat-icon>description</mat-icon> Documents</h3>
+            <p class="hint">Upload a resume or supporting file. JPG, PNG or PDF, up to 8 MB. It is stored after the candidate is saved.</p>
+            <input type="file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" (change)="setCandidateFile($event)" />
+            @if (candidateFile) { <p>{{ candidateFile.name }}</p> }
+          } @else {
+            <h3><mat-icon>fact_check</mat-icon> Review & Save</h3>
+            <div class="detail-grid">
+              <div class="detail-item"><small>Full name</small><strong>{{ form()['name'] || '—' }}</strong></div>
+              <div class="detail-item"><small>Email</small><strong>{{ form()['email'] || '—' }}</strong></div>
+              <div class="detail-item"><small>Mobile</small><strong>{{ form()['mobile'] || '—' }}</strong></div>
+              <div class="detail-item"><small>Gender</small><strong>{{ form()['gender'] || '—' }}</strong></div>
+              <div class="detail-item"><small>Source</small><strong>{{ lookupName('sources', form()['sourceId']) }}</strong></div>
+              <div class="detail-item"><small>Job</small><strong>{{ lookupName('openRequisitions', form()['requisitionId']) }}</strong></div>
+              <div class="detail-item"><small>Qualification</small><strong>{{ form()['qualification'] || '—' }}</strong></div>
+              <div class="detail-item"><small>Experience</small><strong>{{ form()['totalExperience'] || '—' }}</strong></div>
+            </div>
+          }
+        </section>
+        @if (candidateStep() === 0) {
+          <aside class="wizard-side">
+            <section class="posting-card">
+              <h3><mat-icon>account_circle</mat-icon> Candidate Photo</h3>
+              <label class="photo-upload">
+                <mat-icon>account_circle</mat-icon>
+                <span>Upload Photo</span>
+                <small>JPG, PNG (Max 2 MB)</small>
+                <input type="file" accept=".jpg,.jpeg,.png" (change)="setCandidatePhoto($event)" />
+              </label>
+              @if (candidatePhoto) { <p>{{ candidatePhoto.name }}</p> }
+            </section>
+            <section class="posting-card">
+              <h3><mat-icon>info</mat-icon> Quick Info</h3>
+              <p>Fields marked with * are mandatory.</p>
+              <p>Add education, experience and documents in the next steps.</p>
+              <p>The candidate is added to the selected job opening.</p>
+            </section>
+          </aside>
+        }
+      </div>
+      @if (error()) { <p class="error">{{ error() }}</p> }
+      <footer class="wizard-footer">
+        @if (candidateStep() === 0) {
+          <button mat-stroked-button type="button" (click)="closeForm()">Cancel</button>
+        } @else {
+          <button mat-stroked-button type="button" (click)="candidateStep.set(candidateStep() - 1)">Back</button>
+        }
+        <span class="wizard-actions">
+          <button mat-stroked-button type="button" (click)="saveCandidate(true)"><mat-icon>save</mat-icon> Save as Draft</button>
+          @if (candidateStep() < 5) {
+            <button mat-flat-button color="primary" type="submit">Next: {{ candidateSteps[candidateStep() + 1] }}</button>
+          } @else {
+            <button mat-flat-button color="primary" type="submit">Save Candidate</button>
+          }
+        </span>
+      </footer>
+    </form>
+  </aside>
+}
+@if (formOpen() && key() !== 'requests' && key() !== 'postings' && key() !== 'candidates') {
   <div class="drawer-backdrop" (click)="closeForm()"></div>
   <aside class="drawer">
     <header>
-      <h2>{{ section().title }}</h2>
+      <h2>{{ deciding() ? 'Decision' : section().title }}</h2>
       <button mat-button type="button" (click)="closeForm()">Close</button>
     </header>
     <form class="drawer-body" (ngSubmit)="save()">
       <div class="drawer-grid">
         @for (field of section().fields; track field.key) {
-          @if (field.type === 'select') {
-            <mat-form-field appearance="outline">
+          @if (fieldVisible(field) && field.type === 'select') {
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
               <mat-label>{{ field.label }}</mat-label>
-              <mat-select [ngModel]="form()[field.key]" (ngModelChange)="patch(field.key, $event)" [name]="field.key" placeholder="Select">
-                <mat-option [value]="null">—</mat-option>
-                @for (option of options(field); track option.id) {
-                  <mat-option [value]="option.id">{{ option.name }}</mat-option>
+              <mat-select [ngModel]="form()[field.key]" (ngModelChange)="patch(field.key, $event)" [name]="field.key" [placeholder]="field.key === 'action' ? 'Select Decision' : field.key === 'replacementEmployeeId' ? 'Select existing employee' : 'Select'">
+                @if (field.key !== 'action' && !field.choices) {
+                  <mat-option [value]="null">—</mat-option>
+                }
+                @if (field.choices) {
+                  @for (choice of field.choices; track choice) {
+                    <mat-option [value]="choice">{{ choiceLabel(choice) }}</mat-option>
+                  }
+                } @else {
+                  @for (option of options(field); track option.id) {
+                    <mat-option [value]="option.id">{{ option.name }}</mat-option>
+                  }
                 }
               </mat-select>
             </mat-form-field>
-          } @else if (field.type === 'textarea') {
-            <mat-form-field class="wide" appearance="outline">
+          } @else if (fieldVisible(field) && field.type === 'date') {
+            <mat-form-field class="date-field" appearance="outline" subscriptSizing="dynamic">
               <mat-label>{{ field.label }}</mat-label>
-              <textarea matInput rows="3" [ngModel]="form()[field.key]" (ngModelChange)="patch(field.key, $event)" [name]="field.key"></textarea>
+              <input matInput [matDatepicker]="picker" [ngModel]="asDate(form()[field.key])" (dateChange)="patchDate(field.key, $event.value)" [name]="field.key" />
+              <mat-datepicker-toggle matIconSuffix [for]="picker" />
+              <mat-datepicker #picker />
             </mat-form-field>
-          } @else {
-            <mat-form-field appearance="outline">
+          } @else if (fieldVisible(field) && field.type === 'textarea') {
+            <mat-form-field class="wide" appearance="outline" subscriptSizing="dynamic">
               <mat-label>{{ field.label }}</mat-label>
-              <input matInput [type]="field.type || 'text'" [ngModel]="form()[field.key]" (ngModelChange)="patch(field.key, $event)" [name]="field.key" />
+              <textarea matInput rows="3" [ngModel]="form()[field.key]" (ngModelChange)="patch(field.key, $event)" [name]="field.key" [placeholder]="field.key === 'comments' ? 'Required when rejecting or sending back' : ''"></textarea>
+            </mat-form-field>
+          } @else if (fieldVisible(field)) {
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>{{ field.label }}</mat-label>
+              <input matInput [type]="field.type || 'text'" [min]="field.key === 'positions' ? 1 : null" [step]="field.key === 'positions' ? 1 : null" [ngModel]="form()[field.key]" (ngModelChange)="patch(field.key, $event)" [name]="field.key" />
             </mat-form-field>
           }
         }
       </div>
+      @if (error()) { <p class="error wide">{{ error() }}</p> }
       <footer>
         <button mat-button type="button" (click)="closeForm()">Cancel</button>
         <button mat-flat-button color="primary" type="submit">Save</button>
@@ -114,3 +1142,210 @@
     </form>
   </aside>
 }
+@if (formOpen() && key() === 'requests' && !deciding()) {
+  <div class="drawer-backdrop" (click)="closeForm()"></div>
+  <aside class="drawer request-drawer">
+    <header>
+      <h2><mat-icon>groups</mat-icon> Create Manpower Request</h2>
+      <button mat-icon-button type="button" aria-label="Close" (click)="closeForm()"><mat-icon>close</mat-icon></button>
+    </header>
+    <form class="drawer-body" (ngSubmit)="save()">
+      <section class="request-block">
+        <h3><mat-icon>assignment</mat-icon> Request Details</h3>
+        <div class="drawer-grid">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Department *</mat-label>
+            <mat-select [ngModel]="form()['departmentId']" (ngModelChange)="patch('departmentId', $event)" name="departmentId" placeholder="Select Department" [disabled]="departmentLocked()">
+              @for (option of lookupRows('requestDepartments'); track option['id']) { <mat-option [value]="option['id']">{{ option['name'] }}</mat-option> }
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Requesting Manager *</mat-label>
+            <mat-select [ngModel]="form()['requestingManagerId']" (ngModelChange)="patch('requestingManagerId', $event)" name="requestingManagerId" placeholder="Select Manager" [disabled]="managerLocked()">
+              @for (option of lookupRows('requestManagers'); track option['id']) { <mat-option [value]="option['id']">{{ option['name'] }}</mat-option> }
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Branch *</mat-label>
+            <mat-select [ngModel]="form()['branchId']" (ngModelChange)="patch('branchId', $event)" name="branchId" placeholder="Select Branch">
+              @for (option of lookupRows('branches'); track option['id']) { <mat-option [value]="option['id']">{{ option['name'] }}</mat-option> }
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Designation *</mat-label>
+            <mat-select [ngModel]="form()['designationId']" (ngModelChange)="patch('designationId', $event)" name="designationId" placeholder="Select Designation">
+              @for (option of requestDesignations(); track option['id']) { <mat-option [value]="option['id']">{{ option['name'] }}</mat-option> }
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Positions *</mat-label>
+            <input matInput type="number" min="1" step="1" [ngModel]="form()['positions']" (ngModelChange)="patch('positions', $event)" name="positions" />
+          </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Employment Type *</mat-label>
+            <mat-select [ngModel]="form()['employmentType']" (ngModelChange)="patch('employmentType', $event)" name="employmentType">
+              @for (choice of ['Permanent', 'Contract', 'Trainee', 'Consultant']; track choice) { <mat-option [value]="choice">{{ choice }}</mat-option> }
+            </mat-select>
+          </mat-form-field>
+        </div>
+      </section>
+      <section class="request-block">
+        <h3><mat-icon>fact_check</mat-icon> Requirement Details</h3>
+        <div class="drawer-grid">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Request Type *</mat-label>
+            <mat-select [ngModel]="form()['requestType']" (ngModelChange)="patch('requestType', $event)" name="requestType">
+              @for (choice of ['New Position', 'Replacement', 'Additional Manpower', 'Temporary Manpower', 'Seasonal Hiring']; track choice) { <mat-option [value]="choice">{{ choice }}</mat-option> }
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Priority *</mat-label>
+            <mat-select [ngModel]="form()['priority']" (ngModelChange)="patch('priority', $event)" name="priority">
+              @for (choice of ['High', 'Medium', 'Low']; track choice) { <mat-option [value]="choice">{{ choice }}</mat-option> }
+            </mat-select>
+          </mat-form-field>
+          @if (form()['requestType'] === 'Replacement') {
+            <mat-form-field class="wide" appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Employee being replaced *</mat-label>
+              <mat-select [ngModel]="form()['replacementEmployeeId']" (ngModelChange)="patch('replacementEmployeeId', $event)" name="replacementEmployeeId" placeholder="Select existing employee">
+                @for (option of lookupRows('employees'); track option['id']) { <mat-option [value]="option['id']">{{ option['name'] }}</mat-option> }
+              </mat-select>
+            </mat-form-field>
+          }
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Required Joining *</mat-label>
+            <input matInput [matDatepicker]="joiningPicker" [(ngModel)]="joiningDate" name="requiredJoining" placeholder="dd MMM yyyy" />
+            <mat-datepicker-toggle matIconSuffix [for]="joiningPicker" />
+            <mat-datepicker #joiningPicker />
+          </mat-form-field>
+          <mat-form-field class="wide" appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Justification *</mat-label>
+            <textarea matInput rows="4" maxlength="500" [ngModel]="form()['justification']" (ngModelChange)="patch('justification', $event)" name="justification" placeholder="Provide the reason for this manpower requirement..."></textarea>
+            <mat-hint align="end">{{ requestText(form(), 'justification').length }}/500</mat-hint>
+          </mat-form-field>
+        </div>
+      </section>
+      @if (requestBlocked()) {
+        <p class="error">No department is assigned to you. Ask an administrator to assign a department before creating a manpower request.</p>
+      }
+      @if (error()) { <p class="error">{{ error() }}</p> }
+      <footer>
+        <button mat-stroked-button type="button" (click)="closeForm()">Cancel</button>
+        <button mat-flat-button color="primary" type="submit" [disabled]="requestBlocked()"><mat-icon>save</mat-icon> Save Request</button>
+      </footer>
+    </form>
+  </aside>
+}
+@if (viewing() && viewed(); as row) {
+  <div class="drawer-backdrop" (click)="closeView()"></div>
+  <aside class="drawer request-drawer" role="dialog" aria-labelledby="request-view-title">
+    <header>
+      <h2 id="request-view-title"><mat-icon>visibility</mat-icon> {{ row['requestNo'] }}</h2>
+      <button mat-icon-button type="button" aria-label="Close" (click)="closeView()"><mat-icon>close</mat-icon></button>
+    </header>
+    <div class="drawer-body">
+      <ng-container *ngTemplateOutlet="requestSummary; context: { $implicit: row }" />
+    </div>
+    <footer>
+      <button mat-stroked-button type="button" (click)="closeView()">Close</button>
+    </footer>
+  </aside>
+}
+@if (formOpen() && key() === 'requests' && deciding()) {
+  <div class="drawer-backdrop" (click)="closeForm()"></div>
+  <aside class="drawer request-drawer" role="dialog" aria-labelledby="request-decision-title">
+    <header>
+      <h2 id="request-decision-title"><mat-icon>fact_check</mat-icon> {{ viewed()?.['requestNo'] || 'Decision' }}</h2>
+      <button mat-icon-button type="button" aria-label="Close" (click)="closeForm()"><mat-icon>close</mat-icon></button>
+    </header>
+    <form class="drawer-body" (ngSubmit)="save()">
+      @if (viewed(); as row) {
+        <ng-container *ngTemplateOutlet="requestSummary; context: { $implicit: row }" />
+      }
+      <section class="request-block">
+        <h3><mat-icon>rule</mat-icon> Decision</h3>
+        <div class="drawer-grid decision-fields">
+          <mat-form-field class="wide" appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Decision</mat-label>
+            <mat-select [ngModel]="form()['action']" (ngModelChange)="patch('action', $event)" name="action" placeholder="Select Decision">
+              <mat-option value="Approved">Approve</mat-option>
+              <mat-option value="Rejected">Reject</mat-option>
+              <mat-option value="Sent Back">Send Back</mat-option>
+              <mat-option value="On Hold">Hold</mat-option>
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field class="wide" appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Comments</mat-label>
+            <textarea matInput rows="3" [ngModel]="form()['comments']" (ngModelChange)="patch('comments', $event)" name="comments" placeholder="Required when rejecting or sending back"></textarea>
+          </mat-form-field>
+        </div>
+      </section>
+      @if (error()) { <p class="error">{{ error() }}</p> }
+      <footer>
+        <button mat-stroked-button type="button" (click)="closeForm()">Cancel</button>
+        <button mat-flat-button color="primary" type="submit">Save</button>
+      </footer>
+    </form>
+  </aside>
+}
+
+<ng-template #requestSummary let-row>
+  <section class="request-block">
+    <h3><mat-icon>assignment</mat-icon> Request Details</h3>
+    <div class="detail-grid">
+      <div class="detail-item"><small>Department</small><strong>{{ row['departmentName'] || '—' }}</strong></div>
+      <div class="detail-item"><small>Requesting manager</small><strong>{{ row['managerName'] || '—' }}</strong></div>
+      <div class="detail-item"><small>Branch</small><strong>{{ row['branchName'] || '—' }}</strong></div>
+      <div class="detail-item"><small>Designation</small><strong>{{ row['designationName'] || '—' }}</strong></div>
+      <div class="detail-item"><small>Positions</small><strong>{{ row['positions'] ?? '—' }}</strong></div>
+      <div class="detail-item"><small>Employment type</small><strong>{{ row['employmentType'] || '—' }}</strong></div>
+    </div>
+  </section>
+  <section class="request-block">
+    <h3><mat-icon>fact_check</mat-icon> Requirement Details</h3>
+    <div class="detail-grid">
+      <div class="detail-item"><small>Request type</small><strong>{{ row['requestType'] || '—' }}</strong></div>
+      <div class="detail-item"><small>Priority</small><strong><span [class]="priorityClass(requestText(row, 'priority'))">{{ row['priority'] || '—' }}</span></strong></div>
+      @if (row['requestType'] === 'Replacement') {
+        <div class="detail-item wide"><small>Employee being replaced</small><strong>{{ row['replacementName'] || '—' }}</strong></div>
+      }
+      <div class="detail-item"><small>Required joining</small><strong>{{ requestDate(row, 'joiningDate') || '—' }}</strong></div>
+      <div class="detail-item">
+        <small>Status</small>
+        <strong><span [class]="statusClass(requestText(row, 'status'))">{{ statusLabel(requestText(row, 'status')) || '—' }}</span></strong>
+      </div>
+      @if (requestText(row, 'status') === 'Pending Approval' && row['pendingWith']) {
+        <div class="detail-item wide"><small>Pending with</small><strong>{{ row['pendingWith'] }}</strong></div>
+      }
+      <div class="detail-item wide"><small>Justification</small><strong>{{ row['justification'] || '—' }}</strong></div>
+    </div>
+  </section>
+  <section class="request-block">
+    <h3><mat-icon>how_to_reg</mat-icon> Approver Details</h3>
+    @if (approvers(row).length) {
+      <div class="approver-list">
+        @for (person of approvers(row); track $index) {
+          <div class="detail-grid approver-step">
+            <div class="detail-item"><small>Approver</small><strong>{{ person['approverName'] || '—' }}</strong></div>
+            <div class="detail-item"><small>Level</small><strong>{{ person['levelNo'] ?? '—' }}</strong></div>
+            <div class="detail-item"><small>Department</small><strong>{{ person['departmentName'] || '—' }}</strong></div>
+            <div class="detail-item"><small>Designation</small><strong>{{ person['designationName'] || '—' }}</strong></div>
+            <div class="detail-item">
+              <small>Decision</small>
+              <strong><span [class]="statusClass(requestText(person, 'action'))">{{ statusLabel(requestText(person, 'action')) || '—' }}</span></strong>
+            </div>
+            <div class="detail-item">
+              <small>{{ requestText(person, 'action') === 'Pending' ? 'Assigned' : 'Decided on' }}</small>
+              <strong>{{ requestText(person, 'decidedAt') || '—' }}</strong>
+            </div>
+            @if (person['comments']) {
+              <div class="detail-item wide"><small>Comments</small><strong>{{ person['comments'] }}</strong></div>
+            }
+          </div>
+        }
+      </div>
+    } @else {
+      <p class="hint">No approver is recorded for this request.</p>
+    }
+  </section>
+</ng-template>

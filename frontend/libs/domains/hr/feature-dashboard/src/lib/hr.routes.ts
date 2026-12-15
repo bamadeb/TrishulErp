@@ -33,6 +33,9 @@ import { payrollRoutes } from './payroll/payroll.routes';
 import { FaPunchesPage } from './face-attendance/fa-punches.page';
 import { MyBankPage } from './payroll/bank/my-bank.page';
 import { ClaimsPage } from './payroll/claims/claims.page';
+import { TeamDashboardPage } from './team/team-dashboard.page';
+import { TeamDirectoryPage } from './team/team-directory.page';
+import { TeamPendingPage } from './team/team-pending.page';
 import { LoansPage } from './payroll/loans/loans.page';
 import { RewardsPage } from './rewards/rewards.page';
 import { EmployeeFormPage } from './employees/form/employee-form.page';
@@ -40,7 +43,7 @@ import { EmployeeListPage } from './employees/list/employee-list.page';
 
 const hrMenu = permissionGuard(HR_MANAGEMENT_VIEW);
 const hrManage = { canActivate: [hrMenu, permissionGuard(EMPLOYEE_MANAGE_PERMISSION)] };
-const employeeView = { canActivate: [hrMenu, permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)] };
+const employeeView = { canActivate: [hrMenu, permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS, 'hr.dashboard.view')] };
 const organizationView = { canActivate: [hrMenu, permissionGuard(...ORGANIZATION_VIEW_PERMISSIONS)] };
 
 /** Admin/HR → org dashboard; reporting managers → approvals; employees → My Attendance. */
@@ -63,28 +66,46 @@ export const hrRoutes: Route[] = [
   {
     path: 'reimbursements/mine',
     title: 'My Reimbursements',
-    canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS, 'hr.attendance.mark', 'hr.attendance.view.team')],
+    canActivate: [permissionGuard('ess.reimbursement.view')],
     data: { audience: 'mine' },
     component: ClaimsPage,
   },
   {
+    path: 'team/dashboard',
+    title: 'Team Dashboard',
+    canActivate: [permissionGuard('hr.team.dashboard.view')],
+    component: TeamDashboardPage,
+  },
+  {
+    path: 'team/directory',
+    title: 'Team Directory',
+    canActivate: [permissionGuard('hr.team.directory.view', 'hr.team.hierarchy.view', 'hr.team.attendance.view', 'hr.team.employee.view')],
+    component: TeamDirectoryPage,
+  },
+  {
+    path: 'team/pending',
+    title: 'Pending Approvals',
+    canActivate: [permissionGuard('hr.team.approvals.view', 'hr.team.leave.view')],
+    component: TeamPendingPage,
+  },
+  {
     path: 'reimbursements/team',
     title: 'Team Reimbursements',
-    canActivate: [permissionGuard('hr.attendance.view.team', ...EMPLOYEE_VIEW_PERMISSIONS)],
+    canActivate: [permissionGuard('hr.team.tada.view')],
     data: { audience: 'team' },
     component: ClaimsPage,
   },
   {
     path: 'loans/mine',
     title: 'Loan & Salary Advances',
-    canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS, 'hr.attendance.mark', 'hr.attendance.view.team')],
+    canActivate: [permissionGuard('ess.loan_salary_advance.view')],
     data: { audience: 'mine' },
     component: LoansPage,
   },
   {
     path: 'loans/team',
     title: 'Loan & Salary Advances',
-    canActivate: [permissionGuard('hr.attendance.view.team', ...EMPLOYEE_VIEW_PERMISSIONS)],
+    canActivate: [permissionGuard('hr.team.approvals.view')],
     data: { audience: 'team' },
     component: LoansPage,
   },
@@ -105,7 +126,7 @@ export const hrRoutes: Route[] = [
   {
     path: 'me/bank',
     title: 'My Bank Details',
-    canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS, 'hr.attendance.mark', 'hr.attendance.view.team')],
+    canActivate: [permissionGuard('ess.profile.view')],
     component: MyBankPage,
   },
   {
@@ -141,7 +162,18 @@ export const hrRoutes: Route[] = [
   },
   {
     path: 'attendance',
-    canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS, 'hr.attendance.view.team', 'hr.attendance.mark')],
+    canActivate: [permissionGuard(
+      ...EMPLOYEE_VIEW_PERMISSIONS,
+      'hr.attendance.view.team',
+      'hr.attendance.mark',
+      'ess.attendance.view',
+      'ess.attendance.calendar.view',
+      'ess.punch_logs.view',
+      'ess.regularization.view',
+      'hr.team.regularization.view',
+      'hr.team.comp_off.view',
+      EMPLOYEE_MANAGE_PERMISSION,
+    )],
     children: [
       { path: '', pathMatch: 'full', redirectTo: attendanceHomeRedirect },
       {
@@ -153,32 +185,32 @@ export const hrRoutes: Route[] = [
       {
         path: 'mine',
         title: 'My Attendance',
-        canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS, 'hr.attendance.mark')],
+        canActivate: [permissionGuard('ess.attendance.view')],
         component: AttendanceMinePage,
       },
       {
         path: 'calendar',
         title: 'My Attendance Calendar',
-        canActivate: [permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS, 'hr.attendance.mark')],
+        canActivate: [permissionGuard('ess.attendance.calendar.view')],
         component: AttendanceCalendarPage,
       },
       {
         path: 'punch-logs',
         title: 'My Punch Logs',
         data: { ownLogs: true },
-        canActivate: [permissionGuard('hr.attendance.mark', 'hr.attendance.view.team', EMPLOYEE_MANAGE_PERMISSION)],
+        canActivate: [permissionGuard('ess.punch_logs.view')],
         component: FaPunchesPage,
       },
       {
         path: 'my-regularization',
         title: 'My Regularization',
-        canActivate: [permissionGuard('hr.attendance.mark', 'hr.attendance.view.team', EMPLOYEE_MANAGE_PERMISSION)],
+        canActivate: [permissionGuard('ess.regularization.view', 'ess.regularization.apply')],
         component: AttendanceMyRegularizationPage,
       },
       {
         path: 'holiday-work',
         title: 'Holiday Work',
-        canActivate: [permissionGuard('hr.attendance.mark', 'hr.attendance.view.team', EMPLOYEE_MANAGE_PERMISSION)],
+        canActivate: [permissionGuard('hr.team.comp_off.view', 'hr.team.comp_off.approve', EMPLOYEE_MANAGE_PERMISSION)],
         component: AttendanceHolidayWorkPage,
       },
       {
@@ -208,7 +240,7 @@ export const hrRoutes: Route[] = [
         path: 'regularization',
         title: 'Attendance Regularization',
         data: { screenTitle: 'Attendance Regularization' },
-        canActivate: [permissionGuard('hr.attendance.view.team', EMPLOYEE_MANAGE_PERMISSION)],
+        canActivate: [permissionGuard('hr.team.regularization.view', EMPLOYEE_MANAGE_PERMISSION)],
         component: AttendanceRegularizationApprovalsPage,
       },
       {
@@ -250,7 +282,7 @@ export const hrRoutes: Route[] = [
   },
   {
     path: 'recruitment',
-    canActivate: [hrMenu, permissionGuard(...RECRUITMENT_ACCESS)],
+    canActivate: [permissionGuard(...RECRUITMENT_ACCESS)],
     children: recruitmentRoutes,
   },
   {

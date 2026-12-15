@@ -1,47 +1,46 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { MatButton, MatIconButton } from '@angular/material/button';
-import { MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatButton } from '@angular/material/button';
+import { MatFormField } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
-import { MatInput } from '@angular/material/input';
-import { MatProgressBar } from '@angular/material/progress-bar';
 import { MatOption, MatSelect } from '@angular/material/select';
+import { Router } from '@angular/router';
 import { AuthStore } from '@trishul/core-auth';
-import { RECRUITMENT_CREATE, RECRUITMENT_EDIT, RECRUITMENT_SALARY, RecruitmentApi } from '@trishul/hr-data-access';
+import { RECRUITMENT_CREATE, RECRUITMENT_EDIT, RecruitmentApi } from '@trishul/hr-data-access';
 
-interface Option { id: number; name: string }
+interface Option { id: number; name: string; departmentId?: number }
 interface Row { [key: string]: unknown }
 
 @Component({
   selector: 'trishul-onboarding-page',
-  imports: [FormsModule, MatButton, MatFormField, MatIcon, MatIconButton, MatInput, MatLabel, MatOption, MatProgressBar, MatSelect],
+  imports: [FormsModule, MatButton, MatFormField, MatIcon, MatOption, MatSelect],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './onboarding.page.html',
-  styleUrl: './recruitment.scss',
-  host: { class: 'plan-page', '[class.open]': 'drawer()' },
+  styleUrl: './onboarding.page.scss',
 })
 export class OnboardingPage {
   private readonly api = inject(RecruitmentApi);
   private readonly auth = inject(AuthStore);
+  private readonly router = inject(Router);
   protected readonly canCreate = this.auth.hasPermission(RECRUITMENT_CREATE);
   protected readonly canEdit = this.auth.hasPermission(RECRUITMENT_EDIT);
-  protected readonly canSalary = this.auth.hasPermission(RECRUITMENT_SALARY);
   protected readonly loading = signal(true);
   protected readonly saving = signal(false);
   protected readonly error = signal('');
-  protected readonly tab = signal<'open' | 'done'>('open');
+  protected readonly queue = signal<'all' | 'Not Started' | 'In Progress' | 'Completed' | 'Overdue' | 'This Week'>('all');
+  protected readonly counts = signal<Row>({});
   protected readonly search = signal('');
   protected readonly departmentId = signal('');
   protected readonly branchId = signal('');
   protected readonly joiningMonth = signal('');
-  protected readonly status = signal('');
   protected readonly page = signal(1);
-  protected readonly pageSize = 6;
+  protected readonly pageSize = signal(5);
   protected readonly rows = signal<Row[]>([]);
   protected readonly total = signal(0);
   protected readonly summary = signal<Row>({});
   protected readonly ready = signal<Row[]>([]);
   protected readonly departments = signal<Option[]>([]);
+  protected readonly designations = signal<Option[]>([]);
   protected readonly branches = signal<Option[]>([]);
   protected readonly employees = signal<Option[]>([]);
   protected readonly teams = signal<Option[]>([]);
@@ -49,16 +48,22 @@ export class OnboardingPage {
   protected readonly drawer = signal<'start' | 'detail' | ''>('');
   protected readonly detail = signal<Row>({});
   protected readonly pane = signal<'checklist' | 'details' | 'documents' | 'history'>('checklist');
+  protected readonly selectedTaskId = signal<number | null>(null);
   protected readonly offerId = signal<number | null>(null);
   protected person: Row = {};
   protected convertForm: Row = {};
   protected documentTypeId: number | null = null;
+  protected draft: Row = {};
+  protected inductionForm: Row = { startDate: '', endDate: '', template: 'STANDARD' };
+  protected readonly ownerId = signal<number | null>(null);
+  protected readonly trainerIds = signal<number[]>([]);
   protected rejectReason = '';
 
   constructor() {
     this.api.lookups().subscribe({
       next: (data) => {
         this.departments.set(this.options(data['departments']));
+        this.designations.set(this.options(data['designations']));
         this.branches.set(this.options(data['branches']));
         this.employees.set(this.options(data['employees']));
         this.teams.set(this.options(data['teams']));
@@ -68,46 +73,20 @@ export class OnboardingPage {
     this.reload();
   }
 
-  protected cards(): { label: string; value: unknown; tone: string; icon: string; filter: string }[] {
-    const summary = this.summary();
-    const rows: [string, string, string, string, string][] = [
-      ['Joining This Month', 'joiningThisMonth', 'kpi-blue', 'event', 'month'],
-      ['In Onboarding', 'inOnboarding', 'kpi-amber', 'pending_actions', 'Open'],
-      ['Completed', 'completed', 'kpi-green', 'task_alt', 'Done'],
-      ['Converted to Employee', 'converted', 'kpi-rose', 'how_to_reg', 'Converted'],
-      ['Pending Actions', 'pendingActions', 'kpi-lilac', 'error', 'Open'],
-    ];
-    return rows.map(([label, field, tone, icon, filter]) => ({
-      label,
-      value: summary[field] ?? 0,
-      tone,
-      icon,
-      filter,
-    }));
+  protected induction(): boolean {
+    return this.router.url.includes('/induction');
   }
 
-  protected applyCard(filter: string): void {
-    this.page.set(1);
-    if (filter === 'month') {
-      const now = new Date();
-      this.joiningMonth.set(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`);
-      this.status.set('');
-      this.tab.set('open');
-    } else if (filter === 'Done') {
-      this.tab.set('done');
-      this.status.set('');
-      this.joiningMonth.set('');
-    } else {
-      this.tab.set('open');
-      this.status.set(filter);
-      this.joiningMonth.set('');
-    }
-    this.reload();
+  protected heading(): string {
+    return this.induction() ? 'Induction' : 'Onboarding';
   }
 
-  protected showTab(tab: 'open' | 'done'): void {
-    this.tab.set(tab);
-    this.status.set('');
+  protected count(key: string): number {
+    return Number(this.counts()[key] || 0);
+  }
+
+  protected setQueue(queue: 'all' | 'Not Started' | 'In Progress' | 'Completed' | 'Overdue' | 'This Week'): void {
+    this.queue.set(queue);
     this.page.set(1);
     this.reload();
   }
@@ -115,19 +94,19 @@ export class OnboardingPage {
   protected reload(): void {
     this.loading.set(true);
     this.error.set('');
-    const status = this.status() || (this.tab() === 'done' ? 'Done' : 'Open');
     this.api.list('/onboarding', {
       search: this.search(),
-      status,
+      status: this.queue() === 'all' ? undefined : this.queue(),
       departmentId: this.departmentId() || undefined,
       branchId: this.branchId() || undefined,
       joiningMonth: this.joiningMonth() || undefined,
       page: this.page(),
-      pageSize: this.pageSize,
+      pageSize: this.pageSize(),
     }).subscribe({
       next: (data) => {
         this.rows.set(data.items || []);
         this.total.set(Number(data.total || 0));
+        this.counts.set((data.counts || {}) as Row);
         this.summary.set(data.summary || {});
         this.ready.set(data.ready || []);
         this.loading.set(false);
@@ -144,13 +123,46 @@ export class OnboardingPage {
     this.departmentId.set('');
     this.branchId.set('');
     this.joiningMonth.set('');
-    this.status.set('');
+    this.queue.set('all');
     this.page.set(1);
     this.reload();
   }
 
+  protected applyFilters(): void {
+    this.page.set(1);
+    this.reload();
+  }
+
+  protected changePageSize(size: string): void {
+    this.pageSize.set(Number(size) || 5);
+    this.page.set(1);
+    this.reload();
+  }
+
+  protected showPage(page: number): void {
+    if (page < 1 || page > this.pageCount()) return;
+    this.page.set(page);
+    this.reload();
+  }
+
+  protected pageCount(): number {
+    return Math.max(1, Math.ceil(this.total() / this.pageSize()));
+  }
+
   protected pages(): number[] {
-    return Array.from({ length: Math.max(1, Math.ceil(this.total() / this.pageSize)) }, (_, index) => index + 1);
+    return Array.from({ length: Math.max(1, Math.ceil(this.total() / this.pageSize())) }, (_, index) => index + 1);
+  }
+
+  protected doneCount(): number {
+    return this.tasks().filter((task) => task['status'] === 'Completed').length;
+  }
+
+  protected barClass(stage: unknown): string {
+    return `progress progress-${String(stage || '').toLowerCase().replace(/\s+/g, '-')}`;
+  }
+
+  protected dateValue(value: unknown): string {
+    return String(value || '').slice(0, 10);
   }
 
   protected progress(row: Row): number {
@@ -164,6 +176,11 @@ export class OnboardingPage {
     this.drawer.set('start');
   }
 
+  protected chooseReady(offer: Row): void {
+    this.offerId.set(Number(offer['offerId']));
+    this.start();
+  }
+
   protected start(): void {
     if (!this.offerId()) {
       this.error.set('Choose an accepted offer whose joining is confirmed.');
@@ -171,10 +188,11 @@ export class OnboardingPage {
     }
     this.saving.set(true);
     this.api.post('/onboarding', { offerId: this.offerId() }).subscribe({
-      next: () => {
+      next: (data) => {
         this.saving.set(false);
         this.drawer.set('');
         this.reload();
+        if (data['id']) this.open({ id: data['id'] });
       },
       error: (err) => {
         this.saving.set(false);
@@ -183,16 +201,25 @@ export class OnboardingPage {
     });
   }
 
-  protected open(row: Row): void {
+  protected open(row: Row, keepTaskId?: number): void {
     this.error.set('');
     this.pane.set('checklist');
-    this.convertForm = { joiningDate: String(row['joiningDate'] || '').slice(0, 10), confirmHiringManager: false };
-    this.api.get(`/onboarding/${row['id']}`).subscribe({
+    this.convertForm = { joiningDate: String(row['joiningDate'] || this.person['joiningDate'] || '').slice(0, 10), confirmHiringManager: false };
+    const scope = this.induction() ? '?scope=induction' : '';
+    this.api.get(`/onboarding/${row['id']}${scope}`).subscribe({
       next: (data) => {
         this.detail.set(data);
         const person = (data['onboarding'] as Row) || {};
         this.person = { ...person };
         this.drawer.set('detail');
+        const tasks = (this.induction() ? data['inductionTasks'] : data['tasks']) as Row[] || [];
+        const keep = tasks.find((task) => Number(task['id']) === keepTaskId);
+        const next = keep || tasks.find((task) => task['status'] !== 'Completed') || tasks[0];
+        if (next) this.chooseTask(next);
+        const joining = String(person['joiningDate'] || '').slice(0, 10);
+        this.inductionForm = { startDate: joining, endDate: joining, template: 'STANDARD' };
+        this.ownerId.set(null);
+        this.trainerIds.set([]);
       },
       error: () => this.error.set('The onboarding record could not be opened.'),
     });
@@ -203,7 +230,8 @@ export class OnboardingPage {
   }
 
   protected tasks(): Row[] {
-    return (this.detail()['tasks'] as Row[]) || [];
+    const key = this.induction() ? 'inductionTasks' : 'tasks';
+    return (this.detail()[key] as Row[]) || [];
   }
 
   protected documents(): Row[] {
@@ -212,6 +240,60 @@ export class OnboardingPage {
 
   protected history(): Row[] {
     return (this.detail()['history'] as Row[]) || [];
+  }
+
+  protected canManage(): boolean {
+    return this.auth.hasPermission('hr.onboarding.manage') || this.auth.hasPermission('hr.induction.manage') || this.canEdit;
+  }
+
+  protected progressOf(row: Row): number {
+    const total = Number(row['taskTotal'] || row['stepsTotal'] || 0);
+    if (!total) return 0;
+    const done = Number(row['taskDone'] ?? row['stepsDone'] ?? 0);
+    return Math.round((done * 100) / total);
+  }
+
+  protected detailProgress(): number {
+    const tasks = this.tasks();
+    if (!tasks.length) return 0;
+    const done = tasks.filter((task) => task['status'] === 'Completed').length;
+    return Math.round((done * 100) / tasks.length);
+  }
+
+  protected updateStatus(status: string): void {
+    if (!status || !this.canManage()) return;
+    const mapped = status === 'Not Started' ? 'Initiated' : status;
+    this.saving.set(true);
+    this.api.post(`/onboarding/${this.person['id']}/status`, { status: mapped }, true).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.open(this.person);
+        this.reload();
+      },
+      error: (err) => {
+        this.saving.set(false);
+        this.error.set(err?.error?.detail || 'The onboarding status could not be updated.');
+      },
+    });
+  }
+
+  protected actionDone(message: string): boolean {
+    return this.history().some((item) => item['message'] === message);
+  }
+
+  protected recordAction(action: 'welcome' | 'assign'): void {
+    if (!this.canManage()) return;
+    this.saving.set(true);
+    this.api.post(`/onboarding/${this.person['id']}/action`, { action }, true).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.open(this.person);
+      },
+      error: (err) => {
+        this.saving.set(false);
+        this.error.set(err?.error?.detail || 'That action could not be saved.');
+      },
+    });
   }
 
   protected saveTask(task: Row, status: string): void {
@@ -223,13 +305,13 @@ export class OnboardingPage {
 
   protected savePerson(): void {
     this.saving.set(true);
-    this.api.save(`/candidates/${this.person['candidateId']}`, {
+    this.api.save('/candidates', {
       fullName: this.person['fullName'],
       email: this.person['email'],
       mobile: this.person['mobile'],
       dateOfBirth: this.person['dateOfBirth'],
       currentLocation: this.person['currentLocation'],
-    }).subscribe({
+    }, Number(this.person['candidateId'])).subscribe({
       next: () => {
         this.saving.set(false);
         this.open(this.person);
@@ -281,18 +363,19 @@ export class OnboardingPage {
       return;
     }
     this.saving.set(true);
+    const setup = this.readDraft(this.tasks().find((task) => task['name'] === 'Department & Reporting Setup')?.['remarks']);
+    const managerId = setup['reportingManagerEmployeeId'] || null;
     this.api.post('/convert', {
       onboardingId: this.person['id'],
       joiningDate: this.convertForm['joiningDate'],
-      reportingManagerEmployeeId: this.convertForm['reportingManagerEmployeeId'] || null,
-      teamId: this.convertForm['teamId'] || null,
-      confirmHiringManager: this.convertForm['confirmHiringManager'] === true,
+      reportingManagerEmployeeId: managerId,
+      teamId: setup['teamId'] || null,
+      confirmHiringManager: managerId != null && Number(managerId) === Number(this.person['hiringManagerEmployeeId']),
     }).subscribe({
-      next: (data) => {
+      next: () => {
         this.saving.set(false);
         this.error.set('');
-        this.drawer.set('');
-        this.detail.set({ note: `Employee ${data['employeeCode']} was created. A sign-in account is still created in Administration.` });
+        this.open(this.person);
         this.reload();
       },
       error: (err) => {
@@ -300,6 +383,269 @@ export class OnboardingPage {
         this.error.set(err?.error?.detail || 'The employee could not be created. The onboarding record is unchanged.');
       },
     });
+  }
+
+  protected openTasks(): Row[] {
+    return this.tasks().filter((task) => task['status'] !== 'Completed' && task['status'] !== 'Cancelled');
+  }
+
+  protected taskLabel(status: unknown): string {
+    if (status === 'Open' || !status) return 'Not Started';
+    return String(status);
+  }
+
+  protected selectedTask(): Row | null {
+    const id = this.selectedTaskId();
+    return this.tasks().find((task) => Number(task['id']) === id) || this.tasks()[0] || null;
+  }
+
+  protected chooseTask(task: Row): void {
+    this.selectedTaskId.set(Number(task['id']));
+    const saved = this.readDraft(task['remarks']);
+    const plain = String(task['remarks'] || '');
+    this.draft = {
+      departmentId: this.person['departmentId'] || saved['departmentId'] || null,
+      designationId: this.person['designationId'] || saved['designationId'] || null,
+      reportingManagerEmployeeId: this.person['hiringManagerEmployeeId'] || saved['reportingManagerEmployeeId'] || null,
+      teamId: saved['teamId'] || null,
+      note: saved['note'] || (plain.startsWith('{') ? '' : plain),
+    };
+  }
+
+  protected stepKind(task: Row | null): string {
+    const name = String(task?.['name'] || '');
+    if (name === 'Employee Profile Creation') return 'profile';
+    if (name === 'Employee ID Generation') return 'employee';
+    if (name === 'Department & Reporting Setup') return 'department';
+    return 'note';
+  }
+
+  protected stepIndex(): number {
+    const id = this.selectedTaskId();
+    const index = this.tasks().findIndex((task) => Number(task['id']) === id);
+    return index < 0 ? 0 : index;
+  }
+
+  protected showStep(offset: number): void {
+    const task = this.tasks()[this.stepIndex() + offset];
+    if (task) this.chooseTask(task);
+  }
+
+  protected nextStepName(): string {
+    return String(this.tasks()[this.stepIndex() + 1]?.['name'] || '');
+  }
+
+  protected designationChoices(): Option[] {
+    const departmentId = Number(this.draft['departmentId'] || 0);
+    const matched = this.designations().filter((item) => Number(item.departmentId) === departmentId);
+    return departmentId && matched.length ? matched : this.designations();
+  }
+
+  protected teamChoices(): Option[] {
+    const departmentId = Number(this.draft['departmentId'] || 0);
+    const matched = this.teams().filter((item) => Number(item.departmentId) === departmentId);
+    return departmentId && matched.length ? matched : this.teams();
+  }
+
+  protected prejoiningDone(): boolean {
+    return this.person['prejoiningStatus'] === 'Confirmed';
+  }
+
+  protected onboardingDone(): boolean {
+    return this.tasks().length > 0 && this.openTasks().length === 0;
+  }
+
+  protected employeeActive(): boolean {
+    return !!this.person['employeeId'];
+  }
+
+  protected inductionDone(): boolean {
+    return this.inductionState()?.['status'] === 'Completed' || this.employeeActive();
+  }
+
+  protected inductionState(): Row | null {
+    const value = this.detail()['induction'];
+    return value && typeof value === 'object' ? value as Row : null;
+  }
+
+  protected readyForInduction(): boolean {
+    return this.onboardingDone() && !this.inductionState();
+  }
+
+  protected templates(): Row[] {
+    return (this.detail()['inductionTemplates'] as Row[]) || [];
+  }
+
+  protected templateSessions(): Row[] {
+    const template = this.templates().find((item) => item['code'] === this.inductionForm['template']);
+    return (template?.['sessions'] as Row[]) || [];
+  }
+
+  protected cancelInduction(): void {
+    const joining = String(this.person['joiningDate'] || '').slice(0, 10);
+    this.inductionForm = { startDate: joining, endDate: joining, template: 'STANDARD' };
+    this.ownerId.set(null);
+    this.trainerIds.set([]);
+    this.error.set('');
+  }
+
+  protected startInduction(): void {
+    if (!this.canManage()) return;
+    if (!this.ownerId()) {
+      this.error.set('Choose the induction owner.');
+      return;
+    }
+    if (!this.trainerIds().length) {
+      this.error.set('Choose at least one trainer.');
+      return;
+    }
+    this.saving.set(true);
+    this.error.set('');
+    this.api.post(`/onboarding/${this.person['id']}/induction`, {
+      startDate: this.inductionForm['startDate'],
+      endDate: this.inductionForm['endDate'],
+      ownerEmployeeId: this.ownerId(),
+      template: this.inductionForm['template'],
+      trainerIds: this.trainerIds(),
+    }, true).subscribe({
+      next: () => {
+        this.saving.set(false);
+        void this.router.navigate(['/hr/recruitment/induction']);
+      },
+      error: (err) => {
+        this.saving.set(false);
+        const body = err?.error;
+        this.error.set((typeof body === 'string' ? body : body?.detail) || 'Induction could not be started.');
+      },
+    });
+  }
+
+  protected openInduction(): void {
+    void this.router.navigate(['/hr/recruitment/induction']);
+  }
+
+  protected viewOffer(): void {
+    void this.router.navigate(['/hr/recruitment/offers']);
+  }
+
+  protected saveStep(complete: boolean): void {
+    const task = this.selectedTask();
+    if (!task || !this.canManage() || task['status'] === 'Completed') return;
+    const taskId = Number(task['id']);
+    const status = complete ? 'Completed' : 'In Progress';
+    this.saving.set(true);
+    const finish = () => {
+      this.api.post(`/tasks/${taskId}`, { status, remarks: this.draftRemarks(task), dueOn: task['dueOn'] }, true).subscribe({
+        next: () => {
+          this.saving.set(false);
+          this.open(this.person, taskId);
+        },
+        error: (err) => {
+          this.saving.set(false);
+          this.error.set(err?.error?.detail || 'The checklist step could not be saved.');
+        },
+      });
+    };
+    if (this.stepKind(task) === 'profile') {
+      this.api.save('/candidates', {
+        fullName: this.person['fullName'],
+        email: this.person['email'],
+        mobile: this.person['mobile'],
+        dateOfBirth: this.person['dateOfBirth'],
+        currentLocation: this.person['currentLocation'],
+      }, Number(this.person['candidateId'])).subscribe({
+        next: finish,
+        error: (err) => {
+          this.saving.set(false);
+          this.error.set(err?.error?.detail || 'The candidate details could not be saved.');
+        },
+      });
+      return;
+    }
+    if (this.stepKind(task) === 'department') {
+      this.api.post(`/onboarding/${this.person['id']}/setup`, {
+        departmentId: this.draft['departmentId'] || null,
+        designationId: this.draft['designationId'] || null,
+        reportingManagerEmployeeId: this.draft['reportingManagerEmployeeId'] || null,
+      }, true).subscribe({
+        next: finish,
+        error: (err) => {
+          this.saving.set(false);
+          this.error.set(err?.error?.detail || 'The department setup could not be saved.');
+        },
+      });
+      return;
+    }
+    finish();
+  }
+
+  private draftRemarks(task: Row): string {
+    if (this.stepKind(task) === 'department') {
+      return JSON.stringify({
+        departmentId: this.draft['departmentId'] || null,
+        designationId: this.draft['designationId'] || null,
+        reportingManagerEmployeeId: this.draft['reportingManagerEmployeeId'] || null,
+        teamId: this.draft['teamId'] || null,
+        note: this.draft['note'] || '',
+      });
+    }
+    return String(this.draft['note'] || '');
+  }
+
+  private readDraft(value: unknown): Row {
+    const text = String(value || '');
+    if (!text.startsWith('{')) return {};
+    try {
+      const parsed = JSON.parse(text) as Row;
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  protected caseLabel(): string {
+    const status = String(this.person['status'] || '');
+    if (this.onboardingDone()) return 'Onboarding Completed';
+    if (status === 'Completed' || status === 'Joined' || this.person['employeeId']) return 'Onboarding Completed';
+    return 'Onboarding In Progress';
+  }
+
+  protected taskAction(task: Row): string {
+    return task['status'] === 'In Progress' ? 'Complete' : 'Start';
+  }
+
+  protected finishTask(task: Row): void {
+    if (!this.canManage() || task['status'] === 'Completed') return;
+    this.saveTask(task, 'Completed');
+  }
+
+  protected advanceTask(task: Row): void {
+    this.saveTask(task, task['status'] === 'In Progress' ? 'Completed' : 'In Progress');
+  }
+
+  protected statusClass(status: unknown): string {
+    return `chip chip-${String(status || '').toLowerCase().replace(/\s+/g, '-')}`;
+  }
+
+  protected initials(name: unknown): string {
+    const parts = String(name || '').trim().split(/\s+/).filter(Boolean).slice(0, 2);
+    return parts.map((part) => part[0]?.toUpperCase() || '').join('') || '?';
+  }
+
+  protected day(value: unknown): string {
+    const text = String(value || '').slice(0, 10);
+    if (!text) return '—';
+    const date = new Date(`${text}T00:00:00`);
+    if (Number.isNaN(date.getTime())) return text;
+    return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  }
+
+  protected fromInput(event: Event): string {
+    return (event.target as HTMLInputElement).value;
+  }
+
+  protected fromSelect(event: Event): string {
+    return (event.target as HTMLSelectElement).value;
   }
 
   private options(value: unknown): Option[] {

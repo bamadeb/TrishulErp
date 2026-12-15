@@ -25,7 +25,7 @@ export const payrollRoutes: Route[] = [
   {
     path: 'dashboard',
     title: 'Payroll Dashboard',
-    canActivate: [permissionGuard(HR_MANAGEMENT_VIEW), permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
+    canActivate: [permissionGuard(HR_MANAGEMENT_VIEW), permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS, 'hr.payroll.view')],
     component: PayrollDashboardPage,
   },
   {
@@ -136,7 +136,7 @@ export const payrollRoutes: Route[] = [
   {
     path: 'settings',
     title: 'Payroll Settings',
-    canActivate: [permissionGuard(HR_MANAGEMENT_VIEW), permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS)],
+    canActivate: [permissionGuard(HR_MANAGEMENT_VIEW), permissionGuard('hr.salary_component.manage', 'hr.payroll.settings.manage', 'core.employee.manage')],
     component: PayrollSettingsPage,
   },
 ];

@@ -1,0 +1,146 @@
+<header class="plan-head">
+  <div>
+    <p class="crumb">Recruitment / Induction</p>
+    <h1>Induction</h1>
+    <p>Schedule training, track sessions and activate the employee after induction is complete.</p>
+  </div>
+</header>
+
+@if (error()) { <p class="error">{{ error() }}</p> }
+
+<section class="kpis">
+  <button type="button" class="kpi" (click)="setQueue('all')"><mat-icon>groups</mat-icon><span><small>Total Employees</small><strong>{{ count('allCount') }}</strong></span></button>
+  <button type="button" class="kpi" (click)="setQueue('Scheduled')"><mat-icon>event</mat-icon><span><small>Scheduled</small><strong>{{ count('scheduledCount') }}</strong></span></button>
+  <button type="button" class="kpi kpi-go" (click)="setQueue('In Progress')"><mat-icon>hourglass_top</mat-icon><span><small>In Progress</small><strong>{{ count('progressCount') }}</strong></span></button>
+  <button type="button" class="kpi kpi-ok" (click)="setQueue('Completed')"><mat-icon>check_circle</mat-icon><span><small>Completed</small><strong>{{ count('completedCount') }}</strong></span></button>
+  <button type="button" class="kpi kpi-bad" (click)="setQueue('Overdue')"><mat-icon>warning</mat-icon><span><small>Overdue</small><strong>{{ count('overdueCount') }}</strong></span></button>
+</section>
+
+<nav class="queues">
+  <button type="button" [class.active]="queue() === 'all'" (click)="setQueue('all')">All ({{ count('allCount') }})</button>
+  <button type="button" [class.active]="queue() === 'Scheduled'" (click)="setQueue('Scheduled')">Scheduled ({{ count('scheduledCount') }})</button>
+  <button type="button" [class.active]="queue() === 'In Progress'" (click)="setQueue('In Progress')">In Progress ({{ count('progressCount') }})</button>
+  <button type="button" [class.active]="queue() === 'Completed'" (click)="setQueue('Completed')">Completed ({{ count('completedCount') }})</button>
+  <button type="button" [class.active]="queue() === 'Overdue'" (click)="setQueue('Overdue')">Overdue ({{ count('overdueCount') }})</button>
+</nav>
+
+<section class="list-card">
+  <div class="filters">
+    <input [value]="search()" (input)="search.set(fromInput($event))" (change)="applyFilters()" placeholder="Search by employee, offer or name" />
+    <select [value]="departmentId()" (change)="departmentId.set(fromSelect($event)); applyFilters()">
+      <option value="">Department: All</option>
+      @for (item of departments(); track item.id) { <option [value]="item.id">{{ item.name }}</option> }
+    </select>
+    <button type="button" class="text-btn" (click)="reload()"><mat-icon>refresh</mat-icon> Refresh</button>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>Employee ID</th>
+        <th>Employee Name</th>
+        <th>Department</th>
+        <th>Designation</th>
+        <th>Joining Date</th>
+        <th>Induction Date</th>
+        <th>Induction Owner</th>
+        <th>Trainer</th>
+        <th>Progress</th>
+        <th>Status</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (row of rows(); track row['id']) {
+        <tr class="candidate-row" (click)="open(row)">
+          <td>{{ row['employeeCode'] || '—' }}</td>
+          <td>{{ row['fullName'] }}</td>
+          <td>{{ row['departmentName'] || '—' }}</td>
+          <td>{{ row['designationName'] || '—' }}</td>
+          <td>{{ day(row['joiningDate']) }}</td>
+          <td>{{ day(startDate(row)) }}</td>
+          <td>{{ row['ownerName'] || '—' }}</td>
+          <td>{{ row['trainerName'] || '—' }}</td>
+          <td>{{ progress(row) }}%</td>
+          <td><span [class]="statusClass(row['stage'])">{{ row['stage'] }}</span></td>
+          <td><button type="button" class="icon-btn" aria-label="Open induction" (click)="$event.stopPropagation(); open(row)"><mat-icon>visibility</mat-icon></button></td>
+        </tr>
+      } @empty {
+        @if (!loading()) { <tr><td class="empty" colspan="11">No induction records yet. Complete onboarding, then start induction from the onboarding record.</td></tr> }
+      }
+    </tbody>
+  </table>
+  <footer class="pager">
+    <span>Showing {{ rows().length ? (page() - 1) * pageSize() + 1 : 0 }}–{{ (page() - 1) * pageSize() + rows().length }} of {{ total() }} records</span>
+    <span class="pager-controls">
+      <button type="button" [disabled]="page() === 1" (click)="move(-1)">Previous</button>
+      <button type="button" [disabled]="page() * pageSize() >= total()" (click)="move(1)">Next</button>
+    </span>
+  </footer>
+</section>
+
+@if (openId()) {
+  <div class="drawer-backdrop" (click)="close()"></div>
+  <aside class="workspace-drawer">
+    <header class="workspace-head">
+      <div>
+        <h2>{{ person()['fullName'] || 'Induction' }}</h2>
+        <span [class]="statusClass(induction()['status'])">{{ induction()['status'] }}</span>
+      </div>
+      <button type="button" class="icon-btn" aria-label="Close" (click)="close()"><mat-icon>close</mat-icon></button>
+    </header>
+    @if (detail()['backgroundStatus'] === 'Failed') { <p class="error">Background verification failed. HR review is required.</p> }
+    @else if (detail()['backgroundStatus']) { <p class="hint">Background verification: {{ detail()['backgroundStatus'] }}</p> }
+    <nav class="line-tabs">
+      <button type="button" [class.on]="pane() === 'overview'" (click)="pane.set('overview')">Overview</button>
+      <button type="button" [class.on]="pane() === 'sessions'" (click)="pane.set('sessions')">Training Sessions</button>
+      <button type="button" [class.on]="pane() === 'documents'" (click)="pane.set('documents')">Documents</button>
+      <button type="button" [class.on]="pane() === 'attendance'" (click)="pane.set('attendance')">Attendance</button>
+      <button type="button" [class.on]="pane() === 'feedback'" (click)="pane.set('feedback')">Feedback</button>
+      <button type="button" [class.on]="pane() === 'history'" (click)="pane.set('history')">Activity History</button>
+    </nav>
+    @if (pane() === 'overview') {
+      <div class="summary-mini">
+        <span><small>Employee ID</small><strong>{{ person()['employeeCode'] || '—' }}</strong></span>
+        <span><small>Department</small><strong>{{ person()['departmentName'] || '—' }}</strong></span>
+        <span><small>Designation</small><strong>{{ person()['designationName'] || '—' }}</strong></span>
+        <span><small>Reporting Manager</small><strong>{{ person()['hiringManagerName'] || '—' }}</strong></span>
+        <span><small>Joining Date</small><strong>{{ day(person()['joiningDate']) }}</strong></span>
+        <span><small>Induction</small><strong>{{ day(induction()['startDate']) }} – {{ day(induction()['endDate']) }}</strong></span>
+        <span><small>Owner</small><strong>{{ induction()['ownerName'] || '—' }}</strong></span>
+        <span><small>Progress</small><strong>{{ induction()['progress'] || 0 }}%</strong></span>
+      </div>
+    } @else if (pane() === 'sessions' || pane() === 'attendance' || pane() === 'feedback') {
+      @for (session of sessions(); track session['id']) {
+        <button type="button" class="step-row" (click)="chooseSession(session)">
+          <span>{{ session['name'] }}</span>
+          <em [class]="statusClass(session['sessionStatus'])">{{ session['sessionStatus'] }}</em>
+          <small>{{ day(session['dueOn']) }} {{ session['startsAt'] }} · {{ session['duration'] }} min</small>
+        </button>
+      }
+      @if (sessionDraft['id']) {
+        <section class="step-card">
+          <div class="form-grid">
+            <label>Status<select [ngModel]="sessionDraft['status']" (ngModelChange)="sessionDraft['status'] = $event" name="sessionStatus"><option>Pending</option><option>In Progress</option><option>Completed</option><option>Cancelled</option></select></label>
+            <label>Date<input type="date" [ngModel]="sessionDraft['sessionDate']" (ngModelChange)="sessionDraft['sessionDate'] = $event" name="sessionDate" /></label>
+            <label>Time<input [ngModel]="sessionDraft['startsAt']" (ngModelChange)="sessionDraft['startsAt'] = $event" name="sessionTime" /></label>
+            <label>Duration (minutes)<input type="number" [ngModel]="sessionDraft['duration']" (ngModelChange)="sessionDraft['duration'] = $event" name="sessionDuration" /></label>
+            <label>Trainer<select [ngModel]="sessionDraft['trainerId']" (ngModelChange)="sessionDraft['trainerId'] = $event" name="sessionTrainer"><option [ngValue]="null">Select</option>@for (item of employees(); track item.id) { <option [ngValue]="item.id">{{ item.name }}</option> }</select></label>
+          </div>
+          <label class="note-field">Attendance<textarea [ngModel]="sessionDraft['attendance']" (ngModelChange)="sessionDraft['attendance'] = $event" name="attendance" rows="2"></textarea></label>
+          <label class="note-field">Feedback<textarea [ngModel]="sessionDraft['feedback']" (ngModelChange)="sessionDraft['feedback'] = $event" name="feedback" rows="2"></textarea></label>
+          <footer><button type="button" class="primary" [disabled]="saving()" (click)="saveSession()">Save session</button></footer>
+        </section>
+      }
+    } @else if (pane() === 'documents') {
+      @for (item of documents(); track item['id']) { <p class="hint">{{ item['fileName'] || item['name'] }}</p> }
+      @if (!documents().length) { <p class="hint">No documents on this record.</p> }
+    } @else {
+      @for (item of history(); track $index) { <p class="hint">{{ item['message'] }}</p> }
+      @if (!history().length) { <p class="hint">No activity yet.</p> }
+    }
+    <footer class="workspace-nav">
+      <button type="button" [disabled]="saving() || !canManage || induction()['status'] === 'Completed'" (click)="complete()">Complete Induction</button>
+      <button mat-flat-button color="primary" type="button" [disabled]="saving() || !canManage || induction()['status'] !== 'Completed' || !!person()['employeeId']" (click)="activate()">Activate Employee</button>
+    </footer>
+  </aside>
+}

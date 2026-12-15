@@ -1,0 +1,170 @@
+<header class="plan-head">
+  <div>
+    <p class="crumb">Recruitment / Pre-Joining</p>
+    <h1>Pre-Joining</h1>
+    <p>Manage pre-joining formalities, document collection and joining readiness.</p>
+  </div>
+  <button mat-flat-button color="primary" type="button" (click)="start()">+ Start Pre-Joining</button>
+</header>
+
+@if (error()) { <p class="error">{{ error() }}</p> }
+
+<section class="kpis">
+  <button type="button" class="kpi" (click)="setQueue('all')"><mat-icon>groups</mat-icon><span><small>Total</small><strong>{{ count('allCount') }}</strong></span></button>
+  <button type="button" class="kpi kpi-ok" (click)="setQueue('Completed')"><mat-icon>check_circle</mat-icon><span><small>Completed</small><strong>{{ count('completedCount') }}</strong></span></button>
+  <button type="button" class="kpi kpi-go" (click)="setQueue('In Progress')"><mat-icon>work</mat-icon><span><small>In Progress</small><strong>{{ count('progressCount') }}</strong></span></button>
+  <button type="button" class="kpi kpi-week" (click)="setQueue('all')"><mat-icon>calendar_month</mat-icon><span><small>Joining This Week</small><strong>{{ count('weekCount') }}</strong></span></button>
+  <button type="button" class="kpi kpi-bad" (click)="setQueue('Overdue')"><mat-icon>schedule</mat-icon><span><small>Overdue</small><strong>{{ count('overdueCount') }}</strong></span></button>
+</section>
+
+<nav class="queues">
+  <button type="button" [class.active]="queue() === 'all'" (click)="setQueue('all')">All ({{ count('allCount') }})</button>
+  <button type="button" [class.active]="queue() === 'Not Started'" (click)="setQueue('Not Started')">Not Started ({{ count('notStartedCount') }})</button>
+  <button type="button" [class.active]="queue() === 'In Progress'" (click)="setQueue('In Progress')">In Progress ({{ count('progressCount') }})</button>
+  <button type="button" [class.active]="queue() === 'Completed'" (click)="setQueue('Completed')">Completed ({{ count('completedCount') }})</button>
+  <button type="button" [class.active]="queue() === 'Overdue'" (click)="setQueue('Overdue')">Overdue ({{ count('overdueCount') }})</button>
+</nav>
+
+<section class="list-card">
+  <div class="filters">
+    <input [value]="search()" (input)="search.set(fromInput($event))" (change)="applyFilters()" placeholder="Search by candidate name, offer ID or job title..." />
+    <select [value]="departmentId()" (change)="departmentId.set(fromSelect($event)); applyFilters()">
+      <option value="">Department: All</option>
+      @for (item of departments(); track item['id']) { <option [value]="item['id']">{{ item['name'] }}</option> }
+    </select>
+    <input type="month" [value]="joiningMonth()" (change)="joiningMonth.set(fromInput($event)); applyFilters()" aria-label="Joining month" />
+    <button type="button" class="text-btn" (click)="clearFilters()"><mat-icon>filter_alt_off</mat-icon> Clear</button>
+    <button type="button" class="text-btn" (click)="load()"><mat-icon>refresh</mat-icon> Refresh</button>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>Candidate Name</th><th>Offer ID</th><th>Job Opening</th><th>Pre-Joining Status</th><th>Joining Date</th><th>Completion</th><th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (row of rows(); track row['id']) {
+        <tr class="candidate-row" (click)="open(row)">
+          <td><span class="person"><span class="avatar">{{ initials(row['fullName']) }}</span><span><strong>{{ row['fullName'] }}</strong><small>{{ row['email'] }}</small></span></span></td>
+          <td>{{ row['offerNo'] }}</td>
+          <td>{{ row['jobTitle'] || '—' }}</td>
+          <td><span [class]="statusClass(row['stage'])">{{ row['stage'] }}</span></td>
+          <td>{{ day(row['expectedJoining']) }}</td>
+          <td [class]="barClass(row['stage'])"><span>{{ progress(row) }}%</span><i [style.width.%]="progress(row)"></i></td>
+          <td><button type="button" class="icon-btn" aria-label="Open pre-joining" (click)="$event.stopPropagation(); open(row)"><mat-icon>visibility</mat-icon></button></td>
+        </tr>
+      } @empty {
+        @if (!loading()) { <tr><td class="empty" colspan="7">No pre-joining records yet. Accept an offer to start one.</td></tr> }
+      }
+    </tbody>
+  </table>
+  <footer class="pager">
+    <span>Showing {{ rows().length ? (page() - 1) * pageSize() + 1 : 0 }}–{{ (page() - 1) * pageSize() + rows().length }} of {{ total() }} candidates</span>
+    <span class="pager-controls">
+      Rows per page:
+      <select [value]="pageSize()" (change)="changePageSize(fromSelect($event))"><option value="5">5</option><option value="10">10</option><option value="25">25</option></select>
+      <button type="button" [disabled]="page() === 1" (click)="showPage(page() - 1)">‹</button>
+      @for (number of pages(); track number) { <button type="button" [class.active]="number === page()" (click)="showPage(number)">{{ number }}</button> }
+      <button type="button" [disabled]="page() === pageCount()" (click)="showPage(page() + 1)">›</button>
+    </span>
+  </footer>
+</section>
+
+@if (startOpen()) {
+  <div class="backdrop" (click)="closeStart()"></div>
+  <aside class="status-drawer" role="dialog">
+    <header>
+      <span><strong>Start Pre-Joining</strong><small>Choose an accepted offer. The checklist opens for that candidate.</small></span>
+      <button type="button" class="icon-btn" aria-label="Close" (click)="closeStart()"><mat-icon>close</mat-icon></button>
+    </header>
+    <div class="drawer-body">
+      @if (startError()) { <p class="error">{{ startError() }}</p> }
+      @for (item of starters(); track item['offerId']) {
+        <button type="button" class="starter" (click)="chooseStarter(item)">
+          <span class="avatar">{{ initials(item['fullName']) }}</span>
+          <span><strong>{{ item['fullName'] }}</strong><small>{{ item['jobTitle'] }} | {{ item['offerNo'] }}</small></span>
+          <em>{{ item['prejoiningId'] ? 'Open' : 'Start' }}</em>
+        </button>
+      } @empty { <p class="hint">No accepted offer is waiting. Accept an offer to start pre-joining.</p> }
+    </div>
+  </aside>
+}
+
+@if (detail(); as opened) {
+  <div class="backdrop" (click)="close()"></div>
+  <aside class="status-drawer" role="dialog">
+    @if (caseRow(); as person) {
+      <header>
+        <span class="person"><span class="avatar">{{ initials(person['fullName']) }}</span><span><strong>{{ person['fullName'] }}</strong><small>{{ person['jobTitle'] }} | {{ person['offerNo'] }}</small></span></span>
+        <span [class]="statusClass(person['stage'])">Pre-Joining {{ person['stage'] }}</span>
+        <button type="button" class="icon-btn" aria-label="Close" (click)="close()"><mat-icon>close</mat-icon></button>
+      </header>
+      <nav class="drawer-tabs">
+        <button type="button" [class.active]="tab() === 'checklist'" (click)="tab.set('checklist')">Pre-Joining</button>
+        <button type="button" [class.active]="tab() === 'documents'" (click)="tab.set('documents')">Documents</button>
+        <button type="button" [class.active]="tab() === 'activity'" (click)="tab.set('activity')">Activity</button>
+      </nav>
+      <div class="drawer-body">
+        @if (tab() === 'checklist') {
+          <div class="check-head"><h3>Pre-Joining Checklist</h3><strong>{{ progress(person) }}% ({{ person['stepsDone'] || 0 }} of {{ person['stepsTotal'] || 0 }})</strong></div>
+          <i class="meter" [style.width.%]="progress(person)"></i>
+          @for (item of checklist(); track item['name']) {
+            <div class="check">
+              <mat-icon [class]="statusClass(item['status'])">{{ stepIcon(item['status']) }}</mat-icon>
+              <span>{{ item['name'] }}</span>
+              <em [class]="statusClass(item['status'])">{{ item['status'] }}</em>
+            </div>
+          }
+          <div class="facts">
+            <div><small>Planned Joining Date</small><strong>{{ day(person['expectedJoining']) }}</strong></div>
+            <div><small>Joining Readiness</small><strong>{{ person['readiness'] }}</strong></div>
+          </div>
+          <h3>Pending Actions</h3>
+          @if (pendingDocuments()) {
+            <div class="action"><mat-icon>description</mat-icon><span>Collect pending documents</span><button type="button" (click)="tab.set('documents')">View</button></div>
+          }
+          @if (joiningOpen()) {
+            <div class="action"><mat-icon>bolt</mat-icon><span>Confirm joining details</span><button type="button" (click)="confirmForm()">Update</button></div>
+          }
+          @if (!pendingDocuments() && !joiningOpen()) { <p class="hint">Nothing is waiting on this record.</p> }
+          @if (backgroundOpen()) { <p class="hint">Background verification can continue after the candidate joins.</p> }
+        } @else if (tab() === 'documents') {
+          @for (item of documents(); track item['documentTypeId']) {
+            <div class="check">
+              <span><strong>{{ item['documentType'] }}</strong><small>{{ item['hasFile'] ? item['fileName'] : 'No document uploaded' }}</small></span>
+              @if (canManage()) { <input type="file" (change)="upload(item, $event)" aria-label="Upload document" /> }
+            </div>
+          } @empty { <p class="hint">No pre-joining document types are configured.</p> }
+        } @else {
+          @for (item of activity(); track $index) {
+            <p class="activity"><strong>{{ item['message'] }}</strong><small>{{ day(item['createdAt']) }}</small></p>
+          } @empty { <p class="hint">No activity is stored for this record.</p> }
+        }
+        @if (detailError()) { <p class="error">{{ detailError() }}</p> }
+      </div>
+      <footer>
+        @if (statusForm()) {
+          <form class="status-form" (submit)="$event.preventDefault(); saveStatusForm()">
+            <label>New Status<strong>{{ statusForm() }}</strong></label>
+            <textarea [value]="statusRemarks()" (input)="statusRemarks.set(fromInput($event))" placeholder="Remarks" rows="2"></textarea>
+            @if (statusForm() === 'On Hold') { <small>Remarks are required.</small> }
+            <label>Joining date<input type="date" [value]="statusDate()" (change)="statusDate.set(fromInput($event))" /></label>
+            <div class="status-actions">
+              <button type="button" (click)="cancelStatus()">Cancel</button>
+              <button type="submit" [disabled]="saving()">Save Changes</button>
+            </div>
+          </form>
+        } @else {
+          <select [disabled]="!canManage()" (change)="beginStatus($event)">
+            <option value="">Update Status</option>
+            <option value="Not Started">Not Started</option>
+            <option value="In Progress">In Progress</option>
+            <option value="On Hold">On Hold</option>
+            <option value="Completed">Completed</option>
+          </select>
+          <button mat-flat-button color="primary" type="button" [disabled]="!canManage() || saving() || person['stage'] === 'Completed'" (click)="complete()">Complete Pre-Joining</button>
+        }
+      </footer>
+    }
+  </aside>
+}

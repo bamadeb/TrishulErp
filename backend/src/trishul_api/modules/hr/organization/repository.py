@@ -336,6 +336,7 @@ class OrganizationRepository:
                     Company.address,
                     Company.logo_url,
                     Company.fiscal_year_start_month,
+                    Company.employee_code_prefix,
                     Company.updated_at,
                     Company.row_version,
                 ]

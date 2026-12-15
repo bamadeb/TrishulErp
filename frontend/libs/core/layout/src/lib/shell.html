@@ -82,7 +82,7 @@
           [class.active]="sectionActive(child)"
           [attr.aria-expanded]="!isCollapsed(child.label)"
           [attr.aria-current]="sectionActive(child) ? 'true' : null"
-          (click)="toggleGroup(child.label)"
+          (click)="toggleGroup(child.label, child)"
         >
           @if (child.icon) {
           <mat-icon class="group-icon">{{ child.icon }}</mat-icon>
@@ -91,12 +91,30 @@
           <mat-icon class="chevron">expand_more</mat-icon>
         </button>
         @if (!isCollapsed(child.label)) {
-        <div class="nav-children">
+        <div class="nav-children" [class.pipeline]="child.pipeline">
           @for (leaf of child.children; track leaf.label) {
+          @if (leaf.heading) {
+          <div class="pipeline-heading">{{ leaf.label }}</div>
+          } @else if (child.pipeline) {
+          <a
+            class="pipeline-step"
+            [class.active]="pipelineLinkActive(leaf)"
+            [routerLink]="leaf.route"
+            [queryParams]="linkQuery(leaf)"
+            (click)="openPipeline(leaf, $event)"
+          >
+            <span class="pipe-dot" [class.current]="pipelineLinkActive(leaf)"></span>
+            <span class="pipe-copy">
+              <span class="pipe-label">{{ leaf.label }}@if (alertCount(leaf.alertKey); as pending) { <span class="nav-badge">{{ pending }}</span> }</span>
+              @if (leaf.badgeKey) { <span class="pipe-count">{{ statusCount(leaf.badgeKey) }}</span> }
+            </span>
+          </a>
+          } @else {
           <a
             mat-list-item
             class="nav-child"
             [routerLink]="leaf.route"
+            [queryParams]="linkQuery(leaf)"
             routerLinkActive
             #leafLink="routerLinkActive"
             [activated]="leafLink.isActive"
@@ -107,6 +125,7 @@
             }
             <span matListItemTitle>{{ leaf.label }}</span>
           </a>
+          }
           }
         </div>
         } } @else {

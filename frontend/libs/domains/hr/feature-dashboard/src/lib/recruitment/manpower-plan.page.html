@@ -85,44 +85,56 @@
 
   @if (rows().length) {
     <section class="card">
+      <div class="table-scroll">
       <table class="plan-table">
+        <colgroup>
+          <col class="col-id" /><col class="col-dept" /><col class="col-role" /><col class="col-branch" />
+          <col class="col-hc" /><col class="col-money" /><col class="col-priority" /><col class="col-status" /><col class="col-actions" />
+        </colgroup>
         <thead>
           <tr>
-            <th>Plan ID</th><th>Financial Year</th><th>Department</th><th>Designation</th><th>Branch</th>
-            <th>Planned HC</th><th>Existing HC</th><th>Required HC</th><th>Salary Budget</th><th>Priority</th><th>Timeline</th><th>Status</th><th>Actions</th>
+            <th>Plan ID</th><th>Department</th><th>Designation</th><th>Branch</th>
+            <th>Headcount</th><th>Budget</th><th>Priority</th><th>Status</th><th>Actions</th>
           </tr>
         </thead>
         <tbody>
           @for (row of rows(); track row.id) {
             <tr>
               <td>{{ planCode(row) }}</td>
-              <td>{{ row.financialYear }}</td>
               <td>{{ row.departmentName }}</td>
               <td>{{ row.designationName || '—' }}</td>
               <td>{{ row.branchName || '—' }}</td>
-              <td>{{ row.plannedHeadcount }}</td>
-              <td>{{ row.existingHeadcount }}</td>
-              <td>{{ row.requiredHeadcount }}</td>
+              <td class="hc" title="Planned {{ row.plannedHeadcount }}, existing {{ row.existingHeadcount }}, required {{ row.requiredHeadcount }}">
+                <strong>{{ row.requiredHeadcount }}</strong>
+                <small>{{ row.plannedHeadcount }} planned · {{ row.existingHeadcount }} existing</small>
+              </td>
               <td>{{ money(row.salaryBudget) }}</td>
               <td><span [class]="priorityChip(row.priority)">{{ row.priority }}</span></td>
-              <td>{{ row.timeline || '—' }}</td>
-              <td><span [class]="chip(row.status)">{{ row.status === 'Pending Approval' && row.pendingWith ? 'Pending with ' + row.pendingWith : row.status }}</span></td>
-              <td class="row-actions">
-                <button mat-icon-button type="button" aria-label="View plan" (click)="open(row, true)"><mat-icon>visibility</mat-icon></button>
-                @if (canEdit(row)) {
-                  <button mat-icon-button type="button" aria-label="Edit plan" (click)="open(row)"><mat-icon>edit</mat-icon></button>
+              <td class="status-cell">
+                <span [class]="chip(row.status)">{{ row.status === 'Pending Approval' ? 'Pending' : row.status }}</span>
+                @if (row.status === 'Pending Approval' && row.pendingWith) {
+                  <small>{{ row.pendingWith }}</small>
                 }
-                @if (canDecide(row, 'hr.recruitment.approve')) {
-                  <button mat-button type="button" (click)="askDecision(row, 'Approved')">Approve</button>
-                }
-                @if (canDecide(row, 'hr.recruitment.reject')) {
-                  <button mat-button type="button" (click)="askDecision(row, 'Rejected')">Reject</button>
-                }
+              </td>
+              <td>
+                <div class="row-actions">
+                  <button class="icon-btn" type="button" aria-label="View plan" (click)="open(row, true)"><mat-icon>visibility</mat-icon></button>
+                  @if (canEdit(row)) {
+                    <button class="icon-btn" type="button" aria-label="Edit plan" (click)="open(row)"><mat-icon>edit</mat-icon></button>
+                  }
+                  @if (canDecide(row, 'hr.recruitment.approve')) {
+                    <button mat-button type="button" (click)="askDecision(row, 'Approved')">Approve</button>
+                  }
+                  @if (canDecide(row, 'hr.recruitment.reject')) {
+                    <button mat-button type="button" (click)="askDecision(row, 'Rejected')">Reject</button>
+                  }
+                </div>
               </td>
             </tr>
           }
         </tbody>
       </table>
+      </div>
       <div class="pager">
         <span>Showing {{ (page() - 1) * pageSize + 1 }} – {{ (page() - 1) * pageSize + rows().length }} of {{ total() }} plans</span>
         <span>
@@ -134,23 +146,70 @@
     </section>
   }
 } @else {
-  <section class="card">
+  <section class="history-page">
     @if (!history().length) {
       <p class="empty">No approval activity is recorded yet. Submitting a plan writes the history here.</p>
-    }
-    <table>
-      <thead><tr><th>When</th><th>Plan</th><th>Department</th><th>Activity</th></tr></thead>
-      <tbody>
-        @for (row of history(); track row['id']) {
-          <tr>
-            <td>{{ row['createdAt'] }}</td>
-            <td>{{ row['financialYear'] }} · {{ row['entityId'] }}</td>
-            <td>{{ row['departmentName'] || '—' }}</td>
-            <td>{{ row['message'] }}</td>
-          </tr>
+    } @else {
+      <div class="history-list">
+        @for (card of historyCards(); track card.id) {
+          <article class="history-card">
+            <span class="history-mark" aria-hidden="true"><mat-icon>groups</mat-icon></span>
+            <div class="history-plan">
+              <strong>{{ card.financialYear }}</strong>
+              <span>{{ card.planCode }}</span>
+            </div>
+            <div class="history-dept">
+              <small>Department</small>
+              <strong [attr.title]="card.department">{{ card.department }}</strong>
+            </div>
+            <div class="history-person">
+              <mat-icon class="tone-submit">send</mat-icon>
+              <div>
+                <small>Submitted By</small>
+                @if (card.submitter; as person) {
+                  <strong [attr.title]="person.name">{{ person.name }}</strong>
+                  <span [attr.title]="person.meta">{{ person.meta }}</span>
+                  <span class="when"><mat-icon>calendar_today</mat-icon>{{ person.when }}</span>
+                } @else {
+                  <strong>Not Available</strong>
+                }
+              </div>
+            </div>
+            <div class="history-person">
+              <mat-icon [class]="card.decider ? card.decisionTone : 'tone-wait'">{{ card.decisionIcon }}</mat-icon>
+              <div>
+                <small>{{ card.decisionLabel }}</small>
+                @if (card.decider; as person) {
+                  <strong [attr.title]="person.name">{{ person.name }}</strong>
+                  <span [attr.title]="person.meta">{{ person.meta }}</span>
+                  <span class="when"><mat-icon>calendar_today</mat-icon>{{ person.when }}</span>
+                } @else {
+                  <strong>Pending</strong>
+                }
+              </div>
+            </div>
+            <div class="history-remarks">
+              <mat-icon>chat_bubble_outline</mat-icon>
+              <div>
+                <small>Remarks</small>
+                <strong [attr.title]="card.remarks">{{ card.remarks }}</strong>
+              </div>
+            </div>
+            <span [class]="chip(card.status) + ' history-status'">
+              <mat-icon>{{ historyStatusIcon(card.status) }}</mat-icon>{{ card.status }}
+            </span>
+          </article>
         }
-      </tbody>
-    </table>
+      </div>
+      <div class="pager">
+        <span>Showing {{ (historyPage() - 1) * historyPageSize + 1 }} – {{ (historyPage() - 1) * historyPageSize + historyCards().length }} of {{ historyCardTotal() }}</span>
+        <span>
+          @for (number of historyPages(); track number) {
+            <button mat-button type="button" [disabled]="number === historyPage()" (click)="historyPage.set(number)">{{ number }}</button>
+          }
+        </span>
+      </div>
+    }
   </section>
 }
 

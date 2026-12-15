@@ -249,6 +249,7 @@ class MastersService:
         all_rows = self._db.scalars(select(ItemCategory)).all()
         by_id = {row.id: row for row in all_rows}
         uoms = dict(self._db.execute(select(Uom.id, Uom.code)).all())
+        hsn_codes = dict(self._db.execute(select(HsnSac.id, HsnSac.code)).all())
         counts = dict(
             self._db.execute(
                 select(Item.category_id, func.count(Item.id)).where(Item.is_active).group_by(Item.category_id)
@@ -283,6 +284,8 @@ class MastersService:
                         item_nature=row.item_nature,
                         default_uom_id=row.default_uom_id,
                         default_uom_code=uoms.get(row.default_uom_id) if row.default_uom_id else None,
+                        default_hsn_sac_id=row.default_hsn_sac_id,
+                        default_hsn_code=hsn_codes.get(row.default_hsn_sac_id) if row.default_hsn_sac_id else None,
                         item_count=int(counts.get(row.id, 0)),
                         is_active=row.is_active,
                         row_version=row.row_version,
@@ -297,12 +300,14 @@ class MastersService:
         if data.parent_category_id is not None:
             self._active_category(data.parent_category_id, "parentCategoryId")
         self._active_uom(data.default_uom_id, "defaultUomId")
+        self._active_hsn(data.default_hsn_sac_id, "defaultHsnSacId")
         row = ItemCategory(
             code=code,
             name=data.name,
             parent_category_id=data.parent_category_id,
             item_nature=data.item_nature,
             default_uom_id=data.default_uom_id,
+            default_hsn_sac_id=data.default_hsn_sac_id,
             created_by_user_id=self._actor.id,
         )
         self._save(row, f"Category code '{code}' is already used.")
@@ -320,6 +325,9 @@ class MastersService:
         if "default_uom_id" in changed:
             self._active_uom(data.default_uom_id, "defaultUomId")
             row.default_uom_id = data.default_uom_id
+        if "default_hsn_sac_id" in changed:
+            self._active_hsn(data.default_hsn_sac_id, "defaultHsnSacId")
+            row.default_hsn_sac_id = data.default_hsn_sac_id
         if data.is_active is False and row.is_active:
             in_use = self._db.scalar(
                 select(func.count(ItemCategory.id)).where(
@@ -364,6 +372,13 @@ class MastersService:
         unit = self._db.get(Uom, uom_id)
         if unit is None or not unit.is_active:
             raise ApiError("Choose an active unit.", errors={field: [f"Unknown or inactive unit {uom_id}."]})
+
+    def _active_hsn(self, hsn_id: int | None, field: str) -> None:
+        if hsn_id is None:
+            return
+        code = self._db.get(HsnSac, hsn_id)
+        if code is None or not code.is_active:
+            raise ApiError("Choose an active HSN / SAC code.", errors={field: [f"Unknown or inactive code {hsn_id}."]})
 
     # ================================================================ branches, locations, racks
 

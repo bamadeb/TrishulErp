@@ -6,25 +6,12 @@ from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from fastapi.responses import FileResponse, Response
 
 from trishul_api.auth import CurrentUserDep, DbSession, require_permission
-from trishul_api.modules.hr.recruitment.service import RecruitmentService
+from trishul_api.modules.hr.recruitment.service import RECRUITMENT_PERMISSIONS, RecruitmentService
 
 router = APIRouter(
     prefix="/hr/recruitment",
     tags=["recruitment"],
-    dependencies=[Depends(require_permission(
-        "hr.management.view",
-        "hr.recruitment.view",
-        "hr.recruitment.create",
-        "hr.recruitment.edit",
-        "hr.recruitment.cancel",
-        "hr.recruitment.submit",
-        "hr.recruitment.approve",
-        "hr.recruitment.reject",
-        "hr.recruitment.assign",
-        "hr.recruitment.export",
-        "hr.recruitment.configure",
-        "hr.recruitment.salary",
-    ))],
+    dependencies=[Depends(require_permission("hr.management.view", *RECRUITMENT_PERMISSIONS))],
 )
 
 
@@ -43,6 +30,9 @@ def _filters(
     recruiter_id: Annotated[int | None, Query(alias="recruiterId")] = None,
     financial_year: Annotated[str | None, Query(alias="financialYear")] = None,
     joining_month: Annotated[str | None, Query(alias="joiningMonth")] = None,
+    requisition_id: Annotated[int | None, Query(alias="requisitionId")] = None,
+    designation_id: Annotated[int | None, Query(alias="designationId")] = None,
+    mine: Annotated[int, Query()] = 0,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(alias="pageSize", ge=1, le=100)] = 25,
 ) -> dict[str, Any]:
@@ -54,6 +44,9 @@ def _filters(
         "recruiterId": recruiter_id,
         "financialYear": financial_year,
         "joiningMonth": joining_month,
+        "requisitionId": requisition_id,
+        "designationId": designation_id,
+        "mine": mine,
         "page": page,
         "pageSize": page_size,
     }
@@ -98,8 +91,14 @@ def recruitment_decide_plan(actor: CurrentUserDep, service: Service, plan_id: in
 
 
 @router.get("/requests", summary="Manpower requests")
-def recruitment_requests(actor: CurrentUserDep, service: Service, filters: Filters) -> dict[str, Any]:
-    return service.requests(actor, filters)
+def recruitment_requests(
+    actor: CurrentUserDep,
+    service: Service,
+    filters: Filters,
+    period: Annotated[str | None, Query()] = None,
+    mine: Annotated[int | None, Query()] = None,
+) -> dict[str, Any]:
+    return service.requests(actor, {**filters, "period": period, "mine": mine})
 
 
 @router.post("/requests", summary="Create a manpower request", status_code=201)
@@ -107,24 +106,19 @@ def recruitment_create_request(actor: CurrentUserDep, service: Service, body: di
     return service.save_request(actor, body, None)
 
 
-@router.put("/requests/{request_id}", summary="Update a draft manpower request")
+@router.put("/requests/{request_id}", summary="Update a manpower request")
 def recruitment_update_request(actor: CurrentUserDep, service: Service, request_id: int, body: dict[str, Any]) -> dict[str, Any]:
     return service.save_request(actor, body, request_id)
 
 
-@router.post("/requests/{request_id}/submit", summary="Submit a manpower request")
+@router.post("/requests/{request_id}/submit", summary="Submit a manpower request for approval")
 def recruitment_submit_request(actor: CurrentUserDep, service: Service, request_id: int) -> dict[str, Any]:
     return service.submit_request(actor, request_id)
 
 
-@router.post("/requests/{request_id}/decide", summary="Approve, reject, send back or hold a request")
+@router.post("/requests/{request_id}/decide", summary="Approve, reject, send back or hold a manpower request")
 def recruitment_decide_request(actor: CurrentUserDep, service: Service, request_id: int, body: dict[str, Any]) -> dict[str, Any]:
     return service.decide(actor, "request", request_id, body)
-
-
-@router.post("/requests/{request_id}/exception", summary="Authorize a request without the approval matrix")
-def recruitment_request_exception(actor: CurrentUserDep, service: Service, request_id: int, body: dict[str, Any]) -> dict[str, Any]:
-    return service.authorize_exception(actor, request_id, body)
 
 
 @router.get("/requisitions", summary="Job requisitions")
@@ -240,9 +234,14 @@ def recruitment_update_interview(actor: CurrentUserDep, service: Service, interv
     return service.save_interview(actor, body, interview_id)
 
 
-@router.post("/interviews/{interview_id}/status", summary="Complete or cancel an interview")
+@router.post("/interviews/{interview_id}/status", summary="Advance, complete or cancel an interview")
 def recruitment_interview_status(actor: CurrentUserDep, service: Service, interview_id: int, body: dict[str, Any]) -> dict[str, Any]:
     return service.interview_status(actor, interview_id, str(body.get("status") or ""), body)
+
+
+@router.post("/interviews/{interview_id}/decision", summary="Record the round decision")
+def recruitment_interview_decision(actor: CurrentUserDep, service: Service, interview_id: int, body: dict[str, Any]) -> dict[str, Any]:
+    return service.record_round_decision(actor, interview_id, body)
 
 
 @router.get("/interviews/{interview_id}/feedback", summary="Interview feedback")
@@ -258,6 +257,21 @@ def recruitment_save_feedback(actor: CurrentUserDep, service: Service, body: dic
 @router.post("/selection", summary="Record a selection decision", status_code=201)
 def recruitment_select(actor: CurrentUserDep, service: Service, body: dict[str, Any]) -> dict[str, Any]:
     return service.select(actor, body)
+
+
+@router.post("/applications/{application_id}/offer", summary="Move an approved selection to the offer stage")
+def recruitment_begin_offer(actor: CurrentUserDep, service: Service, application_id: int) -> dict[str, Any]:
+    return service.begin_offer(actor, application_id)
+
+
+@router.get("/offers/approvals", summary="Offer approval queue")
+def recruitment_offer_approvals(actor: CurrentUserDep, service: Service, filters: Filters) -> dict[str, Any]:
+    return service.offer_approvals(actor, filters)
+
+
+@router.get("/offers/{offer_id}/approval", summary="Offer approval detail")
+def recruitment_offer_approval(actor: CurrentUserDep, service: Service, offer_id: int) -> dict[str, Any]:
+    return service.offer_approval(actor, offer_id)
 
 
 @router.get("/offers", summary="Offers")
@@ -300,14 +314,74 @@ def recruitment_offer_letter(actor: CurrentUserDep, service: Service, offer_id: 
     return Response(service.offer_letter(actor, offer_id), media_type="application/pdf")
 
 
+@router.get("/background", summary="Background verification cases")
+def recruitment_background(actor: CurrentUserDep, service: Service, filters: Filters) -> dict[str, Any]:
+    return service.background(actor, filters)
+
+
+@router.get("/background/{prejoining_id}", summary="Background verification case")
+def recruitment_background_case(actor: CurrentUserDep, service: Service, prejoining_id: int) -> dict[str, Any]:
+    return service.background_case(actor, prejoining_id)
+
+
+@router.post("/background/{prejoining_id}/checklist", summary="Create the background verification checklist")
+def recruitment_background_checklist(actor: CurrentUserDep, service: Service, prejoining_id: int) -> dict[str, Any]:
+    return service.background_case(actor, prejoining_id)
+
+
+@router.post("/background/{prejoining_id}/status", summary="Update background verification status")
+def recruitment_background_status(actor: CurrentUserDep, service: Service, prejoining_id: int, body: dict[str, Any]) -> dict[str, Any]:
+    return service.update_background(actor, prejoining_id, body)
+
+
 @router.get("/prejoining", summary="Pre-joining")
 def recruitment_prejoining(actor: CurrentUserDep, service: Service, filters: Filters) -> dict[str, Any]:
     return service.prejoining(actor, filters)
 
 
+@router.get("/prejoining/starters", summary="Accepted offers that can start pre-joining")
+def recruitment_prejoining_starters(actor: CurrentUserDep, service: Service) -> dict[str, Any]:
+    return service.prejoining_starters(actor)
+
+
+@router.post("/prejoining/start", summary="Start pre-joining for an accepted offer", status_code=201)
+def recruitment_begin_prejoining(actor: CurrentUserDep, service: Service, body: dict[str, Any]) -> dict[str, Any]:
+    return service.begin_prejoining(actor, body)
+
+
+@router.get("/prejoining/{prejoining_id}", summary="Pre-joining case")
+def recruitment_prejoining_case(actor: CurrentUserDep, service: Service, prejoining_id: int) -> dict[str, Any]:
+    return service.prejoining_case(actor, prejoining_id)
+
+
 @router.post("/prejoining/{prejoining_id}", summary="Update pre-joining")
 def recruitment_update_prejoining(actor: CurrentUserDep, service: Service, prejoining_id: int, body: dict[str, Any]) -> dict[str, Any]:
     return service.update_prejoining(actor, prejoining_id, body)
+
+
+@router.get("/induction", summary="Induction records")
+def recruitment_induction(actor: CurrentUserDep, service: Service, filters: Filters) -> dict[str, Any]:
+    return service.induction_list(actor, filters)
+
+
+@router.post("/induction/sessions/{task_id}", summary="Update an induction session")
+def recruitment_induction_session(actor: CurrentUserDep, service: Service, task_id: int, body: dict[str, Any]) -> dict[str, Any]:
+    return service.update_induction_session(actor, task_id, body)
+
+
+@router.post("/induction/{onboarding_id}/complete", summary="Complete induction")
+def recruitment_complete_induction(actor: CurrentUserDep, service: Service, onboarding_id: int) -> dict[str, Any]:
+    return service.complete_induction(actor, onboarding_id)
+
+
+@router.post("/induction/{onboarding_id}/activate", summary="Activate the employee after induction")
+def recruitment_activate_employee(actor: CurrentUserDep, service: Service, onboarding_id: int) -> dict[str, Any]:
+    return service.convert(actor, {"onboardingId": onboarding_id})
+
+
+@router.post("/onboarding/{onboarding_id}/induction", summary="Start induction")
+def recruitment_start_induction(actor: CurrentUserDep, service: Service, onboarding_id: int, body: dict[str, Any]) -> dict[str, Any]:
+    return service.start_induction(actor, onboarding_id, body)
 
 
 @router.get("/onboarding", summary="Onboarding")
@@ -320,9 +394,29 @@ def recruitment_start_onboarding(actor: CurrentUserDep, service: Service, body: 
     return service.start_onboarding(actor, body)
 
 
+@router.post("/onboarding/{onboarding_id}/setup", summary="Save department and reporting setup")
+def recruitment_onboarding_setup(actor: CurrentUserDep, service: Service, onboarding_id: int, body: dict[str, Any]) -> dict[str, Any]:
+    return service.save_onboarding_setup(actor, onboarding_id, body)
+
+
+@router.post("/onboarding/{onboarding_id}/action", summary="Record an onboarding next action")
+def recruitment_onboarding_action(actor: CurrentUserDep, service: Service, onboarding_id: int, body: dict[str, Any]) -> dict[str, Any]:
+    return service.onboarding_action(actor, onboarding_id, body)
+
+
+@router.post("/onboarding/{onboarding_id}/status", summary="Update onboarding status")
+def recruitment_onboarding_status(actor: CurrentUserDep, service: Service, onboarding_id: int, body: dict[str, Any]) -> dict[str, Any]:
+    return service.update_onboarding_status(actor, onboarding_id, body)
+
+
 @router.get("/onboarding/{onboarding_id}", summary="Onboarding detail")
-def recruitment_onboarding_detail(actor: CurrentUserDep, service: Service, onboarding_id: int) -> dict[str, Any]:
-    return service.onboarding_detail(actor, onboarding_id)
+def recruitment_onboarding_detail(
+    actor: CurrentUserDep,
+    service: Service,
+    onboarding_id: int,
+    scope: Annotated[str | None, Query()] = None,
+) -> dict[str, Any]:
+    return service.onboarding_detail(actor, onboarding_id, scope or "onboarding")
 
 
 @router.get("/onboarding/{onboarding_id}/tasks", summary="Onboarding tasks")

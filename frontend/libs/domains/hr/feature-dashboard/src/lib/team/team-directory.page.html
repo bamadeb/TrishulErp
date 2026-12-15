@@ -1,0 +1,100 @@
+<header class="team-head">
+  <p class="crumb">Team Management</p>
+  <h1>Team Directory</h1>
+  @if (data(); as page) { <p>{{ page.roles.join(' · ') }} · {{ page.total }} people</p> }
+</header>
+
+@if (error()) { <p class="error">{{ error() }}</p> }
+
+<form class="team-filters" (ngSubmit)="apply()">
+  <input [ngModel]="search()" (ngModelChange)="search.set($event)" name="search" placeholder="Name or employee ID" />
+  <select [ngModel]="departmentId()" (ngModelChange)="departmentId.set($event)" name="department">
+    <option [ngValue]="null">All departments</option>
+    @for (row of data()?.departments ?? []; track row.id) { <option [ngValue]="row.id">{{ row.name }}</option> }
+  </select>
+  <select [ngModel]="branchId()" (ngModelChange)="branchId.set($event)" name="branch">
+    <option [ngValue]="null">All branches</option>
+    @for (row of data()?.branches ?? []; track row.id) { <option [ngValue]="row.id">{{ row.name }}</option> }
+  </select>
+  <select [ngModel]="designationId()" (ngModelChange)="designationId.set($event)" name="designation">
+    <option [ngValue]="null">All designations</option>
+    @for (row of data()?.designations ?? []; track row.id) { <option [ngValue]="row.id">{{ row.name }}</option> }
+  </select>
+  <select [ngModel]="managerId()" (ngModelChange)="managerId.set($event)" name="manager">
+    <option [ngValue]="null">All managers</option>
+    @for (row of data()?.managers ?? []; track row.id) { <option [ngValue]="row.id">{{ row.name }}</option> }
+  </select>
+  <select [ngModel]="teamId()" (ngModelChange)="teamId.set($event)" name="team">
+    <option [ngValue]="null">All teams</option>
+    @for (row of data()?.teams ?? []; track row.id) { <option [ngValue]="row.id">{{ row.name }}</option> }
+  </select>
+  <select [ngModel]="status()" (ngModelChange)="status.set($event)" name="status">
+    <option value="">All statuses</option>
+    <option value="Active">Active</option>
+    <option value="Notice">Notice</option>
+  </select>
+  <button type="submit">Apply</button>
+</form>
+
+@if (!data() && !error()) { <p>Loading directory…</p> }
+
+@if (data(); as page) {
+  <table class="team-table">
+    <thead>
+      <tr>
+        <th>Employee ID</th>
+        <th>Name</th>
+        <th>Designation</th>
+        <th>Department</th>
+        <th>Branch</th>
+        <th>Manager</th>
+        <th>HOD</th>
+        <th>Team</th>
+        <th>Status</th>
+        <th>Attendance</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (row of page.items; track row.id) {
+        <tr>
+          <td>{{ row.code }}</td>
+          <td>{{ row.name }}</td>
+          <td>{{ row.designation }}</td>
+          <td>{{ row.department }}</td>
+          <td>{{ row.branch }}</td>
+          <td>{{ row.manager }}</td>
+          <td>{{ row.hod }}</td>
+          <td>{{ row.team }}</td>
+          <td>{{ row.status }}</td>
+          <td>{{ row.attendanceStatus }}</td>
+          <td><button type="button" class="linkish" (click)="open(row)">View</button></td>
+        </tr>
+      }
+    </tbody>
+  </table>
+  @if (!page.items.length) { <p>No employee in this scope matches the filters.</p> }
+  <div class="team-pager">
+    <button type="button" (click)="goto(page.page - 1)" [disabled]="page.page <= 1">Previous</button>
+    <span>Page {{ page.page }}</span>
+    <button type="button" (click)="goto(page.page + 1)" [disabled]="page.page * page.pageSize >= page.total">Next</button>
+  </div>
+}
+
+@if (detail(); as person) {
+  <section class="team-drawer">
+    <h2>{{ person.employee.code }} · {{ person.employee.name }}</h2>
+    <p>{{ person.employee.designation }} · {{ person.employee.department }} · {{ person.employee.branch }}</p>
+    <p>Team lead {{ person.employee.teamLead }} · {{ person.employee.team }}</p>
+    <h2>Reporting chain</h2>
+    @for (row of person.chain; track row.id) {
+      <p>{{ row.code }} · {{ row.name }} · {{ row.designation }} · {{ row.department }}</p>
+    }
+    <h2>Direct reports</h2>
+    @if (!person.directReports.length) { <p>None in this scope.</p> }
+    @for (row of person.directReports; track row.id) {
+      <p>{{ row.code }} · {{ row.name }} · {{ row.designation }}</p>
+    }
+    <button type="button" (click)="close()">Close</button>
+  </section>
+}

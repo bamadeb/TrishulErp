@@ -91,7 +91,11 @@ class EmployeeDetail(EmployeeListItem):
 
 
 class EmployeeCreate(InputModel):
-    employee_code: str = Field(min_length=1, max_length=20, description="Unique across all employees.")
+    employee_code: str | None = Field(
+        None,
+        max_length=20,
+        description="Ignored. The server assigns the company sequence when the employee is saved.",
+    )
     first_name: str = Field(min_length=1, max_length=60)
     last_name: str | None = Field(None, max_length=60)
     mobile: str | None = Field(None, pattern=MOBILE_PATTERN, description="Unique; at most one employee may have none.")
@@ -142,6 +146,11 @@ class EmployeeUpdate(InputModel):
     emergency_contact_name: str | None = Field(None, max_length=100)
     emergency_contact_phone: str | None = Field(None, pattern=MOBILE_PATTERN)
     photo: str | None = Field(None, max_length=2_000_000, description="JPG or PNG data URL. Stored as core.attachment.")
+
+
+class EmployeeCodePreview(ApiModel):
+    company_id: int
+    employee_code: str
 
 
 class CompanyOption(ApiModel):

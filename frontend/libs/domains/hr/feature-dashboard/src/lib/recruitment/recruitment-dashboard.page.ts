@@ -82,12 +82,25 @@ export class RecruitmentDashboardPage {
     ].map(([title, key]) => ({ title, rows: (data[key] as Record<string, unknown>[]) || [] }));
   }
 
-  protected line(row: Record<string, unknown>): string {
-    return Object.entries(row)
-      .filter(([key]) => key !== 'id')
-      .map(([, value]) => value ?? '')
-      .filter((value) => value !== '')
-      .join(' · ');
+  protected line(title: string, row: Record<string, unknown>): string {
+    const text = (key: string) => String(row[key] ?? '').trim();
+    const when = (key: string) => {
+      const value = text(key);
+      if (value.length < 10) return value;
+      const date = new Date(`${value.slice(0, 10)}T00:00:00`);
+      const day = Number.isNaN(date.getTime()) ? value.slice(0, 10) : date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+      const time = value.length >= 16 ? value.slice(11, 16) : '';
+      return time && time !== '00:00' ? `${day}, ${time}` : day;
+    };
+    const parts: Record<string, string[]> = {
+      'Recent applications': [text('fullName'), text('jobTitle'), text('status'), when('appliedOn')],
+      'Upcoming interviews': [text('interviewNo'), text('fullName'), text('jobTitle'), when('interviewDate'), text('startTime'), text('status')],
+      'Pending feedback': [text('interviewNo'), text('fullName')],
+      'Pending approvals': [text('entityType'), text('entityId') ? `#${text('entityId')}` : '', text('levelNo') ? `level ${text('levelNo')}` : '', text('action')],
+      'Upcoming joining': [text('fullName'), when('expectedJoining'), text('status')],
+      'Recent activity': [text('message'), when('createdAt')],
+    };
+    return (parts[title] || []).filter((part) => part).join(' · ');
   }
 
   protected days(): string {

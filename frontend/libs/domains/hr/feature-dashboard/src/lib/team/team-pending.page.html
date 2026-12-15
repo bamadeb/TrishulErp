@@ -1,0 +1,249 @@
+<header class="team-head">
+  <p class="crumb">Team Management · Pending Approvals</p>
+  <h1>Pending Approvals</h1>
+  <p>Review and take action on leave, attendance regularization and recruitment approvals in your scope.</p>
+</header>
+
+@if (error()) { <p class="error">{{ error() }}</p> }
+@if (!data() && !error()) { <p>Loading pending requests…</p> }
+
+@if (data(); as pending) {
+  <section class="approval-kpis">
+    <article class="kpi-blue"><mat-icon>fact_check</mat-icon><small>Total Pending Approvals</small><strong>{{ totalPending() }}</strong></article>
+    <article class="kpi-green"><mat-icon>event_available</mat-icon><small>Leave Approvals</small><strong>{{ pending.leave.length }}</strong></article>
+    <article class="kpi-amber"><mat-icon>schedule</mat-icon><small>Attendance Approvals</small><strong>{{ pending.regularization.length }}</strong></article>
+    <article class="kpi-violet"><mat-icon>how_to_reg</mat-icon><small>Recruitment Approvals</small><strong>{{ pending.recruitment.total }}</strong></article>
+  </section>
+
+  <nav class="approval-tabs">
+    <button type="button" [class.active]="tab() === 'leave'" (click)="setTab('leave')">Leave ({{ pending.leave.length }})</button>
+    <button type="button" [class.active]="tab() === 'attendance'" (click)="setTab('attendance')">Attendance ({{ pending.regularization.length }})</button>
+    <button type="button" [class.active]="tab() === 'recruitment'" (click)="setTab('recruitment')">Recruitment ({{ pending.recruitment.total }})</button>
+  </nav>
+
+  @if (tab() === 'leave') {
+    <section class="team-list">
+      <div class="section-head">
+        <div>
+          <h2>Leave Approvals</h2>
+          <p>Review leave requests in your scope. Decisions stay on the leave screen.</p>
+        </div>
+        <a class="review-btn" routerLink="/hr/leave/requests">Open leave requests</a>
+      </div>
+      <div class="team-filters">
+        <input [value]="leaveSearch()" (input)="leaveSearch.set(fromInput($event))" placeholder="Search by employee, department or leave type" />
+      </div>
+      <div class="table-wrap">
+        <table class="team-table queue-table">
+          <thead>
+            <tr>
+              <th>Employee ID</th><th>Employee</th><th>Department</th><th>Leave type</th><th>Period</th><th>Days</th><th>Submitted</th><th>Status</th><th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of leaveRows(); track row.id) {
+              <tr>
+                <td>{{ row.employeeCode }}</td>
+                <td>{{ row.employeeName }}<small class="muted">{{ row.designation }}</small></td>
+                <td>{{ row.department }}</td>
+                <td>{{ row.subject }}</td>
+                <td>{{ row.period }}</td>
+                <td>{{ row.measure }}</td>
+                <td>{{ when(row.submittedAt) }}</td>
+                <td><span class="chip chip-pending">{{ row.status }}</span></td>
+                <td><a class="review-btn" routerLink="/hr/leave/requests">Review</a></td>
+              </tr>
+            } @empty {
+              <tr><td class="empty" colspan="9">No pending leave in this scope.</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  } @else if (tab() === 'attendance') {
+    <section class="team-list">
+      <div class="section-head">
+        <div>
+          <h2>Attendance Approvals</h2>
+          <p>Regularization requests in your scope. Decisions stay on the attendance screen.</p>
+        </div>
+        <a class="review-btn" routerLink="/hr/attendance/regularization">Open regularization queue</a>
+      </div>
+      <div class="team-filters">
+        <input [value]="attendanceSearch()" (input)="attendanceSearch.set(fromInput($event))" placeholder="Search by employee, department or status" />
+      </div>
+      <div class="table-wrap">
+        <table class="team-table queue-table">
+          <thead>
+            <tr>
+              <th>Employee ID</th><th>Employee</th><th>Department</th><th>Date</th><th>Requested</th><th>Reason</th><th>Submitted</th><th>Status</th><th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of attendanceRows(); track row.id) {
+              <tr>
+                <td>{{ row.employeeCode }}</td>
+                <td>{{ row.employeeName }}<small class="muted">{{ row.designation }}</small></td>
+                <td>{{ row.department }}</td>
+                <td>{{ row.period }}</td>
+                <td>{{ row.subject }}</td>
+                <td>{{ row.reason || '—' }}</td>
+                <td>{{ when(row.submittedAt) }}</td>
+                <td><span class="chip chip-pending">{{ row.status }}</span></td>
+                <td><a class="review-btn" routerLink="/hr/attendance/regularization">Review</a></td>
+              </tr>
+            } @empty {
+              <tr><td class="empty" colspan="9">No pending regularization in this scope.</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  } @else {
+    <section class="team-list">
+      <h2>Recruitment Selection Approvals</h2>
+      <p>Review candidate selection and provide your approval.</p>
+      <div class="team-filters">
+        <input [value]="search()" (input)="search.set(fromInput($event))" placeholder="Search by candidate, job or requisition" />
+        <select [value]="departmentId()" (change)="fromDepartment($event)">
+          <option value="">All departments</option>
+          @for (option of pending.recruitment.departments; track option.id) {
+            <option [value]="option.id">{{ option.name }}</option>
+          }
+        </select>
+        <select [value]="status()" (change)="status.set(fromInput($event))">
+          <option value="">All statuses</option>
+          <option value="Pending">Pending</option>
+          <option value="On Hold">On Hold</option>
+        </select>
+        <input type="date" [value]="dateFrom()" (input)="dateFrom.set(fromInput($event))" aria-label="From date" />
+        <input type="date" [value]="dateTo()" (input)="dateTo.set(fromInput($event))" aria-label="To date" />
+        <button type="button" class="filter-btn" (click)="applyFilters()">Search</button>
+      </div>
+      <div class="table-wrap">
+        <table class="team-table">
+          <thead>
+            <tr>
+              <th>Candidate ID</th><th>Candidate Name</th><th>Job Title</th><th>Department</th><th>Branch</th>
+              <th>Interview Rating</th><th>HR Recommendation</th><th>Submitted On</th><th>Status</th><th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of pending.recruitment.items; track row.id) {
+              <tr>
+                <td>{{ row.candidateNo }}</td>
+                <td>{{ row.candidateName }}</td>
+                <td>{{ row.jobTitle }}</td>
+                <td>{{ row.department }}</td>
+                <td>{{ row.branch }}</td>
+                <td>{{ row.rating }}</td>
+                <td><span class="chip chip-approved">{{ row.recommendation }}</span></td>
+                <td>{{ when(row.submittedAt) }}</td>
+                <td><span class="chip" [class.chip-pending]="row.status === 'Pending'" [class.chip-hold]="row.status === 'On Hold'">{{ row.status }}</span></td>
+                <td><button type="button" class="review-btn" (click)="openReview(row.id)">Review</button></td>
+              </tr>
+            } @empty {
+              <tr><td class="empty" colspan="10">No recruitment selection is waiting for you.</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <div class="team-pager">
+        <span>Showing {{ pending.recruitment.total ? (pending.recruitment.page - 1) * pageSize + 1 : 0 }}–{{ (pending.recruitment.page - 1) * pageSize + pending.recruitment.items.length }} of {{ pending.recruitment.total }}</span>
+        <button type="button" [disabled]="page() === 1" (click)="showPage(page() - 1)">Previous</button>
+        @for (number of pages(); track number) {
+          <button type="button" [disabled]="number === page()" (click)="showPage(number)">{{ number }}</button>
+        }
+      </div>
+    </section>
+  }
+}
+
+@if (detail() || detailError()) {
+  <div class="drawer-backdrop" (click)="closeReview()"></div>
+  <aside class="approval-drawer" role="dialog">
+    <header>
+      <h2>Candidate Approval</h2>
+      <button type="button" aria-label="Close" (click)="closeReview()">×</button>
+    </header>
+    @if (detailError() && !detail()) { <p class="error">{{ detailError() }}</p> }
+    @if (detail(); as row) {
+      <div class="drawer-person">
+        <strong>{{ row.fullName }}</strong>
+        <small>{{ row.candidateNo }}</small>
+        <span class="chip chip-pending">{{ row.status === 'Pending' ? 'Pending HOD Approval' : row.status }}</span>
+      </div>
+      <nav class="approval-tabs">
+        <button type="button" [class.active]="detailTab() === 'details'" (click)="detailTab.set('details')">Details</button>
+        <button type="button" [class.active]="detailTab() === 'interview'" (click)="detailTab.set('interview')">Interview</button>
+        <button type="button" [class.active]="detailTab() === 'recommendation'" (click)="detailTab.set('recommendation')">HR Recommendation</button>
+        <button type="button" [class.active]="detailTab() === 'history'" (click)="detailTab.set('history')">History</button>
+      </nav>
+      <div class="drawer-body">
+        @if (detailTab() === 'details') {
+          <h3>Candidate Information</h3>
+          <div class="detail-grid">
+            <div><small>Email</small><strong>{{ row.email || '—' }}</strong></div>
+            <div><small>Mobile</small><strong>{{ row.mobile || '—' }}</strong></div>
+            <div><small>Qualification</small><strong>{{ row.qualification || '—' }}</strong></div>
+            <div><small>Institution</small><strong>{{ row.institution || '—' }}</strong></div>
+            <div><small>Experience</small><strong>{{ row.totalExperience || '—' }}</strong></div>
+            <div><small>Notice period</small><strong>{{ row.noticePeriod || '—' }}</strong></div>
+            <div><small>Current CTC</small><strong>{{ money(row.currentCtc) }}</strong></div>
+            <div><small>Expected CTC</small><strong>{{ money(row.expectedCtc) }}</strong></div>
+            <div><small>Joining availability</small><strong>{{ row.availabilityDate || '—' }}</strong></div>
+            <div><small>Current employer</small><strong>{{ row.currentEmployer || '—' }}</strong></div>
+          </div>
+          <h3>Recruitment Details</h3>
+          <div class="detail-grid">
+            <div><small>Requisition No.</small><strong>{{ row.requisitionNo }}</strong></div>
+            <div><small>Job Title</small><strong>{{ row.jobTitle }}</strong></div>
+            <div><small>Department</small><strong>{{ row.department }}</strong></div>
+            <div><small>Branch</small><strong>{{ row.branch }}</strong></div>
+            <div><small>Hiring Manager</small><strong>{{ row.hiringManager }}</strong></div>
+            <div><small>Designation</small><strong>{{ row.designation || '—' }}</strong></div>
+          </div>
+        } @else if (detailTab() === 'interview') {
+          <h3>Interview Evaluation</h3>
+          @for (item of row.feedback; track $index) {
+            <article class="feedback-card">
+              <strong>{{ item.roundName }}</strong>
+              <p>{{ item.interviewerName }} · {{ item.rating }} · {{ item.recommendation }}</p>
+              <p>Strengths: {{ item.strengths || '—' }}</p>
+              <p>Improvements: {{ item.improvements || '—' }}</p>
+            </article>
+          } @empty { <p>No submitted interview feedback is stored.</p> }
+        } @else if (detailTab() === 'recommendation') {
+          <h3>HR Recommendation</h3>
+          <p>{{ row.recommendation === 'Selected' ? 'Recommended for hiring.' : row.recommendation }}</p>
+          <p>{{ row.remarks || 'No remarks were stored.' }}</p>
+          <div class="detail-grid">
+            <div><small>Proposed designation</small><strong>{{ row.designation || '—' }}</strong></div>
+            <div><small>Department</small><strong>{{ row.department }}</strong></div>
+            <div><small>Branch</small><strong>{{ row.branch }}</strong></div>
+            <div><small>Proposed compensation</small><strong>{{ money(row.proposedSalary) }}</strong></div>
+            <div><small>Proposed joining</small><strong>{{ row.proposedJoining || '—' }}</strong></div>
+            <div><small>Return to</small><strong>{{ row.hrOwner }}</strong></div>
+          </div>
+        } @else {
+          <h3>History</h3>
+          @for (item of row.history; track $index) {
+            <p><strong>{{ item.action }}</strong> · {{ item.actor }} · {{ when(item.at) }}</p>
+            @if (item.remarks) { <p>{{ item.remarks }}</p> }
+          } @empty { <p>No approval history is stored.</p> }
+          <p>Current pending approver: {{ row.hodName }}</p>
+        }
+        @if (detailError()) { <p class="error">{{ detailError() }}</p> }
+        @if (confirmApprove()) { <p>Approve this selection? This sends the candidate to final selection.</p> }
+        <label class="remarks-label">Remarks @if (!confirmApprove()) { <span>required for reject and return</span> }</label>
+        <textarea [value]="remarks()" (input)="remarks.set(fromInput($event))" rows="3" [disabled]="saving()"></textarea>
+      </div>
+      <footer>
+        <button type="button" class="act-approve" [disabled]="saving() || !row.canDecide" (click)="decide('Approved')">Approve Selection</button>
+        <button type="button" class="act-reject" [disabled]="saving() || !row.canDecide" (click)="decide('Rejected')">Reject</button>
+        <button type="button" class="act-return" [disabled]="saving() || !row.canDecide" (click)="decide('Returned')">Return to HR</button>
+        <button type="button" class="act-hold" [disabled]="saving() || !row.canDecide" (click)="decide('Hold')">Put On Hold</button>
+      </footer>
+    }
+  </aside>
+}

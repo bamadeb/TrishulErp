@@ -6,7 +6,7 @@ from typing import Any
 import httpx2 as httpx
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine
+from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session
 
 from trishul_api.auth import get_current_user, get_db
@@ -19,12 +19,14 @@ from .sqlite_db import insert_row, sqlite_engine
 
 TABLES = [
     "core.employee",
+    "core.employee_code_sequence",
     "core.company",
     "core.branch",
     "hr.department",
     "hr.designation",
     "hr.employee_profile",
     "hr.employment_history",
+    "hr.leave_policy",
     "core.app_user",
     "core.audit_log",
     "core.attachment",
@@ -40,7 +42,7 @@ URL = "/api/v1/core/employees"
 @pytest.fixture
 def db() -> Engine:
     engine = sqlite_engine(TABLES)
-    insert_row(engine, "core.company", id=COMPANY, code="TRISHUL", legal_name="Trishul Pvt Ltd", trade_name="Trishul")
+    insert_row(engine, "core.company", id=COMPANY, code="TRISHUL", legal_name="Trishul Pvt Ltd", trade_name="Trishul", employee_code_prefix="TT")
     insert_row(engine, "core.branch", id=PUNE, company_id=COMPANY, code="PUN", name="Pune")
     insert_row(engine, "core.branch", id=MUMBAI, company_id=COMPANY, code="MUM", name="Mumbai")
     insert_row(engine, "hr.department", id=DEPT, code="SVC", name="Service")
@@ -118,7 +120,7 @@ def test_create_resolves_names_and_defaults(client: TestClient) -> None:
     assert response.status_code == 201, response.text
     employee = response.json()
     assert response.headers["location"] == f"employees/{employee['id']}"
-    assert (employee["employeeCode"], employee["fullName"]) == ("E100", "Nikhil Rao")
+    assert (employee["employeeCode"], employee["fullName"]) == ("TT0001", "Nikhil Rao")
     assert (employee["branchName"], employee["department"], employee["designation"]) == ("Pune", "Service", "Team Lead")
     assert employee["companyName"] == "Trishul"
     assert employee["status"] == "Active"
@@ -149,10 +151,13 @@ def test_photo_is_stored_and_returned(client: TestClient) -> None:
 
 
 def test_duplicate_code_and_mobile_are_rejected(client: TestClient) -> None:
-    assert create(client).status_code == 201
-    assert create(client, employeeCode="E010").status_code == 409  # RAHUL's code
-    dup_code = create(client, employeeCode="E100", mobile="9876500999")
-    assert dup_code.status_code == 409
+    first = create(client)
+    assert first.status_code == 201
+    assert first.json()["employeeCode"] == "TT0001"
+    # The typed code is ignored. A second save takes the next company number.
+    second = create(client, employeeCode="E010", mobile="9876500999")
+    assert second.status_code == 201, second.text
+    assert second.json()["employeeCode"] == "TT0002"
     dup_mobile = create(client, employeeCode="E200", mobile="9822000010")  # RAHUL's mobile
     assert dup_mobile.status_code == 409
 
@@ -172,17 +177,17 @@ def test_invalid_input_is_rejected(client: TestClient) -> None:
 
 
 def test_list_filters_by_status_branch_and_search(client: TestClient) -> None:
-    create(client)  # E100 in Pune
+    create(client)  # TT0001 in Pune
     create(client, employeeCode="E101", mobile="9876500101", firstName="Asha", branchId=MUMBAI)
     everyone = client.get(URL).json()
     assert everyone["total"] == 3  # RAHUL + two created
     pune = client.get(URL, params={"branchId": PUNE}).json()["items"]
-    assert {e["employeeCode"] for e in pune} == {"E010", "E100"}
+    assert {e["employeeCode"] for e in pune} == {"E010", "TT0001"}
     found = client.get(URL, params={"search": "asha"}).json()["items"]
     assert [e["firstName"] for e in found] == ["Asha"]
     assert client.get(URL, params={"status": "inactive"}).json()["total"] == 0
     leads = client.get(URL, params={"designationId": DESIG, "departmentId": DEPT}).json()["items"]
-    assert {e["employeeCode"] for e in leads} == {"E010", "E100", "E101"}
+    assert {e["employeeCode"] for e in leads} == {"E010", "TT0001", "TT0002"}
     everyone_all = client.get(URL, params={"status": "all"}).json()
     assert everyone_all["counts"]["allEmployees"] == everyone_all["total"] == 3
     assert everyone_all["counts"]["active"] == 3
@@ -190,7 +195,7 @@ def test_list_filters_by_status_branch_and_search(client: TestClient) -> None:
     assert everyone_all["counts"]["probation"] == 3
     assert everyone_all["counts"]["notice"] == 0
     on_probation = client.get(URL, params={"lifecycle": "probation"}).json()
-    assert {e["employeeCode"] for e in on_probation["items"]} == {"E010", "E100", "E101"}
+    assert {e["employeeCode"] for e in on_probation["items"]} == {"E010", "TT0001", "TT0002"}
     exited = create(client, employeeCode="E102", mobile="9876500102", firstName="Nila", status="Exited")
     assert exited.status_code == 201
     notice = client.get(URL, params={"lifecycle": "exited", "status": "all"}).json()
@@ -257,7 +262,7 @@ def test_update_changes_fields_with_a_row_version_check(client: TestClient) -> N
 def test_update_rejects_duplicate_code_and_self_manager(client: TestClient) -> None:
     created = create(client).json()
     url = f"{URL}/{created['id']}"
-    assert client.patch(url, json={"employeeCode": "E010"}, headers=if_match(created)).status_code == 409
+    assert client.patch(url, json={"employeeCode": "E010"}, headers=if_match(created)).status_code == 400
     self_manager = client.patch(url, json={"reportingManagerId": created["id"]}, headers=if_match(created))
     assert self_manager.status_code == 400
     assert "reportingManagerId" in self_manager.json()["errors"]
@@ -285,3 +290,93 @@ def test_form_option_lists(client: TestClient) -> None:
     assert [d["code"] for d in client.get("/api/v1/core/departments").json()] == ["SVC"]
     designations = client.get("/api/v1/core/designations").json()
     assert designations[0]["departmentId"] == DEPT
+
+
+def test_preview_does_not_reserve_the_sequence(client: TestClient) -> None:
+    url = f"/api/v1/core/companies/{COMPANY}/employee-code-preview"
+    assert client.get(url).json()["employeeCode"] == "TT0001"
+    assert client.get(url).json()["employeeCode"] == "TT0001"
+    created = create(client, mobile="9876500104")
+    assert created.status_code == 201, created.text
+    assert created.json()["employeeCode"] == "TT0001"
+    assert client.get(url).json()["employeeCode"] == "TT0002"
+
+
+def test_failed_create_does_not_consume_a_code(client: TestClient) -> None:
+    assert create(client, branchId=99).status_code == 400
+    assert client.get(f"/api/v1/core/companies/{COMPANY}/employee-code-preview").json()["employeeCode"] == "TT0001"
+    created = create(client, mobile="9876500105")
+    assert created.json()["employeeCode"] == "TT0001"
+
+
+def test_another_company_starts_its_own_sequence(client: TestClient, db: Engine) -> None:
+    insert_row(db, "core.company", id=2, code="OTHER", legal_name="Another", employee_code_prefix="XX", is_active=True)
+    insert_row(db, "core.branch", id=3, company_id=2, code="OTH", name="Other")
+    create(client, mobile="9876500106")
+    other = create(client, companyId=2, branchId=3, mobile="9876500107")
+    assert other.status_code == 201, other.text
+    assert other.json()["employeeCode"] == "XX0001"
+    assert client.get(f"{URL}/{RAHUL}").json()["employeeCode"] == "E010"
+
+
+def test_missing_prefix_and_exhaustion(client: TestClient, db: Engine) -> None:
+    insert_row(db, "core.company", id=3, code="BARE", legal_name="Bare", is_active=True)
+    insert_row(db, "core.branch", id=4, company_id=3, code="BARE", name="Bare")
+    missing = create(client, companyId=3, branchId=4, mobile="9876500108")
+    assert missing.status_code == 400
+    assert "prefix" in missing.json()["detail"].lower()
+    with Session(db) as session:
+        session.execute(
+            text(
+                "INSERT INTO core.employee_code_sequence (company_id, employee_code_prefix, last_sequence_number) VALUES (1, 'TT', 9999)"
+            )
+        )
+        session.commit()
+    exhausted = create(client, mobile="9876500109")
+    assert exhausted.status_code == 400
+    assert "exhausted" in exhausted.json()["detail"].lower()
+    assert client.get(f"/api/v1/core/companies/{COMPANY}/employee-code-preview").status_code == 400
+
+
+def test_concurrent_creates_get_distinct_codes() -> None:
+    import tempfile
+    from concurrent.futures import ThreadPoolExecutor
+    from pathlib import Path
+
+    from sqlalchemy import create_engine, event
+    from sqlalchemy.pool import NullPool
+
+    from trishul_api.db.models import Base
+    from trishul_api.modules.core.employees.codes import allocate_employee_code
+
+    from .sqlite_db import insert_row
+
+    folder = Path(tempfile.mkdtemp())
+    core_file = (folder / "core.db").as_posix()
+    engine = create_engine(
+        f"sqlite:///{(folder / 'main.db').as_posix()}",
+        poolclass=NullPool,
+        connect_args={"check_same_thread": False, "timeout": 5},
+    )
+
+    @event.listens_for(engine, "connect")
+    def _attach(dbapi_connection: object, _record: object) -> None:
+        dbapi_connection.execute("PRAGMA busy_timeout=5000")  # type: ignore[attr-defined]
+        dbapi_connection.execute(f"ATTACH DATABASE '{core_file}' AS core")  # type: ignore[attr-defined]
+
+    Base.metadata.create_all(
+        engine,
+        tables=[Base.metadata.tables["core.company"], Base.metadata.tables["core.employee_code_sequence"]],
+    )
+    insert_row(engine, "core.company", id=COMPANY, code="TRISHUL", legal_name="Trishul", employee_code_prefix="TT", is_active=True)
+
+    def take(_: int) -> str:
+        with Session(engine) as session:
+            code = allocate_employee_code(session, COMPANY)
+            session.commit()
+            return code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        codes = list(pool.map(take, (1, 2)))
+    assert sorted(codes) == ["TT0001", "TT0002"]
+

@@ -1,168 +1,279 @@
 <header class="plan-head">
   <div>
-    <p class="crumb">HR Management / Recruitment / Onboarding</p>
-    <h1>Onboarding</h1>
-    <p>Manage candidate joining formalities, document verification and employee onboarding.</p>
+    <p class="crumb">Recruitment / {{ heading() }}</p>
+    <h1>{{ heading() }}</h1>
+    <p>Manage employee onboarding, create employee profile and complete joining formalities.</p>
   </div>
-</header>
-@if (loading()) { <mat-progress-bar mode="indeterminate" /> }
-@if (error() && !drawer()) { <p class="error">{{ error() }}</p> }
-<section class="kpi-row">
-  @for (card of cards(); track card.label) {
-    <button type="button" class="kpi {{ card.tone }}" (click)="applyCard(card.filter)">
-      <span class="kpi-icon"><mat-icon>{{ card.icon }}</mat-icon></span>
-      <div><p>{{ card.label }}</p><strong>{{ card.value ?? 0 }}</strong></div>
-    </button>
+  @if (canCreate || canManage()) {
+    <button mat-flat-button color="primary" type="button" (click)="openStart()">+ Start {{ heading() }}</button>
   }
+</header>
+
+@if (error()) { <p class="error">{{ error() }}</p> }
+
+<section class="kpis">
+  <button type="button" class="kpi" (click)="setQueue('all')"><mat-icon>groups</mat-icon><span><small>Total</small><strong>{{ count('allCount') }}</strong></span></button>
+  <button type="button" class="kpi kpi-ok" (click)="setQueue('Completed')"><mat-icon>check_circle</mat-icon><span><small>Completed</small><strong>{{ count('completedCount') }}</strong></span></button>
+  <button type="button" class="kpi kpi-go" (click)="setQueue('In Progress')"><mat-icon>hourglass_top</mat-icon><span><small>In Progress</small><strong>{{ count('progressCount') }}</strong></span></button>
+  <button type="button" class="kpi kpi-week" (click)="setQueue('This Week')"><mat-icon>calendar_month</mat-icon><span><small>Joining This Week</small><strong>{{ count('weekCount') }}</strong></span></button>
+  <button type="button" class="kpi kpi-bad" (click)="setQueue('Overdue')"><mat-icon>warning</mat-icon><span><small>Overdue</small><strong>{{ count('overdueCount') }}</strong></span></button>
 </section>
-<div class="plan-tabs">
-  <nav class="tabs">
-    <button type="button" [class.active]="tab() === 'open'" (click)="showTab('open')">Onboarding List</button>
-    <button type="button" [class.active]="tab() === 'done'" (click)="showTab('done')">Completed</button>
-  </nav>
-  @if (canCreate) { <button class="add-plan" mat-flat-button color="primary" type="button" (click)="openStart()">+ Start Onboarding</button> }
-</div>
-<div class="plan-filters">
-  <mat-form-field class="search-field" appearance="outline" subscriptSizing="dynamic"><mat-label>Search</mat-label>
-    <input matInput placeholder="Search by candidate, offer ID, designation..." [ngModel]="search()" (ngModelChange)="search.set($event)" name="search" />
-  </mat-form-field>
-  <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Department</mat-label>
-    <mat-select [ngModel]="departmentId()" (ngModelChange)="departmentId.set($event)" name="department"><mat-option value="">All</mat-option>
-      @for (option of departments(); track option.id) { <mat-option [value]="'' + option.id">{{ option.name }}</mat-option> }
-    </mat-select>
-  </mat-form-field>
-  <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Branch</mat-label>
-    <mat-select [ngModel]="branchId()" (ngModelChange)="branchId.set($event)" name="branch"><mat-option value="">All</mat-option>
-      @for (option of branches(); track option.id) { <mat-option [value]="'' + option.id">{{ option.name }}</mat-option> }
-    </mat-select>
-  </mat-form-field>
-  <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Joining month</mat-label>
-    <input matInput type="month" [ngModel]="joiningMonth()" (ngModelChange)="joiningMonth.set($event)" name="month" />
-  </mat-form-field>
-  <button mat-stroked-button type="button" (click)="clear()">Clear</button>
-  <button mat-stroked-button type="button" (click)="page.set(1); reload()">Refresh</button>
-</div>
-<section class="card">
+
+<nav class="queues">
+  <button type="button" [class.active]="queue() === 'all'" (click)="setQueue('all')">All ({{ count('allCount') }})</button>
+  <button type="button" [class.active]="queue() === 'Not Started'" (click)="setQueue('Not Started')">Not Started ({{ count('notStartedCount') }})</button>
+  <button type="button" [class.active]="queue() === 'In Progress'" (click)="setQueue('In Progress')">In Progress ({{ count('progressCount') }})</button>
+  <button type="button" [class.active]="queue() === 'Completed'" (click)="setQueue('Completed')">Completed ({{ count('completedCount') }})</button>
+</nav>
+
+<section class="list-card">
+  <div class="filters">
+    <input [value]="search()" (input)="search.set(fromInput($event))" (change)="applyFilters()" placeholder="Search by candidate name, offer ID or employee ID..." />
+    <select [value]="departmentId()" (change)="departmentId.set(fromSelect($event)); applyFilters()">
+      <option value="">Department: All</option>
+      @for (item of departments(); track item.id) { <option [value]="item.id">{{ item.name }}</option> }
+    </select>
+    <input type="month" [value]="joiningMonth()" (change)="joiningMonth.set(fromInput($event)); applyFilters()" aria-label="Joining month" />
+    <button type="button" class="text-btn" (click)="reload()"><mat-icon>refresh</mat-icon> Refresh</button>
+  </div>
   <table>
     <thead>
       <tr>
-        <th>Candidate / Offer ID</th><th>Designation</th><th>Department</th><th>Branch</th><th>Joining Date</th><th>Onboarding Status</th><th>Progress</th><th>Actions</th>
+        <th></th>
+        <th>Candidate / Employee</th>
+        <th>Offer ID</th>
+        <th>Department</th>
+        <th>Joining Date</th>
+        <th>Onboarding Status</th>
+        <th>Progress</th>
+        <th>Actions</th>
       </tr>
     </thead>
     <tbody>
       @for (row of rows(); track row['id']) {
-        <tr>
-          <td><strong>{{ row['fullName'] }}</strong><br />{{ row['offerNo'] }}</td>
-          <td>{{ row['designationName'] }}</td>
-          <td>{{ row['departmentName'] }}</td>
-          <td>{{ row['branchName'] }}</td>
-          <td>{{ row['joiningDate'] }}</td>
-          <td><span class="chip chip-approved">{{ row['status'] }}</span></td>
-          <td>{{ progress(row) }}%<span class="track"><span class="fill" [style.width.%]="progress(row)"></span></span></td>
-          <td><button mat-icon-button type="button" aria-label="View" (click)="open(row)"><mat-icon>visibility</mat-icon></button></td>
+        <tr class="candidate-row" (click)="open(row)">
+          <td><input type="checkbox" [attr.aria-label]="'Select ' + row['fullName']" (click)="$event.stopPropagation()" /></td>
+          <td>
+            <span class="person">
+              <span class="avatar">{{ initials(row['fullName']) }}</span>
+              <span><strong>{{ row['fullName'] }}</strong><small>{{ row['email'] }}</small></span>
+            </span>
+          </td>
+          <td>{{ row['offerNo'] }}</td>
+          <td>{{ row['departmentName'] || '—' }}</td>
+          <td>{{ day(row['joiningDate']) }}</td>
+          <td><span [class]="statusClass(row['stage'])">{{ row['stage'] }}</span></td>
+          <td [class]="barClass(row['stage'])">
+            <span>{{ progress(row) }}%</span>
+            <i [style.width.%]="progress(row)"></i>
+          </td>
+          <td><button type="button" class="icon-btn" aria-label="Open onboarding" (click)="$event.stopPropagation(); open(row)"><mat-icon>visibility</mat-icon></button></td>
         </tr>
-      } @empty { <tr><td class="empty" colspan="8">No onboarding records match this filter.</td></tr> }
+      } @empty {
+        @if (!loading()) { <tr><td class="empty" colspan="8">No onboarding records yet. Confirm joining on Pre-Joining, then start onboarding.</td></tr> }
+      }
     </tbody>
   </table>
-  <div class="pager">
-    <span>Showing {{ rows().length ? (page() - 1) * pageSize + 1 : 0 }} – {{ (page() - 1) * pageSize + rows().length }} of {{ total() }}</span>
-    <span>@for (number of pages(); track number) { <button mat-button type="button" [disabled]="number === page()" (click)="page.set(number); reload()">{{ number }}</button> }</span>
-  </div>
+  <footer class="pager">
+    <span>Showing {{ rows().length ? (page() - 1) * pageSize() + 1 : 0 }}–{{ (page() - 1) * pageSize() + rows().length }} of {{ total() }} records</span>
+    <span class="pager-controls">
+      Rows per page:
+      <select [value]="pageSize()" (change)="changePageSize(fromSelect($event))"><option value="5">5</option><option value="10">10</option><option value="25">25</option></select>
+      <button type="button" [disabled]="page() === 1" (click)="showPage(page() - 1)">‹</button>
+      @for (number of pages(); track number) { <button type="button" [class.active]="number === page()" (click)="showPage(number)">{{ number }}</button> }
+      <button type="button" [disabled]="page() === pageCount()" (click)="showPage(page() + 1)">›</button>
+    </span>
+  </footer>
 </section>
-@if (drawer()) {
-  <div class="drawer-backdrop" (click)="close()"></div>
-  <aside class="drawer">
-    @if (drawer() === 'start') {
-      <header><h2>Start Onboarding</h2><button mat-icon-button type="button" (click)="close()"><mat-icon>close</mat-icon></button></header>
-      <div class="drawer-body">
-        @if (error()) { <p class="error">{{ error() }}</p> }
-        <p>Only an accepted offer with confirmed joining is listed. An offer that already has onboarding is not listed again.</p>
-        <mat-form-field appearance="outline" class="wide"><mat-label>Accepted offer</mat-label>
-          <mat-select [ngModel]="offerId()" (ngModelChange)="offerId.set($event)" name="offer">
-            @for (offer of ready(); track offer['offerId']) {
-              <mat-option [value]="offer['offerId']">{{ offer['fullName'] }} · {{ offer['offerNo'] }} · {{ offer['designationName'] }}</mat-option>
-            }
-          </mat-select>
-        </mat-form-field>
-        @if (!ready().length) { <p class="empty">No accepted offer is waiting to start onboarding.</p> }
-      </div>
-      <footer><button mat-stroked-button type="button" (click)="close()">Cancel</button><button mat-flat-button color="primary" type="button" (click)="start()" [disabled]="saving()">Save</button></footer>
-    } @else {
-      <header><h2>Onboarding – {{ person['fullName'] }}</h2><button mat-icon-button type="button" (click)="close()"><mat-icon>close</mat-icon></button></header>
-      <div class="drawer-body">
-        @if (error()) { <p class="error">{{ error() }}</p> }
-        <p>{{ person['designationName'] }} · {{ person['departmentName'] }} · {{ person['branchName'] }}</p>
-        <p>Joining {{ person['joiningDate'] }} · {{ person['status'] }} · {{ detail()['progress'] }}% from completed checklist items</p>
-        @if (canSalary && person['annualCtc']) { <p>Offered CTC {{ person['annualCtc'] }}</p> }
-        <nav class="tabs">
-          <button type="button" [class.active]="pane() === 'checklist'" (click)="pane.set('checklist')">Checklist</button>
-          <button type="button" [class.active]="pane() === 'details'" (click)="pane.set('details')">Details</button>
-          <button type="button" [class.active]="pane() === 'documents'" (click)="pane.set('documents')">Documents</button>
-          <button type="button" [class.active]="pane() === 'history'" (click)="pane.set('history')">History</button>
-        </nav>
-        @if (pane() === 'checklist') {
-          @for (task of tasks(); track task['id']) {
-            <article class="card">
-              <strong>{{ task['name'] }}</strong>
-              <p>{{ task['status'] }} · due {{ task['dueOn'] }}</p>
-              @if (canEdit) {
-                <button mat-button type="button" (click)="saveTask(task, 'In Progress')">In progress</button>
-                <button mat-button type="button" (click)="saveTask(task, 'Completed')">Completed</button>
+
+@if (drawer() === 'start') {
+  <div class="backdrop" (click)="close()"></div>
+  <aside class="status-drawer" role="dialog">
+    <header>
+      <span><strong>Start {{ heading() }}</strong><small>Only accepted offers with confirmed joining can start.</small></span>
+      <button type="button" class="icon-btn" aria-label="Close" (click)="close()"><mat-icon>close</mat-icon></button>
+    </header>
+    <div class="drawer-body">
+      @for (item of ready(); track item['offerId']) {
+        <button type="button" class="starter" [disabled]="saving()" (click)="chooseReady(item)">
+          <span class="avatar">{{ initials(item['fullName']) }}</span>
+          <span><strong>{{ item['fullName'] }}</strong><small>{{ item['designationName'] }} | {{ item['offerNo'] }}</small></span>
+          <em>Start</em>
+        </button>
+      } @empty {
+        <p class="hint">Nobody is ready. Confirm joining on Pre-Joining first. Background verification can continue after joining.</p>
+      }
+    </div>
+  </aside>
+}
+
+@if (drawer() === 'detail') {
+  <div class="backdrop" (click)="close()"></div>
+  <aside class="status-drawer workspace" role="dialog">
+    <header class="work-head">
+      <h2>{{ heading() }} – {{ person['fullName'] }}</h2>
+      <span class="case-chip">{{ caseLabel() }}</span>
+      <button type="button" class="icon-btn" aria-label="Close" (click)="close()"><mat-icon>close</mat-icon></button>
+    </header>
+    <ol class="trail">
+      <li class="done"><span>Offer Accepted</span></li>
+      <li [class.done]="prejoiningDone()" [class.current]="!prejoiningDone()"><span>{{ prejoiningDone() ? 'Pre-Joining Completed' : 'Pre-Joining' }}</span></li>
+      <li [class.done]="onboardingDone()" [class.current]="prejoiningDone() && !onboardingDone()"><span>Onboarding ({{ doneCount() }} of {{ tasks().length }})</span></li>
+      <li [class.done]="inductionDone()" [class.current]="onboardingDone() && !inductionDone()"><span>Induction</span></li>
+      <li [class.done]="employeeActive()"><span>Employee Active</span></li>
+    </ol>
+    <div class="summary-strip">
+      <span class="person"><span class="avatar">{{ initials(person['fullName']) }}</span><span><strong>{{ person['fullName'] }}</strong><small>{{ person['designationName'] }} | {{ person['offerNo'] }}</small></span></span>
+      <span><mat-icon>calendar_month</mat-icon><span><small>Joining Date</small><strong>{{ day(person['joiningDate']) }}</strong></span></span>
+      <span><mat-icon>apartment</mat-icon><span><small>Department</small><strong>{{ person['departmentName'] || '—' }}</strong></span></span>
+      <span><mat-icon>work</mat-icon><span><small>Designation</small><strong>{{ person['designationName'] || '—' }}</strong></span></span>
+      <span><mat-icon>person</mat-icon><span><small>Reporting Manager</small><strong>{{ person['hiringManagerName'] || '—' }}</strong></span></span>
+      <span><mat-icon>location_on</mat-icon><span><small>Work Location</small><strong>{{ person['branchName'] || person['currentLocation'] || '—' }}</strong></span></span>
+      <button type="button" class="start-btn" (click)="viewOffer()">View Offer</button>
+    </div>
+    <nav class="line-tabs">
+      <button type="button" [class.active]="pane() === 'checklist'" (click)="pane.set('checklist')">Onboarding Checklist</button>
+      <button type="button" [class.active]="pane() === 'details'" (click)="pane.set('details')">Employee Details</button>
+      <button type="button" [class.active]="pane() === 'documents'" (click)="pane.set('documents')">Documents</button>
+      <button type="button" [class.active]="pane() === 'history'" (click)="pane.set('history')">Activity</button>
+    </nav>
+    <div class="drawer-body">
+      @if (error()) { <p class="error">{{ error() }}</p> }
+      @if (pane() === 'checklist') {
+        @if (onboardingDone()) { <p class="done-banner">Onboarding Completed Successfully</p> }
+        @if (detail()['backgroundStatus'] === 'Failed') { <p class="error">Background verification failed. HR review is required. Induction is not blocked.</p> }
+        <div class="workspace-grid">
+          <section class="step-list">
+            <div class="check-head"><h3>{{ heading() }} Checklist</h3><strong>{{ detailProgress() }}% ({{ doneCount() }} of {{ tasks().length }})</strong></div>
+            <div class="meter-track"><i [style.width.%]="detailProgress()"></i></div>
+            @for (task of tasks(); track task['id']) {
+              <button type="button" class="step-row" [class.on]="selectedTask()?.['id'] === task['id']" (click)="chooseTask(task)">
+                <mat-icon [class.done]="task['status'] === 'Completed'" [class.current]="task['status'] === 'In Progress'">{{ task['status'] === 'Completed' ? 'check_circle' : (task['status'] === 'In Progress' ? 'radio_button_checked' : 'radio_button_unchecked') }}</mat-icon>
+                <span>{{ task['name'] }}</span>
+                <em [class]="statusClass(taskLabel(task['status']))">{{ taskLabel(task['status']) }}</em>
+                <small>View</small>
+              </button>
+            } @empty { <p class="hint">No checklist steps are on this record.</p> }
+          </section>
+          @if (readyForInduction()) {
+            <section class="step-card">
+              <header>
+                <span><strong>Next Step: Start Induction</strong><small>Joining is confirmed. Schedule induction before the employee is activated.</small></span>
+              </header>
+              <div class="summary-mini">
+                <span><small>Employee</small><strong>{{ person['fullName'] }}</strong></span>
+                <span><small>Employee ID</small><strong>{{ person['employeeCode'] || '—' }}</strong></span>
+                <span><small>Department</small><strong>{{ person['departmentName'] || '—' }}</strong></span>
+                <span><small>Designation</small><strong>{{ person['designationName'] || '—' }}</strong></span>
+                <span><small>Reporting Manager</small><strong>{{ person['hiringManagerName'] || '—' }}</strong></span>
+                <span><small>Joining Date</small><strong>{{ day(person['joiningDate']) }}</strong></span>
+                <span><small>Work Location</small><strong>{{ person['branchName'] || person['currentLocation'] || '—' }}</strong></span>
+              </div>
+              <div class="form-grid">
+                <label>Induction Start Date<input type="date" [ngModel]="inductionForm['startDate']" (ngModelChange)="inductionForm['startDate'] = $event" name="indStart" /></label>
+                <label>Induction End Date<input type="date" [ngModel]="inductionForm['endDate']" (ngModelChange)="inductionForm['endDate'] = $event" name="indEnd" /></label>
+                <label>Induction Owner<select [ngModel]="ownerId()" (ngModelChange)="ownerId.set($event)" name="indOwner"><option [ngValue]="null">Select</option>@for (item of employees(); track item.id) { <option [ngValue]="item.id">{{ item.name }}</option> }</select></label>
+                <label>Training Template<select [ngModel]="inductionForm['template']" (ngModelChange)="inductionForm['template'] = $event" name="indTemplate">@for (item of templates(); track item['code']) { <option [value]="item['code']">{{ item['name'] }}</option> }</select></label>
+              </div>
+              <label class="trainer-field">Trainers
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                  <mat-select multiple placeholder="Select trainers" [ngModel]="trainerIds()" (ngModelChange)="trainerIds.set($event)" name="indTrainers">
+                    @for (item of employees(); track item.id) { <mat-option [value]="item.id">{{ item.name }}</mat-option> }
+                  </mat-select>
+                </mat-form-field>
+              </label>
+              <h3>Training sessions</h3>
+              @for (session of templateSessions(); track session['name']) {
+                <p class="hint-action"><mat-icon>school</mat-icon><span><strong>{{ session['name'] }}</strong><small>{{ session['duration'] }} min</small></span></p>
               }
-            </article>
-          } @empty { <p class="empty">No checklist items were copied from the task templates.</p> }
-        }
-        @if (pane() === 'details') {
-          <mat-form-field appearance="outline" class="wide"><mat-label>Full name</mat-label><input matInput [(ngModel)]="person['fullName']" name="name" /></mat-form-field>
-          <mat-form-field appearance="outline" class="wide"><mat-label>Date of birth</mat-label><input matInput type="date" [(ngModel)]="person['dateOfBirth']" name="dob" /></mat-form-field>
-          <mat-form-field appearance="outline" class="wide"><mat-label>Mobile</mat-label><input matInput [(ngModel)]="person['mobile']" name="mobile" /></mat-form-field>
-          <mat-form-field appearance="outline" class="wide"><mat-label>Email</mat-label><input matInput [(ngModel)]="person['email']" name="email" /></mat-form-field>
-          <mat-form-field appearance="outline" class="wide"><mat-label>Current location</mat-label><input matInput [(ngModel)]="person['currentLocation']" name="location" /></mat-form-field>
-          <p>Department, designation and branch come from the accepted offer. Bank account numbers are collected as the Bank Details document.</p>
-          @if (canEdit) { <button mat-stroked-button type="button" (click)="savePerson()">Save details</button> }
-          <mat-form-field appearance="outline" class="wide"><mat-label>Reporting manager</mat-label>
-            <mat-select [(ngModel)]="convertForm['reportingManagerEmployeeId']" name="manager"><mat-option [value]="null">Not set</mat-option>
-              @for (option of employees(); track option.id) { <mat-option [value]="option.id">{{ option.name }}</mat-option> }
-            </mat-select>
-          </mat-form-field>
-          <mat-form-field appearance="outline" class="wide"><mat-label>Team</mat-label>
-            <mat-select [(ngModel)]="convertForm['teamId']" name="team"><mat-option [value]="null">Not set</mat-option>
-              @for (option of teams(); track option.id) { <mat-option [value]="option.id">{{ option.name }}</mat-option> }
-            </mat-select>
-          </mat-form-field>
-          <label><input type="checkbox" [(ngModel)]="convertForm['confirmHiringManager']" name="confirm" /> Confirm if the reporting manager is also the hiring manager</label>
-        }
-        @if (pane() === 'documents') {
-          @if (canEdit) {
-            <mat-form-field appearance="outline" class="wide"><mat-label>Document type</mat-label>
-              <mat-select [(ngModel)]="documentTypeId" name="type"><mat-option [value]="null">Other</mat-option>
-                @for (option of documentTypes(); track option.id) { <mat-option [value]="option.id">{{ option.name }}</mat-option> }
-              </mat-select>
-            </mat-form-field>
-            <input type="file" (change)="upload($event)" />
-            <mat-form-field appearance="outline" class="wide"><mat-label>Rejection reason</mat-label><input matInput [(ngModel)]="rejectReason" name="reason" /></mat-form-field>
+              @if (error()) { <p class="error">{{ error() }}</p> }
+              <footer>
+                <button type="button" (click)="cancelInduction()">Cancel</button>
+                <button type="button" class="primary" [disabled]="saving() || !canManage()" (click)="startInduction()">Start Induction</button>
+              </footer>
+            </section>
+          } @else if (inductionState(); as induction) {
+            <section class="step-card">
+              <header><span><strong>Induction {{ induction['status'] }}</strong><small>{{ day(induction['startDate']) }} to {{ day(induction['endDate']) }} · {{ induction['ownerName'] || 'Owner not set' }}</small></span></header>
+              <p class="hint">{{ induction['progress'] }}% of the training sessions are complete.</p>
+              <footer><button type="button" class="primary" (click)="openInduction()">Open induction</button></footer>
+            </section>
+          } @else if (selectedTask(); as task) {
+            <section class="step-card">
+              <header>
+                <span><strong>{{ task['name'] }}</strong><small>{{ task['description'] }}</small></span>
+                <em [class]="statusClass(taskLabel(task['status']))">{{ taskLabel(task['status']) }}</em>
+              </header>
+              @if (stepKind(task) === 'profile') {
+                <div class="form-grid">
+                  <label>Name<input [ngModel]="person['fullName']" (ngModelChange)="person['fullName'] = $event" name="stepName" /></label>
+                  <label>Email<input [ngModel]="person['email']" (ngModelChange)="person['email'] = $event" name="stepEmail" /></label>
+                  <label>Mobile<input [ngModel]="person['mobile']" (ngModelChange)="person['mobile'] = $event" name="stepMobile" /></label>
+                  <label>Date of birth<input type="date" [ngModel]="dateValue(person['dateOfBirth'])" (ngModelChange)="person['dateOfBirth'] = $event" name="stepDob" /></label>
+                  <label>Location<input [ngModel]="person['currentLocation']" (ngModelChange)="person['currentLocation'] = $event" name="stepLocation" /></label>
+                </div>
+              } @else if (stepKind(task) === 'employee') {
+                <div class="side-card"><mat-icon>badge</mat-icon><span><small>Employee ID</small><strong>{{ person['employeeCode'] || '—' }}</strong></span></div>
+                <p class="hint">The employee ID is assigned from the employee master when onboarding is completed.</p>
+              } @else if (stepKind(task) === 'department') {
+                <div class="form-grid">
+                  <label>Department<select [ngModel]="draft['departmentId']" (ngModelChange)="draft['departmentId'] = $event" name="stepDept"><option [ngValue]="null">Select</option>@for (item of departments(); track item.id) { <option [ngValue]="item.id">{{ item.name }}</option> }</select></label>
+                  <label>Designation<select [ngModel]="draft['designationId']" (ngModelChange)="draft['designationId'] = $event" name="stepDesig"><option [ngValue]="null">Select</option>@for (item of designationChoices(); track item.id) { <option [ngValue]="item.id">{{ item.name }}</option> }</select></label>
+                  <label>Reporting Manager<select [ngModel]="draft['reportingManagerEmployeeId']" (ngModelChange)="draft['reportingManagerEmployeeId'] = $event" name="stepManager"><option [ngValue]="null">Select</option>@for (item of employees(); track item.id) { <option [ngValue]="item.id">{{ item.name }}</option> }</select></label>
+                  <label>Team<select [ngModel]="draft['teamId']" (ngModelChange)="draft['teamId'] = $event" name="stepTeam"><option [ngValue]="null">Optional</option>@for (item of teamChoices(); track item.id) { <option [ngValue]="item.id">{{ item.name }}</option> }</select></label>
+                </div>
+              } @else {
+                <label class="note-field">Remarks<textarea [ngModel]="draft['note']" (ngModelChange)="draft['note'] = $event" name="stepNote" rows="4"></textarea></label>
+              }
+              <footer>
+                <button type="button" [disabled]="!canManage() || saving() || task['status'] === 'Completed'" (click)="saveStep(false)">Save as Draft</button>
+                <button type="button" class="primary" [disabled]="!canManage() || saving() || task['status'] === 'Completed'" (click)="saveStep(true)">Save &amp; Complete</button>
+              </footer>
+            </section>
           }
-          @for (document of documents(); track document['id']) {
-            <article class="card">
-              <strong>{{ document['documentType'] || 'Document' }}</strong>
-              <p>{{ document['fileName'] }} · {{ document['verificationStatus'] }} · {{ document['createdAt'] }}</p>
-              <button mat-button type="button" (click)="download(document)">Download</button>
-              @if (canEdit) {
-                <button mat-button type="button" (click)="verify(document, 'Verified')">Verify</button>
-                <button mat-button type="button" (click)="verify(document, 'Rejected')">Reject</button>
-              }
-            </article>
-          } @empty { <p class="empty">No documents are stored for this candidate.</p> }
+        </div>
+        <div class="workspace-nav">
+          <button type="button" [disabled]="stepIndex() === 0" (click)="showStep(-1)">‹ Previous</button>
+          <span class="nav-gap"></span>
+          @if (nextStepName() && !readyForInduction()) { <button type="button" class="primary" (click)="showStep(1)">Next: {{ nextStepName() }} ›</button> }
+        </div>
+      } @else if (pane() === 'details') {
+        <form class="status-form" (submit)="$event.preventDefault(); savePerson()">
+          <label>Name<input [ngModel]="person['fullName']" name="fullName" (ngModelChange)="person['fullName'] = $event" /></label>
+          <label>Email<input [ngModel]="person['email']" name="email" (ngModelChange)="person['email'] = $event" /></label>
+          <label>Mobile<input [ngModel]="person['mobile']" name="mobile" (ngModelChange)="person['mobile'] = $event" /></label>
+          <label>Date of birth<input type="date" [ngModel]="dateValue(person['dateOfBirth'])" name="dob" (ngModelChange)="person['dateOfBirth'] = $event" /></label>
+          <label>Location<input [ngModel]="person['currentLocation']" name="location" (ngModelChange)="person['currentLocation'] = $event" /></label>
+          <label>Department<strong>{{ person['departmentName'] || '—' }}</strong></label>
+          <label>Designation<strong>{{ person['designationName'] || '—' }}</strong></label>
+          <label>Employee ID<strong>{{ person['employeeCode'] || 'Created when onboarding is completed' }}</strong></label>
+          @if (canEdit) { <button type="submit" [disabled]="saving()">Save details</button> }
+        </form>
+      } @else if (pane() === 'documents') {
+        @if (canManage()) {
+          <label class="status-form">
+            Document type
+            <select [ngModel]="documentTypeId" (ngModelChange)="documentTypeId = $event">
+              <option [ngValue]="null">Select type</option>
+              @for (item of documentTypes(); track item.id) { <option [ngValue]="item.id">{{ item.name }}</option> }
+            </select>
+            <input type="file" (change)="upload($event)" aria-label="Upload document" />
+          </label>
         }
-        @if (pane() === 'history') {
-          @for (item of history(); track $index) { <p>{{ item['createdAt'] }} · {{ item['message'] }}</p> }
-          @if (!history().length) { <p class="empty">No activity is stored yet.</p> }
-        }
-      </div>
-      <footer>
-        <button mat-stroked-button type="button" (click)="close()">Cancel</button>
-        @if (canCreate && !person['employeeId']) { <button mat-flat-button color="primary" type="button" (click)="complete()" [disabled]="saving()">Complete Onboarding</button> }
-      </footer>
-    }
+        @for (item of documents(); track item['id']) {
+          <div class="check">
+            <span><strong>{{ item['documentType'] || item['fileName'] }}</strong><small>{{ item['verificationStatus'] }}</small></span>
+            <button type="button" (click)="download(item)">Open</button>
+            @if (canManage() && item['verificationStatus'] === 'Pending') {
+              <button type="button" (click)="verify(item, 'Verified')">Verify</button>
+            }
+          </div>
+        } @empty { <p class="hint">No documents have been uploaded for this candidate.</p> }
+      } @else {
+        @for (item of history(); track $index) {
+          <p class="activity"><strong>{{ item['message'] }}</strong><small>{{ day(item['createdAt']) }}</small></p>
+        } @empty { <p class="hint">No activity is stored for this record.</p> }
+      }
+    </div>
   </aside>
 }

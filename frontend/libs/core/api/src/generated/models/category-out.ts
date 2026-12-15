@@ -3,6 +3,8 @@
 
 export interface CategoryOut {
   code: string;
+  defaultHsnCode: (string | null);
+  defaultHsnSacId: (number | null);
   defaultUomCode: (string | null);
   defaultUomId: (number | null);
   id: number;

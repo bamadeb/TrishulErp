@@ -63,6 +63,7 @@ from trishul_api.db.models.face_attendance import (
     FaceModel,
     WorkLocation,
 )
+from trishul_api.db.models.employee_code import EmployeeCodeSequence
 from trishul_api.db.models.generated import *  # noqa: F403
 from trishul_api.db.models.generated import __all__ as _generated
 from trishul_api.db.models.item_import import ItemImport, ItemImportLine

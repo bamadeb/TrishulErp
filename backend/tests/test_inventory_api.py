@@ -299,6 +299,29 @@ def test_hsn_codes_carry_their_gst_rate_and_items_pick_them(client: TestClient) 
     assert [o["code"] for o in options] == ["27101980", "84212900", "998719"]
 
 
+def test_category_default_hsn_is_set_shown_and_used_by_new_items(client: TestClient) -> None:
+    machine_code = ok(client.post(f"{API}/hsn-codes", json={"code": "8429", "gstPct": "18"}), 201)
+    machines = {"code": "MCH", "name": "Machines", "itemNature": "Machine", "defaultUomId": NOS,
+                "defaultHsnSacId": machine_code["id"]}  # fmt: skip
+    category = ok(client.post(f"{API}/item-categories", json=machines), 201)
+    assert (category["defaultHsnSacId"], category["defaultHsnCode"]) == (machine_code["id"], "8429")
+
+    item = ok(client.post(f"{API}/items", json={"itemCode": "MC-1", "description": "Excavator",
+                                                "categoryId": category["id"]}), 201)  # fmt: skip
+    assert item["hsnCode"] == "8429"
+
+    # A change sets or clears the default; an unknown code is refused on its field.
+    bad = client.patch(f"{API}/item-categories/{category['id']}", json={"defaultHsnSacId": 999999},
+                       headers={"If-Match": f'"{category["rowVersion"]}"'})  # fmt: skip
+    assert bad.status_code == 400 and "defaultHsnSacId" in bad.json()["errors"]
+    cleared = ok(client.patch(f"{API}/item-categories/{category['id']}", json={"defaultHsnSacId": None},
+                              headers={"If-Match": f'"{category["rowVersion"]}"'}))  # fmt: skip
+    assert (cleared["defaultHsnSacId"], cleared["defaultHsnCode"]) == (None, None)
+    plain = ok(client.post(f"{API}/items", json={"itemCode": "MC-2", "description": "Loader",
+                                                 "categoryId": category["id"]}), 201)  # fmt: skip
+    assert plain["hsnCode"] is None
+
+
 def test_rack_codes_are_unique_across_locations(client: TestClient) -> None:
     assert client.post(f"{API}/locations/{BR_MAIN}/racks", json={"code": "a1"}).status_code == 409  # A1 is at WH-MAIN
     rack = ok(client.post(f"{API}/locations/{BR_MAIN}/racks", json={"code": "b2", "rack": "B", "shelf": "2"}))

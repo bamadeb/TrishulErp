@@ -720,7 +720,7 @@ class AttendanceService:
             start, end = end, start
         team_only = query.scope == "team"
         self_only = query.scope == "self"
-        if actor is not None and not actor.can("core.employee.manage", "hr.attendance.view.team"):
+        if actor is not None and not actor.can("core.employee.manage", "hr.attendance.view.team", "hr.team.regularization.view"):
             self_only = True
             team_only = False
         elif actor is not None and not actor.can("core.employee.manage") and not self_only:

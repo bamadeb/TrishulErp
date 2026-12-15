@@ -225,6 +225,7 @@ class CompanyDetail(CompanyListItem):
     address: str | None
     logo_url: str | None
     fiscal_year_start_month: int
+    employee_code_prefix: str | None
     updated_at: UtcDateTime | None
     row_version: RowVersion
 
@@ -239,6 +240,7 @@ class CompanyCreate(InputModel):
     state_id: int | None = None
     logo_url: str | None = Field(None, max_length=500)
     fiscal_year_start_month: int = Field(4, ge=1, le=12)
+    employee_code_prefix: str | None = Field(None, max_length=2)
 
 
 class CompanyUpdate(InputModel):
@@ -253,6 +255,7 @@ class CompanyUpdate(InputModel):
     state_id: int | None = None
     logo_url: str | None = Field(None, max_length=500)
     fiscal_year_start_month: int | None = Field(None, ge=1, le=12)
+    employee_code_prefix: str | None = Field(None, max_length=2)
     is_active: bool | None = None
 
 

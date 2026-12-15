@@ -12,6 +12,7 @@ export interface CompanyDetail {
   isActive: boolean;
   legalName: string;
   logoUrl: (string | null);
+  employeeCodePrefix?: (string | null);
   pan: (string | null);
   rowVersion: string;
   stateId: (number | null);
