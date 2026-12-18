@@ -1,42 +1,180 @@
-<header class="rec-head">
+<header class="dash-head">
   <div>
-    <p class="crumb">HR Management / Recruitment</p>
     <h1>Recruitment Dashboard</h1>
-    <p>Figures are counted from recruitment records. Empty charts mean no matching rows are stored.</p>
+    <p>Hiring overview, recruitment pipeline and performance.</p>
+  </div>
+  <div class="dash-tools">
+    <div class="date-nav">
+      <button type="button" class="date-btn" (click)="openPicker()" aria-label="Choose date range">
+        <mat-icon>calendar_today</mat-icon>
+        <span>{{ dateLabel() }}</span>
+        <mat-icon>expand_more</mat-icon>
+      </button>
+      <mat-form-field class="date-hidden" subscriptSizing="dynamic">
+        <mat-date-range-input [rangePicker]="picker">
+          <input matStartDate [ngModel]="fromDate()" (ngModelChange)="onRangeStart($event)" aria-label="From date" />
+          <input matEndDate [ngModel]="toDate()" (ngModelChange)="onRangeEnd($event)" aria-label="To date" />
+        </mat-date-range-input>
+        <mat-date-range-picker #picker />
+      </mat-form-field>
+    </div>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="search">
+      <mat-label>Search jobs</mat-label>
+      <input matInput [ngModel]="jobSearch()" (ngModelChange)="jobSearch.set($event)" (keyup.enter)="searchJobs()" name="jobSearch" placeholder="Job title or requisition" />
+    </mat-form-field>
+    <a mat-flat-button color="primary" routerLink="/hr/recruitment/requisitions">Create Job</a>
   </div>
 </header>
+
 @if (loading()) { <mat-progress-bar mode="indeterminate" /> }
-@if (error()) { <p class="error">{{ error() }}</p> }
+@if (error()) { <p class="dash-error">{{ error() }}</p> }
+@if (loaded()) {
 <section class="kpi-row">
-  @for (card of kpis(); track card.label) {
-    <article class="kpi {{ card.tone }}">
+  @for (card of cards(); track card.label) {
+    <article>
       <span class="kpi-icon"><mat-icon>{{ card.icon }}</mat-icon></span>
-      <div><p>{{ card.label }}</p><strong>{{ card.value }}</strong></div>
+      <div>
+        <p>{{ card.label }}</p>
+        <strong>{{ card.value }}</strong>
+        <small [class]="card.tone">{{ card.change }}</small>
+        <small class="hint">{{ card.hint }}</small>
+      </div>
     </article>
   }
 </section>
-<p class="hint">Average time to hire: {{ days() }}</p>
-<section class="dash-board">
-  @for (chart of charts(); track chart.title) {
-    <article class="card">
-      <h2>{{ chart.title }}</h2>
-      @if (!chart.rows.length) { <p class="empty">No records for this chart.</p> }
-      @for (row of chart.rows; track row.label) {
-        <div class="bar-row">
-          <span>{{ row.label }}</span>
-          <strong>{{ row.value }}</strong>
-          <span class="track"><span class="fill" [style.width.%]="(row.value / max(chart.rows)) * 100"></span></span>
-        </div>
-      }
-    </article>
-  }
+
+<section class="grid">
+  <article class="panel pipeline">
+    <h2>Recruitment Pipeline</h2>
+    @if (!pipeline().length) { <p class="empty">No applications in {{ rangeLabel() || 'this period' }}.</p> }
+    @for (row of pipeline(); track row['label']) {
+      <div class="stage">
+        <span>{{ row['label'] }}</span>
+        <strong>{{ row['value'] }}</strong>
+        <b>{{ row['conversion'] }}%</b>
+        <i [style.width.%]="row['conversion']"></i>
+      </div>
+    }
+  </article>
+
+  <article class="panel">
+    <h2>Hiring Trends</h2>
+    @if (!trend().some((row) => row['applications'] || row['hires'])) { <p class="empty">No applications or hires in the last six months.</p> }
+    @else {
+      <div class="legend"><span class="apps">Applications</span><span class="hires">Hires</span></div>
+      <div class="bars">
+        @for (row of trend(); track row['label']) {
+          <div [attr.title]="row['label'] + ': ' + row['applications'] + ' applications, ' + row['hires'] + ' hires'">
+            <i [style.height.%]="(+$any(row['applications']) / trendMax()) * 100"></i>
+            <svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="3" /></svg>
+            <small>{{ row['label'] }}</small>
+          </div>
+        }
+      </div>
+      <svg class="line" viewBox="0 0 100 40" preserveAspectRatio="none">
+        <polyline [attr.points]="points('hires')" />
+      </svg>
+    }
+  </article>
+
+  <article class="panel metrics">
+    <h2>Recruitment Performance</h2>
+    @for (item of performance(); track item.label) {
+      <div>
+        <mat-icon>{{ item.icon }}</mat-icon>
+        <span>{{ item.label }}</span>
+        <strong>{{ item.value }}</strong>
+      </div>
+    }
+  </article>
+
+  <article class="panel jobs">
+    <header>
+      <h2>Open Job Requisitions</h2>
+      <a routerLink="/hr/recruitment/requisitions">View All</a>
+    </header>
+    <div class="filters">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Department</mat-label>
+        <mat-select [ngModel]="jobDepartment()" (ngModelChange)="jobDepartment.set($event); jobPage.set(1); load()" name="jobDepartment">
+          <mat-option value="">All</mat-option>
+          @for (item of departments(); track item['id']) { <mat-option [value]="item['id']">{{ item['name'] }}</mat-option> }
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Status</mat-label>
+        <mat-select [ngModel]="jobStatus()" (ngModelChange)="jobStatus.set($event); jobPage.set(1); load()" name="jobStatus">
+          <mat-option value="Open">Open</mat-option>
+          <mat-option value="On Hold">On Hold</mat-option>
+          <mat-option value="Closed">Closed</mat-option>
+          <mat-option value="All">All</mat-option>
+        </mat-select>
+      </mat-form-field>
+    </div>
+    <table>
+      <thead><tr><th>Job Title</th><th>Department</th><th>Location</th><th>Hiring Manager</th><th>Applicants</th><th>Ageing</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+        @for (row of jobs(); track row['id']) {
+          <tr>
+            <td>{{ row['jobTitle'] }}</td>
+            <td>{{ row['departmentName'] }}</td>
+            <td>{{ row['location'] }}</td>
+            <td>{{ row['hiringManager'] }}</td>
+            <td>{{ row['applicants'] }}</td>
+            <td><span class="age" [class.late]="+($any(row['ageingDays']) || 0) > 30">{{ ageing(row['ageingDays']) }}</span></td>
+            <td><span class="status">{{ row['status'] }}</span></td>
+            <td><a mat-icon-button routerLink="/hr/recruitment/requisitions" aria-label="Open requisitions"><mat-icon>visibility</mat-icon></a></td>
+          </tr>
+        } @empty { <tr><td class="empty" colspan="8">No requisitions match these filters.</td></tr> }
+      </tbody>
+    </table>
+    <footer>
+      <span>{{ jobTotal() }} requisitions</span>
+      <span>
+        <button mat-stroked-button type="button" [disabled]="jobPage() <= 1" (click)="jobPage.set(jobPage() - 1); load()">Previous</button>
+        <b>{{ jobPage() }} / {{ jobPages() }}</b>
+        <button mat-stroked-button type="button" [disabled]="jobPage() >= jobPages()" (click)="jobPage.set(jobPage() + 1); load()">Next</button>
+      </span>
+    </footer>
+  </article>
+
+  <article class="panel">
+    <h2>Applicants by Source</h2>
+    @if (!sourceTotal()) { <p class="empty">No applications in this period.</p> }
+    @else {
+      <div class="source">
+        <div class="donut" [style.background]="donut()"><strong>{{ sourceTotal() }}</strong><small>Applicants</small></div>
+        <ul>
+          @for (row of sources(); track row['label']) {
+            <li><span>{{ row['label'] }}</span><b>{{ sourceTotal() ? ((+$any(row['value']) / sourceTotal()) * 100 | number:'1.0-0') : 0 }}%</b></li>
+          }
+        </ul>
+      </div>
+    }
+  </article>
+
+  <article class="panel">
+    <h2>Recent Recruitment Activities</h2>
+    @if (!timeline().length) { <p class="empty">No recruitment activity in this period.</p> }
+    @for (row of timeline(); track row['id']) {
+      <p class="activity">
+        <i></i>
+        <span>
+          <strong>{{ row['title'] || row['message'] }}</strong>
+          <small>{{ when(row['createdAt']) }} · {{ row['stage'] || 'Recruitment' }}</small>
+          <small>{{ row['actorLine'] }}</small>
+          @if (row['remarks']) { <small>Remarks: {{ row['remarks'] }}</small> }
+        </span>
+      </p>
+    }
+  </article>
 </section>
-<section class="dash-board">
-  @for (list of lists(); track list.title) {
-    <article class="card">
-      <h2>{{ list.title }}</h2>
-      @if (!list.rows.length) { <p class="empty">Nothing waiting.</p> }
-      @for (row of list.rows; track $index) { <p class="dash-line">{{ line(list.title, row) }}</p> }
-    </article>
-  }
-</section>
+
+<nav class="actions">
+  <a routerLink="/hr/recruitment/requisitions"><mat-icon>work</mat-icon><span>Create Job Requisition<small>Raise a new requisition</small></span></a>
+  <a routerLink="/hr/recruitment/candidates"><mat-icon>person_add</mat-icon><span>Add Candidate<small>Add a new applicant</small></span></a>
+  <a routerLink="/hr/recruitment/interviews"><mat-icon>event</mat-icon><span>Schedule Interview<small>Plan and manage interviews</small></span></a>
+  <a routerLink="/hr/recruitment/offers"><mat-icon>description</mat-icon><span>Manage Offers<small>Release and track offers</small></span></a>
+  <a routerLink="/hr/recruitment/onboarding"><mat-icon>rocket_launch</mat-icon><span>Start Onboarding<small>For selected candidates</small></span></a>
+</nav>
+}

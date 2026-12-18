@@ -51,6 +51,7 @@ th, td { padding: 0.7rem 0.55rem; border-top: 1px solid #e8eef5; text-align: lef
 .backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.28); z-index: 30; }
 .status-drawer { position: fixed; top: 0; right: 0; z-index: 31; width: min(34rem, calc(100vw - 2rem)); height: 100vh; display: flex; flex-direction: column; background: #fff; box-shadow: -8px 0 24px rgba(15, 23, 42, 0.12); }
 .status-drawer header, .status-drawer footer { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.9rem 1rem; border-bottom: 1px solid #e2e8f0; }
+.join-confirm { margin: 0; padding: 0.75rem 1rem; background: #fef2f2; border-bottom: 1px solid #fecaca; color: #b91c1c; font-size: 0.88rem; font-weight: 600; }
 .status-drawer footer { border-bottom: 0; border-top: 1px solid #e2e8f0; align-items: stretch; }
 .drawer-tabs { display: flex; gap: 0.4rem; padding: 0.6rem 1rem; }
 .drawer-body { flex: 1; overflow: auto; padding: 0 1rem 1rem; }
@@ -64,7 +65,7 @@ th, td { padding: 0.7rem 0.55rem; border-top: 1px solid #e8eef5; text-align: lef
 .facts small { display: block; color: #64748b; }
 .action { background: #f8fafc; border-radius: 10px; padding: 0.55rem 0.7rem; margin-top: 0.4rem; }
 .action button, .status-actions button { border: 0; background: #eff6ff; color: #1d4ed8; border-radius: 8px; padding: 0.35rem 0.6rem; cursor: pointer; }
-.activity { display: flex; justify-content: space-between; gap: 0.75rem; border-bottom: 1px solid #e8eef5; }
+.activity { display: flex; flex-direction: column; align-items: flex-start; gap: 0.12rem; padding: 0.45rem 0; border-bottom: 1px solid #e8eef5; }
 .activity small { color: #64748b; }
 .status-form { display: grid; gap: 0.4rem; width: 100%; }
 .status-form textarea, .status-form input { border: 1px solid #e2e8f0; border-radius: 8px; padding: 0.35rem 0.5rem; }

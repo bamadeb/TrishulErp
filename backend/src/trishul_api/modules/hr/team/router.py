@@ -12,6 +12,7 @@ from trishul_api.modules.hr.team.schemas import (
     RecruitmentApprovalDetail,
     RecruitmentDecisionIn,
     RecruitmentDecisionOut,
+    ReopeningDecisionOut,
     TeamDirectory,
     TeamEmployeeDetail,
     TeamOverview,
@@ -108,3 +109,13 @@ def team_recruitment_decision(
     db: DbSession,
 ) -> RecruitmentDecisionOut:
     return _service(db).decide_recruitment(actor, selection_id, body.action, body.remarks)
+
+
+@router.post("/pending/reopening/{applicationId}/decision", summary="HR approves or rejects a candidate reopening request", dependencies=CAN_PENDING, responses=NOT_FOUND_RESPONSE)
+def team_reopening_decision(
+    application_id: Annotated[int, Path(alias="applicationId")],
+    body: RecruitmentDecisionIn,
+    actor: CurrentUserDep,
+    db: DbSession,
+) -> ReopeningDecisionOut:
+    return _service(db).decide_reopen(actor, application_id, body.action, body.remarks)

@@ -29,6 +29,7 @@ th { color: #64748b; font-size: 0.78rem; }
 .person small, .who small { color: #64748b; }
 .avatar { width: 2rem; height: 2rem; border-radius: 50%; display: grid; place-items: center; background: #dbeafe; color: #1d4ed8; font-size: 0.72rem; font-weight: 700; }
 .chip { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 999px; background: #f1f5f9; font-size: 0.75rem; font-weight: 700; }
+.chip-approval { background: #dbeafe; color: #1d4ed8; }
 .chip-sent { background: #ede9fe; color: #6d28d9; }
 .chip-awaiting { background: #fef3c7; color: #b45309; }
 .chip-accepted { background: #dcfce7; color: #15803d; }
@@ -41,7 +42,7 @@ th { color: #64748b; font-size: 0.78rem; }
 .pager-controls button { min-width: 1.8rem; border: 1px solid #e2e8f0; background: #fff; border-radius: 8px; cursor: pointer; }
 .pager-controls button.active { background: #2563eb; color: #fff; border-color: #2563eb; }
 .backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.28); z-index: 30; }
-.status-drawer { position: fixed; top: 0; right: 0; z-index: 31; width: min(26rem, 100vw); height: 100vh; background: #fff; display: flex; flex-direction: column; box-shadow: -8px 0 24px rgba(15, 23, 42, 0.12); }
+.status-drawer { position: fixed; top: 0; right: 0; z-index: 31; width: min(34rem, 100vw); height: 100vh; background: #fff; display: flex; flex-direction: column; box-shadow: -8px 0 24px rgba(15, 23, 42, 0.12); }
 .status-drawer header, .status-drawer footer { display: flex; align-items: center; justify-content: space-between; padding: 0.9rem 1rem; border-bottom: 1px solid #e2e8f0; }
 .status-drawer footer { border-bottom: 0; border-top: 1px solid #e2e8f0; justify-content: flex-end; gap: 0.5rem; }
 .status-drawer h2, .status-drawer h3 { margin: 0; }
@@ -57,4 +58,8 @@ th { color: #64748b; font-size: 0.78rem; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; margin-top: 0.6rem; }
 .stack, .upload, .pair label { display: grid; gap: 0.3rem; margin-top: 0.7rem; color: #334155; font-size: 0.84rem; }
 .hint { color: #64748b; font-size: 0.82rem; }
+.history-row { margin: 0.45rem 0; padding: 0.55rem 0.65rem; border: 1px solid #e2e8f0; border-radius: 8px; }
+.history-row strong, .history-row small, .history-row p { display: block; }
+.history-row small, .history-row p { margin: 0.15rem 0 0; color: #64748b; font-size: 0.8rem; }
+.status-drawer footer .reject { color: #b91c1c; border-color: #fecaca; }
 @media (max-width: 1100px) { .kpis { grid-template-columns: 1fr 1fr; } }

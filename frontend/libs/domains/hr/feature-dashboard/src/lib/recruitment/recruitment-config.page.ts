@@ -41,6 +41,7 @@ interface ConfigRow {
 
 const SECTIONS: ConfigSection[] = [
   { key: 'sources', label: 'Recruitment Sources', note: 'Sources stored for candidate applications.', icon: 'campaign', tone: 'kpi-blue', lookup: 'sources', kind: 'sources', addLabel: 'Add Source' },
+  { key: 'institutions', label: 'Institutions', note: 'Institutions shown on the candidate education step. A name that is not listed can still be entered as Other.', icon: 'school', tone: 'kpi-green', lookup: 'institutions', kind: 'institutions', addLabel: 'Add Institution' },
   { key: 'rounds', label: 'Interview Rounds', note: 'Rounds used when an interview is scheduled.', icon: 'account_tree', tone: 'kpi-amber', lookup: 'rounds', kind: 'rounds', addLabel: 'Add Round' },
   { key: 'criteria', label: 'Evaluation Criteria', note: 'Criteria stored for interview feedback.', icon: 'fact_check', tone: 'kpi-lilac', lookup: 'criteria', kind: 'criteria', addLabel: 'Add Criterion' },
   { key: 'documents', label: 'Document Checklist', note: 'Document types used in pre-joining. Codes starting with BGV- are the background verification checks.', icon: 'description', tone: 'kpi-green', lookup: 'documentTypes', kind: 'documents', addLabel: 'Add Document' },
@@ -130,8 +131,9 @@ export class RecruitmentConfigPage {
 
   protected open(row?: ConfigRow): void {
     this.error.set('');
-    this.form = row
-      ? { ...row, isActive: row.isActive !== false }
+    const source = row as (ConfigRow & { isMandatory?: boolean; mandatory?: boolean }) | undefined;
+    this.form = source
+      ? { ...source, isActive: source.isActive !== false, mandatory: source.mandatory !== false && source.isMandatory !== false }
       : this.blank();
     this.drawer.set(true);
   }
@@ -173,6 +175,6 @@ export class RecruitmentConfigPage {
   }
 
   private blank(): Record<string, unknown> {
-    return { code: '', name: '', isActive: true, sequenceNo: 0, kind: 'manpower', levelNo: 1, inApp: true, email: true };
+    return { code: '', name: '', isActive: true, mandatory: true, sequenceNo: 0, kind: 'manpower', levelNo: 1, inApp: true, email: true };
   }
 }

@@ -107,15 +107,38 @@ export interface RecruitmentApprovalRow {
   recommendation: string;
   submittedAt: string;
   status: string;
+  stage: string;
   canDecide: boolean;
 }
 
 export interface RecruitmentApprovalPage {
   total: number;
+  pendingCount: number;
   page: number;
   pageSize: number;
   items: RecruitmentApprovalRow[];
   departments: TeamOption[];
+}
+
+export interface ReopeningApprovalRow {
+  applicationId: number;
+  candidateId: number;
+  candidateNo: string;
+  candidateName: string;
+  jobTitle: string;
+  department: string;
+  branch: string;
+  rejectedBy: string;
+  rejectedAt: string | null;
+  requestedBy: string;
+  requestedAt: string;
+  reason: string;
+  status: string;
+}
+
+export interface ReopeningApprovalPage {
+  total: number;
+  items: ReopeningApprovalRow[];
 }
 
 export interface RecruitmentFeedbackItem {
@@ -138,6 +161,7 @@ export interface RecruitmentApprovalDetail {
   selectionId: number;
   canDecide: boolean;
   status: string;
+  stage: string;
   hodName: string;
   hrOwner: string;
   recommendation: string;
@@ -173,6 +197,7 @@ export interface TeamPending {
   leave: TeamPendingItem[];
   regularization: TeamPendingItem[];
   recruitment: RecruitmentApprovalPage;
+  reopening: ReopeningApprovalPage;
   asOf: string;
 }
 
@@ -239,5 +264,9 @@ export class TeamApi {
 
   decideRecruitment(selectionId: number, action: string, remarks: string): Observable<{ selectionId: number; status: string }> {
     return this.http.post<{ selectionId: number; status: string }>(`${this.config.rootUrl}/hr/team/pending/recruitment/${selectionId}/decision`, { action, remarks });
+  }
+
+  decideReopening(applicationId: number, action: 'Approved' | 'Rejected', remarks: string): Observable<{ applicationId: number; status: string; stage?: string | null }> {
+    return this.http.post<{ applicationId: number; status: string; stage?: string | null }>(`${this.config.rootUrl}/hr/team/pending/reopening/${applicationId}/decision`, { action, remarks });
   }
 }

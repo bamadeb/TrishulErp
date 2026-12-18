@@ -51,7 +51,7 @@
           <td><span [class]="statusClass(row['stage'])">{{ row['stage'] }}</span></td>
           <td>{{ day(row['expectedJoining']) }}</td>
           <td [class]="barClass(row['stage'])"><span>{{ progress(row) }}%</span><i [style.width.%]="progress(row)"></i></td>
-          <td><button type="button" class="icon-btn" aria-label="Open pre-joining" (click)="$event.stopPropagation(); open(row)"><mat-icon>visibility</mat-icon></button></td>
+          <td><button type="button" class="icon-btn" aria-label="Open candidate" (click)="$event.stopPropagation(); openCandidate(row)"><mat-icon>visibility</mat-icon></button></td>
         </tr>
       } @empty {
         @if (!loading()) { <tr><td class="empty" colspan="7">No pre-joining records yet. Accept an offer to start one.</td></tr> }
@@ -99,6 +99,9 @@
         <span [class]="statusClass(person['stage'])">Pre-Joining {{ person['stage'] }}</span>
         <button type="button" class="icon-btn" aria-label="Close" (click)="close()"><mat-icon>close</mat-icon></button>
       </header>
+      @if (statusForm()) {
+        <p class="join-confirm" role="status">Complete pre-joining and confirm the joining date? Background verification can continue after joining.</p>
+      }
       <nav class="drawer-tabs">
         <button type="button" [class.active]="tab() === 'checklist'" (click)="tab.set('checklist')">Pre-Joining</button>
         <button type="button" [class.active]="tab() === 'documents'" (click)="tab.set('documents')">Documents</button>
@@ -108,10 +111,10 @@
         @if (tab() === 'checklist') {
           <div class="check-head"><h3>Pre-Joining Checklist</h3><strong>{{ progress(person) }}% ({{ person['stepsDone'] || 0 }} of {{ person['stepsTotal'] || 0 }})</strong></div>
           <i class="meter" [style.width.%]="progress(person)"></i>
-          @for (item of checklist(); track item['name']) {
+          @for (item of checklist(); track item['documentTypeId'] ?? item['code']) {
             <div class="check">
               <mat-icon [class]="statusClass(item['status'])">{{ stepIcon(item['status']) }}</mat-icon>
-              <span>{{ item['name'] }}</span>
+              <span>{{ item['sequenceNo'] }}. {{ item['name'] }}<small>{{ item['code'] }} · {{ item['mandatory'] === false ? 'Optional' : 'Mandatory' }}</small></span>
               <em [class]="statusClass(item['status'])">{{ item['status'] }}</em>
             </div>
           }
@@ -136,8 +139,13 @@
             </div>
           } @empty { <p class="hint">No pre-joining document types are configured.</p> }
         } @else {
-          @for (item of activity(); track $index) {
-            <p class="activity"><strong>{{ item['message'] }}</strong><small>{{ day(item['createdAt']) }}</small></p>
+          @for (item of activity(); track item['id'] ?? $index) {
+            <p class="activity">
+              <strong>{{ item['title'] || item['message'] }}</strong>
+              <small>{{ day(item['createdAt']) }} · {{ item['stage'] || 'Recruitment' }}</small>
+              <small>{{ item['actorLine'] }}</small>
+              @if (item['remarks']) { <small>Remarks: {{ item['remarks'] }}</small> }
+            </p>
           } @empty { <p class="hint">No activity is stored for this record.</p> }
         }
         @if (detailError()) { <p class="error">{{ detailError() }}</p> }

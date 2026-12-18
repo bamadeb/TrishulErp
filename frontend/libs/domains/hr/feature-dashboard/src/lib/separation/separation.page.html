@@ -1,0 +1,275 @@
+<section class="separation" [class.mine]="section() === 'mine'">
+  <header class="head">
+    <div>
+      <h1>{{ section() === 'mine' ? 'My Separation' : section() === 'clearance' ? 'Exit Clearance' : section() === 'settlement' ? 'Full & Final Settlement' : section() === 'reports' ? 'Separation Reports' : 'Separation Management' }}</h1>
+      <p>{{ section() === 'mine' ? 'Your resignation, approvals, clearance and settlement.' : 'Manage resignations, exit clearance and final settlement.' }}</p>
+    </div>
+  </header>
+
+  @if (error()) { <p class="banner error">{{ error() }}</p> }
+  @if (loading()) { <p class="banner">Loading separation records…</p> }
+
+  @if (section() !== 'mine' && list(); as data) {
+    <div class="kpis">
+      <article><mat-icon>inbox</mat-icon><span>Open Requests</span><strong>{{ data.openCount }}</strong></article>
+      <article><mat-icon>autorenew</mat-icon><span>In Process</span><strong>{{ data.processCount }}</strong></article>
+      <article><mat-icon>groups</mat-icon><span>Pending Approvals</span><strong>{{ data.approvalCount }}</strong></article>
+      <article><mat-icon>check_circle</mat-icon><span>Completed (This FY)</span><strong>{{ data.completedCount }}</strong></article>
+    </div>
+  }
+
+  @if (section() === 'requests' || section() === 'clearance' || section() === 'settlement') {
+    <div class="tabs">
+      <button type="button" [class.on]="tab() === 'all'" (click)="setTab('all')">All Requests ({{ list()?.items?.length || 0 }})</button>
+      <button type="button" [class.on]="tab() === 'approvals'" (click)="setTab('approvals')">My Approvals</button>
+      <button type="button" [class.on]="tab() === 'clearance'" (click)="setTab('clearance')">Exit Clearance</button>
+      <button type="button" [class.on]="tab() === 'settlement'" (click)="setTab('settlement')">F&amp;F Settlement</button>
+      <button type="button" [class.on]="tab() === 'completed'" (click)="setTab('completed')">Completed</button>
+    </div>
+    <form class="filters" (submit)="$event.preventDefault(); load()">
+      <input placeholder="Search by Emp ID or Name" [value]="search()" (input)="search.set($any($event.target).value)" />
+      <select [value]="department()" (change)="department.set($any($event.target).value)">
+        <option>All</option>
+        @for (name of list()?.departments || []; track name) { <option>{{ name }}</option> }
+      </select>
+      <select [value]="separationType()" (change)="separationType.set($any($event.target).value)">
+        <option>All</option><option>Resignation</option><option>Termination</option><option>Retirement</option>
+      </select>
+      <select [value]="status()" (change)="status.set($any($event.target).value)">
+        <option>All</option>
+        @for (name of ['Submitted','Manager Approval','HOD Approval','HR Approval','Notice Period','Exit Clearance','F&F Settlement','Completed','Rejected','Withdrawn','Sent Back']; track name) {
+          <option>{{ name }}</option>
+        }
+      </select>
+      <button type="submit">Apply</button>
+    </form>
+  }
+
+  @if (section() !== 'mine') {
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Emp ID</th><th>Employee Name</th><th>Department</th><th>Designation</th><th>Separation Type</th>
+            <th>Resignation Date</th><th>Last Working Day</th><th>Notice Period</th><th>Status</th><th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of list()?.items || []; track row.id) {
+            <tr>
+              <td>{{ row.employeeCode }}</td>
+              <td>{{ row.fullName }}</td>
+              <td>{{ row.departmentName || '—' }}</td>
+              <td>{{ row.designationName || '—' }}</td>
+              <td>{{ row.separationType }}</td>
+              <td>{{ when(row.resignationDate) }}</td>
+              <td>{{ when(row.lastWorkingDay) }}</td>
+              <td>{{ row.noticeDays }} days @if (row.noticeWaiver) { <em>waiver</em> }</td>
+              <td><span class="chip" [attr.data-status]="row.status">{{ row.status }}</span></td>
+              <td class="actions">
+                <button type="button" (click)="open(row)" title="View"><mat-icon>visibility</mat-icon></button>
+                @if (row.canDecide) { <button type="button" (click)="open(row)" title="Decide"><mat-icon>task_alt</mat-icon></button> }
+              </td>
+            </tr>
+          } @empty {
+            <tr><td colspan="10">No separation requests match these filters.</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+
+  @if (section() === 'requests' && canHr()) {
+    <article class="initiate">
+      <h2>Initiate Separation</h2>
+      <div class="grid">
+        <label>Employee code<input [value]="form().employeeCode" (input)="patchForm('employeeCode', $any($event.target).value)" /></label>
+        <label>Type
+          <select [value]="form().separationType" (change)="patchForm('separationType', $any($event.target).value)">
+            <option>Resignation</option><option>Termination</option><option>Retirement</option>
+          </select>
+        </label>
+        <label>Proposed last working day<input type="date" [value]="form().proposedLastWorking" (input)="patchForm('proposedLastWorking', $any($event.target).value)" /></label>
+        <label>Notice days<input type="number" [value]="form().noticeDays" (input)="patchForm('noticeDays', $any($event.target).value)" /></label>
+        <label class="check"><input type="checkbox" [checked]="form().noticeWaiver" (change)="patchForm('noticeWaiver', $any($event.target).checked)" /> Notice waiver / early release</label>
+        <label class="wide">Reason<textarea [value]="form().reason" (input)="patchForm('reason', $any($event.target).value)"></textarea></label>
+      </div>
+      @if (formError() && !detail()) { <p class="banner error">{{ formError() }}</p> }
+      <button type="button" class="primary" [disabled]="saving()" (click)="submit()">{{ saving() ? 'Saving…' : 'Initiate Separation' }}</button>
+    </article>
+    <ol class="flow">
+      @for (step of ['Initiate Separation','Manager Approval','HOD / Department Approval','HR Approval','Exit Clearance','Full & Final Settlement','Separation Completed']; track step; let i = $index) {
+        <li><strong>{{ i + 1 }}. {{ step }}</strong></li>
+      }
+    </ol>
+  }
+
+  @if (section() === 'reports') {
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Status</th><th>Requests</th></tr></thead>
+        <tbody>
+          @for (row of reportRows(); track row.label) { <tr><td>{{ row.label }}</td><td>{{ row.count }}</td></tr> }
+          @empty { <tr><td colspan="2">No separation requests are stored.</td></tr> }
+        </tbody>
+      </table>
+    </div>
+  }
+
+  @if (section() === 'mine') {
+    @if (!list()?.items?.length) {
+      <article class="initiate">
+        <h2>Submit resignation</h2>
+        <div class="grid">
+          <label>Proposed last working day<input type="date" [value]="form().proposedLastWorking" (input)="patchForm('proposedLastWorking', $any($event.target).value)" /></label>
+          <label>Notice days<input type="number" [value]="form().noticeDays" (input)="patchForm('noticeDays', $any($event.target).value)" /></label>
+          <label class="check"><input type="checkbox" [checked]="form().noticeWaiver" (change)="patchForm('noticeWaiver', $any($event.target).checked)" /> Request early release or notice waiver</label>
+          <label class="wide">Reason<textarea [value]="form().reason" (input)="patchForm('reason', $any($event.target).value)"></textarea></label>
+          <label class="wide">Remarks<textarea [value]="form().remarks" (input)="patchForm('remarks', $any($event.target).value)"></textarea></label>
+        </div>
+        @if (formError()) { <p class="banner error">{{ formError() }}</p> }
+        <button type="button" class="primary" [disabled]="saving()" (click)="submit()">{{ saving() ? 'Saving…' : 'Submit resignation' }}</button>
+      </article>
+    }
+    @if (detail(); as row) {
+      <div class="mine">
+        <div class="kpis">
+          <article><span>My Separation Status</span><strong>{{ row.status }}</strong></article>
+          <article><span>Resignation Date</span><strong>{{ when(row.resignationDate) }}</strong></article>
+          <article><span>Notice Period</span><strong>{{ row.noticeDays }} days</strong></article>
+          <article><span>Last Working Day</span><strong>{{ when(row.lastWorkingDay) }}</strong></article>
+        </div>
+        <ol class="timeline">
+          @for (step of steps; track step; let i = $index) {
+            <li [class.done]="stepIndex(row.status) > i" [class.now]="stepIndex(row.status) === i">{{ step }}</li>
+          }
+        </ol>
+      </div>
+    }
+  }
+
+  @if (detail(); as row) {
+    <aside class="drawer">
+      <header>
+        <div>
+          <strong>{{ row.fullName }}</strong>
+          <span>{{ row.employeeCode }} · {{ row.designationName || 'Employee' }}</span>
+        </div>
+        <button type="button" class="close" (click)="close()" aria-label="Close"><mat-icon>close</mat-icon></button>
+      </header>
+      <nav>
+        @for (tab of ['details','workflow','clearance','settlement','documents','activity']; track tab) {
+          <button type="button" [class.on]="drawerTab() === tab" (click)="drawerTab.set($any(tab))">{{ tab === 'settlement' ? 'F&F' : tab }}</button>
+        }
+      </nav>
+      <div class="body">
+        @if (formError()) { <p class="banner error">{{ formError() }}</p> }
+        @if (row.accessNote) { <p class="banner">{{ row.accessNote }}</p> }
+        @if (drawerTab() === 'details') {
+          @if (editing()) {
+            <div class="grid">
+              <label>Last working day<input type="date" [value]="form().proposedLastWorking" (input)="patchForm('proposedLastWorking', $any($event.target).value)" /></label>
+              <label>Notice days<input type="number" [value]="form().noticeDays" (input)="patchForm('noticeDays', $any($event.target).value)" /></label>
+              <label class="check"><input type="checkbox" [checked]="form().noticeWaiver" (change)="patchForm('noticeWaiver', $any($event.target).checked)" /> Notice waiver</label>
+              <label class="wide">Reason<textarea [value]="form().reason" (input)="patchForm('reason', $any($event.target).value)"></textarea></label>
+            </div>
+            <button type="button" class="primary" [disabled]="saving()" (click)="saveEdit()">Save</button>
+          } @else {
+            <dl>
+              <dt>Separation type</dt><dd>{{ row.separationType }}</dd>
+              <dt>Reason</dt><dd>{{ row.reason }}</dd>
+              <dt>Resignation date</dt><dd>{{ when(row.resignationDate) }}</dd>
+              <dt>Proposed / approved last working day</dt><dd>{{ when(row.lastWorkingDay) }}</dd>
+              <dt>Notice period</dt><dd>{{ row.noticeDays }} days @if (row.noticeWaiver) { · waiver requested }</dd>
+              <dt>Reporting manager</dt><dd>{{ row.managerName || '—' }}</dd>
+              <dt>Employee status</dt><dd>{{ row.employeeStatus }}</dd>
+              <dt>Department</dt><dd>{{ row.departmentName || '—' }}</dd>
+            </dl>
+          }
+        }
+        @if (drawerTab() === 'workflow') {
+          <ol class="timeline">
+            @for (step of steps; track step; let i = $index) {
+              <li [class.done]="stepIndex(row.status) > i" [class.now]="stepIndex(row.status) === i">
+                <strong>{{ step }}</strong>
+                @for (item of row.approvals; track item.approvalLevel + item.status) {
+                  @if ((i === 1 && item.approvalLevel === 1) || (i === 2 && item.approvalLevel === 2) || (i === 3 && item.approvalLevel === 3)) {
+                    <small>{{ item.approverName || 'Approver' }} · {{ item.status }} · {{ when(item.actedAt) }} @if (item.remarks) { · {{ item.remarks }} }</small>
+                  }
+                }
+              </li>
+            }
+          </ol>
+        }
+        @if (drawerTab() === 'clearance') {
+          @for (task of row.clearance; track task.id) {
+            <article class="task">
+              <strong>{{ task.department }}</strong>
+              <p>{{ task.description }}</p>
+              <p>Owner: {{ task.ownerName || 'Unassigned' }} · Due {{ when(task.dueDate) }} · {{ task.label }}</p>
+              @if (task.completedAt) { <p>Completed {{ when(task.completedAt) }}</p> }
+              @if (canHr() && task.label === 'Pending') {
+                <button type="button" (click)="setClearance(task.id, 'Cleared')">Cleared</button>
+                <button type="button" (click)="setClearance(task.id, 'Rejected')">Rejected</button>
+              }
+            </article>
+          } @empty { <p>Clearance starts after HR confirms the last working day.</p> }
+          @if (canHr() && row.clearance.length) { <button type="button" (click)="remind()">Send reminder</button> }
+        }
+        @if (drawerTab() === 'settlement') {
+          @if (row.settlement; as pay) {
+            <dl>
+              <dt>Salary payable</dt><dd>{{ money(pay.salaryPayable) }}</dd>
+              <dt>Leave encashment</dt><dd>{{ money(pay.leaveEncashment) }}</dd>
+              <dt>Notice recovery</dt><dd>{{ money(pay.noticeRecovery) }}</dd>
+              <dt>Loans and advances</dt><dd>{{ money(pay.loanRecovery) }}</dd>
+              <dt>Asset recovery</dt><dd>{{ money(pay.assetRecovery) }}</dd>
+              <dt>Gross settlement</dt><dd>{{ money(pay.grossSettlement) }}</dd>
+              <dt>Total deductions</dt><dd>{{ money(pay.totalDeductions) }}</dd>
+              <dt>Net payable</dt><dd>{{ money(pay.netPayable) }}</dd>
+              <dt>Payment status</dt><dd>{{ pay.status }} @if (pay.paidOn) { · {{ when(pay.paidOn) }} }</dd>
+            </dl>
+            @if (canHr()) {
+              <div class="actions">
+                <button type="button" [disabled]="saving()" (click)="settle('Draft')">Refresh draft</button>
+                <button type="button" [disabled]="saving()" (click)="settle('Submit')">Submit for approval</button>
+                <button type="button" class="primary" [disabled]="saving()" (click)="settle('Approve')">Approve</button>
+                <button type="button" [disabled]="saving()" (click)="settle('Paid')">Mark as paid</button>
+                <button type="button" class="primary" [disabled]="saving()" (click)="complete()">Complete separation</button>
+              </div>
+            }
+          } @else { <p>Settlement is prepared when HR confirms the last working day. Figures use the latest payslip, leave balance, open loans and unreturned assets.</p> }
+        }
+        @if (drawerTab() === 'documents') {
+          @for (file of row.documents; track file.id) {
+            <p><a [href]="documentUrl(file.attachmentId)" target="_blank" rel="noopener">{{ file.fileName }}</a></p>
+          } @empty { <p>Approved letters appear here when they are stored on the employee record.</p> }
+        }
+        @if (drawerTab() === 'activity') {
+          @for (item of row.activity; track item.changedAt + item.toStatus) {
+            <p><strong>{{ item.toStatus }}</strong> · {{ item.actorName || 'User' }} · {{ when(item.changedAt) }}<br />{{ item.remarks }}</p>
+          }
+        }
+      </div>
+      @if (section() !== 'mine') {
+        <footer>
+          @if (row.canDecide) {
+            <label>Approved last working day<input type="date" [value]="approvedDay()" (input)="approvedDay.set($any($event.target).value)" /></label>
+            <textarea placeholder="Remarks" [value]="remarks()" (input)="remarks.set($any($event.target).value)"></textarea>
+            <button type="button" class="ok" [disabled]="saving()" (click)="decide('Approved')">Approve</button>
+            <button type="button" class="bad" [disabled]="saving()" (click)="decide('Rejected')">Reject</button>
+            <button type="button" [disabled]="saving()" (click)="decide('Sent Back')">Send back</button>
+          }
+          @if (canHr()) { <button type="button" (click)="startEdit()">Edit</button> }
+          <button type="button" (click)="drawerTab.set('activity')">History</button>
+          <button type="button" (click)="withdraw()">Withdraw</button>
+        </footer>
+      } @else if (row.status === 'Submitted' || row.status === 'Sent Back' || row.status === 'Manager Approval') {
+        <footer>
+          <textarea placeholder="Withdrawal remarks" [value]="remarks()" (input)="remarks.set($any($event.target).value)"></textarea>
+          <button type="button" [disabled]="saving()" (click)="withdraw()">Withdraw</button>
+        </footer>
+      }
+    </aside>
+  }
+</section>

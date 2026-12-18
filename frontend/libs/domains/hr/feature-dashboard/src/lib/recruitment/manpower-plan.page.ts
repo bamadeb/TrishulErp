@@ -1,7 +1,9 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButton, MatIconButton } from '@angular/material/button';
-import { MatFormField, MatLabel } from '@angular/material/form-field';
+import { provideNativeDateAdapter } from '@angular/material/core';
+import { MatDatepicker, MatDatepickerInput, MatDatepickerToggle } from '@angular/material/datepicker';
+import { MatFormField, MatHint, MatLabel, MatSuffix } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
 import { MatProgressBar } from '@angular/material/progress-bar';
@@ -117,7 +119,8 @@ function blankDraft(): PlanDraft {
 
 @Component({
   selector: 'trishul-manpower-plan-page',
-  imports: [FormsModule, MatButton, MatFormField, MatIcon, MatIconButton, MatInput, MatLabel, MatOption, MatProgressBar, MatSelect],
+  imports: [FormsModule, MatButton, MatDatepicker, MatDatepickerInput, MatDatepickerToggle, MatFormField, MatHint, MatIcon, MatIconButton, MatInput, MatLabel, MatOption, MatProgressBar, MatSelect, MatSuffix],
+  providers: [provideNativeDateAdapter()],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './manpower-plan.page.html',
   styleUrl: './recruitment.scss',
@@ -158,9 +161,40 @@ export class ManpowerPlanPage {
   protected readonly viewed = signal<PlanRow | null>(null);
   protected readonly canSalary = this.auth.hasPermission(RECRUITMENT_SALARY);
   protected form: PlanDraft = blankDraft();
+  private readonly headcountVersion = signal(0);
+  private readonly pickedDates = new Map<string, Date>();
 
   protected requiredHeadcount(): number {
-    return Math.max(Number(this.form.plannedHeadcount ?? 0) - Number(this.form.existingHeadcount ?? 0), 0);
+    this.headcountVersion();
+    return Number(this.form.plannedHeadcount ?? 0) - Number(this.form.existingHeadcount ?? 0);
+  }
+
+  protected touchHeadcount(): void {
+    this.headcountVersion.update((version) => version + 1);
+  }
+
+  protected hiringDate(): Date | null {
+    const value = this.form.expectedHiringDate;
+    if (!value.trim()) return null;
+    const day = value.slice(0, 10);
+    const cached = this.pickedDates.get(day);
+    if (cached) return cached;
+    const parsed = new Date(`${day}T00:00:00`);
+    if (Number.isNaN(parsed.getTime())) return null;
+    this.pickedDates.set(day, parsed);
+    return parsed;
+  }
+
+  protected setHiringDate(value: Date | null): void {
+    if (!value || Number.isNaN(value.getTime())) {
+      this.form.expectedHiringDate = '';
+      return;
+    }
+    const month = String(value.getMonth() + 1).padStart(2, '0');
+    const day = String(value.getDate()).padStart(2, '0');
+    const next = `${value.getFullYear()}-${month}-${day}`;
+    this.pickedDates.set(next, value);
+    this.form.expectedHiringDate = next;
   }
 
   constructor() {

@@ -77,8 +77,15 @@ export interface RecruitmentFilters {
   mine?: number;
   designationId?: number | '';
   requisitionId?: number | '';
+  candidateId?: number | '';
   page?: number;
   pageSize?: number;
+  dateFrom?: string;
+  dateTo?: string;
+  jobStatus?: string;
+  jobSearch?: string;
+  jobDepartment?: number | '';
+  jobPage?: number;
 }
 
 @Injectable({ providedIn: 'root' })

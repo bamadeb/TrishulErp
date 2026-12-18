@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@ang
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
+import { ActivatedRoute, Router } from '@angular/router';
 import { AuthStore } from '@trishul/core-auth';
 import { RecruitmentApi, RecruitmentFilters } from '@trishul/hr-data-access';
 
@@ -17,6 +18,9 @@ type JoinQueue = 'all' | 'Not Started' | 'In Progress' | 'Completed' | 'Overdue'
 export class PrejoiningPage implements OnInit {
   private readonly api = inject(RecruitmentApi);
   private readonly auth = inject(AuthStore);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private focusCandidateId = 0;
 
   protected readonly rows = signal<Record<string, unknown>[]>([]);
   protected readonly counts = signal<Record<string, number>>({});
@@ -42,6 +46,7 @@ export class PrejoiningPage implements OnInit {
   protected readonly startError = signal('');
 
   ngOnInit(): void {
+    this.focusCandidateId = Number(this.route.snapshot.queryParamMap.get('candidateId') || 0);
     this.api.lookups().subscribe({
       next: (data) => this.departments.set(this.asRows(data['departments'])),
     });
@@ -58,13 +63,21 @@ export class PrejoiningPage implements OnInit {
       joiningMonth: this.joiningMonth() || undefined,
       page: this.page(),
       pageSize: this.pageSize(),
+      candidateId: this.focusCandidateId || undefined,
     };
+    const focus = this.focusCandidateId;
     this.api.list('/prejoining', filters).subscribe({
       next: (data) => {
         this.rows.set(data.items || []);
         this.total.set(Number(data.total || 0));
         this.counts.set((data.counts || {}) as Record<string, number>);
         this.loading.set(false);
+        if (!focus) return;
+        this.focusCandidateId = 0;
+        const match = (data.items || []).find((row) => Number(row['candidateId']) === focus);
+        if (match) this.open(match);
+        else this.error.set('No pre-joining record is stored for this candidate.');
+        this.load();
       },
       error: () => {
         this.loading.set(false);
@@ -114,6 +127,12 @@ export class PrejoiningPage implements OnInit {
 
   protected count(key: string): number {
     return Number(this.counts()[key] || 0);
+  }
+
+  protected openCandidate(row: Record<string, unknown>): void {
+    const id = Number(row['candidateId'] || 0);
+    if (!id) return;
+    void this.router.navigate(['/hr/recruitment/candidates'], { queryParams: { candidateId: id, tab: 'prejoining' } });
   }
 
   protected open(row: Record<string, unknown>): void {
@@ -225,15 +244,16 @@ export class PrejoiningPage implements OnInit {
   }
 
   protected pendingDocuments(): boolean {
-    return this.checklist().some((item) => item['name'] === 'Document Collection' && item['status'] !== 'Completed');
+    return this.checklist().some((item) => item['mandatory'] !== false && !['Submitted', 'Verified', 'Completed'].includes(String(item['status'] || '')));
   }
 
   protected joiningOpen(): boolean {
-    return this.checklist().some((item) => item['name'] === 'Joining Confirmation' && item['status'] !== 'Completed');
+    return this.caseRow()?.['stage'] !== 'Completed';
   }
 
   protected backgroundOpen(): boolean {
-    return this.checklist().some((item) => item['name'] === 'Background Details' && item['status'] !== 'Completed');
+    const status = String(this.caseRow()?.['backgroundStatus'] || '');
+    return status !== '' && status !== 'Verified';
   }
 
   protected confirmForm(): void {
@@ -275,10 +295,9 @@ export class PrejoiningPage implements OnInit {
 
   protected complete(): void {
     const row = this.caseRow();
-    if (!row || !this.canManage() || row['stage'] === 'Completed') return;
-    if (!window.confirm('Complete pre-joining and confirm the joining date? Background verification can continue after joining.')) return;
-    const joining = String(row['expectedJoining'] || '').slice(0, 10) || new Date().toISOString().slice(0, 10);
-    this.persist('Completed', String(row['remarks'] || ''), joining);
+    if (!row || !this.canManage() || row['stage'] === 'Completed' || this.saving()) return;
+    this.detailError.set('');
+    this.confirmForm();
   }
 
   protected upload(item: Record<string, unknown>, event: Event): void {

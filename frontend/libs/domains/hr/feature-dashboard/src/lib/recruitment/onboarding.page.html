@@ -1,3 +1,4 @@
+@if (!embedCandidateId()) {
 <header class="plan-head">
   <div>
     <p class="crumb">Recruitment / {{ heading() }}</p>
@@ -106,10 +107,16 @@
     </div>
   </aside>
 }
+}
+
+@if (embedCandidateId() && drawer() !== 'detail') {
+  <p class="hint">{{ error() || (loading() ? 'Loading onboarding…' : 'Onboarding opens after pre-joining is confirmed.') }}</p>
+}
 
 @if (drawer() === 'detail') {
-  <div class="backdrop" (click)="close()"></div>
-  <aside class="status-drawer workspace" role="dialog">
+  @if (!embedCandidateId()) { <div class="backdrop" (click)="close()"></div> }
+  <aside class="status-drawer workspace" [class.embedded]="!!embedCandidateId()" role="dialog">
+    @if (!embedCandidateId()) {
     <header class="work-head">
       <h2>{{ heading() }} – {{ person['fullName'] }}</h2>
       <span class="case-chip">{{ caseLabel() }}</span>
@@ -118,8 +125,8 @@
     <ol class="trail">
       <li class="done"><span>Offer Accepted</span></li>
       <li [class.done]="prejoiningDone()" [class.current]="!prejoiningDone()"><span>{{ prejoiningDone() ? 'Pre-Joining Completed' : 'Pre-Joining' }}</span></li>
-      <li [class.done]="onboardingDone()" [class.current]="prejoiningDone() && !onboardingDone()"><span>Onboarding ({{ doneCount() }} of {{ tasks().length }})</span></li>
-      <li [class.done]="inductionDone()" [class.current]="onboardingDone() && !inductionDone()"><span>Induction</span></li>
+      <li [class.done]="onboardingComplete()" [class.current]="prejoiningDone() && !onboardingComplete()"><span>Onboarding ({{ doneCount() }} of {{ tasks().length }})</span></li>
+      <li [class.done]="inductionDone()" [class.current]="onboardingComplete() && !inductionDone()"><span>Induction</span></li>
       <li [class.done]="employeeActive()"><span>Employee Active</span></li>
     </ol>
     <div class="summary-strip">
@@ -131,6 +138,7 @@
       <span><mat-icon>location_on</mat-icon><span><small>Work Location</small><strong>{{ person['branchName'] || person['currentLocation'] || '—' }}</strong></span></span>
       <button type="button" class="start-btn" (click)="viewOffer()">View Offer</button>
     </div>
+    }
     <nav class="line-tabs">
       <button type="button" [class.active]="pane() === 'checklist'" (click)="pane.set('checklist')">Onboarding Checklist</button>
       <button type="button" [class.active]="pane() === 'details'" (click)="pane.set('details')">Employee Details</button>
@@ -142,63 +150,20 @@
       @if (pane() === 'checklist') {
         @if (onboardingDone()) { <p class="done-banner">Onboarding Completed Successfully</p> }
         @if (detail()['backgroundStatus'] === 'Failed') { <p class="error">Background verification failed. HR review is required. Induction is not blocked.</p> }
-        <div class="workspace-grid">
+        <div class="workspace-grid" [class.checklist-only]="onboardingComplete()">
           <section class="step-list">
             <div class="check-head"><h3>{{ heading() }} Checklist</h3><strong>{{ detailProgress() }}% ({{ doneCount() }} of {{ tasks().length }})</strong></div>
             <div class="meter-track"><i [style.width.%]="detailProgress()"></i></div>
             @for (task of tasks(); track task['id']) {
               <button type="button" class="step-row" [class.on]="selectedTask()?.['id'] === task['id']" (click)="chooseTask(task)">
-                <mat-icon [class.done]="task['status'] === 'Completed'" [class.current]="task['status'] === 'In Progress'">{{ task['status'] === 'Completed' ? 'check_circle' : (task['status'] === 'In Progress' ? 'radio_button_checked' : 'radio_button_unchecked') }}</mat-icon>
+                <i class="radio" [class.done]="task['status'] === 'Completed'" [class.current]="selectedTask()?.['id'] === task['id'] && task['status'] !== 'Completed'" aria-hidden="true"></i>
                 <span>{{ task['name'] }}</span>
                 <em [class]="statusClass(taskLabel(task['status']))">{{ taskLabel(task['status']) }}</em>
                 <small>View</small>
               </button>
             } @empty { <p class="hint">No checklist steps are on this record.</p> }
           </section>
-          @if (readyForInduction()) {
-            <section class="step-card">
-              <header>
-                <span><strong>Next Step: Start Induction</strong><small>Joining is confirmed. Schedule induction before the employee is activated.</small></span>
-              </header>
-              <div class="summary-mini">
-                <span><small>Employee</small><strong>{{ person['fullName'] }}</strong></span>
-                <span><small>Employee ID</small><strong>{{ person['employeeCode'] || '—' }}</strong></span>
-                <span><small>Department</small><strong>{{ person['departmentName'] || '—' }}</strong></span>
-                <span><small>Designation</small><strong>{{ person['designationName'] || '—' }}</strong></span>
-                <span><small>Reporting Manager</small><strong>{{ person['hiringManagerName'] || '—' }}</strong></span>
-                <span><small>Joining Date</small><strong>{{ day(person['joiningDate']) }}</strong></span>
-                <span><small>Work Location</small><strong>{{ person['branchName'] || person['currentLocation'] || '—' }}</strong></span>
-              </div>
-              <div class="form-grid">
-                <label>Induction Start Date<input type="date" [ngModel]="inductionForm['startDate']" (ngModelChange)="inductionForm['startDate'] = $event" name="indStart" /></label>
-                <label>Induction End Date<input type="date" [ngModel]="inductionForm['endDate']" (ngModelChange)="inductionForm['endDate'] = $event" name="indEnd" /></label>
-                <label>Induction Owner<select [ngModel]="ownerId()" (ngModelChange)="ownerId.set($event)" name="indOwner"><option [ngValue]="null">Select</option>@for (item of employees(); track item.id) { <option [ngValue]="item.id">{{ item.name }}</option> }</select></label>
-                <label>Training Template<select [ngModel]="inductionForm['template']" (ngModelChange)="inductionForm['template'] = $event" name="indTemplate">@for (item of templates(); track item['code']) { <option [value]="item['code']">{{ item['name'] }}</option> }</select></label>
-              </div>
-              <label class="trainer-field">Trainers
-                <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                  <mat-select multiple placeholder="Select trainers" [ngModel]="trainerIds()" (ngModelChange)="trainerIds.set($event)" name="indTrainers">
-                    @for (item of employees(); track item.id) { <mat-option [value]="item.id">{{ item.name }}</mat-option> }
-                  </mat-select>
-                </mat-form-field>
-              </label>
-              <h3>Training sessions</h3>
-              @for (session of templateSessions(); track session['name']) {
-                <p class="hint-action"><mat-icon>school</mat-icon><span><strong>{{ session['name'] }}</strong><small>{{ session['duration'] }} min</small></span></p>
-              }
-              @if (error()) { <p class="error">{{ error() }}</p> }
-              <footer>
-                <button type="button" (click)="cancelInduction()">Cancel</button>
-                <button type="button" class="primary" [disabled]="saving() || !canManage()" (click)="startInduction()">Start Induction</button>
-              </footer>
-            </section>
-          } @else if (inductionState(); as induction) {
-            <section class="step-card">
-              <header><span><strong>Induction {{ induction['status'] }}</strong><small>{{ day(induction['startDate']) }} to {{ day(induction['endDate']) }} · {{ induction['ownerName'] || 'Owner not set' }}</small></span></header>
-              <p class="hint">{{ induction['progress'] }}% of the training sessions are complete.</p>
-              <footer><button type="button" class="primary" (click)="openInduction()">Open induction</button></footer>
-            </section>
-          } @else if (selectedTask(); as task) {
+          @if (!onboardingComplete() && selectedTask(); as task) {
             <section class="step-card">
               <header>
                 <span><strong>{{ task['name'] }}</strong><small>{{ task['description'] }}</small></span>
@@ -212,7 +177,6 @@
                   <label>Date of birth<input type="date" [ngModel]="dateValue(person['dateOfBirth'])" (ngModelChange)="person['dateOfBirth'] = $event" name="stepDob" /></label>
                   <label>Location<input [ngModel]="person['currentLocation']" (ngModelChange)="person['currentLocation'] = $event" name="stepLocation" /></label>
                 </div>
-              } @else if (stepKind(task) === 'employee') {
                 <div class="side-card"><mat-icon>badge</mat-icon><span><small>Employee ID</small><strong>{{ person['employeeCode'] || '—' }}</strong></span></div>
                 <p class="hint">The employee ID is assigned from the employee master when onboarding is completed.</p>
               } @else if (stepKind(task) === 'department') {
@@ -232,13 +196,63 @@
             </section>
           }
         </div>
-        <div class="workspace-nav">
-          <button type="button" [disabled]="stepIndex() === 0" (click)="showStep(-1)">‹ Previous</button>
-          <span class="nav-gap"></span>
-          @if (nextStepName() && !readyForInduction()) { <button type="button" class="primary" (click)="showStep(1)">Next: {{ nextStepName() }} ›</button> }
-        </div>
+        @if (!onboardingDone()) {
+          <div class="workspace-nav">
+            <button type="button" [disabled]="stepIndex() === 0" (click)="showStep(-1)">‹ Previous</button>
+            <span class="nav-gap"></span>
+            @if (nextStepName()) { <button type="button" class="primary" (click)="showStep(1)">Next: {{ nextStepName() }} ›</button> }
+          </div>
+        }
+        @if (onboardingDone()) {
+          <section class="induction-panel">
+            <h3>Induction</h3>
+            @if (inductionState(); as induction) {
+              <p>Induction is separate from onboarding. Status <strong>{{ inductionLabel() }}</strong>. Progress <strong>{{ induction['progress'] }}%</strong>.</p>
+              <p class="hint">{{ day(induction['startDate']) }} to {{ day(induction['endDate']) }} · {{ induction['ownerName'] || 'Owner not set' }} · Employee ID {{ person['employeeCode'] || '—' }}</p>
+              <button type="button" class="primary" (click)="openInduction()">Open Induction</button>
+            } @else if (!person['employeeId']) {
+              <p>{{ error() || 'The employee ID is being created from the completed checklist.' }}</p>
+            } @else {
+              <p>No induction record exists for this employee. Schedule it here. This does not create a second induction or change the Hired status.</p>
+              <div class="summary-mini">
+                <span><small>Employee</small><strong>{{ person['fullName'] }}</strong></span>
+                <span><small>Employee ID</small><strong>{{ person['employeeCode'] || '—' }}</strong></span>
+                <span><small>Department</small><strong>{{ person['departmentName'] || '—' }}</strong></span>
+                <span><small>Designation</small><strong>{{ person['designationName'] || '—' }}</strong></span>
+                <span><small>Reporting Manager</small><strong>{{ person['hiringManagerName'] || '—' }}</strong></span>
+                <span><small>Joining Date</small><strong>{{ day(person['joiningDate']) }}</strong></span>
+              </div>
+              <div class="form-grid">
+                <label>Induction Start Date<input type="date" [ngModel]="inductionForm['startDate']" (ngModelChange)="inductionForm['startDate'] = $event" name="indStart" /></label>
+                <label>Induction End Date<input type="date" [ngModel]="inductionForm['endDate']" (ngModelChange)="inductionForm['endDate'] = $event" name="indEnd" /></label>
+                <label>Induction Owner<select [ngModel]="ownerId()" (ngModelChange)="ownerId.set($event)" name="indOwner"><option [ngValue]="null">Select</option>@for (item of employees(); track item.id) { <option [ngValue]="item.id">{{ item.name }}</option> }</select></label>
+                <label>Training Template<select [ngModel]="inductionForm['template']" (ngModelChange)="inductionForm['template'] = $event" name="indTemplate">@for (item of templates(); track item['code']) { <option [value]="item['code']">{{ item['name'] }}</option> }</select></label>
+              </div>
+              <label class="trainer-field">Trainers
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                  <mat-select multiple placeholder="Select trainers" [ngModel]="trainerIds()" (ngModelChange)="trainerIds.set($event)" name="indTrainers">
+                    @for (item of employees(); track item.id) { <mat-option [value]="item.id">{{ item.name }}</mat-option> }
+                  </mat-select>
+                </mat-form-field>
+              </label>
+              <h3>Training sessions</h3>
+              @for (session of templateSessions(); track session['name']) {
+                <p class="hint-action"><mat-icon>school</mat-icon><span><strong>{{ session['name'] }}</strong><small>{{ session['duration'] }} min</small></span></p>
+              }
+              <footer>
+                <button type="button" (click)="cancelInduction()">Cancel</button>
+                <button type="button" class="primary" [disabled]="saving() || !canManage()" (click)="startInduction()">Schedule Induction</button>
+              </footer>
+            }
+          </section>
+        }
       } @else if (pane() === 'details') {
-        <form class="status-form" (submit)="$event.preventDefault(); savePerson()">
+        <form class="form-grid details-form" (submit)="$event.preventDefault(); savePerson()">
+          <label class="wide">Company
+            <select [ngModel]="companyId()" (ngModelChange)="chooseCompany($event)" name="company">
+              @for (item of companies(); track item.id) { <option [ngValue]="item.id">{{ item.name }}</option> }
+            </select>
+          </label>
           <label>Name<input [ngModel]="person['fullName']" name="fullName" (ngModelChange)="person['fullName'] = $event" /></label>
           <label>Email<input [ngModel]="person['email']" name="email" (ngModelChange)="person['email'] = $event" /></label>
           <label>Mobile<input [ngModel]="person['mobile']" name="mobile" (ngModelChange)="person['mobile'] = $event" /></label>
@@ -270,8 +284,13 @@
           </div>
         } @empty { <p class="hint">No documents have been uploaded for this candidate.</p> }
       } @else {
-        @for (item of history(); track $index) {
-          <p class="activity"><strong>{{ item['message'] }}</strong><small>{{ day(item['createdAt']) }}</small></p>
+        @for (item of history(); track item['id'] ?? $index) {
+          <p class="activity">
+            <strong>{{ item['title'] || item['message'] }}</strong>
+            <small>{{ day(item['createdAt']) }} · {{ item['stage'] || 'Recruitment' }}</small>
+            <small>{{ item['actorLine'] }}</small>
+            @if (item['remarks']) { <small>Remarks: {{ item['remarks'] }}</small> }
+          </p>
         } @empty { <p class="hint">No activity is stored for this record.</p> }
       }
     </div>
