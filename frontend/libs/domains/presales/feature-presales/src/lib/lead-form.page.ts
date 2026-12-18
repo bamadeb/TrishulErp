@@ -113,11 +113,17 @@ const PHONE = /^\+?[0-9]{8,14}$/;
           </mat-form-field>
           <mat-autocomplete
             #customerAuto="matAutocomplete"
+            panelWidth="min(440px, 92vw)"
             (optionSelected)="pickCustomer($event.option.value)"
           >
             @for (c of customerOptions(); track c.id) {
-              <mat-option [value]="c">
-                {{ c.name }} · {{ c.code }}{{ c.phone ? ' · ' + c.phone : '' }}
+              <mat-option [value]="c" style="line-height: 1.3">
+                <div style="padding: 0.4rem 0">
+                  <div style="font-weight: 600">{{ c.name }}</div>
+                  <div style="font-size: 0.8rem; opacity: 0.7">
+                    {{ c.code }}{{ c.phone ? ' · ' + c.phone : '' }}
+                  </div>
+                </div>
               </mat-option>
             }
           </mat-autocomplete>

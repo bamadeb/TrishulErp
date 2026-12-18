@@ -38,6 +38,7 @@ from trishul_api.db.models import (
 from trishul_api.modules.presales.common import (
     PERFORMANCE_VIEW,
     err,
+    sales_team_employee_ids,
     visible_activities,
     visible_leads,
     visible_opportunities,
@@ -241,6 +242,11 @@ class PerformanceService:
                     )
                 )
             )
+        # Only the sales team is measured: a manager or admin who logs tasks is not a salesperson.
+        team_ids = set(self._db.scalars(sales_team_employee_ids()))
+        tasks = [x for x in tasks if x[0].employee_id in team_ids]
+        leads = [x for x in leads if x[0].assigned_to_employee_id is None or x[0].assigned_to_employee_id in team_ids]
+        deals = [x for x in deals if x[0].salesperson_employee_id in team_ids]
         people: set[int] = {a.employee_id for a, _, _ in tasks}
         people |= {lead.assigned_to_employee_id for lead, _ in leads if lead.assigned_to_employee_id}
         people |= {o.salesperson_employee_id for o, _, _ in deals}
