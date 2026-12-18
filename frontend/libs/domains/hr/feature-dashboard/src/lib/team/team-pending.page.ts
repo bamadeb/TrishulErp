@@ -4,11 +4,13 @@ import { RouterLink } from '@angular/router';
 import {
   RecruitmentApprovalDetail,
   RecruitmentQueueQuery,
+  ReopeningApprovalRow,
   TeamApi,
   TeamPending,
 } from '@trishul/hr-data-access';
 
 type ApprovalTab = 'leave' | 'attendance' | 'recruitment';
+type RecruitmentPane = 'selection' | 'reopening';
 
 @Component({
   selector: 'trishul-team-pending-page',
@@ -22,6 +24,8 @@ export class TeamPendingPage {
   protected readonly data = signal<TeamPending | null>(null);
   protected readonly error = signal('');
   protected readonly tab = signal<ApprovalTab>('leave');
+  protected readonly recruitmentPane = signal<RecruitmentPane>('selection');
+  protected readonly reopenRow = signal<ReopeningApprovalRow | null>(null);
   protected readonly search = signal('');
   protected readonly leaveSearch = signal('');
   protected readonly attendanceSearch = signal('');
@@ -97,10 +101,24 @@ export class TeamPendingPage {
     return (this.data()?.regularization ?? []).filter((row) => this.matches(row, this.attendanceSearch()));
   }
 
+  protected selectionPending(): number {
+    const recruitment = this.data()?.recruitment;
+    if (!recruitment) return 0;
+    return recruitment.pendingCount ?? recruitment.total;
+  }
+
+  protected reopeningPending(): number {
+    return this.data()?.reopening?.total ?? 0;
+  }
+
+  protected recruitmentPending(): number {
+    return this.selectionPending() + this.reopeningPending();
+  }
+
   protected totalPending(): number {
     const pending = this.data();
     if (!pending) return 0;
-    return pending.leave.length + pending.regularization.length + pending.recruitment.total;
+    return pending.leave.length + pending.regularization.length + this.recruitmentPending();
   }
 
   protected openReview(selectionId: number): void {
@@ -117,20 +135,60 @@ export class TeamPendingPage {
 
   protected closeReview(): void {
     this.detail.set(null);
+    this.reopenRow.set(null);
     this.confirmApprove.set(false);
     this.saving.set(false);
+  }
+
+  protected openReopen(row: ReopeningApprovalRow): void {
+    this.detail.set(null);
+    this.reopenRow.set(row);
+    this.detailError.set('');
+    this.remarks.set('');
+    this.confirmApprove.set(false);
+    this.saving.set(false);
+  }
+
+  protected decideReopen(action: 'Approved' | 'Rejected'): void {
+    const row = this.reopenRow();
+    if (!row || this.saving()) return;
+    const note = this.remarks().trim();
+    if (!note) {
+      this.detailError.set('Enter remarks before approving or rejecting this request.');
+      return;
+    }
+    this.saving.set(true);
+    this.detailError.set('');
+    this.api.decideReopening(row.applicationId, action, note).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.closeReview();
+        this.load();
+      },
+      error: (err) => {
+        this.saving.set(false);
+        this.detailError.set(err?.error?.detail || 'The reopening decision could not be saved.');
+      },
+    });
+  }
+
+  protected stageLabel(stage: string | null | undefined, status: string): string {
+    if (status === 'On Hold') return 'On Hold';
+    if (stage === 'Hiring Manager') return 'Pending Hiring Manager';
+    if (stage === 'HOD Approval') return 'Pending HOD Approval';
+    return status || 'Pending approval';
   }
 
   protected decide(action: 'Approved' | 'Rejected' | 'Returned' | 'Hold'): void {
     const row = this.detail();
     if (!row || this.saving() || !row.canDecide) return;
-    if (action === 'Approved' && !this.confirmApprove()) {
-      this.confirmApprove.set(true);
+    if (action === 'Returned' && row.stage !== 'HOD Approval') {
+      this.detailError.set('Return to HR is available to the head of department.');
       return;
     }
     const note = this.remarks().trim();
-    if ((action === 'Rejected' || action === 'Returned') && !note) {
-      this.detailError.set('Enter remarks before rejecting or returning this selection.');
+    if (!note) {
+      this.detailError.set('Enter remarks before approving, rejecting, returning or holding this selection.');
       return;
     }
     this.saving.set(true);
@@ -143,9 +201,22 @@ export class TeamPendingPage {
       },
       error: (err) => {
         this.saving.set(false);
-        this.detailError.set(err?.error?.detail || 'The decision could not be saved.');
+        this.detailError.set(this.failure(err, 'The decision could not be saved.'));
       },
     });
+  }
+
+  private failure(err: unknown, fallback: string): string {
+    const detail = (err as { error?: { detail?: unknown } })?.error?.detail;
+    if (typeof detail === 'string' && detail.trim()) return detail;
+    if (Array.isArray(detail)) {
+      const message = detail
+        .map((item) => item && typeof item === 'object' && 'msg' in item ? String(item.msg) : '')
+        .filter(Boolean)
+        .join(' ');
+      if (message) return message;
+    }
+    return fallback;
   }
 
   protected when(value: string | null): string {

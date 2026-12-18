@@ -681,6 +681,56 @@ def upgrade() -> None:
             ALTER TABLE hr.recruitment_plan ADD approval_level INT NOT NULL CONSTRAINT DF_recruitment_plan_level DEFAULT 0;
         IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_recruitment_onboarding_offer' AND object_id = OBJECT_ID(N'hr.recruitment_onboarding'))
             CREATE UNIQUE INDEX UX_recruitment_onboarding_offer ON hr.recruitment_onboarding (offer_id);
+        IF COL_LENGTH(N'hr.recruitment_candidate', N'gender') IS NULL
+            ALTER TABLE hr.recruitment_candidate ADD gender NVARCHAR(20) NULL;
+        IF COL_LENGTH(N'hr.recruitment_candidate', N'marital_status') IS NULL
+            ALTER TABLE hr.recruitment_candidate ADD marital_status NVARCHAR(20) NULL;
+        IF COL_LENGTH(N'hr.recruitment_candidate', N'remarks') IS NULL
+            ALTER TABLE hr.recruitment_candidate ADD remarks NVARCHAR(500) NULL;
+        IF OBJECT_ID(N'hr.recruitment_institution', N'U') IS NULL
+        CREATE TABLE hr.recruitment_institution (
+            id BIGINT IDENTITY(1, 1) NOT NULL CONSTRAINT PK_recruitment_institution PRIMARY KEY,
+            code NVARCHAR(40) NOT NULL,
+            name NVARCHAR(120) NOT NULL,
+            is_active BIT NOT NULL CONSTRAINT DF_recruitment_institution_active DEFAULT 1,
+            created_at DATETIME2(0) NOT NULL CONSTRAINT DF_recruitment_institution_created DEFAULT SYSUTCDATETIME(),
+            created_by_user_id BIGINT NULL,
+            updated_at DATETIME2(0) NULL,
+            updated_by_user_id BIGINT NULL,
+            CONSTRAINT UQ_recruitment_institution_code UNIQUE (code)
+        );
+        INSERT INTO hr.recruitment_institution (code, name)
+        SELECT v.code, v.name FROM (VALUES
+            (N'UTKAL', N'Utkal University'),
+            (N'RAVENSHAW', N'Ravenshaw University'),
+            (N'KIIT', N'KIIT University'),
+            (N'SOA', N'Siksha O Anusandhan'),
+            (N'BPUT', N'Biju Patnaik University of Technology'),
+            (N'NITR', N'NIT Rourkela'),
+            (N'IITBBS', N'IIT Bhubaneswar'),
+            (N'IGNOU', N'IGNOU'),
+            (N'BU', N'Berhampur University'),
+            (N'SU', N'Sambalpur University'),
+            (N'VSSUT', N'Veer Surendra Sai University of Technology'),
+            (N'XUB', N'Xavier University Bhubaneswar')
+        ) v(code, name)
+        WHERE NOT EXISTS (SELECT 1 FROM hr.recruitment_institution i WHERE i.code = v.code);
+        IF OBJECT_ID(N'hr.recruitment_hold', N'U') IS NULL
+        CREATE TABLE hr.recruitment_hold (
+            id BIGINT IDENTITY(1, 1) NOT NULL CONSTRAINT PK_recruitment_hold PRIMARY KEY,
+            candidate_id BIGINT NOT NULL CONSTRAINT FK_recruitment_hold_candidate REFERENCES hr.recruitment_candidate (id),
+            application_id BIGINT NOT NULL CONSTRAINT FK_recruitment_hold_application REFERENCES hr.recruitment_application (id),
+            previous_status NVARCHAR(40) NOT NULL,
+            hold_reason NVARCHAR(120) NOT NULL,
+            hold_remarks NVARCHAR(500) NOT NULL,
+            held_at DATETIME2(0) NOT NULL CONSTRAINT DF_recruitment_hold_held DEFAULT SYSUTCDATETIME(),
+            held_by_user_id BIGINT NULL,
+            resume_remarks NVARCHAR(500) NULL,
+            resumed_at DATETIME2(0) NULL,
+            resumed_by_user_id BIGINT NULL
+        );
+        IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UX_recruitment_hold_open' AND object_id = OBJECT_ID(N'hr.recruitment_hold'))
+            CREATE UNIQUE INDEX UX_recruitment_hold_open ON hr.recruitment_hold (application_id) WHERE resumed_at IS NULL;
         """
     )
 
@@ -688,6 +738,7 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.execute(
         """
+        DROP TABLE IF EXISTS hr.recruitment_hold;
         DELETE rp FROM core.role_permission rp
         JOIN core.permission p ON p.id = rp.permission_id
         WHERE p.code LIKE N'hr.recruitment.%';
@@ -719,6 +770,7 @@ def downgrade() -> None:
         DROP TABLE IF EXISTS hr.recruitment_document_type;
         DROP TABLE IF EXISTS hr.recruitment_criterion;
         DROP TABLE IF EXISTS hr.recruitment_round;
+        DROP TABLE IF EXISTS hr.recruitment_institution;
         DROP TABLE IF EXISTS hr.recruitment_source;
         DROP TABLE IF EXISTS hr.recruitment_stage;
         """

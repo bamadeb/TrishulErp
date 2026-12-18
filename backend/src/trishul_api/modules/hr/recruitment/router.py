@@ -31,6 +31,7 @@ def _filters(
     financial_year: Annotated[str | None, Query(alias="financialYear")] = None,
     joining_month: Annotated[str | None, Query(alias="joiningMonth")] = None,
     requisition_id: Annotated[int | None, Query(alias="requisitionId")] = None,
+    candidate_id: Annotated[int | None, Query(alias="candidateId")] = None,
     designation_id: Annotated[int | None, Query(alias="designationId")] = None,
     mine: Annotated[int, Query()] = 0,
     page: Annotated[int, Query(ge=1)] = 1,
@@ -45,6 +46,7 @@ def _filters(
         "financialYear": financial_year,
         "joiningMonth": joining_month,
         "requisitionId": requisition_id,
+        "candidateId": candidate_id,
         "designationId": designation_id,
         "mine": mine,
         "page": page,
@@ -61,8 +63,26 @@ def recruitment_lookups(actor: CurrentUserDep, service: Service) -> dict[str, An
 
 
 @router.get("/dashboard", summary="Recruitment dashboard from live records")
-def recruitment_dashboard(actor: CurrentUserDep, service: Service, filters: Filters) -> dict[str, Any]:
-    return service.dashboard(actor, filters)
+def recruitment_dashboard(
+    actor: CurrentUserDep,
+    service: Service,
+    filters: Filters,
+    date_from: Annotated[str | None, Query(alias="dateFrom")] = None,
+    date_to: Annotated[str | None, Query(alias="dateTo")] = None,
+    job_status: Annotated[str | None, Query(alias="jobStatus")] = None,
+    job_search: Annotated[str | None, Query(alias="jobSearch")] = None,
+    job_department: Annotated[int | None, Query(alias="jobDepartment")] = None,
+    job_page: Annotated[int, Query(alias="jobPage", ge=1)] = 1,
+) -> dict[str, Any]:
+    return service.dashboard(actor, {
+        **filters,
+        "dateFrom": date_from,
+        "dateTo": date_to,
+        "jobStatus": job_status,
+        "jobSearch": job_search,
+        "jobDepartment": job_department,
+        "jobPage": job_page,
+    })
 
 
 @router.get("/summaries", summary="Live recruitment counts for each screen")
@@ -171,6 +191,26 @@ def recruitment_update_candidate(actor: CurrentUserDep, service: Service, candid
     return service.save_candidate(actor, body, candidate_id)
 
 
+@router.post("/candidates/{candidate_id}/reopen", summary="Reopen a rejected candidate")
+def recruitment_reopen_candidate(actor: CurrentUserDep, service: Service, candidate_id: int, body: dict[str, Any]) -> dict[str, Any]:
+    return service.reopen_candidate(actor, candidate_id, body)
+
+
+@router.post("/candidates/{candidate_id}/hold", summary="Place a candidate on hold")
+def recruitment_hold_candidate(actor: CurrentUserDep, service: Service, candidate_id: int, body: dict[str, Any]) -> dict[str, Any]:
+    return service.hold_candidate(actor, candidate_id, body)
+
+
+@router.post("/candidates/{candidate_id}/resume", summary="Resume a candidate who is on hold")
+def recruitment_resume_candidate(actor: CurrentUserDep, service: Service, candidate_id: int, body: dict[str, Any]) -> dict[str, Any]:
+    return service.resume_candidate(actor, candidate_id, body)
+
+
+@router.post("/candidates/{candidate_id}/hold-repair", summary="Restore a missing open hold record")
+def recruitment_repair_hold(actor: CurrentUserDep, service: Service, candidate_id: int, body: dict[str, Any]) -> dict[str, Any]:
+    return service.repair_hold(actor, candidate_id, body)
+
+
 @router.get("/candidates/{candidate_id}", summary="Candidate profile")
 def recruitment_candidate(actor: CurrentUserDep, service: Service, candidate_id: int) -> dict[str, Any]:
     return service.candidate(actor, candidate_id)
@@ -212,6 +252,11 @@ def recruitment_parse_resume(actor: CurrentUserDep, service: Service) -> dict[st
 @router.get("/screening", summary="Applications in screening")
 def recruitment_screening(actor: CurrentUserDep, service: Service, filters: Filters) -> dict[str, Any]:
     return service.screenings(actor, filters)
+
+
+@router.post("/applications/{application_id}/screening", summary="Move a new application into screening")
+def recruitment_start_screening(actor: CurrentUserDep, service: Service, application_id: int) -> dict[str, Any]:
+    return service.start_screening(actor, application_id)
 
 
 @router.post("/screening", summary="Record a screening decision", status_code=201)
@@ -257,6 +302,11 @@ def recruitment_save_feedback(actor: CurrentUserDep, service: Service, body: dic
 @router.post("/selection", summary="Record a selection decision", status_code=201)
 def recruitment_select(actor: CurrentUserDep, service: Service, body: dict[str, Any]) -> dict[str, Any]:
     return service.select(actor, body)
+
+
+@router.post("/selection/{selection_id}/decision", summary="Head of department decides the active selection cycle")
+def recruitment_selection_decision(actor: CurrentUserDep, service: Service, selection_id: int, body: dict[str, Any]) -> dict[str, Any]:
+    return service.decide_selection(actor, selection_id, body)
 
 
 @router.post("/applications/{application_id}/offer", summary="Move an approved selection to the offer stage")

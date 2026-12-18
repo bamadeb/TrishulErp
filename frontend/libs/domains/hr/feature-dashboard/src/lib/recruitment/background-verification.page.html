@@ -142,8 +142,13 @@
             <div><dt>Offer</dt><dd>{{ person['offerNo'] }} · {{ person['offerStatus'] }}</dd></div>
           </dl>
         } @else {
-          @for (item of activity(); track $index) {
-            <p class="activity"><strong>{{ item['message'] }}</strong><small>{{ day(item['createdAt']) }}</small></p>
+          @for (item of activity(); track item['id'] ?? $index) {
+            <p class="activity">
+              <strong>{{ item['title'] || item['message'] }}</strong>
+              <small>{{ day(item['createdAt']) }} · {{ item['stage'] || 'Recruitment' }}</small>
+              <small>{{ item['actorLine'] }}</small>
+              @if (item['remarks']) { <small>Remarks: {{ item['remarks'] }}</small> }
+            </p>
           } @empty { <p class="hint">No activity is stored for this case.</p> }
         }
         @if (detailError()) { <p class="error">{{ detailError() }}</p> }

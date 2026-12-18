@@ -19,6 +19,8 @@
 
 <nav class="queues">
   <button type="button" [class.active]="queue() === 'all'" (click)="setQueue('all')">All Offers ({{ count('allCount') }})</button>
+  <button type="button" [class.active]="queue() === 'approval'" (click)="setQueue('approval')">Awaiting Approval ({{ count('approvalCount') }})</button>
+  <button type="button" [class.active]="queue() === 'approved'" (click)="setQueue('approved')">Approved ({{ count('approvedCount') }})</button>
   <button type="button" [class.active]="queue() === 'sent'" (click)="setQueue('sent')">Sent ({{ count('sentCount') }})</button>
   <button type="button" [class.active]="queue() === 'accepted'" (click)="setQueue('accepted')">Accepted ({{ count('acceptedCount') }})</button>
   <button type="button" [class.active]="queue() === 'declined'" (click)="setQueue('declined')">Declined ({{ count('declinedCount') }})</button>
@@ -39,6 +41,8 @@
     </select>
     <select [value]="queue()" (change)="setQueue($any(fromSelect($event)))">
       <option value="all">Status: All</option>
+      <option value="approval">Awaiting Approval</option>
+      <option value="approved">Approved</option>
       <option value="sent">Sent</option>
       <option value="accepted">Accepted</option>
       <option value="declined">Declined</option>
@@ -106,53 +110,129 @@
   </footer>
 </section>
 
-@if (selected(); as offer) {
+@if (selected(); as row) {
   <div class="backdrop" (click)="close()"></div>
   <aside class="status-drawer" role="dialog" aria-labelledby="offer-status-title">
     <header>
-      <h2 id="offer-status-title">Update Offer Status</h2>
+      <h2 id="offer-status-title">{{ drawerTitle() }}</h2>
       <button type="button" class="icon-btn" aria-label="Close" (click)="close()"><mat-icon>close</mat-icon></button>
     </header>
     <div class="drawer-body">
-      <div class="who">
-        <span class="avatar">{{ initials(offer['fullName']) }}</span>
-        <span><strong>{{ offer['fullName'] }}</strong><small>{{ offer['jobTitle'] || '—' }}</small></span>
-        <button type="button" class="link" (click)="viewProfile(offer)">View Profile</button>
-      </div>
-      <dl class="facts">
-        <div><dt>Offer ID</dt><dd>{{ offer['offerNo'] }}</dd></div>
-        <div><dt>Offer Sent On</dt><dd>{{ day(offer['sentOn']) }}</dd></div>
-        <div><dt>Current Status</dt><dd><span [class]="statusClass(offer)">{{ statusLabel(offer) }}</span></dd></div>
-      </dl>
-      <h3>Update Status</h3>
-      <label class="choice"><input type="radio" name="offerResponse" value="Accepted" [checked]="response() === 'Accepted'" (change)="response.set('Accepted')" [disabled]="!canUpdate()" /> Mark as Accepted</label>
-      <label class="choice"><input type="radio" name="offerResponse" value="Declined" [checked]="response() === 'Declined'" (change)="response.set('Declined')" [disabled]="!canUpdate()" /> Mark as Declined</label>
-      <label class="choice"><input type="radio" name="offerResponse" value="Awaiting" [checked]="response() === 'Awaiting'" (change)="response.set('Awaiting')" [disabled]="!canUpdate()" /> Awaiting Response</label>
-      @if (response() === 'Accepted') {
-        <div class="pair">
-          <label>Acceptance Date<input type="date" [value]="acceptanceDate()" (input)="acceptanceDate.set(fromInput($event))" [disabled]="!canUpdate()" /></label>
-          <label>Acceptance Method
-            <select [value]="method()" (change)="method.set(fromSelect($event))" [disabled]="!canUpdate()">
-              <option>Email</option>
-              <option>Phone</option>
-              <option>In person</option>
-            </select>
-          </label>
-        </div>
-      }
-      <label class="stack">Remarks
-        <textarea rows="3" [value]="remarks()" (input)="remarks.set(fromInput($event))" [disabled]="!canUpdate()" placeholder="Candidate response"></textarea>
-      </label>
-      <label class="upload">Upload Acceptance Email (Optional)
-        <input type="file" (change)="chooseFile($event)" [disabled]="!canUpdate()" />
-        @if (fileName()) { <span>{{ fileName() }} <button type="button" (click)="clearFile()">Remove</button></span> }
-      </label>
-      @if (!canUpdate()) { <p class="hint">Status can be updated after the offer has been sent.</p> }
       @if (detailError()) { <p class="error">{{ detailError() }}</p> }
+      @if (offer(); as item) {
+        <div class="who">
+          <span class="avatar">{{ initials(item['fullName']) }}</span>
+          <span><strong>{{ item['fullName'] }}</strong><small>{{ item['jobTitle'] || row['jobTitle'] || '—' }}</small></span>
+          <button type="button" class="link" (click)="viewProfile(row)">View Profile</button>
+        </div>
+        <dl class="facts">
+          <div><dt>Offer ID</dt><dd>{{ item['offerNo'] }}</dd></div>
+          <div><dt>Current Status</dt><dd><span [class]="statusClass(item)">{{ statusLabel(item) }}</span></dd></div>
+          <div><dt>Approval Level</dt><dd>{{ levelText() }}</dd></div>
+          @if (phase() === 'approval') {
+            <div><dt>Assigned Approver</dt><dd>{{ approverLine() }}</dd></div>
+          }
+          @if (item['submittedAt']) { <div><dt>Submitted On</dt><dd>{{ day(item['submittedAt']) }}</dd></div> }
+          @if (row['sentOn'] && phase() !== 'approval' && phase() !== 'approved') { <div><dt>Offer Sent On</dt><dd>{{ day(row['sentOn']) }}</dd></div> }
+        </dl>
+        <h3>Candidate Information</h3>
+        <dl class="facts">
+          <div><dt>Email</dt><dd>{{ item['email'] || '—' }}</dd></div>
+          <div><dt>Phone</dt><dd>{{ item['mobile'] || '—' }}</dd></div>
+          <div><dt>Experience</dt><dd>{{ item['totalExperience'] || '—' }}</dd></div>
+          <div><dt>Education</dt><dd>{{ item['qualification'] || '—' }}</dd></div>
+        </dl>
+        <h3>Offer Details</h3>
+        <dl class="facts">
+          <div><dt>Department</dt><dd>{{ item['departmentName'] || row['departmentName'] || '—' }}</dd></div>
+          <div><dt>Branch</dt><dd>{{ item['branchName'] || '—' }}</dd></div>
+          <div><dt>Designation</dt><dd>{{ item['designationName'] || '—' }}</dd></div>
+          <div><dt>Proposed CTC</dt><dd>{{ money(item['annualCtc']) }}</dd></div>
+          <div><dt>Joining Date</dt><dd>{{ day(item['joiningDate']) }}</dd></div>
+          <div><dt>Notice Period</dt><dd>{{ item['noticeDays'] ? item['noticeDays'] + ' Days' : '—' }}</dd></div>
+          <div><dt>Employment Type</dt><dd>{{ item['employmentType'] || '—' }}</dd></div>
+          <div><dt>Reporting To</dt><dd>{{ item['reportingTo'] || '—' }}</dd></div>
+          <div><dt>Offer Valid Till</dt><dd>{{ day(item['validUntil']) }}</dd></div>
+        </dl>
+        <button type="button" class="text-btn" (click)="preview(item)"><mat-icon>picture_as_pdf</mat-icon> Preview offer letter</button>
+
+        <h3>Internal Approval</h3>
+        @if (phase() === 'approval') {
+          <p class="hint">Waiting for {{ approverLine() }} · {{ levelText() }}.</p>
+        } @else if (phase() === 'approved') {
+          <p class="hint">Every configured approval level is complete. The offer has not been sent to the candidate.</p>
+          @if (!canSend()) { <p class="hint">Sending this offer requires offer management access.</p> }
+        }
+        @for (step of approvalHistory(); track $index) {
+          <article class="history-row">
+            <strong>{{ step['action'] }} · Level {{ step['levelNo'] }}</strong>
+            <small>{{ step['actorLine'] }}@if (step['decidedAt']) { · {{ day(step['decidedAt']) }} }</small>
+            @if (step['comments']) { <p>Remarks: {{ step['comments'] }}</p> }
+          </article>
+        } @empty { <p class="hint">No internal approval is stored for this offer.</p> }
+        @if (phase() === 'approval' && (canApprove() || canReject())) {
+          <label class="stack">Approval remarks *
+            <textarea rows="3" [value]="approvalRemarks()" (input)="approvalRemarks.set(fromInput($event))" placeholder="Enter the approval remarks"></textarea>
+          </label>
+        }
+
+        @if (phase() === 'sent') {
+          <h3>Candidate Response</h3>
+          <p class="hint">Current response: Awaiting Response.</p>
+          <label class="choice"><input type="radio" name="offerResponse" value="Accepted" [checked]="response() === 'Accepted'" (change)="response.set('Accepted')" [disabled]="!canUpdate()" /> Mark as Accepted</label>
+          <label class="choice"><input type="radio" name="offerResponse" value="Declined" [checked]="response() === 'Declined'" (change)="response.set('Declined')" [disabled]="!canUpdate()" /> Mark as Declined</label>
+          <label class="choice"><input type="radio" name="offerResponse" value="Awaiting" [checked]="response() === 'Awaiting'" (change)="response.set('Awaiting')" [disabled]="!canUpdate()" /> Awaiting Response</label>
+          @if (response() === 'Accepted') {
+            <div class="pair">
+              <label>Acceptance Date<input type="date" [value]="acceptanceDate()" (input)="acceptanceDate.set(fromInput($event))" [disabled]="!canUpdate()" /></label>
+              <label>Acceptance Method
+                <select [value]="method()" (change)="method.set(fromSelect($event))" [disabled]="!canUpdate()">
+                  <option>Email</option>
+                  <option>Phone</option>
+                  <option>In person</option>
+                </select>
+              </label>
+            </div>
+          }
+          <label class="stack">Candidate response remarks
+            <textarea rows="3" [value]="remarks()" (input)="remarks.set(fromInput($event))" [disabled]="!canUpdate()" placeholder="Candidate response"></textarea>
+          </label>
+          <label class="upload">Upload Acceptance Email (Optional)
+            <input type="file" (change)="chooseFile($event)" [disabled]="!canUpdate()" />
+            @if (fileName()) { <span>{{ fileName() }} <button type="button" (click)="clearFile()">Remove</button></span> }
+          </label>
+          @if (!canUpdate()) { <p class="hint">Only HR Admin or the candidate can record this response.</p> }
+        }
+
+        @if (phase() === 'final' || responseHistory().length) {
+          <h3>Candidate Response History</h3>
+          @if (phase() === 'final') { <p class="hint">Final status: {{ statusLabel(item) }}. This response can no longer be changed.</p> }
+          @for (event of responseHistory(); track event['id']) {
+            <article class="history-row">
+              <strong>{{ event['title'] || event['message'] }}</strong>
+              <small>{{ event['actorLine'] }}@if (event['createdAt']) { · {{ day(event['createdAt']) }} }</small>
+              @if (event['remarks']) { <p>Remarks: {{ event['remarks'] }}</p> }
+            </article>
+          } @empty { <p class="hint">No candidate response is stored for this offer.</p> }
+        }
+      } @else if (!detailError()) {
+        <p class="hint">Loading offer details.</p>
+      }
     </div>
     <footer>
-      <button mat-stroked-button type="button" (click)="close()">Cancel</button>
-      <button mat-flat-button color="primary" type="button" [disabled]="!canUpdate() || saving() || response() === 'Awaiting'" (click)="updateStatus()">Update Status</button>
+      <button mat-stroked-button type="button" (click)="close()">{{ phase() === 'final' || phase() === 'other' ? 'Close' : 'Cancel' }}</button>
+      @if (phase() === 'approval' && canReject()) {
+        <button mat-stroked-button type="button" class="reject" [disabled]="saving()" (click)="decide('Rejected')">Reject</button>
+      }
+      @if (phase() === 'approval' && canApprove()) {
+        <button mat-flat-button color="primary" type="button" [disabled]="saving()" (click)="decide('Approved')">Approve</button>
+      }
+      @if (canSend()) {
+        <button mat-flat-button color="primary" type="button" [disabled]="saving()" (click)="sendOffer()">Send Offer</button>
+      }
+      @if (phase() === 'sent') {
+        <button mat-flat-button color="primary" type="button" [disabled]="!canUpdate() || saving() || response() === 'Awaiting'" (click)="updateStatus()">Update Status</button>
+      }
     </footer>
   </aside>
 }

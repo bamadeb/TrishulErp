@@ -1,0 +1,124 @@
+<div class="pj">
+  <nav class="pj-tabs">
+    <button type="button" [class.active]="tab() === 'prejoining'" (click)="tab.set('prejoining'); focus.set('')">Pre-Joining</button>
+    <button type="button" [class.active]="tab() === 'documents'" (click)="tab.set('documents'); focus.set('')">Documents</button>
+    <button type="button" [class.active]="tab() === 'verification'" (click)="tab.set('verification'); focus.set('verification')">Verification</button>
+    <button type="button" [class.active]="tab() === 'checklist'" (click)="tab.set('checklist'); focus.set('')">Checklist</button>
+    <button type="button" [class.active]="tab() === 'communication'" (click)="tab.set('communication')">Communication</button>
+    <button type="button" [class.active]="tab() === 'activity'" (click)="tab.set('activity')">Activity</button>
+  </nav>
+  <div class="pj-scroll">
+    @if (loading()) { <p class="pj-hint">Loading pre-joining…</p> }
+    @if (error()) { <p class="pj-error">{{ error() }}</p> }
+    @if (caseRow(); as row) {
+      @if (tab() === 'prejoining' || tab() === 'checklist') {
+        @if (tab() === 'prejoining') {
+          <div class="pj-cards">
+            <article><small>Planned Joining Date</small><strong>{{ day(row['expectedJoining']) }}</strong></article>
+            <article><small>Joining Readiness</small><strong>{{ row['readiness'] || '—' }}</strong></article>
+            <article class="pj-progress">
+              <small>Pre-Joining Progress</small>
+              <strong>{{ progress() }}% ({{ row['stepsDone'] || 0 }} of {{ row['stepsTotal'] || 0 }})</strong>
+              <i [style.width.%]="progress()"></i>
+            </article>
+          </div>
+        }
+        <div class="pj-split">
+          <section>
+            <h3>Pre-Joining Checklist</h3>
+            @for (item of checklist(); track item['documentTypeId']) {
+              <article class="pj-row">
+                <mat-icon>description</mat-icon>
+                <span>
+                  <strong>{{ item['sequenceNo'] }}. {{ item['name'] }}</strong>
+                  <small>{{ item['code'] }} · {{ item['mandatory'] === false ? 'Optional' : 'Mandatory' }}@if (!item['isActive']) { · Inactive }</small>
+                  @if (item['description']) { <small>{{ item['description'] }}</small> }
+                </span>
+                <em [class]="statusClass(item['status'])">{{ item['status'] }}</em>
+                <button type="button" (click)="openDocument(item)">{{ actionLabel(item) }}</button>
+              </article>
+            } @empty { <p class="pj-hint">No document checklist items are configured.</p> }
+          </section>
+          @if (tab() === 'prejoining') {
+            <aside class="pj-summary">
+              <h3>Candidate Summary</h3>
+              <p><small>Candidate ID</small><strong>{{ person()['candidateNo'] || '—' }}</strong></p>
+              <p><small>Candidate Name</small><strong>{{ row['fullName'] || person()['fullName'] || '—' }}</strong></p>
+              <p><small>Designation</small><strong>{{ row['jobTitle'] || '—' }}</strong></p>
+              <p><small>Department</small><strong>{{ row['departmentName'] || '—' }}</strong></p>
+              <p><small>Experience</small><strong>{{ person()['totalExperience'] || '—' }}</strong></p>
+              <p><small>Location</small><strong>{{ person()['currentLocation'] || row['currentLocation'] || '—' }}</strong></p>
+              <p><small>Offer Status</small><strong [class]="statusClass(offerStatus())">{{ offerStatus() }}</strong></p>
+              <p><small>Confirmed Joining Date</small><strong>{{ day(row['confirmedOn'] || row['expectedJoining']) }}</strong></p>
+              <div class="pj-note">
+                <mat-icon>info</mat-icon>
+                <span><strong>Note</strong><small>Background verification can continue after the candidate joins.</small></span>
+              </div>
+            </aside>
+          }
+        </div>
+      } @else if (tab() === 'documents') {
+        <h3>Documents</h3>
+        @if (focus()) { <button type="button" (click)="focus.set('')">Show all documents</button> }
+        @for (item of visibleDocuments(); track item['documentTypeId']) {
+          <article class="pj-row">
+            <mat-icon>description</mat-icon>
+            <span>
+              <strong>{{ item['sequenceNo'] }}. {{ item['name'] || item['documentType'] }}</strong>
+              <small>{{ item['code'] }} · {{ item['mandatory'] === false ? 'Optional' : 'Mandatory' }}</small>
+              <small>{{ item['hasFile'] ? item['fileName'] : 'No document uploaded' }}</small>
+            </span>
+            <em [class]="statusClass(documentLabel(item))">{{ documentLabel(item) }}</em>
+            @if (item['hasFile']) { <button type="button" (click)="download(item)">View</button> }
+            @if (canManage()) { <label class="pj-upload">Collect<input type="file" (change)="upload(item, $event)" /></label> }
+            @if (canVerify() && item['hasFile']) {
+              <button type="button" (click)="verifyDocument(item, 'Verified')">Verify</button>
+              <button type="button" (click)="verifyDocument(item, 'Rejected')">Reject</button>
+            }
+          </article>
+          @if (canVerify() && item['hasFile'] && focus() === (item['documentTypeId'] + '')) {
+            <label>Rejection remarks<input [value]="rejectNote()" (input)="rejectNote.set(fromInput($event))" /></label>
+          }
+        } @empty { <p class="pj-hint">No document checklist items are configured.</p> }
+      } @else if (tab() === 'verification') {
+        <h3>Background verification</h3>
+        <p class="pj-note standalone"><mat-icon>info</mat-icon><span>Background verification can continue after the candidate joins. It does not block pre-joining completion.</span></p>
+        <p>Current status: <em [class]="statusClass(backgroundStatus())">{{ backgroundStatus() }}</em></p>
+        @if (canVerify() && !completed()) {
+          <form class="pj-personal" (submit)="$event.preventDefault(); saveVerification()">
+            <label>Status
+              <select [value]="bgvStatus()" (change)="bgvStatus.set(fromInput($event))">
+                <option>Pending</option>
+                <option>In Progress</option>
+                <option>On Hold</option>
+                <option>Verified</option>
+                <option>Failed</option>
+              </select>
+            </label>
+            <label>Remarks<textarea rows="2" [value]="bgvRemarks()" (input)="bgvRemarks.set(fromInput($event))"></textarea></label>
+            <div><button type="submit" [disabled]="saving()">Update</button></div>
+          </form>
+        }
+      } @else if (tab() === 'communication') {
+        <h3>Communication</h3>
+        @if (row['remarks']) { <p class="pj-row"><span><strong>Pre-joining remarks</strong><small>{{ row['remarks'] }}</small></span></p> }
+        @for (item of activity(); track item['id'] ?? $index) {
+          <p class="pj-row"><span><strong>{{ item['title'] || item['message'] }}</strong><small>{{ day(item['createdAt']) }} · {{ item['actorLine'] }}</small></span></p>
+        }
+        @if (!row['remarks'] && !activity().length) { <p class="pj-hint">No communication is stored for this candidate.</p> }
+      } @else {
+        <h3>Activity</h3>
+        @for (item of activity(); track item['id'] ?? $index) {
+          <p class="pj-row">
+            <span>
+              <strong>{{ item['title'] || item['message'] }}</strong>
+              <small>{{ day(item['createdAt']) }} · {{ item['stage'] || 'Recruitment' }}</small>
+              <small>{{ item['actorLine'] }}</small>
+              @if (item['remarks']) { <small>Remarks: {{ item['remarks'] }}</small> }
+            </span>
+          </p>
+        } @empty { <p class="pj-hint">No activity is stored for this record.</p> }
+      }
+    }
+  </div>
+</div>

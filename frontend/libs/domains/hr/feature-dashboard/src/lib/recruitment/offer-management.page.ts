@@ -6,7 +6,8 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { AuthStore } from '@trishul/core-auth';
 import { RecruitmentApi, RecruitmentFilters } from '@trishul/hr-data-access';
 
-type OfferQueue = 'all' | 'sent' | 'accepted' | 'declined' | 'awaiting' | 'expired' | 'expiring';
+type OfferQueue = 'all' | 'approval' | 'approved' | 'sent' | 'accepted' | 'declined' | 'awaiting' | 'expired' | 'expiring';
+type OfferPhase = 'approval' | 'approved' | 'sent' | 'final' | 'other';
 
 @Component({
   selector: 'trishul-offer-management-page',
@@ -35,6 +36,8 @@ export class OfferManagementPage implements OnInit {
   protected readonly loading = signal(false);
   protected readonly error = signal('');
   protected readonly selected = signal<Record<string, unknown> | null>(null);
+  protected readonly detail = signal<Record<string, unknown> | null>(null);
+  protected readonly approvalRemarks = signal('');
   protected readonly response = signal<'Accepted' | 'Declined' | 'Awaiting'>('Accepted');
   protected readonly acceptanceDate = signal('');
   protected readonly method = signal('Email');
@@ -43,12 +46,14 @@ export class OfferManagementPage implements OnInit {
   protected readonly saving = signal(false);
   protected readonly detailError = signal('');
   private file: File | null = null;
+  private focusCandidateId = 0;
 
   ngOnInit(): void {
     const status = this.route.snapshot.queryParamMap.get('status') || '';
-    if (status === 'sent' || status === 'accepted' || status === 'declined' || status === 'awaiting' || status === 'expired' || status === 'expiring') {
+    if (status === 'approval' || status === 'approved' || status === 'sent' || status === 'accepted' || status === 'declined' || status === 'awaiting' || status === 'expired' || status === 'expiring') {
       this.queue.set(status);
     }
+    this.focusCandidateId = Number(this.route.snapshot.queryParamMap.get('candidateId') || 0);
     this.api.lookups().subscribe({
       next: (data) => this.departments.set(this.asRows(data['departments'])),
     });
@@ -65,7 +70,9 @@ export class OfferManagementPage implements OnInit {
       requisitionId: this.requisitionId() ? Number(this.requisitionId()) : '',
       page: this.page(),
       pageSize: this.pageSize(),
+      candidateId: this.focusCandidateId || undefined,
     };
+    const focus = this.focusCandidateId;
     this.api.list('/offers', filters).subscribe({
       next: (data) => {
         this.rows.set(data.items || []);
@@ -73,6 +80,12 @@ export class OfferManagementPage implements OnInit {
         this.counts.set((data.counts || {}) as Record<string, number>);
         this.openings.set(this.asRows(data['openings']));
         this.loading.set(false);
+        if (!focus) return;
+        this.focusCandidateId = 0;
+        const match = (data.items || []).find((row) => Number(row['candidateId']) === focus);
+        if (match) this.open(match);
+        else this.error.set('No offer is stored for this candidate.');
+        this.load();
       },
       error: () => {
         this.loading.set(false);
@@ -125,24 +138,90 @@ export class OfferManagementPage implements OnInit {
 
   protected open(row: Record<string, unknown>): void {
     this.selected.set(row);
+    this.detail.set(null);
     this.detailError.set('');
     this.file = null;
     this.fileName.set('');
     this.remarks.set('');
+    this.approvalRemarks.set('');
     this.method.set('Email');
     this.acceptanceDate.set(new Date().toISOString().slice(0, 10));
     const status = String(row['status'] || '');
     this.response.set(status === 'Declined' ? 'Declined' : status === 'Accepted' ? 'Accepted' : 'Awaiting');
+    this.api.get(`/offers/${row['id']}/approval`).subscribe({
+      next: (data) => this.detail.set(data),
+      error: () => this.detailError.set('This offer could not be opened.'),
+    });
   }
 
   protected close(): void {
     this.selected.set(null);
+    this.detail.set(null);
     this.detailError.set('');
   }
 
+  protected offer(): Record<string, unknown> | null {
+    const value = this.detail()?.['offer'];
+    return value && typeof value === 'object' ? value as Record<string, unknown> : null;
+  }
+
+  protected phase(): OfferPhase {
+    const status = String(this.offer()?.['status'] || this.selected()?.['status'] || '');
+    const source = this.offer() || this.selected();
+    if (status === 'Pending Approval' || status === 'On Hold') return 'approval';
+    if (status === 'Approved') return 'approved';
+    if ((status === 'Sent' || status === 'Released') && source && this.isExpired(source)) return 'final';
+    if (status === 'Sent' || status === 'Released') return 'sent';
+    if (status === 'Accepted' || status === 'Declined' || status === 'Expired' || status === 'Withdrawn') return 'final';
+    return 'other';
+  }
+
+  protected canApprove(): boolean {
+    return this.detail()?.['canApprove'] === true;
+  }
+
+  protected canReject(): boolean {
+    return this.detail()?.['canReject'] === true;
+  }
+
+  protected canSend(): boolean {
+    return this.phase() === 'approved' && this.detail()?.['canSend'] === true;
+  }
+
   protected canUpdate(): boolean {
-    const status = String(this.selected()?.['status'] || '');
-    return this.auth.hasPermission('hr.offer.manage') && (status === 'Sent' || status === 'Released');
+    return this.phase() === 'sent' && this.detail()?.['canRespond'] === true;
+  }
+
+  protected approvalHistory(): Record<string, unknown>[] {
+    const value = this.detail()?.['history'];
+    return Array.isArray(value) ? value as Record<string, unknown>[] : [];
+  }
+
+  protected responseHistory(): Record<string, unknown>[] {
+    const value = this.detail()?.['responseHistory'];
+    return Array.isArray(value) ? value as Record<string, unknown>[] : [];
+  }
+
+  protected approverLine(): string {
+    const name = String(this.detail()?.['pendingApprover'] || '').trim();
+    const role = String(this.detail()?.['pendingApproverRole'] || '').trim();
+    if (name && role) return `${name} (${role})`;
+    return name || 'the assigned approver';
+  }
+
+  protected levelText(): string {
+    const level = Number(this.detail()?.['pendingLevel'] || this.offer()?.['approvalLevel'] || 0);
+    const count = Number(this.offer()?.['levelCount'] || 0);
+    if (!level) return '—';
+    return count > 0 ? `Level ${level} of ${count}` : `Level ${level}`;
+  }
+
+  protected drawerTitle(): string {
+    const phase = this.phase();
+    if (phase === 'approval') return 'Offer Approval';
+    if (phase === 'approved') return 'Approved Offer';
+    if (phase === 'sent') return 'Update Offer Status';
+    return 'Offer Status';
   }
 
   protected chooseFile(event: Event): void {
@@ -154,6 +233,40 @@ export class OfferManagementPage implements OnInit {
   protected clearFile(): void {
     this.file = null;
     this.fileName.set('');
+  }
+
+  protected decide(action: 'Approved' | 'Rejected'): void {
+    const row = this.selected();
+    const remarks = this.approvalRemarks().trim();
+    if (!row || this.saving()) return;
+    if ((action === 'Approved' && !this.canApprove()) || (action === 'Rejected' && !this.canReject())) return;
+    if (!remarks) {
+      this.detailError.set('Enter the approval remarks.');
+      return;
+    }
+    this.saving.set(true);
+    this.detailError.set('');
+    this.api.post(`/offers/${row['id']}/decide`, { action, comments: remarks }, true).subscribe({
+      next: () => this.finishUpdate(),
+      error: (err) => {
+        this.saving.set(false);
+        this.detailError.set(typeof err?.error?.detail === 'string' ? err.error.detail : 'The decision could not be saved.');
+      },
+    });
+  }
+
+  protected sendOffer(): void {
+    const row = this.selected();
+    if (!row || !this.canSend() || this.saving()) return;
+    this.saving.set(true);
+    this.detailError.set('');
+    this.api.post(`/offers/${row['id']}/release`, {}, true).subscribe({
+      next: () => this.finishUpdate(),
+      error: (err) => {
+        this.saving.set(false);
+        this.detailError.set(typeof err?.error?.detail === 'string' ? err.error.detail : 'The offer could not be sent.');
+      },
+    });
   }
 
   protected updateStatus(): void {
@@ -215,7 +328,11 @@ export class OfferManagementPage implements OnInit {
         window.open(url, '_blank', 'noopener');
         setTimeout(() => URL.revokeObjectURL(url), 60_000);
       },
-      error: () => this.error.set('The offer letter could not be opened.'),
+      error: () => {
+        const message = 'The offer letter could not be opened.';
+        if (this.selected()) this.detailError.set(message);
+        else this.error.set(message);
+      },
     });
   }
 
@@ -234,19 +351,32 @@ export class OfferManagementPage implements OnInit {
 
   protected statusLabel(row: Record<string, unknown>): string {
     const status = String(row['status'] || '');
-    const until = String(row['validUntil'] || '').slice(0, 10);
-    if ((status === 'Sent' || status === 'Released') && until && until < new Date().toISOString().slice(0, 10)) return 'Expired';
+    if (this.isExpired(row)) return 'Expired';
     if (status === 'Released') return 'Sent';
-    if (status === 'Pending Approval') return 'Awaiting';
+    if (status === 'Pending Approval') return 'Awaiting Approval';
     return status || '—';
   }
 
   protected statusClass(row: Record<string, unknown>): string {
     const label = this.statusLabel(row);
-    if (label === 'Accepted') return 'chip chip-accepted';
-    if (label === 'Declined' || label === 'Expired') return 'chip chip-declined';
-    if (label === 'Awaiting' || label === 'Sent') return label === 'Sent' ? 'chip chip-sent' : 'chip chip-awaiting';
+    if (label === 'Accepted' || label === 'Approved') return 'chip chip-accepted';
+    if (label === 'Declined' || label === 'Expired' || label === 'Rejected') return 'chip chip-declined';
+    if (label === 'Awaiting Approval') return 'chip chip-approval';
+    if (label === 'Sent') return 'chip chip-sent';
+    if (label === 'Awaiting') return 'chip chip-awaiting';
     return 'chip';
+  }
+
+  protected money(value: unknown): string {
+    const amount = Number(value);
+    if (!Number.isFinite(amount) || amount <= 0) return '—';
+    return `₹ ${amount.toLocaleString('en-IN')}`;
+  }
+
+  private isExpired(row: Record<string, unknown>): boolean {
+    const status = String(row['status'] || '');
+    const until = String(row['validUntil'] || '').slice(0, 10);
+    return status === 'Expired' || ((status === 'Sent' || status === 'Released') && !!until && until < new Date().toISOString().slice(0, 10));
   }
 
   protected fromInput(event: Event): string {

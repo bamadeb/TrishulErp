@@ -1,11 +1,13 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { AfterViewInit, ChangeDetectionStrategy, Component, OnDestroy, TemplateRef, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
+import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
+import { ActivatedRoute } from '@angular/router';
 import { AuthStore } from '@trishul/core-auth';
 import { RECRUITMENT_EDIT, RecruitmentApi } from '@trishul/hr-data-access';
 
-interface Option { id: number; name: string }
+interface Option { id: number; name: string; employeeCode?: string; designationName?: string; departmentName?: string }
 interface Row { [key: string]: unknown }
 
 @Component({
@@ -15,9 +17,13 @@ interface Row { [key: string]: unknown }
   templateUrl: './induction.page.html',
   styleUrls: ['./onboarding.page.scss', './induction.page.scss'],
 })
-export class InductionPage {
+export class InductionPage implements AfterViewInit, OnDestroy {
   private readonly api = inject(RecruitmentApi);
   private readonly auth = inject(AuthStore);
+  private readonly route = inject(ActivatedRoute);
+  private readonly dialog = inject(MatDialog);
+  private readonly drawerTemplate = viewChild<TemplateRef<unknown>>('inductionDrawer');
+  private dialogRef: MatDialogRef<unknown> | null = null;
   protected readonly canManage = this.auth.hasPermission('hr.induction.manage') || this.auth.hasPermission('hr.onboarding.manage') || this.auth.hasPermission(RECRUITMENT_EDIT);
   protected readonly loading = signal(true);
   protected readonly saving = signal(false);
@@ -33,6 +39,8 @@ export class InductionPage {
   protected readonly departments = signal<Option[]>([]);
   protected readonly employees = signal<Option[]>([]);
   protected readonly openId = signal<number | null>(null);
+  protected readonly selected = signal<Row | null>(null);
+  protected readonly detailLoading = signal(false);
   protected readonly detail = signal<Row>({});
   protected readonly pane = signal<'overview' | 'sessions' | 'documents' | 'attendance' | 'feedback' | 'history'>('overview');
   protected sessionDraft: Row = {};
@@ -43,6 +51,19 @@ export class InductionPage {
       this.employees.set((data['employees'] as Option[]) || []);
     });
     this.reload();
+    this.route.queryParamMap.subscribe((params) => {
+      const onboardingId = Number(params.get('onboardingId') || 0);
+      if (onboardingId) this.open({ id: onboardingId });
+    });
+  }
+
+  ngAfterViewInit(): void {
+    if (this.openId()) this.attachDrawer();
+  }
+
+  ngOnDestroy(): void {
+    this.dialogRef?.close();
+    this.dialogRef = null;
   }
 
   protected count(key: string): number {
@@ -75,9 +96,10 @@ export class InductionPage {
       pageSize: this.pageSize(),
     }).subscribe({
       next: (data) => {
-        this.rows.set(data.items as Row[]);
-        this.total.set(data.total ?? 0);
-        this.counts.set((data as { counts?: Row }).counts || {});
+        const items = (data.items || []) as Row[];
+        this.rows.set(items);
+        this.total.set(data.total ?? items.length);
+        this.counts.set((data.counts as Row) || {});
         this.loading.set(false);
       },
       error: () => this.loading.set(false),
@@ -85,18 +107,66 @@ export class InductionPage {
   }
 
   protected open(row: Row): void {
-    this.openId.set(Number(row['id']));
+    const id = Number(row['id']);
+    if (!id) return;
+    this.selected.set(row);
+    this.openId.set(id);
     this.pane.set('overview');
-    this.api.get(`/onboarding/${row['id']}`).subscribe((data) => this.detail.set(data));
+    this.sessionDraft = {};
+    this.detailLoading.set(true);
+    this.error.set('');
+    this.attachDrawer();
+    this.api.get(`/onboarding/${id}`).subscribe({
+      next: (data) => {
+        if (this.openId() !== id) return;
+        this.detail.set(data);
+        this.detailLoading.set(false);
+        this.error.set(data['induction'] ? '' : 'No induction record exists for this employee. Start induction from the completed onboarding screen.');
+      },
+      error: () => {
+        if (this.openId() !== id) return;
+        this.detailLoading.set(false);
+        this.error.set('This induction record could not be opened.');
+      },
+    });
   }
 
   protected close(): void {
+    const ref = this.dialogRef;
+    this.dialogRef = null;
     this.openId.set(null);
+    this.selected.set(null);
     this.detail.set({});
+    this.detailLoading.set(false);
+    this.sessionDraft = {};
+    this.error.set('');
+    ref?.close();
+  }
+
+  private attachDrawer(): void {
+    const template = this.drawerTemplate();
+    if (!template || this.dialogRef) return;
+    const ref = this.dialog.open(template, {
+      position: { right: '0', top: '0' },
+      width: 'min(42rem, 100vw)',
+      maxWidth: '100vw',
+      height: '100vh',
+      autoFocus: false,
+      panelClass: 'induction-side-panel',
+      backdropClass: 'cdk-overlay-dark-backdrop',
+    });
+    this.dialogRef = ref;
+    ref.afterClosed().subscribe(() => {
+      if (this.dialogRef === ref) this.close();
+    });
   }
 
   protected person(): Row {
-    return (this.detail()['onboarding'] as Row) || {};
+    const nested = this.detail()['onboarding'];
+    const saved = nested && typeof nested === 'object' ? nested as Row : null;
+    const picked = this.selected();
+    if (saved?.['fullName']) return { ...(picked || {}), ...saved };
+    return saved?.['id'] ? { ...(picked || {}), ...saved } : (picked || saved || {});
   }
 
   protected induction(): Row {
@@ -104,7 +174,32 @@ export class InductionPage {
   }
 
   protected sessions(): Row[] {
-    return (this.induction()['sessions'] as Row[]) || [];
+    const rows = (this.induction()['sessions'] as Row[]) || [];
+    if (this.canManage) return rows;
+    const mine = Number(this.auth.user()?.employeeId || 0);
+    return rows.filter((row) => Number(row['assignedEmployeeId']) === mine);
+  }
+
+  protected trainerLabel(item: Option): string {
+    return [item.name, item.employeeCode, item.designationName, item.departmentName].filter(Boolean).join(' · ');
+  }
+
+  protected sessionProgress(session: Row): number {
+    const value = Number(session['progress'] || 0);
+    return Math.max(0, Math.min(100, Number.isFinite(value) ? value : 0));
+  }
+
+  protected sessionTrainer(session: Row): string {
+    const label = [session['trainerName'], session['trainerCode'], session['trainerDesignationName'], session['trainerDepartmentName']].filter(Boolean).join(' · ');
+    return label || 'Unassigned';
+  }
+
+  protected previousTrainers(session: Row): string {
+    const history = (session['trainerHistory'] as Row[]) || [];
+    return history.map((item) => {
+      const person = this.employees().find((employee) => employee.id === Number(item['trainerId']));
+      return person ? this.trainerLabel(person) : `Employee ${item['trainerId']}`;
+    }).join(', ');
   }
 
   protected documents(): Row[] {
@@ -116,6 +211,7 @@ export class InductionPage {
   }
 
   protected startDate(row: Row): string {
+    if (row['startDate']) return String(row['startDate']);
     try {
       const value = JSON.parse(String(row['remarks'] || '{}')) as Row;
       return String(value['startDate'] || row['createdAt'] || '');
@@ -129,17 +225,32 @@ export class InductionPage {
     return total ? Math.round(Number(row['sessionDone'] || 0) * 100 / total) : 0;
   }
 
-  protected chooseSession(session: Row): void {
+  protected chooseSession(session: Row, event?: Event): void {
     this.sessionDraft = {
       id: session['id'],
+      name: session['name'],
+      description: session['description'] || session['name'],
       status: session['sessionStatus'],
-      sessionDate: String(session['dueOn'] || '').slice(0, 10),
+      scheduledDate: String(session['scheduledDate'] || session['dueOn'] || '').slice(0, 10),
+      sessionDate: String(session['dueDate'] || session['dueOn'] || '').slice(0, 10),
       startsAt: session['startsAt'] || '09:00',
       duration: session['duration'] || 60,
-      trainerId: session['assignedEmployeeId'],
+      trainerId: session['assignedEmployeeId'] ?? null,
+      trainerName: session['trainerName'],
+      trainerCode: session['trainerCode'],
+      trainerDesignationName: session['trainerDesignationName'],
+      trainerDepartmentName: session['trainerDepartmentName'],
+      progress: session['progress'] ?? 0,
+      remarks: session['note'] || '',
       attendance: session['attendance'] || '',
       feedback: session['feedback'] || '',
+      trainerHistory: session['trainerHistory'] || [],
     };
+    const clicked = event?.currentTarget instanceof HTMLElement ? event.currentTarget.closest('.session-item') : null;
+    setTimeout(() => {
+      const item = clicked ?? document.querySelector('.induction-drawer .session-item.open');
+      item?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    });
   }
 
   protected saveSession(): void {

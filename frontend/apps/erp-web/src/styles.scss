@@ -25,6 +25,35 @@ body {
   margin: 0;
 }
 
+.cdk-overlay-dark-backdrop {
+  background: rgba(15, 23, 42, 0.35);
+}
+
+.cdk-overlay-pane.induction-side-panel {
+  position: fixed !important;
+  top: 0 !important;
+  right: 0 !important;
+  left: auto !important;
+  width: min(42rem, 100vw) !important;
+  max-width: 100vw !important;
+  height: 100vh !important;
+  max-height: 100vh !important;
+}
+
+.induction-side-panel .mat-mdc-dialog-container,
+.induction-side-panel .mat-mdc-dialog-inner-container,
+.induction-side-panel .mdc-dialog__container,
+.induction-side-panel .mat-mdc-dialog-surface,
+.induction-side-panel .mdc-dialog__surface {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  border-radius: 0;
+  padding: 0;
+  background: #fff;
+}
+
 body {
   font: var(--mat-sys-body-medium);
   color: var(--mat-sys-on-surface);

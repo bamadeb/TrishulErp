@@ -39,41 +39,77 @@ _ACCOUNT_NOTE = (
     "The employee record was created. A sign-in account is not created here. "
     "Create it in Administration > Users when account provisioning is required."
 )
-_BGV_CHECKS = (
-    ("BGV-IDENTITY", "Identity Verification (Aadhaar/PAN)"),
-    ("BGV-ADDRESS", "Address Verification"),
-    ("BGV-EDUCATION", "Education Verification"),
-    ("BGV-EMPLOYMENT", "Previous Employment Verification"),
-    ("BGV-REFERENCE", "Reference Check"),
+# Previous names kept so an existing task is reused instead of copied again.
+# Induction sessions live on the same task table and stay off the joining checklist.
+_LEGACY_TASK_NAMES = {
+    "PERSONAL": ("Personal information verification", "Employee ID creation", "Employee Profile Creation", "Employee ID Generation"),
+    "DEPTSET": ("Department & Reporting Setup",),
+    "ACCESS": ("System access request", "IT & System Access"),
+    "ASSET": ("IT asset allocation", "Asset Allocation (Laptop, ID Card, etc.)"),
+    "POLICY": ("Policy acknowledgement", "Policy Acknowledgement"),
+}
+_JOINING_TEMPLATE_SEEDS = (
+    ("PERSONAL", "Employee ID Creation", "Create the employee profile and employee ID from the candidate record.", "Personal information verification"),
+    ("ACCESS", "IT & System Access", "Request IT and system access. A sign-in account is still created in Administration.", "System access request"),
+    ("ASSET", "Asset Allocation (Laptop, ID Card, etc.)", "Allocate the laptop, ID card and other joining assets.", "IT asset allocation"),
+    ("POLICY", "Policy Acknowledgement", "Record acknowledgement of company policies.", "Policy acknowledgement"),
 )
-_BGV_STATUSES = {"Pending", "In Progress", "On Hold", "Verified", "Failed"}
-# Onboarding stops at joining formalities. Induction tasks stay for the Induction screen.
-_ONBOARDING_CHECKLIST = (
-    ("Employee Profile Creation", "Create the employee profile from the candidate record.", ("Personal information verification",)),
-    ("Employee ID Generation", "Generate the employee ID from the employee master.", ()),
-    ("Department & Reporting Setup", "Set the department and reporting manager.", ()),
-    ("IT & System Access", "Request IT and system access. A sign-in account is still created in Administration.", ("System access request",)),
-    ("Asset Allocation (Laptop, ID Card, etc.)", "Allocate the laptop, ID card and other joining assets.", ("IT asset allocation",)),
-    ("Policy Acknowledgement", "Record acknowledgement of company policies.", ("Policy acknowledgement",)),
+_DEPARTMENT_TEMPLATE = ("DEPTSET", "Department & Reporting Setup", "Set the department and reporting manager.", 7, "Medium")
+_RETIRED_TEMPLATE_SEEDS = (
+    ("DOCS", "Employee documentation"),
+    ("EDU", "Educational verification"),
+    ("EMP", "Employment verification"),
+    ("BANK", "Bank details"),
+    ("STAT", "Statutory information"),
+    ("COC", "Code of Conduct acknowledgement"),
+    ("DEPT", "Department induction"),
+    ("HRIND", "HR induction"),
+    ("MGRIND", "Manager induction"),
+    ("TRAIN", "Training assignment"),
 )
-_INDUCTION_CHECKLIST = (
-    ("Department induction", "Complete the department induction.", ()),
-    ("HR induction", "Complete the HR induction.", ()),
-    ("Manager induction", "Complete the manager induction.", ()),
-    ("Training assignment", "Assign the joining training.", ()),
-)
+_INDUCTION_CODES = {"DEPT", "HRIND", "MGRIND", "TRAIN"}
 _INDUCTION_SESSIONS = (
-    ("Company Introduction & Overview", "Introduce the company, its business and how teams work together.", 60),
-    ("HR Policies & Code of Conduct", "Walk through HR policies and the code of conduct.", 60),
-    ("IT Systems & Tools Orientation", "Show the systems and tools the employee will use.", 45),
-    ("Role, Team & Project Overview", "Explain the role, team and current work.", 60),
-    ("Department Orientation", "Orient the employee inside the department.", 60),
+    "Induction plan",
+    "Company Introduction & Overview",
+    "HR Policies & Code of Conduct",
+    "IT Systems & Tools Orientation",
+    "Role, Team & Project Overview",
+    "Department Orientation",
 )
-_INDUCTION_PLAN = "Induction plan"
+_TEMPLATE_ORDER = "CASE code WHEN N'PERSONAL' THEN 1 WHEN N'DEPTSET' THEN 2 WHEN N'ACCESS' THEN 3 WHEN N'ASSET' THEN 4 WHEN N'POLICY' THEN 5 ELSE 100 END"
 
 
-def _sql_names(items: tuple[tuple[str, str, tuple[str, ...]], ...]) -> str:
-    return ", ".join("N'" + name.replace("'", "''") + "'" for name, _description, _aliases in items)
+def _task_key(name: object) -> str:
+    return " ".join(str(name or "").casefold().split())
+
+
+def _day(value: Any) -> date | None:
+    try:
+        return date.fromisoformat(str(value or "")[:10])
+    except ValueError:
+        return None
+
+
+def _change(current: int, previous: int) -> int | None:
+    if not previous:
+        return None if current else 0
+    return round((current - previous) * 100 / previous)
+
+
+def _fit_remarks(extra: dict[str, Any]) -> str:
+    payload = dict(extra)
+    history = payload.get("history") if isinstance(payload.get("history"), list) else []
+    payload["history"] = history[-4:]
+    encoded = json.dumps(payload)
+    while len(encoded) > 500 and payload["history"]:
+        payload["history"] = payload["history"][1:]
+        encoded = json.dumps(payload)
+    for key, limit in (("feedback", 80), ("attendance", 80), ("note", 80)):
+        if len(encoded) <= 500:
+            break
+        payload[key] = str(payload.get(key) or "")[:limit]
+        encoded = json.dumps(payload)
+    return encoded if len(encoded) <= 500 else json.dumps({"history": payload.get("history") or [], "progress": payload.get("progress") or 0})
 
 # Codes that may open a recruitment API. Screen methods still check their own code.
 RECRUITMENT_PERMISSIONS = (
@@ -154,6 +190,8 @@ class RecruitmentService:
 
     def lookups(self, actor: CurrentUser) -> dict[str, Any]:
         self._need(actor, *RECRUITMENT_PERMISSIONS)
+        if self._sync_all_checklists(actor):
+            self._db.commit()
         return {
             "openRequisitions": self._posting_requisitions(actor),
             "approvedRequests": self._rows(
@@ -175,20 +213,41 @@ class RecruitmentService:
             "requestAccess": {"managerLocked": not self._company_request_access(actor)},
             "designations": self._rows("SELECT id, code, name, department_id FROM hr.designation WHERE is_active = 1 ORDER BY name"),
             "branches": self._rows("SELECT id, code, name FROM core.branch WHERE is_active = 1 ORDER BY name"),
+            "companies": self._rows(
+                """
+                SELECT id, code, legal_name AS name, employee_code_prefix
+                FROM core.company
+                WHERE is_active = 1
+                ORDER BY CASE WHEN legal_name = N'Trishul' OR code = N'TRISHUL' THEN 0 ELSE 1 END, legal_name
+                """
+            ),
             "teams": self._rows("SELECT id, name, department_id, branch_id FROM core.team WHERE is_active = 1 ORDER BY name"),
             "employees": self._rows(
                 """
-                SELECT id, employee_code, LTRIM(RTRIM(first_name + N' ' + ISNULL(last_name, N''))) AS name
-                FROM core.employee WHERE is_active = 1 ORDER BY first_name, last_name
+                SELECT e.id, e.employee_code,
+                       LTRIM(RTRIM(e.first_name + N' ' + ISNULL(e.last_name, N''))) AS name,
+                       d.name AS department_name, g.name AS designation_name
+                FROM core.employee e
+                LEFT JOIN hr.department d ON d.id = e.department_id
+                LEFT JOIN hr.designation g ON g.id = e.designation_id
+                WHERE e.is_active = 1
+                ORDER BY e.first_name, e.last_name
                 """
             ),
             "stages": self._rows("SELECT id, code, name, sequence_no FROM hr.recruitment_stage WHERE is_active = 1 ORDER BY sequence_no"),
             "sources": self._rows("SELECT id, code, name FROM hr.recruitment_source WHERE is_active = 1 ORDER BY name"),
+            "institutions": self._rows("SELECT id, code, name FROM hr.recruitment_institution WHERE is_active = 1 ORDER BY name"),
             "rounds": self._ordered_rounds(),
             "criteria": self._rows("SELECT id, code, name FROM hr.recruitment_criterion WHERE is_active = 1 ORDER BY name"),
-            "documentTypes": self._rows("SELECT id, code, name FROM hr.recruitment_document_type WHERE is_active = 1 ORDER BY name"),
+            "documentTypes": self._document_types(active_only=False),
             "offerTemplates": self._rows("SELECT id, code, name, validity_days FROM hr.recruitment_offer_template WHERE is_active = 1 ORDER BY name"),
-            "taskTemplates": self._rows("SELECT id, code, name, description, due_days, priority FROM hr.recruitment_task_template WHERE is_active = 1 ORDER BY name"),
+            "taskTemplates": self._rows(
+                f"""
+                SELECT id, code, name, description, due_days, priority, is_active
+                FROM hr.recruitment_task_template
+                ORDER BY is_active DESC, {_TEMPLATE_ORDER}, id
+                """
+            ),
             "approvalRules": self._hide(actor, self._rows(
                 """
                 SELECT r.id, r.kind, r.level_no, r.department_id, d.name AS department_name,
@@ -433,7 +492,316 @@ class RecruitmentService:
             "activity": self._rows(
                 "SELECT TOP 12 id, entity_type, entity_id, message, created_at FROM hr.recruitment_activity ORDER BY id DESC"
             ),
+            **self._dashboard_screen(actor, filters, where_req, params),
         }
+
+    def _dashboard_screen(self, actor: CurrentUser, filters: dict[str, Any], where_req: str, params: dict[str, Any]) -> dict[str, Any]:
+        start, end = _day(filters.get("dateFrom")), _day(filters.get("dateTo"))
+        if start and end and start > end:
+            start, end = end, start
+        span = (end - start).days if start and end else 29
+        previous_end = start - timedelta(days=1) if start else None
+        previous_start = previous_end - timedelta(days=span) if previous_end else None
+        period = {
+            "date_from": start,
+            "date_to": end,
+            "prev_from": previous_start,
+            "prev_to": previous_end,
+            **params,
+        }
+        dated = " AND (:date_from IS NULL OR {column} >= :date_from) AND (:date_to IS NULL OR {column} <= :date_to) "
+        applicants = self._count(
+            f"""
+            SELECT COUNT(DISTINCT a.id) AS value
+            FROM hr.recruitment_application a
+            JOIN hr.recruitment_requisition q ON q.id = a.requisition_id
+            WHERE 1 = 1 {where_req} {dated.format(column='COALESCE(a.applied_on, CAST(a.created_at AS DATE))')}
+            """,
+            period,
+        )
+        applicants_previous = self._count(
+            f"""
+            SELECT COUNT(DISTINCT a.id) AS value
+            FROM hr.recruitment_application a
+            JOIN hr.recruitment_requisition q ON q.id = a.requisition_id
+            WHERE 1 = 1 {where_req}
+              AND (:prev_from IS NULL OR COALESCE(a.applied_on, CAST(a.created_at AS DATE)) >= :prev_from)
+              AND (:prev_to IS NULL OR COALESCE(a.applied_on, CAST(a.created_at AS DATE)) <= :prev_to)
+            """,
+            period,
+        )
+        interviews = self._count(
+            f"""
+            SELECT COUNT(DISTINCT i.id) AS value
+            FROM hr.recruitment_interview i
+            JOIN hr.recruitment_application a ON a.id = i.application_id
+            JOIN hr.recruitment_requisition q ON q.id = a.requisition_id
+            WHERE i.status <> N'Cancelled' {where_req} {dated.format(column='i.interview_date')}
+            """,
+            period,
+        )
+        interviews_previous = self._count(
+            f"""
+            SELECT COUNT(DISTINCT i.id) AS value
+            FROM hr.recruitment_interview i
+            JOIN hr.recruitment_application a ON a.id = i.application_id
+            JOIN hr.recruitment_requisition q ON q.id = a.requisition_id
+            WHERE i.status <> N'Cancelled' {where_req}
+              AND (:prev_from IS NULL OR i.interview_date >= :prev_from)
+              AND (:prev_to IS NULL OR i.interview_date <= :prev_to)
+            """,
+            period,
+        )
+        accepted = self._count(
+            f"""
+            SELECT COUNT(DISTINCT o.application_id) AS value
+            FROM hr.recruitment_offer o
+            JOIN hr.recruitment_application a ON a.id = o.application_id
+            JOIN hr.recruitment_requisition q ON q.id = a.requisition_id
+            WHERE o.is_active = 1 AND o.status = N'Accepted' {where_req} {dated.format(column='CAST(o.created_at AS DATE)')}
+            """,
+            period,
+        )
+        accepted_previous = self._count(
+            f"""
+            SELECT COUNT(DISTINCT o.application_id) AS value
+            FROM hr.recruitment_offer o
+            JOIN hr.recruitment_application a ON a.id = o.application_id
+            JOIN hr.recruitment_requisition q ON q.id = a.requisition_id
+            WHERE o.is_active = 1 AND o.status = N'Accepted' {where_req}
+              AND (:prev_from IS NULL OR CAST(o.created_at AS DATE) >= :prev_from)
+              AND (:prev_to IS NULL OR CAST(o.created_at AS DATE) <= :prev_to)
+            """,
+            period,
+        )
+        joined = self._count(
+            f"""
+            SELECT COUNT(DISTINCT n.id) AS value
+            FROM hr.recruitment_onboarding n
+            JOIN hr.recruitment_application a ON a.id = n.application_id
+            JOIN hr.recruitment_requisition q ON q.id = a.requisition_id
+            WHERE n.status IN (N'Joined', N'Completed') {where_req} {dated.format(column='CAST(n.created_at AS DATE)')}
+            """,
+            period,
+        )
+        joined_previous = self._count(
+            f"""
+            SELECT COUNT(DISTINCT n.id) AS value
+            FROM hr.recruitment_onboarding n
+            JOIN hr.recruitment_application a ON a.id = n.application_id
+            JOIN hr.recruitment_requisition q ON q.id = a.requisition_id
+            WHERE n.status IN (N'Joined', N'Completed') {where_req}
+              AND (:prev_from IS NULL OR CAST(n.created_at AS DATE) >= :prev_from)
+              AND (:prev_to IS NULL OR CAST(n.created_at AS DATE) <= :prev_to)
+            """,
+            period,
+        )
+        open_positions = self._count(
+            f"""
+            SELECT ISNULL(SUM(CASE WHEN q.vacancies > q.filled_count THEN q.vacancies - q.filled_count ELSE 0 END), 0) AS value
+            FROM hr.recruitment_requisition q
+            WHERE q.is_active = 1 AND q.status = N'Open' {where_req}
+            """,
+            params,
+        )
+        pipeline_rows = self._rows(
+            f"""
+            SELECT CASE
+                     WHEN a.status IN (N'Applied', N'New', N'New Application') THEN N'Applied'
+                     WHEN a.status IN (N'Under Screening', N'Screening') THEN N'Screening'
+                     WHEN a.status IN (N'Shortlisted', N'Moved to Interview', N'Interview', N'Interview Scheduled') THEN N'Interview'
+                     WHEN a.status IN (N'Pending Selection', N'Selected') THEN N'Selection'
+                     WHEN a.status = N'Offer' THEN N'Offer'
+                     WHEN a.status = N'Pre-Joining' THEN N'Pre-Joining'
+                     WHEN a.status IN (N'Onboarding', N'Joined', N'Hired') THEN N'Hired'
+                     ELSE a.status
+                   END AS label,
+                   COUNT(DISTINCT a.id) AS value
+            FROM hr.recruitment_application a
+            JOIN hr.recruitment_requisition q ON q.id = a.requisition_id
+            WHERE 1 = 1 {where_req} {dated.format(column='COALESCE(a.applied_on, CAST(a.created_at AS DATE))')}
+            GROUP BY CASE
+                     WHEN a.status IN (N'Applied', N'New', N'New Application') THEN N'Applied'
+                     WHEN a.status IN (N'Under Screening', N'Screening') THEN N'Screening'
+                     WHEN a.status IN (N'Shortlisted', N'Moved to Interview', N'Interview', N'Interview Scheduled') THEN N'Interview'
+                     WHEN a.status IN (N'Pending Selection', N'Selected') THEN N'Selection'
+                     WHEN a.status = N'Offer' THEN N'Offer'
+                     WHEN a.status = N'Pre-Joining' THEN N'Pre-Joining'
+                     WHEN a.status IN (N'Onboarding', N'Joined', N'Hired') THEN N'Hired'
+                     ELSE a.status
+                   END
+            """,
+            period,
+        )
+        pipeline_total = sum(int(row.get("value") or 0) for row in pipeline_rows) or 1
+        order = {name: index for index, name in enumerate(("Applied", "Screening", "Interview", "Selection", "Offer", "Pre-Joining", "Hired", "On Hold", "Rejected"))}
+        pipeline = sorted(pipeline_rows, key=lambda row: order.get(str(row.get("label")), 50))
+        for row in pipeline:
+            row["conversion"] = round(int(row.get("value") or 0) * 100 / pipeline_total)
+        trend_end = end or date.today()
+        trend_start = date(trend_end.year, trend_end.month, 1)
+        for _ in range(5):
+            trend_start = date(trend_start.year - 1, 12, 1) if trend_start.month == 1 else date(trend_start.year, trend_start.month - 1, 1)
+        applications = {
+            row["label"]: int(row["value"] or 0)
+            for row in self._rows(
+                f"""
+                SELECT FORMAT(COALESCE(a.applied_on, CAST(a.created_at AS DATE)), 'yyyy-MM') AS label, COUNT(DISTINCT a.id) AS value
+                FROM hr.recruitment_application a
+                JOIN hr.recruitment_requisition q ON q.id = a.requisition_id
+                WHERE COALESCE(a.applied_on, CAST(a.created_at AS DATE)) >= :trend_from
+                  AND COALESCE(a.applied_on, CAST(a.created_at AS DATE)) <= :trend_to {where_req}
+                GROUP BY FORMAT(COALESCE(a.applied_on, CAST(a.created_at AS DATE)), 'yyyy-MM')
+                """,
+                {**params, "trend_from": trend_start, "trend_to": trend_end},
+            )
+        }
+        hires = {
+            row["label"]: int(row["value"] or 0)
+            for row in self._rows(
+                f"""
+                SELECT FORMAT(n.created_at, 'yyyy-MM') AS label, COUNT(DISTINCT n.id) AS value
+                FROM hr.recruitment_onboarding n
+                JOIN hr.recruitment_application a ON a.id = n.application_id
+                JOIN hr.recruitment_requisition q ON q.id = a.requisition_id
+                WHERE n.status IN (N'Joined', N'Completed')
+                  AND CAST(n.created_at AS DATE) >= :trend_from
+                  AND CAST(n.created_at AS DATE) <= :trend_to {where_req}
+                GROUP BY FORMAT(n.created_at, 'yyyy-MM')
+                """,
+                {**params, "trend_from": trend_start, "trend_to": trend_end},
+            )
+        }
+        trend = []
+        cursor = trend_start
+        while cursor <= trend_end:
+            key = f"{cursor.year:04d}-{cursor.month:02d}"
+            trend.append({"label": cursor.strftime("%b"), "applications": applications.get(key, 0), "hires": hires.get(key, 0)})
+            cursor = date(cursor.year + 1, 1, 1) if cursor.month == 12 else date(cursor.year, cursor.month + 1, 1)
+        hire_days = self._one(
+            f"""
+            SELECT AVG(CAST(DATEDIFF(day, a.applied_on, CAST(c.created_at AS DATE)) AS DECIMAL(10, 1))) AS days
+            FROM hr.recruitment_conversion c
+            JOIN hr.recruitment_application a ON a.id = c.application_id
+            JOIN hr.recruitment_requisition q ON q.id = c.requisition_id
+            WHERE a.applied_on IS NOT NULL {where_req} {dated.format(column='CAST(c.created_at AS DATE)')}
+            """,
+            period,
+        )
+        shortlist_days = self._one(
+            f"""
+            SELECT AVG(CAST(DATEDIFF(day, a.applied_on, CAST(s.created_at AS DATE)) AS DECIMAL(10, 1))) AS days
+            FROM hr.recruitment_application a
+            JOIN hr.recruitment_requisition q ON q.id = a.requisition_id
+            CROSS APPLY (
+                SELECT MIN(created_at) AS created_at FROM hr.recruitment_screening WHERE application_id = a.id
+            ) s
+            WHERE a.applied_on IS NOT NULL AND s.created_at IS NOT NULL {where_req}
+              {dated.format(column='COALESCE(a.applied_on, CAST(a.created_at AS DATE))')}
+            """,
+            period,
+        )
+        outcomes = self._one(
+            f"""
+            SELECT
+              COUNT(DISTINCT CASE WHEN o.status = N'Accepted' THEN o.application_id END) AS accepted,
+              COUNT(DISTINCT CASE WHEN o.status IN (N'Accepted', N'Declined', N'Expired', N'Withdrawn') THEN o.application_id END) AS decided
+            FROM hr.recruitment_offer o
+            JOIN hr.recruitment_application a ON a.id = o.application_id
+            JOIN hr.recruitment_requisition q ON q.id = a.requisition_id
+            WHERE o.is_active = 1 {where_req} {dated.format(column='CAST(o.created_at AS DATE)')}
+            """,
+            period,
+        ) or {}
+        decided = int(outcomes.get("decided") or 0)
+        acceptance = None if not decided else round(int(outcomes.get("accepted") or 0) * 100 / decided)
+        job_status = str(filters.get("jobStatus") or "Open")
+        job_department = int(filters["jobDepartment"]) if str(filters.get("jobDepartment") or "").isdigit() else None
+        job_search = str(filters.get("jobSearch") or "").strip()
+        job_page = max(int(filters.get("jobPage") or 1), 1)
+        job_params = {
+            **params,
+            "job_status": None if job_status in {"", "All"} else job_status,
+            "job_department": job_department,
+            "job_search": f"%{job_search}%" if job_search else None,
+            "offset": (job_page - 1) * 5,
+        }
+        job_where = f"""
+            FROM hr.recruitment_requisition q
+            LEFT JOIN hr.department d ON d.id = q.department_id
+            LEFT JOIN core.branch b ON b.id = q.branch_id
+            LEFT JOIN core.employee m ON m.id = q.hiring_manager_employee_id
+            WHERE q.is_active = 1 {where_req}
+              AND (:job_status IS NULL OR q.status = :job_status)
+              AND (:job_department IS NULL OR q.department_id = :job_department)
+              AND (:job_search IS NULL OR q.job_title LIKE :job_search OR q.requisition_no LIKE :job_search)
+        """
+        jobs = self._rows(
+            f"""
+            SELECT q.id, q.job_title, q.status, d.name AS department_name, b.name AS location,
+                   NULLIF(LTRIM(RTRIM(m.first_name + N' ' + ISNULL(m.last_name, N''))), N'') AS hiring_manager,
+                   (SELECT COUNT(DISTINCT a.id) FROM hr.recruitment_application a WHERE a.requisition_id = q.id) AS applicants,
+                   DATEDIFF(day, COALESCE(q.open_date, CAST(q.created_at AS DATE)), CAST(SYSUTCDATETIME() AS DATE)) AS ageing_days
+            {job_where}
+            ORDER BY q.id DESC OFFSET :offset ROWS FETCH NEXT 5 ROWS ONLY
+            """,
+            job_params,
+        )
+        job_total = self._count(f"SELECT COUNT(DISTINCT q.id) AS value {job_where}", job_params)
+        sources = self._rows(
+            f"""
+            SELECT ISNULL(s.name, N'Not set') AS label, COUNT(DISTINCT a.id) AS value
+            FROM hr.recruitment_application a
+            JOIN hr.recruitment_requisition q ON q.id = a.requisition_id
+            LEFT JOIN hr.recruitment_source s ON s.id = a.source_id
+            WHERE 1 = 1 {where_req} {dated.format(column='COALESCE(a.applied_on, CAST(a.created_at AS DATE))')}
+            GROUP BY s.name
+            ORDER BY COUNT(DISTINCT a.id) DESC
+            """,
+            period,
+        )
+        timeline = self._rows(
+            """
+            SELECT TOP 12 a.id, a.message, a.created_at, a.entity_type AS stage,
+                   COALESCE(
+                     NULLIF(LTRIM(RTRIM(e.first_name + N' ' + ISNULL(e.last_name, N''))), N''),
+                     u.username,
+                     N'Recruitment'
+                   ) AS actor_line
+            FROM hr.recruitment_activity a
+            LEFT JOIN core.app_user u ON u.id = a.created_by_user_id
+            LEFT JOIN core.employee e ON e.id = u.employee_id
+            WHERE (:date_from IS NULL OR CAST(a.created_at AS DATE) >= :date_from)
+              AND (:date_to IS NULL OR CAST(a.created_at AS DATE) <= :date_to)
+            ORDER BY a.id DESC
+            """,
+            period,
+        )
+        return {
+            "period": {"from": start.isoformat() if start else None, "to": end.isoformat() if end else None},
+            "comparisons": {
+                "openPositions": {"value": open_positions, "previous": open_positions, "changePercent": None},
+                "applicants": {"value": applicants, "previous": applicants_previous, "changePercent": _change(applicants, applicants_previous)},
+                "interviews": {"value": interviews, "previous": interviews_previous, "changePercent": _change(interviews, interviews_previous)},
+                "offersAccepted": {"value": accepted, "previous": accepted_previous, "changePercent": _change(accepted, accepted_previous)},
+                "joined": {"value": joined, "previous": joined_previous, "changePercent": _change(joined, joined_previous)},
+            },
+            "pipeline": pipeline,
+            "trend": trend,
+            "performance": {
+                "timeToHireDays": None if not hire_days or hire_days.get("days") is None else round(float(hire_days["days"]), 1),
+                "offerAcceptanceRate": acceptance,
+                "timeToShortlistDays": None if not shortlist_days or shortlist_days.get("days") is None else round(float(shortlist_days["days"]), 1),
+            },
+            "openJobs": {"items": jobs, "total": job_total},
+            "departments": self._rows("SELECT id, name FROM hr.department WHERE is_active = 1 ORDER BY name"),
+            "sources": sources,
+            "timeline": timeline,
+        }
+
+    def _count(self, sql: str, params: dict[str, Any]) -> int:
+        row = self._one(sql, params) or {}
+        return int(row.get("value") or 0)
 
     def summaries(self, actor: CurrentUser) -> dict[str, Any]:
         self._need(actor, *RECRUITMENT_PERMISSIONS)
@@ -1159,14 +1527,19 @@ class RecruitmentService:
         return {"id": posting_id, "integrationNote": note}
 
     def candidates(self, actor: CurrentUser, filters: dict[str, Any]) -> dict[str, Any]:
-        self._need(actor, "hr.candidate.view", "hr.candidate.manage")
-        scope, me = self._scope(actor)
+        if actor.can("hr.candidate.view", "hr.candidate.manage"):
+            scope, me = self._scope(actor)
+        elif actor.can("hr.team.recruitment.view", "hr.recruitment.approve", "hr.selection.view", "hr.selection.manage"):
+            scope, me = 0, actor.employee_id or 0
+        else:
+            self._need(actor, "hr.candidate.view", "hr.candidate.manage")
+            scope, me = self._scope(actor)
         stages = {
             "new": ("Applied", "New", "New Application"),
             "screening": ("Under Screening", "Screening"),
             "shortlisted": ("Shortlisted",),
             "interview": ("Moved to Interview", "Interview", "Interview Scheduled"),
-            "selected": ("Selected",),
+            "selected": ("Selected", "Pending Selection"),
             "offer": ("Offer", "Pre-Joining"),
             "hired": ("Joined", "Hired", "Onboarding"),
             "rejected": ("Rejected",),
@@ -1225,7 +1598,7 @@ class RecruitmentService:
               SUM(CASE WHEN COALESCE(app.status, c.status) IN (N'Under Screening', N'Screening') THEN 1 ELSE 0 END) AS screening_count,
               SUM(CASE WHEN COALESCE(app.status, c.status) = N'Shortlisted' THEN 1 ELSE 0 END) AS shortlisted_count,
               SUM(CASE WHEN COALESCE(app.status, c.status) IN (N'Moved to Interview', N'Interview', N'Interview Scheduled') THEN 1 ELSE 0 END) AS interview_count,
-              SUM(CASE WHEN COALESCE(app.status, c.status) = N'Selected' THEN 1 ELSE 0 END) AS selected_count,
+              SUM(CASE WHEN COALESCE(app.status, c.status) IN (N'Selected', N'Pending Selection') THEN 1 ELSE 0 END) AS selected_count,
               SUM(CASE WHEN COALESCE(app.status, c.status) IN (N'Offer', N'Pre-Joining') THEN 1 ELSE 0 END) AS offer_count,
               SUM(CASE WHEN COALESCE(app.status, c.status) IN (N'Joined', N'Hired', N'Onboarding') THEN 1 ELSE 0 END) AS hired_count,
               SUM(CASE WHEN COALESCE(app.status, c.status) = N'Rejected' THEN 1 ELSE 0 END) AS rejected_count
@@ -1318,11 +1691,42 @@ class RecruitmentService:
         if details:
             note = f"{note} {' '.join(details)}"
         self._activity("candidate", int(candidate_id), note[:500], actor)
+        requisition_id = int(body["requisitionId"]) if str(body.get("requisitionId") or "").isdigit() else None
+        if requisition_id and not self._one(
+            "SELECT id FROM hr.recruitment_application WHERE candidate_id=:candidate_id AND requisition_id=:requisition_id",
+            {"candidate_id": candidate_id, "requisition_id": requisition_id},
+        ):
+            requisition = self._require("hr.recruitment_requisition", requisition_id)
+            if requisition["status"] != "Open":
+                raise ApiError("Applications are accepted only for an open requisition.")
+            self._exec(
+                """
+                INSERT INTO hr.recruitment_application (candidate_id, requisition_id, source_id, applied_on, status, created_by_user_id)
+                VALUES (:candidate_id, :requisition_id, :source_id, CAST(SYSUTCDATETIME() AS DATE), N'Applied', :user_id)
+                """,
+                {
+                    "candidate_id": candidate_id,
+                    "requisition_id": requisition_id,
+                    "source_id": values.get("source_id"),
+                    "user_id": actor.id,
+                },
+            )
+            self._activity("candidate", int(candidate_id), f"Applied to {requisition['requisition_no']}.", actor)
         self._db.commit()
         return {"id": candidate_id}
 
     def candidate(self, actor: CurrentUser, candidate_id: int) -> dict[str, Any]:
-        self._need(actor, "hr.candidate.view", "hr.candidate.manage")
+        if not actor.can("hr.candidate.view", "hr.candidate.manage", "hr.selection.view", "hr.selection.manage"):
+            if not self._assigned_selection_reader(actor, candidate_id):
+                self._need(actor, "hr.candidate.view", "hr.candidate.manage")
+        moved = False
+        for application in self._rows(
+            "SELECT id FROM hr.recruitment_application WHERE candidate_id=:id AND is_active=1",
+            {"id": candidate_id},
+        ):
+            moved = self._promote_final_selection(actor, int(application["id"])) or moved
+        if moved:
+            self._db.commit()
         person = self._hide_one(actor, {_camel(key): _value(value) for key, value in self._require("hr.recruitment_candidate", candidate_id).items()})
         return {
             "candidate": person,
@@ -1352,7 +1756,7 @@ class RecruitmentService:
                 SELECT d.id, d.file_name, d.content_type, d.verification_status, d.remarks, d.created_at, t.name AS document_type
                 FROM hr.recruitment_document d
                 LEFT JOIN hr.recruitment_document_type t ON t.id = d.document_type_id
-                WHERE d.candidate_id=:id AND ISNULL(d.storage_key, N'') <> N'checklist' ORDER BY d.id DESC
+                WHERE d.candidate_id=:id ORDER BY d.id DESC
                 """,
                 {"id": candidate_id},
             ),
@@ -1387,30 +1791,7 @@ class RecruitmentService:
                 {"id": candidate_id},
             ),
             "roundCards": self._round_cards(candidate_id),
-            "selections": self._rows(
-                """
-                SELECT s.id, s.application_id, s.decision, s.remarks, s.created_at,
-                       LTRIM(RTRIM(e.first_name + N' ' + ISNULL(e.last_name, N''))) AS decided_by,
-                       g.name AS decided_by_designation,
-                       hod.action AS hod_action, hod.decided_at AS hod_decided_at, hod.comments AS hod_comments,
-                       LTRIM(RTRIM(he.first_name + N' ' + ISNULL(he.last_name, N''))) AS hod_decided_by
-                FROM hr.recruitment_selection s
-                JOIN hr.recruitment_application a ON a.id = s.application_id
-                LEFT JOIN core.app_user u ON u.id = s.created_by_user_id
-                LEFT JOIN core.employee e ON e.id = u.employee_id
-                LEFT JOIN hr.designation g ON g.id = e.designation_id
-                OUTER APPLY (
-                    SELECT TOP 1 action, decided_at, comments, approver_employee_id
-                    FROM hr.recruitment_decision
-                    WHERE entity_type = N'selection' AND entity_id = s.id
-                    ORDER BY id DESC
-                ) hod
-                LEFT JOIN core.employee he ON he.id = hod.approver_employee_id
-                WHERE a.candidate_id = :id
-                ORDER BY s.id DESC
-                """,
-                {"id": candidate_id},
-            ),
+            "selections": self._selection_rows(actor, candidate_id),
             "offers": self._hide(actor, self._rows(
                 """
                 SELECT o.id, o.offer_no, o.status, o.approval_level, o.annual_ctc, o.joining_date, o.valid_until, o.version_no,
@@ -1508,33 +1889,6 @@ class RecruitmentService:
         path = _ROOT / key
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(raw)
-        existing = self._one(
-            """
-            SELECT d.id
-            FROM hr.recruitment_document d
-            JOIN hr.recruitment_document_type t ON t.id = d.document_type_id
-            WHERE d.candidate_id=:candidate_id AND d.document_type_id=:document_type_id AND t.code LIKE N'BGV-%'
-            """,
-            {"candidate_id": candidate_id, "document_type_id": document_type_id or 0},
-        ) if document_type_id else None
-        if existing:
-            self._exec(
-                """
-                UPDATE hr.recruitment_document
-                SET file_name=:file_name, content_type=:content_type, storage_key=:storage_key,
-                    verification_status=N'Pending', remarks=NULL, verified_by_user_id=NULL, verified_at=NULL
-                WHERE id=:id
-                """,
-                {
-                    "id": existing["id"],
-                    "file_name": safe,
-                    "content_type": content_type or "application/octet-stream",
-                    "storage_key": key,
-                },
-            )
-            self._activity("candidate", candidate_id, f"Document uploaded: {safe}. Verification is still pending.", actor)
-            self._db.commit()
-            return {"id": existing["id"], "verificationStatus": "Pending"}
         document_id = self._insert(
             """
             INSERT INTO hr.recruitment_document (candidate_id, document_type_id, file_name, content_type, storage_key, verification_status, created_by_user_id)
@@ -1558,8 +1912,6 @@ class RecruitmentService:
         row = self._one("SELECT * FROM hr.recruitment_document WHERE id=:id", {"id": document_id})
         if row is None:
             raise NotFound("Document not found.")
-        if row.get("storageKey") == "checklist":
-            raise NotFound("No document has been uploaded for this check.")
         path = _ROOT / row["storageKey"]
         if not path.is_file():
             raise NotFound("The file is no longer on this server.")
@@ -1568,40 +1920,76 @@ class RecruitmentService:
     def verify_document(self, actor: CurrentUser, document_id: int, body: dict[str, Any]) -> dict[str, Any]:
         self._need(actor, "hr.background.manage")
         status = body.get("verificationStatus")
-        if status == "Failed":
-            status = "Rejected"
         if status not in {"Verified", "Rejected", "Pending"}:
-            raise ApiError("Verification status must be Pending, Verified or Failed.")
+            raise ApiError("Verification status must be Pending, Verified or Rejected.")
         if status == "Rejected" and not str(body.get("remarks") or "").strip():
             raise ApiError("Record why the document was rejected.")
-        verified_on = str(body.get("verifiedOn") or "").strip()[:10]
-        if verified_on and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", verified_on):
-            raise ApiError("Enter a valid verification date.")
         self._exec(
             """
             UPDATE hr.recruitment_document
-            SET verification_status=:status, remarks=:remarks,
-                verified_by_user_id=CASE WHEN :status = N'Pending' THEN NULL ELSE :user_id END,
-                verified_at=CASE
-                  WHEN :status = N'Pending' THEN NULL
-                  WHEN :verified_on IS NULL THEN SYSUTCDATETIME()
-                  ELSE CONVERT(datetime2, :verified_on)
-                END
+            SET verification_status=:status, remarks=:remarks, verified_by_user_id=:user_id,
+                verified_at=CASE WHEN :status = N'Verified' THEN SYSUTCDATETIME() ELSE NULL END
             WHERE id=:id
             """,
-            {
-                "id": document_id,
-                "status": status,
-                "remarks": body.get("remarks"),
-                "user_id": actor.id,
-                "verified_on": verified_on or None,
-            },
+            {"id": document_id, "status": status, "remarks": body.get("remarks"), "user_id": actor.id},
         )
         document = self._one("SELECT candidate_id, file_name FROM hr.recruitment_document WHERE id=:id", {"id": document_id})
         if document:
             self._activity("candidate", int(document["candidateId"]), f"{document['fileName']} marked {status}.", actor)
         self._db.commit()
         return {"id": document_id, "verificationStatus": status}
+
+    def _require_screening_vacancy(self, requisition_id: int) -> None:
+        """Block a new screening when approved headcount is already taken by hires or active candidates."""
+        row = self._one(
+            """
+            SELECT q.id, q.status, q.vacancies, q.filled_count,
+                   (
+                     SELECT COUNT(*)
+                     FROM hr.recruitment_application hired
+                     WHERE hired.requisition_id = q.id AND hired.is_active = 1
+                       AND hired.status IN (N'Hired', N'Joined')
+                   ) AS hired_count,
+                   (
+                     SELECT COUNT(*)
+                     FROM hr.recruitment_application active
+                     WHERE active.requisition_id = q.id AND active.is_active = 1
+                       AND active.status NOT IN (
+                         N'Applied', N'New', N'New Application',
+                         N'Rejected', N'Withdrawn', N'Hired', N'Joined'
+                       )
+                   ) AS committed_count
+            FROM hr.recruitment_requisition q WITH (UPDLOCK, HOLDLOCK)
+            WHERE q.id = :id AND q.is_active = 1
+            """,
+            {"id": requisition_id},
+        )
+        if row is None or str(row.get("status") or "") != "Open":
+            raise ApiError("This requisition has no remaining open vacancy. Expand it with configuration permission before converting.")
+        hired = max(int(row.get("filledCount") or 0), int(row.get("hiredCount") or 0))
+        if hired + int(row.get("committedCount") or 0) >= int(row.get("vacancies") or 0):
+            raise ApiError("This requisition has no remaining open vacancy. Expand it with configuration permission before converting.")
+
+    def start_screening(self, actor: CurrentUser, application_id: int) -> dict[str, Any]:
+        self._need(actor, "hr.candidate.screen.manage")
+        application = self._require("hr.recruitment_application", application_id)
+        stage = str(application.get("status") or "")
+        if stage in {"Under Screening", "Screening"}:
+            return {"id": application_id, "status": "Under Screening"}
+        if stage not in {"Applied", "New", "New Application"}:
+            raise ApiError("Only a new application can be moved into screening.")
+        self._require_screening_vacancy(int(application["requisition_id"]))
+        self._exec(
+            "UPDATE hr.recruitment_application SET status=N'Under Screening', updated_at=SYSUTCDATETIME(), updated_by_user_id=:user_id WHERE id=:id",
+            {"id": application_id, "user_id": actor.id},
+        )
+        self._exec(
+            "UPDATE hr.recruitment_candidate SET status=N'Under Screening', updated_at=SYSUTCDATETIME(), updated_by_user_id=:user_id WHERE id=:id",
+            {"id": application["candidate_id"], "user_id": actor.id},
+        )
+        self._activity("application", application_id, "Moved to screening.", actor)
+        self._db.commit()
+        return {"id": application_id, "status": "Under Screening"}
 
     def screen(self, actor: CurrentUser, body: dict[str, Any]) -> dict[str, Any]:
         self._need(actor, "hr.candidate.screen.manage")
@@ -1620,6 +2008,8 @@ class RecruitmentService:
         stage = str(application.get("status") or "")
         if stage not in {"Applied", "New", "New Application", "Under Screening", "Screening"}:
             raise ApiError("Screening can be changed only while the candidate is still in screening.")
+        if stage in {"Applied", "New", "New Application"}:
+            self._require_screening_vacancy(int(application["requisition_id"]))
         if self._one("SELECT TOP 1 id FROM hr.recruitment_screening WHERE application_id = :id", {"id": application["id"]}):
             raise ApiError("Screening is already recorded and cannot be changed.")
         screening_id = self._insert(
@@ -1703,26 +2093,16 @@ class RecruitmentService:
         )}
 
     def _ordered_rounds(self) -> list[dict[str, Any]]:
-        self._exec(
-            """
-            UPDATE hr.recruitment_round
-            SET sequence_no = CASE code
-                    WHEN N'TECH' THEN 1 WHEN N'HR' THEN 2 WHEN N'FUNC' THEN 3
-                    WHEN N'MGR' THEN 4 WHEN N'FINAL' THEN 5 ELSE sequence_no END,
-                name = CASE code WHEN N'TECH' THEN N'Technical Interview' WHEN N'HR' THEN N'HR Interview' ELSE name END
-            WHERE code IN (N'TECH', N'HR', N'FUNC', N'MGR', N'FINAL')
-            """,
-            {},
-        )
-        self._db.commit()
         return self._rows("SELECT id, code, name, sequence_no FROM hr.recruitment_round WHERE is_active = 1 ORDER BY sequence_no, id")
 
     def _round_cards(self, candidate_id: int) -> list[dict[str, Any]]:
-        rounds = [row for row in self._ordered_rounds() if row.get("code") in {"TECH", "HR"}]
+        configured = self._rows(
+            "SELECT id, code, name, sequence_no, is_active FROM hr.recruitment_round ORDER BY sequence_no, id"
+        )
         interviews = self._rows(
             """
             SELECT i.id, i.interview_no, i.application_id, i.round_id, i.interview_date, i.start_time, i.end_time,
-                   i.mode, i.place_or_link, i.instructions, i.status, rd.code AS round_code,
+                   i.mode, i.place_or_link, i.instructions, i.status,
                    (
                      SELECT p.employee_id AS id,
                             LTRIM(RTRIM(e.first_name + N' ' + ISNULL(e.last_name, N''))) AS name,
@@ -1732,72 +2112,113 @@ class RecruitmentService:
                      LEFT JOIN hr.designation g ON g.id = e.designation_id
                      WHERE p.interview_id = i.id
                      FOR JSON PATH
-                   ) AS panel
+                   ) AS panel,
+                   (
+                     SELECT TOP 1 f.recommendation, f.strengths, f.improvements, f.comments, f.scores,
+                            LTRIM(RTRIM(e.first_name + N' ' + ISNULL(e.last_name, N''))) AS interviewer_name
+                     FROM hr.recruitment_feedback f
+                     JOIN core.employee e ON e.id = f.interviewer_employee_id
+                     WHERE f.interview_id = i.id AND f.submitted = 1
+                     ORDER BY f.id DESC
+                     FOR JSON PATH, WITHOUT_ARRAY_WRAPPER
+                   ) AS feedback
             FROM hr.recruitment_interview i
             JOIN hr.recruitment_application a ON a.id = i.application_id
-            LEFT JOIN hr.recruitment_round rd ON rd.id = i.round_id
             WHERE a.candidate_id = :id
             ORDER BY i.id
             """,
             {"id": candidate_id},
         )
-        feedback_rows = self._rows(
-            """
-            SELECT i.id AS interview_id, i.round_id, f.recommendation, f.submitted
-            FROM hr.recruitment_feedback f
-            JOIN hr.recruitment_interview i ON i.id = f.interview_id
-            JOIN hr.recruitment_application a ON a.id = i.application_id
-            WHERE a.candidate_id = :id AND f.submitted = 1
-            ORDER BY f.id
-            """,
-            {"id": candidate_id},
-        )
+
+        def parsed(value: Any) -> Any:
+            if isinstance(value, (dict, list)):
+                return value
+            if not isinstance(value, str) or not value.strip():
+                return None
+            try:
+                return json.loads(value)
+            except json.JSONDecodeError:
+                return None
+
+        def panel_names(value: Any) -> str:
+            rows = parsed(value)
+            if not isinstance(rows, list):
+                return ""
+            return ", ".join(str(item.get("name") or "").strip() for item in rows if str(item.get("name") or "").strip())
+
+        def rating(value: Any) -> str | None:
+            scores = parsed(value)
+            if not isinstance(scores, dict):
+                return None
+            numbers = []
+            for item in scores.values():
+                try:
+                    number = float(item)
+                except (TypeError, ValueError):
+                    continue
+                if number > 0:
+                    numbers.append(number)
+            if not numbers:
+                return None
+            return f"{sum(numbers) / len(numbers):.1f}/5"
+
+        used = {item.get("roundId") for item in interviews if item.get("roundId")}
+        active_rounds = [row for row in configured if row.get("isActive")]
+        final_id = active_rounds[-1]["id"] if active_rounds else None
+        visible = [row for row in configured if row.get("isActive") or row.get("id") in used]
+        latest: dict[Any, dict[str, Any]] = {}
+        for item in interviews:
+            if item.get("status") == "Cancelled" or not item.get("roundId"):
+                continue
+            latest[item["roundId"]] = item
+
+        def decision_of(round_id: Any) -> str:
+            interview = latest.get(round_id)
+            note = parsed(interview.get("feedback")) if interview else None
+            return str((note or {}).get("recommendation") or "")
+
         cards = []
-        previous_advanced = True
-        for index, round_row in enumerate(rounds):
-            own = [item for item in interviews if item.get("roundId") == round_row["id"]]
-            active = next((item for item in reversed(own) if item.get("status") != "Cancelled"), None)
-            if active is None and round_row.get("code") == "TECH":
-                orphan = next((item for item in reversed(interviews) if not item.get("roundId") and item.get("status") != "Cancelled"), None)
-                if orphan:
-                    self._exec(
-                        "UPDATE hr.recruitment_interview SET round_id=:round_id, updated_at=SYSUTCDATETIME() WHERE id=:id AND round_id IS NULL",
-                        {"round_id": round_row["id"], "id": orphan["id"]},
-                    )
-                    self._db.commit()
-                    orphan["roundId"] = round_row["id"]
-                    active = orphan
-            notes = [item for item in feedback_rows if active and item.get("interviewId") == active["id"]]
-            decision = str(notes[-1]["recommendation"]) if notes else ""
-            has_feedback = bool(notes)
+        for round_row in visible:
+            active = latest.get(round_row["id"])
+            note = parsed(active.get("feedback")) if active else None
+            decision = str((note or {}).get("recommendation") or "")
             raw = str(active["status"]) if active else ""
             if active is None:
-                label = "Not Scheduled" if previous_advanced else "Pending"
-            elif raw in {"Scheduled", "Rescheduled"}:
+                label = "Not Scheduled"
+            elif raw in {"Scheduled", "Rescheduled", "In Progress"}:
                 label = "Scheduled"
-            elif raw == "In Progress":
-                label = "In Progress"
-            elif raw == "Completed" and not has_feedback:
-                label = "Completed – Feedback Pending"
-            elif raw == "Completed" and decision in {"", "Pending"}:
-                label = "Feedback Submitted"
-            elif decision == "Next Round":
-                label = "Selected for HR Round"
-            elif decision == "Selected":
+            elif raw == "Completed" and not note:
+                label = "Pending Feedback"
+            elif decision in {"Selected", "Next Round"}:
                 label = "Selected"
             elif decision == "Rejected":
                 label = "Rejected"
             elif decision == "Hold":
                 label = "On Hold"
+            elif raw == "Completed":
+                label = "Completed"
             else:
-                label = raw or "Pending"
+                label = raw or "Not Scheduled"
+            earlier = [
+                row for row in configured
+                if (row["sequenceNo"], row["id"]) < (round_row["sequenceNo"], round_row["id"])
+                and (row.get("isActive") or row["id"] in used)
+            ]
+            previous_ready = not earlier or decision_of(earlier[-1]["id"]) == "Next Round"
+            interviewer = str((note or {}).get("interviewer_name") or "").strip() or panel_names(active.get("panel") if active else None)
+            feedback = str((note or {}).get("strengths") or (note or {}).get("comments") or "").strip()
             cards.append({
                 "roundId": round_row["id"],
                 "code": round_row["code"],
-                "roundNo": index + 1,
-                "title": f"{round_row['name']} – Round {index + 1}",
+                "name": round_row["name"],
+                "sequenceNo": round_row["sequenceNo"],
+                "roundNo": round_row["sequenceNo"],
+                "title": round_row["name"],
+                "isActive": bool(round_row.get("isActive")),
+                "finalRound": round_row["id"] == final_id,
                 "workflowStatus": label,
-                "canSchedule": active is None and previous_advanced,
+                "canSchedule": active is None and bool(round_row.get("isActive")) and previous_ready,
+                "awaitingDecision": bool(note) and decision in {"", "Pending"},
                 "interviewId": active["id"] if active else None,
                 "interviewNo": active["interviewNo"] if active else None,
                 "interviewDate": active["interviewDate"] if active else None,
@@ -1807,9 +2228,12 @@ class RecruitmentService:
                 "placeOrLink": active["placeOrLink"] if active else None,
                 "instructions": active["instructions"] if active else None,
                 "panel": active.get("panel") if active else None,
+                "interviewerName": interviewer or None,
+                "rating": rating((note or {}).get("scores")) if note else None,
+                "recommendation": decision or None,
+                "feedback": feedback or None,
                 "rawStatus": raw or None,
             })
-            previous_advanced = decision == "Next Round"
         return cards
 
     def _guard_round(self, application_id: int, round_id: int, interview_id: int | None) -> None:
@@ -1835,7 +2259,14 @@ class RecruitmentService:
             FROM hr.recruitment_round r
             LEFT JOIN hr.recruitment_interview i ON i.round_id = r.id AND i.application_id = :application_id AND i.status <> N'Cancelled'
             LEFT JOIN hr.recruitment_feedback f ON f.interview_id = i.id AND f.submitted = 1
-            WHERE r.sequence_no < :sequence_no AND r.code IN (N'TECH', N'HR') AND r.is_active = 1
+            WHERE r.sequence_no < :sequence_no
+              AND (
+                r.is_active = 1
+                OR EXISTS (
+                  SELECT 1 FROM hr.recruitment_interview prev
+                  WHERE prev.round_id = r.id AND prev.application_id = :application_id AND prev.status <> N'Cancelled'
+                )
+              )
             ORDER BY r.sequence_no DESC, f.id DESC
             """,
             {"application_id": application_id, "sequence_no": current["sequenceNo"]},
@@ -1848,7 +2279,7 @@ class RecruitmentService:
         if recommendation == "Hold":
             raise ApiError("The previous round is on hold.")
         if recommendation != "Next Round":
-            raise ApiError("HR Interview can be scheduled only after Technical Interview is selected for the HR round.")
+            raise ApiError("The previous round must be selected for the next round before this round can be scheduled.")
 
     def save_interview(self, actor: CurrentUser, body: dict[str, Any], interview_id: int | None) -> dict[str, Any]:
         self._need(actor, "hr.interview.manage")
@@ -1903,7 +2334,12 @@ class RecruitmentService:
             )
             event = "interview_scheduled"
             self._exec(
-                "UPDATE hr.recruitment_application SET status=N'Moved to Interview', updated_at=SYSUTCDATETIME(), updated_by_user_id=:user_id WHERE id=:id",
+                """
+                UPDATE hr.recruitment_application
+                SET status=N'Moved to Interview', updated_at=SYSUTCDATETIME(), updated_by_user_id=:user_id
+                WHERE id=:id
+                  AND status IN (N'Applied', N'New', N'New Application', N'Under Screening', N'Screening', N'Shortlisted')
+                """,
                 {"id": application["id"], "user_id": actor.id},
             )
         for employee_id in interviewers:
@@ -1963,10 +2399,12 @@ class RecruitmentService:
         )
         if feedback is None or str(feedback.get("recommendation") or "") != "Pending":
             raise ApiError("Submit feedback before recording the round decision.")
-        round_row = self._one("SELECT code FROM hr.recruitment_round WHERE id = :id", {"id": interview["round_id"]})
-        code = str((round_row or {}).get("code") or "")
+        final = self._one(
+            "SELECT TOP 1 id FROM hr.recruitment_round WHERE is_active = 1 ORDER BY sequence_no DESC, id DESC"
+        )
+        is_final = final is not None and int(final["id"]) == int(interview["round_id"])
         decision = _text(body, "decision", 20)
-        allowed = {"Next Round", "Rejected", "Hold"} if code == "TECH" else {"Selected", "Rejected", "Hold"}
+        allowed = {"Selected", "Rejected", "Hold"} if is_final else {"Next Round", "Rejected", "Hold"}
         if decision not in allowed:
             raise ApiError("Choose a decision allowed for this round.")
         self._exec(
@@ -1984,6 +2422,8 @@ class RecruitmentService:
                 "UPDATE hr.recruitment_application SET status=:status, updated_at=SYSUTCDATETIME(), updated_by_user_id=:user_id WHERE id=:id",
                 {"status": application_status, "user_id": actor.id, "id": interview["application_id"]},
             )
+        elif decision == "Selected" and is_final:
+            self._promote_final_selection(actor, int(interview["application_id"]))
         self._activity("interview", interview_id, f"Round decision: {decision}.", actor)
         self._db.commit()
         return {"id": interview_id, "decision": decision}
@@ -2068,14 +2508,76 @@ class RecruitmentService:
             rows = [row for row in rows if row.get("interviewerEmployeeId") == actor.employee_id or row.get("submitted")]
         return rows
 
-    def select(self, actor: CurrentUser, body: dict[str, Any]) -> dict[str, Any]:
-        self._need(actor, "hr.selection.manage")
-        self._salary_write(actor, body)
-        application = self._require("hr.recruitment_application", _int(body, "applicationId"))
-        decision = _text(body, "decision", 20)
-        if decision not in {"Selected", "Rejected", "Hold"}:
-            raise ApiError("Decision must be Selected, Rejected or Hold.")
-        selection_id = self._insert(
+    def _assigned_selection_reader(self, actor: CurrentUser, candidate_id: int) -> bool:
+        if actor.employee_id is None:
+            return False
+        return self._one(
+            """
+            SELECT TOP 1 a.id
+            FROM hr.recruitment_application a
+            JOIN hr.recruitment_requisition q ON q.id = a.requisition_id
+            LEFT JOIN hr.department d ON d.id = q.department_id
+            WHERE a.candidate_id = :id
+              AND (
+                q.hiring_manager_employee_id = :me
+                OR d.head_employee_id = :me
+                OR EXISTS (
+                  SELECT 1
+                  FROM hr.recruitment_selection s
+                  JOIN hr.recruitment_decision dec ON dec.entity_type = N'selection' AND dec.entity_id = s.id
+                  WHERE s.application_id = a.id
+                    AND dec.approver_employee_id = :me
+                    AND dec.action IN (N'Pending', N'Hold')
+                )
+              )
+            """,
+            {"id": candidate_id, "me": actor.employee_id},
+        ) is not None
+
+    def _selection_job(self, application_id: int) -> dict[str, Any]:
+        return self._one(
+            """
+            SELECT q.hiring_manager_employee_id, d.head_employee_id,
+                   LTRIM(RTRIM(m.first_name + N' ' + ISNULL(m.last_name, N''))) AS hiring_manager_name
+            FROM hr.recruitment_application a
+            JOIN hr.recruitment_requisition q ON q.id = a.requisition_id
+            LEFT JOIN hr.department d ON d.id = q.department_id
+            LEFT JOIN core.employee m ON m.id = q.hiring_manager_employee_id
+            WHERE a.id = :id
+            """,
+            {"id": application_id},
+        ) or {}
+
+    def _level_decision(self, selection_id: int, level: int) -> dict[str, Any] | None:
+        return self._one(
+            """
+            SELECT TOP 1 id, action, approver_employee_id, decided_by_user_id
+            FROM hr.recruitment_decision WITH (UPDLOCK, HOLDLOCK)
+            WHERE entity_type = N'selection' AND entity_id = :id AND level_no = :level
+            ORDER BY id DESC
+            """,
+            {"id": selection_id, "level": level},
+        )
+
+    def _active_approver(self, employee_id: int, role: str) -> int:
+        if not employee_id:
+            raise ApiError(f"This requisition has no {role}. Assign one before continuing this approval.")
+        row = self._one(
+            "SELECT id, status, is_active FROM core.employee WHERE id=:id",
+            {"id": employee_id},
+        )
+        if row is None or not row.get("isActive") or str(row.get("status") or "") != "Active":
+            raise ApiError(f"The {role} is missing or inactive. Assign an active employee before continuing this approval.")
+        return int(row["id"])
+
+    def _store_selection(self, actor: CurrentUser, application: dict[str, Any], latest: dict[str, Any] | None, decision: str, remarks: str | None, body: dict[str, Any]) -> int:
+        if latest:
+            self._exec(
+                "UPDATE hr.recruitment_selection SET decision=:decision, remarks=:remarks WHERE id=:id",
+                {"id": latest["id"], "decision": decision, "remarks": remarks},
+            )
+            return int(latest["id"])
+        return self._insert(
             """
             INSERT INTO hr.recruitment_selection (application_id, decision, designation_id, proposed_salary, proposed_joining, remarks, created_by_user_id)
             OUTPUT INSERTED.id VALUES (:application_id, :decision, :designation_id, :proposed_salary, :proposed_joining, :remarks, :user_id)
@@ -2086,17 +2588,509 @@ class RecruitmentService:
                 "designation_id": body.get("designationId"),
                 "proposed_salary": _money(body.get("proposedSalary")),
                 "proposed_joining": body.get("proposedJoining"),
-                "remarks": body.get("remarks"),
+                "remarks": remarks,
                 "user_id": actor.id,
             },
         )
-        status = {"Selected": "Pending Selection", "Rejected": "Rejected", "Hold": "On Hold"}[decision]
-        self._exec("UPDATE hr.recruitment_application SET status=:status, updated_at=SYSUTCDATETIME(), updated_by_user_id=:user_id WHERE id=:id", {"id": application["id"], "status": status, "user_id": actor.id})
+
+    def _set_selection_status(self, actor: CurrentUser, application: dict[str, Any], status: str) -> None:
+        self._exec(
+            "UPDATE hr.recruitment_application SET status=:status, updated_at=SYSUTCDATETIME(), updated_by_user_id=:user_id WHERE id=:id",
+            {"id": application["id"], "status": status, "user_id": actor.id},
+        )
+        self._exec(
+            """
+            UPDATE hr.recruitment_candidate
+            SET status=:status, updated_at=SYSUTCDATETIME(), updated_by_user_id=:user_id
+            WHERE id=:id AND status NOT IN (N'Joined', N'Hired')
+            """,
+            {"id": application["candidate_id"], "status": status, "user_id": actor.id},
+        )
+
+    def _promote_final_selection(self, actor: CurrentUser, application_id: int) -> bool:
+        """Move every candidate whose final configured round is completed as Selected into Selection."""
+        application = self._require("hr.recruitment_application", application_id)
+        if not application.get("is_active", True):
+            return False
+        stage = str(application.get("status") or "")
+        if stage not in {"Shortlisted", "Moved to Interview", "Interview", "Interview Scheduled"}:
+            return False
+        final = self._one("SELECT TOP 1 id FROM hr.recruitment_round WHERE is_active = 1 ORDER BY sequence_no DESC, id DESC")
+        if final is None:
+            return False
+        interview = self._one(
+            """
+            SELECT TOP 1 i.status, f.recommendation
+            FROM hr.recruitment_interview i
+            OUTER APPLY (
+                SELECT TOP 1 recommendation
+                FROM hr.recruitment_feedback
+                WHERE interview_id = i.id AND submitted = 1
+                ORDER BY id DESC
+            ) f
+            WHERE i.application_id = :application_id AND i.round_id = :round_id AND i.status <> N'Cancelled'
+            ORDER BY i.id DESC
+            """,
+            {"application_id": application_id, "round_id": final["id"]},
+        )
+        if interview is None or str(interview.get("status") or "") != "Completed":
+            return False
+        if str(interview.get("recommendation") or "") != "Selected":
+            return False
+        latest = self._one(
+            "SELECT TOP 1 id FROM hr.recruitment_selection WHERE application_id = :id ORDER BY id DESC",
+            {"id": application_id},
+        )
+        if latest is None:
+            self._store_selection(actor, application, None, "Pending", None, {})
+        self._set_selection_status(actor, application, "Pending Selection")
+        self._activity("application", int(application["id"]), "Moved to selection after the final interview.", actor)
+        return True
+
+    def _advance_to_selection(self, actor: CurrentUser, application: dict[str, Any]) -> None:
+        stage = str(application.get("status") or "")
+        if stage not in {"Moved to Interview", "Interview", "Interview Scheduled"}:
+            return
+        self._set_selection_status(actor, application, "Pending Selection")
+
+    def _complete_manager_selection(self, actor: CurrentUser, application: dict[str, Any], selection_id: int, pending_id: int, decision: str, remarks: str, job: dict[str, Any]) -> dict[str, Any]:
+        manager_id = self._active_approver(int(job.get("hiringManagerEmployeeId") or 0), "hiring manager")
+        action = {"Selected": "Approved", "Rejected": "Rejected", "Hold": "Hold"}[decision]
         if decision == "Selected":
-            self._notify("approval_pending", "application", int(application["id"]), "A selection is waiting for the head of department.", [])
-        self._activity("application", int(application["id"]), f"Selection submitted: {decision}.", actor)
+            head_id = self._active_approver(int(job.get("headEmployeeId") or 0), "head of department")
+        else:
+            head_id = 0
+        saved = self._db.execute(
+            text(
+                """
+                UPDATE hr.recruitment_decision
+                SET action=:action, comments=:comments, approver_employee_id=:approver,
+                    decided_at=SYSUTCDATETIME(), decided_by_user_id=:user_id
+                OUTPUT INSERTED.id
+                WHERE id=:id AND action IN (N'Pending', N'Hold')
+                """
+            ),
+            {"id": pending_id, "action": action, "comments": remarks[:1000], "approver": manager_id, "user_id": actor.id},
+        ).scalar()
+        if saved is None:
+            raise ApiError("This selection has already been submitted.")
+        self._exec(
+            "UPDATE hr.recruitment_selection SET decision=:decision, remarks=:remarks WHERE id=:id",
+            {"id": selection_id, "decision": decision, "remarks": remarks},
+        )
+        if decision == "Selected":
+            existing = self._one(
+                """
+                SELECT TOP 1 id FROM hr.recruitment_decision
+                WHERE entity_type = N'selection' AND entity_id = :id AND level_no = 2 AND action = N'Pending'
+                """,
+                {"id": selection_id},
+            )
+            if existing is None:
+                self._exec(
+                    """
+                    INSERT INTO hr.recruitment_decision (
+                        entity_type, entity_id, level_no, approver_employee_id, action, decided_by_user_id
+                    ) VALUES (N'selection', :id, 2, :approver, N'Pending', :user_id)
+                    """,
+                    {"id": selection_id, "approver": head_id, "user_id": actor.id},
+                )
+            status = "Pending Selection"
+            stage = "HOD Approval"
+            self._notify("approval_pending", "application", int(application["id"]), "A selection is waiting for the head of department.", [head_id])
+        else:
+            status = "Rejected" if decision == "Rejected" else "On Hold"
+            stage = "Hiring Manager"
+        self._set_selection_status(actor, application, status)
+        self._activity("application", int(application["id"]), f"Hiring manager submitted: {decision}.", actor)
         self._db.commit()
-        return {"id": selection_id, "status": status}
+        return {"id": selection_id, "status": status, "approvalStage": stage}
+
+    def _queue_manager_task(self, actor: CurrentUser, candidate_id: int) -> None:
+        """A submit that stored a selection without an approval row still belongs to the hiring manager."""
+        rows = self._rows(
+            """
+            SELECT a.id AS application_id, s.id AS selection_id, s.decision, q.hiring_manager_employee_id
+            FROM hr.recruitment_application a
+            JOIN hr.recruitment_requisition q ON q.id = a.requisition_id
+            OUTER APPLY (
+                SELECT TOP 1 id, decision FROM hr.recruitment_selection
+                WHERE application_id = a.id ORDER BY id DESC
+            ) s
+            WHERE a.candidate_id = :id
+              AND a.status = N'Pending Selection'
+              AND s.id IS NOT NULL
+              AND NOT EXISTS (
+                SELECT 1 FROM hr.recruitment_decision d
+                WHERE d.entity_type = N'selection' AND d.entity_id = s.id
+              )
+            """,
+            {"id": candidate_id},
+        )
+        changed = False
+        for row in rows:
+            manager_id = int(row.get("hiringManagerEmployeeId") or 0)
+            if not manager_id or str(row.get("decision") or "") != "Selected":
+                continue
+            locked = self._one(
+                """
+                SELECT s.id
+                FROM hr.recruitment_selection s WITH (UPDLOCK, HOLDLOCK)
+                WHERE s.id = :id
+                  AND NOT EXISTS (
+                    SELECT 1 FROM hr.recruitment_decision d
+                    WHERE d.entity_type = N'selection' AND d.entity_id = s.id
+                  )
+                """,
+                {"id": row["selectionId"]},
+            )
+            if locked is None:
+                continue
+            self._exec(
+                """
+                INSERT INTO hr.recruitment_decision (
+                    entity_type, entity_id, level_no, approver_employee_id, action, decided_by_user_id
+                ) VALUES (N'selection', :id, 1, :approver, N'Pending', :user_id)
+                """,
+                {"id": row["selectionId"], "approver": manager_id, "user_id": actor.id},
+            )
+            self._exec(
+                "UPDATE hr.recruitment_selection SET decision = N'Pending' WHERE id = :id AND decision = N'Selected'",
+                {"id": row["selectionId"]},
+            )
+            changed = True
+        if changed:
+            self._db.commit()
+
+    def _selection_rows(self, actor: CurrentUser, candidate_id: int) -> list[dict[str, Any]]:
+        self._queue_manager_task(actor, candidate_id)
+        rows = self._rows(
+            """
+            SELECT s.id, s.application_id, s.decision, s.remarks, s.created_at,
+                   a.status AS application_status,
+                   q.hiring_manager_employee_id, d.head_employee_id,
+                   LTRIM(RTRIM(m.first_name + N' ' + ISNULL(m.last_name, N''))) AS hiring_manager_name,
+                   LTRIM(RTRIM(h.first_name + N' ' + ISNULL(h.last_name, N''))) AS hod_name,
+                   mgr.action AS manager_action, mgr.comments AS manager_comments,
+                   mgr.decided_at AS manager_decided_at, mgr.decided_by_user_id AS manager_decided_by_user_id,
+                   hod.action AS hod_action, hod.decided_at AS hod_decided_at, hod.comments AS hod_comments,
+                   LTRIM(RTRIM(he.first_name + N' ' + ISNULL(he.last_name, N''))) AS hod_decided_by
+            FROM hr.recruitment_selection s
+            JOIN hr.recruitment_application a ON a.id = s.application_id
+            JOIN hr.recruitment_requisition q ON q.id = a.requisition_id
+            LEFT JOIN hr.department d ON d.id = q.department_id
+            LEFT JOIN core.employee m ON m.id = q.hiring_manager_employee_id
+            LEFT JOIN core.employee h ON h.id = d.head_employee_id
+            OUTER APPLY (
+                SELECT TOP 1 action, comments, decided_at, decided_by_user_id
+                FROM hr.recruitment_decision
+                WHERE entity_type = N'selection' AND entity_id = s.id AND level_no = 1
+                ORDER BY id DESC
+            ) mgr
+            OUTER APPLY (
+                SELECT TOP 1 action, decided_at, comments, approver_employee_id
+                FROM hr.recruitment_decision
+                WHERE entity_type = N'selection' AND entity_id = s.id AND level_no = 2
+                ORDER BY id DESC
+            ) hod
+            LEFT JOIN core.employee he ON he.id = hod.approver_employee_id
+            WHERE a.candidate_id = :id
+            ORDER BY s.id DESC
+            """,
+            {"id": candidate_id},
+        )
+        return self._present_selections(actor, rows)
+
+    def _present_selections(self, actor: CurrentUser, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        seen: set[int] = set()
+        for row in rows:
+            application_id = int(row.get("applicationId") or 0)
+            decision = str(row.get("decision") or "")
+            manager_action = str(row.get("managerAction") or "")
+            hod_action = str(row.get("hodAction") or "")
+            manager_id = int(row.get("hiringManagerEmployeeId") or 0)
+            head_id = int(row.get("headEmployeeId") or 0)
+            past = str(row.get("applicationStatus") or "") in {"Offer", "Pre-Joining", "Onboarding", "Joined", "Hired"}
+            is_manager = actor.employee_id is not None and bool(manager_id) and int(actor.employee_id) == manager_id
+            is_head = actor.employee_id is not None and bool(head_id) and int(actor.employee_id) == head_id
+            manager_name = str(row.get("hiringManagerName") or "").strip()
+            row["canSubmit"] = False
+            row["canDecide"] = False
+            row["canDecideManager"] = False
+            row["cycleOpen"] = False
+            row["managerMissing"] = not manager_name
+            row["approverName"] = str(row.get("hodName") or "").strip() or None
+            row["finalStatus"] = "Waiting"
+            if application_id in seen:
+                continue
+            seen.add(application_id)
+            if past:
+                if hod_action == "Rejected" or manager_action == "Rejected":
+                    row["approvalStage"] = "HOD Approval" if hod_action == "Rejected" else "Hiring Manager"
+                elif decision == "Selected" or hod_action == "Approved":
+                    row["approvalStage"] = "Final Selection"
+                    row["hodAction"] = hod_action or "Approved"
+                    row["finalStatus"] = "Selected"
+                continue
+            if hod_action == "Approved":
+                row["approvalStage"] = "Final Selection"
+                row["hodAction"] = "Approved"
+                row["finalStatus"] = "Selected"
+                continue
+            if hod_action == "Rejected" or manager_action in {"Rejected", "Hold"}:
+                row["approvalStage"] = "HOD Approval" if hod_action == "Rejected" else "Hiring Manager"
+                continue
+            if manager_action == "Pending":
+                row["cycleOpen"] = True
+                row["approvalStage"] = "Hiring Manager"
+                row["hodAction"] = ""
+                row["stageApproverName"] = manager_name or None
+                row["canDecideManager"] = bool(is_manager and manager_name)
+                continue
+            if manager_action == "Approved" or hod_action in {"Pending", "Hold"}:
+                row["cycleOpen"] = True
+                row["approvalStage"] = "HOD Approval"
+                if hod_action in {"", "Pending"}:
+                    row["hodAction"] = "Pending"
+                row["stageApproverName"] = row.get("approverName")
+                row["canDecide"] = bool(is_head and str(row.get("hodAction") or hod_action) in {"Pending", "Hold", ""})
+                continue
+            if not past and decision in {"", "Pending"}:
+                row["cycleOpen"] = True
+                row["approvalStage"] = "HR Recommendation"
+                row["canSubmit"] = bool(actor.can("hr.selection.manage") or is_manager)
+        return rows
+
+    def pending_reopen_requests(self, actor: CurrentUser) -> list[dict[str, Any]]:
+        if not actor.can("hr.candidate.manage", "hr.recruitment.approve"):
+            return []
+        return self._rows(
+            """
+            SELECT a.id AS application_id, c.id AS candidate_id, c.candidate_no, c.full_name,
+                   q.job_title, d.name AS department_name, b.name AS branch_name,
+                   req.comments AS reason, req.decided_at AS requested_at,
+                   NULLIF(LTRIM(RTRIM(asker.first_name + N' ' + ISNULL(asker.last_name, N''))), N'') AS requested_by,
+                   NULLIF(LTRIM(RTRIM(asker_role.name)), N'') AS requested_by_role,
+                   rej.decided_at AS rejected_at,
+                   NULLIF(LTRIM(RTRIM(hod.first_name + N' ' + ISNULL(hod.last_name, N''))), N'') AS rejected_by,
+                   NULLIF(LTRIM(RTRIM(hod_role.name)), N'') AS rejected_by_role
+            FROM hr.recruitment_decision req
+            JOIN hr.recruitment_application a ON a.id = req.entity_id
+            JOIN hr.recruitment_candidate c ON c.id = a.candidate_id
+            JOIN hr.recruitment_requisition q ON q.id = a.requisition_id
+            LEFT JOIN hr.department d ON d.id = q.department_id
+            LEFT JOIN core.branch b ON b.id = q.branch_id
+            LEFT JOIN core.app_user u ON u.id = req.decided_by_user_id
+            LEFT JOIN core.employee asker ON asker.id = u.employee_id
+            LEFT JOIN hr.designation asker_role ON asker_role.id = asker.designation_id
+            OUTER APPLY (
+                SELECT TOP 1 d2.decided_at, d2.approver_employee_id
+                FROM hr.recruitment_decision d2
+                JOIN hr.recruitment_selection s ON s.id = d2.entity_id
+                WHERE d2.entity_type = N'selection' AND s.application_id = a.id AND d2.action = N'Rejected'
+                ORDER BY d2.id DESC
+            ) rej
+            LEFT JOIN core.employee hod ON hod.id = rej.approver_employee_id
+            LEFT JOIN hr.designation hod_role ON hod_role.id = hod.designation_id
+            WHERE req.entity_type = N'reopen' AND req.action = N'Pending'
+              AND req.id = (
+                SELECT MAX(later.id) FROM hr.recruitment_decision later
+                WHERE later.entity_type = N'reopen' AND later.entity_id = req.entity_id
+              )
+            ORDER BY req.id DESC
+            """
+        )
+
+    def select(self, actor: CurrentUser, body: dict[str, Any]) -> dict[str, Any]:
+        self._salary_write(actor, body)
+        application = self._require("hr.recruitment_application", _int(body, "applicationId"))
+        if str(application.get("status") or "") in {"Offer", "Pre-Joining", "Onboarding", "Joined", "Hired"}:
+            raise ApiError("This candidate has already left selection.")
+        self._one(
+            "SELECT id FROM hr.recruitment_application WITH (UPDLOCK, HOLDLOCK) WHERE id=:id",
+            {"id": application["id"]},
+        )
+        job = self._selection_job(int(application["id"]))
+        manager_id = int(job.get("hiringManagerEmployeeId") or 0)
+        is_manager = actor.employee_id is not None and manager_id and int(actor.employee_id) == manager_id
+        if not is_manager and not actor.can("hr.selection.manage"):
+            raise Forbidden("Only the assigned hiring manager or HR can submit this selection.")
+        draft = bool(body.get("draft"))
+        remarks = str(body.get("remarks") or "").strip()
+        decision = "Pending" if draft else _text(body, "decision", 20)
+        if not draft and decision not in {"Selected", "Rejected", "Hold"}:
+            raise ApiError("Decision must be Selected, Rejected or Hold.")
+        if not draft and not remarks:
+            raise ApiError("Enter the remarks.")
+        latest = self._one(
+            """
+            SELECT TOP 1 s.id, s.decision
+            FROM hr.recruitment_selection s WITH (UPDLOCK, HOLDLOCK)
+            WHERE s.application_id = :id
+            ORDER BY s.id DESC
+            """,
+            {"id": application["id"]},
+        )
+        level1 = self._level_decision(int(latest["id"]), 1) if latest else None
+        level2 = self._level_decision(int(latest["id"]), 2) if latest else None
+        if level2 and str(level2.get("action") or "") in {"Approved", "Rejected", "Returned"}:
+            raise ApiError("This selection has already been submitted.")
+        if level1 and str(level1.get("action") or "") in {"Approved", "Rejected", "Hold", "Returned"}:
+            raise ApiError("This selection has already been submitted.")
+        if draft:
+            selection_id = self._store_selection(actor, application, latest, "Pending", remarks or None, body)
+            self._advance_to_selection(actor, application)
+            self._db.commit()
+            return {"id": selection_id, "status": "Pending Selection", "approvalStage": "HR Recommendation"}
+        if level1 and str(level1.get("action") or "") == "Pending":
+            raise ApiError("This selection is waiting for the hiring manager.")
+        if decision == "Selected":
+            if not manager_id:
+                raise ApiError("Hiring Manager not assigned. Assign a hiring manager on the requisition before continuing.")
+            self._active_approver(manager_id, "hiring manager")
+        selection_id = self._store_selection(actor, application, latest, "Pending" if decision == "Selected" else decision, remarks, body)
+        if decision == "Selected":
+            self._exec(
+                """
+                INSERT INTO hr.recruitment_decision (
+                    entity_type, entity_id, level_no, approver_employee_id, action, decided_by_user_id
+                ) VALUES (N'selection', :id, 1, :approver, N'Pending', :user_id)
+                """,
+                {"id": selection_id, "approver": manager_id, "user_id": actor.id},
+            )
+            status = "Pending Selection"
+            stage = "Hiring Manager"
+            self._notify(
+                "approval_pending",
+                "application",
+                int(application["id"]),
+                "A selection is waiting for the hiring manager.",
+                [manager_id],
+            )
+        else:
+            action = "Rejected" if decision == "Rejected" else "Hold"
+            self._exec(
+                """
+                INSERT INTO hr.recruitment_decision (
+                    entity_type, entity_id, level_no, approver_employee_id, action, comments, decided_by_user_id, decided_at
+                ) VALUES (N'selection', :id, 1, :approver, :action, :comments, :user_id, SYSUTCDATETIME())
+                """,
+                {
+                    "id": selection_id,
+                    "approver": manager_id or None,
+                    "action": action,
+                    "comments": remarks[:1000],
+                    "user_id": actor.id,
+                },
+            )
+            status = "Rejected" if decision == "Rejected" else "On Hold"
+            stage = "Hiring Manager"
+        self._set_selection_status(actor, application, status)
+        self._activity("application", int(application["id"]), f"HR recommendation submitted: {decision}.", actor)
+        self._db.commit()
+        return {"id": selection_id, "status": status, "approvalStage": stage}
+
+    def decide_selection(self, actor: CurrentUser, selection_id: int, body: dict[str, Any]) -> dict[str, Any]:
+        action = str(body.get("action") or "")
+        if action not in {"Approved", "Rejected", "Hold"}:
+            raise ApiError("Choose approve, reject or hold.")
+        remarks = str(body.get("remarks") or "").strip()
+        if not remarks:
+            raise ApiError("Enter the approval remarks.")
+        if actor.employee_id is None:
+            raise Forbidden("Link this login to an employee before deciding this selection.")
+        manager_pending = self._one(
+            """
+            SELECT TOP 1 d.id, s.application_id
+            FROM hr.recruitment_selection s
+            JOIN hr.recruitment_decision d ON d.entity_type = N'selection' AND d.entity_id = s.id AND d.level_no = 1
+            WHERE s.id = :id
+              AND d.id = (
+                SELECT MAX(latest.id)
+                FROM hr.recruitment_decision latest
+                WHERE latest.entity_type = N'selection' AND latest.entity_id = s.id AND latest.level_no = 1
+              )
+              AND d.action IN (N'Pending', N'Hold')
+            """,
+            {"id": selection_id},
+        )
+        hod_pending = self._one(
+            """
+            SELECT TOP 1 id
+            FROM hr.recruitment_decision
+            WHERE entity_type = N'selection' AND entity_id = :id AND level_no = 2 AND action IN (N'Pending', N'Hold')
+            ORDER BY id DESC
+            """,
+            {"id": selection_id},
+        )
+        if manager_pending:
+            application = self._require("hr.recruitment_application", int(manager_pending["applicationId"]))
+            if str(application.get("status") or "") in {"Offer", "Pre-Joining", "Onboarding", "Joined", "Hired"}:
+                raise ApiError("This selection has already been submitted.")
+            job = self._selection_job(int(application["id"]))
+            manager_id = self._active_approver(int(job.get("hiringManagerEmployeeId") or 0), "hiring manager")
+            if int(actor.employee_id) != manager_id:
+                raise Forbidden("Only the assigned hiring manager can decide this selection.")
+            decision = {"Approved": "Selected", "Rejected": "Rejected", "Hold": "Hold"}[action]
+            return self._complete_manager_selection(actor, application, selection_id, int(manager_pending["id"]), decision, remarks, job)
+        row = self._one(
+            """
+            SELECT s.id, s.application_id, s.decision, a.candidate_id, a.status AS application_status, d.head_employee_id,
+                   pending.id AS pending_id
+            FROM hr.recruitment_selection s WITH (UPDLOCK, HOLDLOCK)
+            JOIN hr.recruitment_application a ON a.id = s.application_id
+            JOIN hr.recruitment_requisition q ON q.id = a.requisition_id
+            LEFT JOIN hr.department d ON d.id = q.department_id
+            OUTER APPLY (
+                SELECT TOP 1 id
+                FROM hr.recruitment_decision
+                WHERE entity_type = N'selection' AND entity_id = s.id AND level_no = 2 AND action IN (N'Pending', N'Hold')
+                ORDER BY id DESC
+            ) pending
+            WHERE s.id = :id
+            """,
+            {"id": selection_id},
+        )
+        if row is None:
+            raise NotFound("Selection approval was not found.")
+        if str(row.get("applicationStatus") or "") in {"Offer", "Pre-Joining", "Onboarding", "Joined", "Hired"}:
+            raise ApiError("This selection has already been submitted.")
+        if str(row.get("decision") or "") != "Selected" or row.get("pendingId") is None:
+            raise ApiError("The hiring manager has not submitted this selection for approval.")
+        head_id = self._active_approver(int(row.get("headEmployeeId") or 0), "head of department")
+        if int(actor.employee_id) != head_id:
+            raise Forbidden("Only the assigned head of department can decide this selection.")
+        saved = self._db.execute(
+            text(
+                """
+                UPDATE hr.recruitment_decision
+                SET action=:action, comments=:comments, approver_employee_id=:employee_id,
+                    decided_at=SYSUTCDATETIME(), decided_by_user_id=:user_id
+                OUTPUT INSERTED.id
+                WHERE id=:id AND action IN (N'Pending', N'Hold')
+                """
+            ),
+            {"id": row["pendingId"], "employee_id": actor.employee_id, "action": action, "comments": remarks[:1000], "user_id": actor.id},
+        ).scalar()
+        if saved is None:
+            raise ApiError("This selection has already been submitted.")
+        status = {"Approved": "Selected", "Rejected": "Rejected", "Hold": "On Hold"}[action]
+        self._exec(
+            "UPDATE hr.recruitment_application SET status=:status, updated_at=SYSUTCDATETIME(), updated_by_user_id=:user_id WHERE id=:id",
+            {"id": row["applicationId"], "status": status, "user_id": actor.id},
+        )
+        self._exec(
+            """
+            UPDATE hr.recruitment_candidate
+            SET status=:status, updated_at=SYSUTCDATETIME(), updated_by_user_id=:user_id
+            WHERE id=:id AND status NOT IN (N'Joined', N'Hired')
+            """,
+            {"id": row["candidateId"], "status": status, "user_id": actor.id},
+        )
+        note = {"Approved": "Head of department approved the selection.", "Rejected": "Head of department rejected the selection.", "Hold": "Head of department put the selection on hold."}[action]
+        self._activity("application", int(row["applicationId"]), note, actor)
+        self._db.commit()
+        return {"id": selection_id, "status": status, "approvalStage": "Final Selection" if action == "Approved" else "HOD Approval"}
 
     def begin_offer(self, actor: CurrentUser, application_id: int) -> dict[str, Any]:
         self._need(actor, "hr.offer.manage")
@@ -2258,8 +3252,25 @@ class RecruitmentService:
             },
         }
 
+    def _same_email(self, actor: CurrentUser, email: Any) -> bool:
+        left = str(actor.email or "").strip().lower()
+        right = str(email or "").strip().lower()
+        return bool(left and left == right)
+
+    def _offer_response_open(self, row: dict[str, Any]) -> bool:
+        if row.get("status") not in {"Sent", "Released"}:
+            return False
+        until = row.get("validUntil", row.get("valid_until"))
+        if isinstance(until, datetime):
+            until = until.date()
+        elif isinstance(until, str) and until.strip():
+            until = date.fromisoformat(until.strip()[:10])
+        return not isinstance(until, date) or until >= date.today()
+
+    def _may_record_offer_response(self, actor: CurrentUser, row: dict[str, Any]) -> bool:
+        return self._offer_response_open(row) and ("HR_ADMIN" in actor.roles or self._same_email(actor, row.get("email")))
+
     def offer_approval(self, actor: CurrentUser, offer_id: int) -> dict[str, Any]:
-        self._need(actor, "hr.offer.view", "hr.offer.manage", "hr.recruitment.approve", "hr.recruitment.reject")
         scope, me = self._scope(actor)
         row = self._one(
             """
@@ -2302,12 +3313,16 @@ class RecruitmentService:
                   SELECT 1 FROM hr.recruitment_decision dec
                   WHERE dec.entity_type = N'offer' AND dec.entity_id = o.id AND dec.approver_employee_id = :me
                 )
+                OR (:actor_email <> N'' AND LOWER(LTRIM(RTRIM(c.email))) = LOWER(:actor_email))
               )
             """,
-            {"id": offer_id, "scope": scope, "me": me or 0},
+            {"id": offer_id, "scope": scope, "me": me or 0, "actor_email": str(actor.email or "").strip()},
         )
         if row is None:
             raise NotFound("Offer not found.")
+        is_candidate = self._same_email(actor, row.get("email"))
+        if not actor.can("hr.offer.view", "hr.offer.manage", "hr.recruitment.approve", "hr.recruitment.reject") and not is_candidate:
+            raise Forbidden("Only HR Admin or the candidate can open this offer.")
         history = self._rows(
             """
             SELECT d.level_no, d.action, d.comments, d.decided_at,
@@ -2333,6 +3348,7 @@ class RecruitmentService:
             "history": history,
             "canApprove": is_approver and actor.can("hr.recruitment.approve"),
             "canReject": is_approver and actor.can("hr.recruitment.reject"),
+            "canRespond": self._may_record_offer_response(actor, row),
         }
 
     def offers(self, actor: CurrentUser, filters: dict[str, Any]) -> dict[str, Any]:
@@ -2523,13 +3539,29 @@ class RecruitmentService:
         return {"id": offer_id, "status": "Sent"}
 
     def offer_response(self, actor: CurrentUser, offer_id: int, body: dict[str, Any]) -> dict[str, Any]:
-        self._need(actor, "hr.offer.manage")
         status = _text(body, "status", 30)
         if status not in {"Accepted", "Declined", "Negotiation", "Withdrawn", "Expired"}:
             raise ApiError("Status must be Accepted, Declined, Negotiation, Withdrawn or Expired.")
         if status in {"Declined", "Withdrawn"} and not str(body.get("comments") or "").strip():
             raise ApiError("Record the reason.")
         row = self._require("hr.recruitment_offer", offer_id)
+        candidate = self._one(
+            """
+            SELECT c.email
+            FROM hr.recruitment_application a
+            JOIN hr.recruitment_candidate c ON c.id = a.candidate_id
+            WHERE a.id = :id
+            """,
+            {"id": row["application_id"]},
+        ) or {}
+        if status in {"Accepted", "Declined"}:
+            response_row = {"status": row["status"], "valid_until": row.get("valid_until"), "email": candidate.get("email")}
+            if not self._offer_response_open(response_row):
+                raise ApiError("Record a response only while the offer is awaiting the candidate.")
+            if not self._may_record_offer_response(actor, response_row):
+                raise Forbidden("Only HR Admin or the candidate can record this response.")
+        else:
+            self._need(actor, "hr.offer.manage")
         if status == "Withdrawn":
             self._need(actor, "hr.recruitment.cancel")
         self._exec(
@@ -2537,33 +3569,24 @@ class RecruitmentService:
             {"id": offer_id, "status": status, "user_id": actor.id},
         )
         if status == "Accepted":
-            existing = self._one(
-                "SELECT TOP 1 id FROM hr.recruitment_prejoining WHERE offer_id=:offer_id",
-                {"offer_id": offer_id},
+            self._insert(
+                """
+                INSERT INTO hr.recruitment_prejoining (offer_id, application_id, expected_joining, status, created_by_user_id)
+                OUTPUT INSERTED.id VALUES (:offer_id, :application_id, :expected_joining, N'Pending', :user_id)
+                """,
+                {
+                    "offer_id": offer_id,
+                    "application_id": row["application_id"],
+                    "expected_joining": row["joining_date"],
+                    "user_id": actor.id,
+                },
             )
-            if existing is None:
-                prejoining_id = self._insert(
-                    """
-                    INSERT INTO hr.recruitment_prejoining (offer_id, application_id, expected_joining, status, created_by_user_id)
-                    OUTPUT INSERTED.id VALUES (:offer_id, :application_id, :expected_joining, N'Pending', :user_id)
-                    """,
-                    {
-                        "offer_id": offer_id,
-                        "application_id": row["application_id"],
-                        "expected_joining": row["joining_date"],
-                        "user_id": actor.id,
-                    },
-                )
-                self._activity("prejoining", prejoining_id, "Background verification started.", actor)
-                self._activity("prejoining", prejoining_id, "BGV|Pending||", actor)
             self._exec(
                 "UPDATE hr.recruitment_application SET status=N'Pre-Joining', updated_at=SYSUTCDATETIME(), updated_by_user_id=:user_id WHERE id=:id",
                 {"id": row["application_id"], "user_id": actor.id},
             )
         self._notify("offer_decided", "offer", offer_id, f"Offer {row['offer_no']} is {status}.", [])
         self._activity("offer", offer_id, f"Offer {status}. {body.get('comments') or ''}".strip(), actor)
-        if status == "Accepted":
-            self._ensure_bgv_checks(actor)
         self._db.commit()
         return {"id": offer_id, "status": status}
 
@@ -2632,16 +3655,18 @@ class RecruitmentService:
 
     def background(self, actor: CurrentUser, filters: dict[str, Any]) -> dict[str, Any]:
         self._need(actor, "hr.background.view", "hr.background.manage")
-        self._ensure_background_cases(actor)
         scope, me = self._scope(actor)
         case_status = """
             CASE
-              WHEN ISNULL(docs.rejected_docs, 0) > 0 OR bgv.bgv_status = N'Failed' THEN N'Failed'
-              WHEN bgv.bgv_status = N'On Hold' THEN N'On Hold'
-              WHEN bgv.bgv_status = N'Verified'
-                   AND ISNULL(docs.total_docs, 0) > 0
-                   AND ISNULL(docs.verified_docs, 0) = ISNULL(docs.total_docs, 0) THEN N'Verified'
-              WHEN bgv.bgv_status = N'In Progress' OR ISNULL(docs.verified_docs, 0) > 0 THEN N'In Progress'
+              WHEN p.status = N'Postponed' THEN N'On Hold'
+              WHEN p.status = N'Withdrawn' THEN N'Withdrawn'
+              WHEN EXISTS (SELECT 1 FROM hr.recruitment_document dx WHERE dx.candidate_id = c.id AND dx.verification_status = N'Rejected') THEN N'Failed'
+              WHEN p.status IN (N'Verified', N'Confirmed') THEN N'Verified'
+              WHEN (SELECT COUNT(*) FROM hr.recruitment_document dv WHERE dv.candidate_id = c.id AND dv.verification_status = N'Verified') > 0
+                   AND (SELECT COUNT(*) FROM hr.recruitment_document dp WHERE dp.candidate_id = c.id AND dp.verification_status <> N'Verified') > 0 THEN N'In Progress'
+              WHEN (SELECT COUNT(*) FROM hr.recruitment_document da WHERE da.candidate_id = c.id) > 0
+                   AND (SELECT COUNT(*) FROM hr.recruitment_document dv2 WHERE dv2.candidate_id = c.id AND dv2.verification_status = N'Verified')
+                     = (SELECT COUNT(*) FROM hr.recruitment_document da2 WHERE da2.candidate_id = c.id) THEN N'Verified'
               ELSE N'Pending'
             END
         """
@@ -2665,23 +3690,6 @@ class RecruitmentService:
             JOIN hr.recruitment_candidate c ON c.id = a.candidate_id
             JOIN hr.recruitment_requisition q ON q.id = a.requisition_id
             LEFT JOIN hr.department d ON d.id = o.department_id
-            OUTER APPLY (
-              SELECT COUNT(*) AS total_docs,
-                     SUM(CASE WHEN doc.verification_status = N'Verified' THEN 1 ELSE 0 END) AS verified_docs,
-                     SUM(CASE WHEN doc.verification_status = N'Rejected' THEN 1 ELSE 0 END) AS rejected_docs
-              FROM hr.recruitment_document doc
-              JOIN hr.recruitment_document_type dt ON dt.id = doc.document_type_id AND dt.code LIKE N'BGV-%'
-              WHERE doc.candidate_id = c.id
-            ) docs
-            OUTER APPLY (
-              SELECT TOP 1
-                CASE WHEN CHARINDEX(N'|', act.message, 5) > 5
-                  THEN SUBSTRING(act.message, 5, CHARINDEX(N'|', act.message, 5) - 5)
-                  ELSE NULL END AS bgv_status
-              FROM hr.recruitment_activity act
-              WHERE act.entity_type = N'prejoining' AND act.entity_id = p.id AND act.message LIKE N'BGV|%'
-              ORDER BY act.id DESC
-            ) bgv
         """
         shared = """
             WHERE (:search IS NULL OR c.full_name LIKE :search OR o.offer_no LIKE :search OR q.job_title LIKE :search)
@@ -2689,7 +3697,6 @@ class RecruitmentService:
               AND (:joining_month IS NULL OR CONVERT(char(7), p.expected_joining, 126) = :joining_month)
               AND (:verifier_id IS NULL OR EXISTS (
                     SELECT 1 FROM hr.recruitment_document df
-                    JOIN hr.recruitment_document_type dft ON dft.id = df.document_type_id AND dft.code LIKE N'BGV-%'
                     WHERE df.candidate_id = c.id AND df.verified_by_user_id = :verifier_id))
               AND (:scope = 1 OR q.recruiter_employee_id = :me OR q.hiring_manager_employee_id = :me)
         """
@@ -2700,8 +3707,8 @@ class RecruitmentService:
                    o.id AS offer_id, o.offer_no, o.status AS offer_status,
                    c.id AS candidate_id, c.full_name, c.email, c.mobile,
                    q.job_title, d.name AS department_name,
-                   ISNULL(docs.total_docs, 0) AS documents_total,
-                   ISNULL(docs.verified_docs, 0) AS documents_verified,
+                   (SELECT COUNT(*) FROM hr.recruitment_document dt WHERE dt.candidate_id = c.id) AS documents_total,
+                   (SELECT COUNT(*) FROM hr.recruitment_document dv WHERE dv.candidate_id = c.id AND dv.verification_status = N'Verified') AS documents_verified,
                    {case_status} AS case_status
             {from_sql}
             {where}
@@ -2713,13 +3720,16 @@ class RecruitmentService:
         counts = self._one(
             f"""
             SELECT COUNT(*) AS all_count,
-              SUM(CASE WHEN ({case_status}) = N'In Progress' THEN 1 ELSE 0 END) AS progress_count,
-              SUM(CASE WHEN ({case_status}) = N'Verified' THEN 1 ELSE 0 END) AS verified_count,
-              SUM(CASE WHEN ({case_status}) = N'Pending' THEN 1 ELSE 0 END) AS pending_count,
-              SUM(CASE WHEN ({case_status}) = N'Failed' THEN 1 ELSE 0 END) AS failed_count,
-              SUM(CASE WHEN ({case_status}) = N'On Hold' THEN 1 ELSE 0 END) AS hold_count
-            {from_sql}
-            {shared}
+              SUM(CASE WHEN case_status = N'In Progress' THEN 1 ELSE 0 END) AS progress_count,
+              SUM(CASE WHEN case_status = N'Verified' THEN 1 ELSE 0 END) AS verified_count,
+              SUM(CASE WHEN case_status = N'Pending' THEN 1 ELSE 0 END) AS pending_count,
+              SUM(CASE WHEN case_status = N'Failed' THEN 1 ELSE 0 END) AS failed_count,
+              SUM(CASE WHEN case_status = N'On Hold' THEN 1 ELSE 0 END) AS hold_count
+            FROM (
+              SELECT {case_status} AS case_status
+              {from_sql}
+              {shared}
+            ) cases
             """,
             {key: value for key, value in params.items() if key != "case_status"},
         ) or {}
@@ -2735,95 +3745,8 @@ class RecruitmentService:
         )
         return {"items": rows, "total": int((total or {}).get("total") or 0), "counts": counts, "verifiers": verifiers}
 
-    def _ensure_background_cases(self, actor: CurrentUser) -> None:
-        missing = self._rows(
-            """
-            SELECT o.id AS offer_id, o.application_id, o.joining_date
-            FROM hr.recruitment_offer o
-            WHERE o.status = N'Accepted'
-              AND NOT EXISTS (SELECT 1 FROM hr.recruitment_prejoining p WHERE p.offer_id = o.id)
-            """
-        )
-        for row in missing:
-            prejoining_id = self._insert(
-                """
-                INSERT INTO hr.recruitment_prejoining (offer_id, application_id, expected_joining, status, created_by_user_id)
-                OUTPUT INSERTED.id VALUES (:offer_id, :application_id, :expected_joining, N'Pending', :user_id)
-                """,
-                {
-                    "offer_id": row["offerId"],
-                    "application_id": row["applicationId"],
-                    "expected_joining": row["joiningDate"],
-                    "user_id": actor.id,
-                },
-            )
-            self._activity("prejoining", prejoining_id, "Background verification started.", actor)
-            self._activity("prejoining", prejoining_id, "BGV|Pending||", actor)
-        if missing:
-            self._db.commit()
-        self._ensure_bgv_checks(actor)
-
-    def _ensure_bgv_checks(self, actor: CurrentUser) -> None:
-        for code, name in _BGV_CHECKS:
-            if self._one("SELECT id FROM hr.recruitment_document_type WHERE code=:code", {"code": code}):
-                continue
-            self._insert(
-                """
-                INSERT INTO hr.recruitment_document_type (code, name, is_active, created_by_user_id)
-                OUTPUT INSERTED.id VALUES (:code, :name, 1, :user_id)
-                """,
-                {"code": code, "name": name, "user_id": actor.id},
-            )
-        result = self._db.execute(
-            text(
-                """
-                INSERT INTO hr.recruitment_document
-                    (candidate_id, document_type_id, file_name, content_type, storage_key, verification_status, created_by_user_id)
-                SELECT c.id, t.id, t.name, N'', N'checklist', N'Pending', :user_id
-                FROM hr.recruitment_prejoining p
-                JOIN hr.recruitment_application a ON a.id = p.application_id
-                JOIN hr.recruitment_candidate c ON c.id = a.candidate_id
-                JOIN hr.recruitment_document_type t ON t.is_active = 1 AND t.code LIKE N'BGV-%'
-                WHERE NOT EXISTS (
-                    SELECT 1 FROM hr.recruitment_document d
-                    WHERE d.candidate_id = c.id AND d.document_type_id = t.id
-                )
-                """
-            ),
-            {"user_id": actor.id},
-        )
-        if result.rowcount:
-            self._db.commit()
-
-    def update_background(self, actor: CurrentUser, prejoining_id: int, body: dict[str, Any]) -> dict[str, Any]:
-        self._need(actor, "hr.background.manage")
-        status = _text(body, "status", 30)
-        if status not in _BGV_STATUSES:
-            raise ApiError("Choose Pending, In Progress, On Hold, Verified or Failed.")
-        remarks = str(body.get("remarks") or "").strip().replace("|", "/")
-        if status in {"Failed", "On Hold"} and not remarks:
-            raise ApiError("Record the reason.")
-        verified_on = str(body.get("verifiedOn") or "").strip()[:10]
-        if verified_on and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", verified_on):
-            raise ApiError("Enter a valid verification date.")
-        detail = self.background_case(actor, prejoining_id)
-        checks = detail["documents"]
-        passed = sum(1 for item in checks if item.get("verificationStatus") == "Verified")
-        if status == "Verified" and (not checks or passed != len(checks)):
-            raise ApiError("Complete every verification check before marking the case verified.")
-        self._activity("prejoining", prejoining_id, f"BGV|{status}|{verified_on}|{remarks}", actor)
-        note = f"Background verification set to {status}."
-        if verified_on:
-            note += f" Verification date {verified_on}."
-        if remarks:
-            note += f" {remarks}"
-        self._activity("prejoining", prejoining_id, note, actor)
-        self._db.commit()
-        return {"id": prejoining_id, "status": status}
-
     def background_case(self, actor: CurrentUser, prejoining_id: int) -> dict[str, Any]:
         self._need(actor, "hr.background.view", "hr.background.manage")
-        self._ensure_bgv_checks(actor)
         scope, me = self._scope(actor)
         row = self._one(
             """
@@ -2831,36 +3754,14 @@ class RecruitmentService:
                    o.id AS offer_id, o.offer_no, o.status AS offer_status,
                    c.id AS candidate_id, c.full_name, c.email, c.mobile, c.current_location,
                    q.job_title, d.name AS department_name,
-                   ISNULL(docs.total_docs, 0) AS documents_total,
-                   ISNULL(docs.verified_docs, 0) AS documents_verified,
-                   ISNULL(docs.rejected_docs, 0) AS documents_rejected,
-                   bgv.bgv_status, bgv.bgv_message, bgv.verified_at AS bgv_verified_at,
-                   COALESCE(NULLIF(LTRIM(RTRIM(ve.first_name + N' ' + ISNULL(ve.last_name, N''))), N''), vu.username) AS verified_by
+                   (SELECT COUNT(*) FROM hr.recruitment_document dt WHERE dt.candidate_id = c.id) AS documents_total,
+                   (SELECT COUNT(*) FROM hr.recruitment_document dv WHERE dv.candidate_id = c.id AND dv.verification_status = N'Verified') AS documents_verified
             FROM hr.recruitment_prejoining p
             JOIN hr.recruitment_offer o ON o.id = p.offer_id
             JOIN hr.recruitment_application a ON a.id = p.application_id
             JOIN hr.recruitment_candidate c ON c.id = a.candidate_id
             JOIN hr.recruitment_requisition q ON q.id = a.requisition_id
             LEFT JOIN hr.department d ON d.id = o.department_id
-            OUTER APPLY (
-              SELECT COUNT(*) AS total_docs,
-                     SUM(CASE WHEN doc.verification_status = N'Verified' THEN 1 ELSE 0 END) AS verified_docs,
-                     SUM(CASE WHEN doc.verification_status = N'Rejected' THEN 1 ELSE 0 END) AS rejected_docs
-              FROM hr.recruitment_document doc
-              JOIN hr.recruitment_document_type dt ON dt.id = doc.document_type_id AND dt.code LIKE N'BGV-%'
-              WHERE doc.candidate_id = c.id
-            ) docs
-            OUTER APPLY (
-              SELECT TOP 1 act.message AS bgv_message, act.created_at AS verified_at, act.created_by_user_id,
-                CASE WHEN CHARINDEX(N'|', act.message, 5) > 5
-                  THEN SUBSTRING(act.message, 5, CHARINDEX(N'|', act.message, 5) - 5)
-                  ELSE NULL END AS bgv_status
-              FROM hr.recruitment_activity act
-              WHERE act.entity_type = N'prejoining' AND act.entity_id = p.id AND act.message LIKE N'BGV|%'
-              ORDER BY act.id DESC
-            ) bgv
-            LEFT JOIN core.app_user vu ON vu.id = bgv.created_by_user_id
-            LEFT JOIN core.employee ve ON ve.id = vu.employee_id
             WHERE p.id = :id AND (:scope = 1 OR q.recruiter_employee_id = :me OR q.hiring_manager_employee_id = :me)
             """,
             {"id": prejoining_id, "scope": scope, "me": me or 0},
@@ -2869,52 +3770,37 @@ class RecruitmentService:
             raise NotFound("Verification case not found.")
         total = int(row.get("documentsTotal") or 0)
         verified = int(row.get("documentsVerified") or 0)
-        rejected = int(row.get("documentsRejected") or 0)
-        recorded = row.get("bgvStatus")
-        if rejected or recorded == "Failed":
-            row["caseStatus"] = "Failed"
-        elif recorded == "On Hold":
+        rejected = self._one(
+            "SELECT COUNT(*) AS total FROM hr.recruitment_document WHERE candidate_id=:id AND verification_status=N'Rejected'",
+            {"id": row["candidateId"]},
+        )
+        if row["prejoiningStatus"] == "Postponed":
             row["caseStatus"] = "On Hold"
-        elif recorded == "Verified" and total > 0 and verified == total:
+        elif row["prejoiningStatus"] == "Withdrawn":
+            row["caseStatus"] = "Withdrawn"
+        elif int((rejected or {}).get("total") or 0) > 0:
+            row["caseStatus"] = "Failed"
+        elif row["prejoiningStatus"] in {"Verified", "Confirmed"} or (total > 0 and verified == total):
             row["caseStatus"] = "Verified"
-        elif recorded == "In Progress" or verified > 0:
+        elif verified > 0:
             row["caseStatus"] = "In Progress"
         else:
             row["caseStatus"] = "Pending"
-        parts = str(row.get("bgvMessage") or "").split("|", 3)
-        row["verifiedOn"] = parts[2] if len(parts) > 2 and parts[2] else None
-        row["statusRemarks"] = parts[3] if len(parts) > 3 else ""
-        if row["caseStatus"] != "Verified":
-            row["verifiedBy"] = None
-            row["verifiedOn"] = None
         documents = self._rows(
             """
-            SELECT d.id, d.document_type_id, d.file_name, d.verification_status, d.remarks, d.created_at, d.verified_at,
-                   t.name AS document_type, t.code AS document_code,
-                   CASE WHEN d.storage_key = N'checklist' THEN 0 ELSE 1 END AS has_file,
-                   COALESCE(NULLIF(LTRIM(RTRIM(e.first_name + N' ' + ISNULL(e.last_name, N''))), N''), u.username) AS verifier_name
+            SELECT d.id, d.file_name, d.verification_status, d.remarks, d.created_at, d.verified_at, t.name AS document_type
             FROM hr.recruitment_document d
-            JOIN hr.recruitment_document_type t ON t.id = d.document_type_id AND t.code LIKE N'BGV-%'
-            LEFT JOIN core.app_user u ON u.id = d.verified_by_user_id
-            LEFT JOIN core.employee e ON e.id = u.employee_id
+            LEFT JOIN hr.recruitment_document_type t ON t.id = d.document_type_id
             WHERE d.candidate_id = :candidate_id
-            ORDER BY CASE t.code
-              WHEN N'BGV-IDENTITY' THEN 1
-              WHEN N'BGV-ADDRESS' THEN 2
-              WHEN N'BGV-EDUCATION' THEN 3
-              WHEN N'BGV-EMPLOYMENT' THEN 4
-              WHEN N'BGV-REFERENCE' THEN 5
-              ELSE 9 END, t.name
+            ORDER BY d.id
             """,
             {"candidate_id": row["candidateId"]},
         )
         activity = self._rows(
             """
             SELECT message, created_at FROM hr.recruitment_activity
-            WHERE (
-                (entity_type = N'prejoining' AND entity_id = :prejoining_id)
-                OR (entity_type = N'candidate' AND entity_id = :candidate_id)
-            ) AND message NOT LIKE N'BGV|%'
+            WHERE (entity_type = N'prejoining' AND entity_id = :prejoining_id)
+               OR (entity_type = N'candidate' AND entity_id = :candidate_id)
             ORDER BY id DESC
             """,
             {"prejoining_id": prejoining_id, "candidate_id": row["candidateId"]},
@@ -2925,35 +3811,162 @@ class RecruitmentService:
         )
         return {"case": row, "documents": documents, "activity": activity, "onboarding": onboarding}
 
+    def _ensure_prejoining_rows(self, actor: CurrentUser) -> None:
+        missing = self._rows(
+            """
+            SELECT o.id AS offer_id, o.application_id, o.joining_date
+            FROM hr.recruitment_offer o
+            JOIN hr.recruitment_application a ON a.id = o.application_id
+            WHERE o.is_active = 1 AND o.status = N'Accepted' AND a.status = N'Pre-Joining'
+              AND NOT EXISTS (SELECT 1 FROM hr.recruitment_prejoining p WHERE p.offer_id = o.id)
+            """
+        )
+        if not missing:
+            return
+        for row in missing:
+            prejoining_id = self._insert(
+                """
+                INSERT INTO hr.recruitment_prejoining (offer_id, application_id, expected_joining, status, created_by_user_id)
+                OUTPUT INSERTED.id VALUES (:offer_id, :application_id, :expected_joining, N'Pending', :user_id)
+                """,
+                {
+                    "offer_id": row["offerId"],
+                    "application_id": row["applicationId"],
+                    "expected_joining": row.get("joiningDate"),
+                    "user_id": actor.id,
+                },
+            )
+            self._activity("prejoining", prejoining_id, "Pre-joining started.", actor)
+        self._db.commit()
+
+    def _document_types(self, active_only: bool = True) -> list[dict[str, Any]]:
+        where = "WHERE is_active = 1" if active_only else ""
+        rows = self._rows(
+            f"""
+            SELECT id, code, name, is_active
+            FROM hr.recruitment_document_type
+            {where}
+            ORDER BY is_active DESC, id
+            """
+        )
+        for index, row in enumerate(rows, start=1):
+            row["sequenceNo"] = index
+            row["mandatory"] = bool(row.get("isActive"))
+        return rows
+
+    @staticmethod
+    def _document_progress(has_file: bool, verification: str | None) -> str:
+        if not has_file:
+            return "Pending"
+        status = str(verification or "Pending")
+        if status in {"Verified", "Rejected", "In Progress", "Submitted", "Completed"}:
+            return status
+        return "Submitted"
+
+    def _prejoining_from_sql(self) -> str:
+        return """
+            FROM hr.recruitment_prejoining p
+            JOIN hr.recruitment_offer o ON o.id = p.offer_id
+            JOIN hr.recruitment_application a ON a.id = p.application_id
+            JOIN hr.recruitment_candidate c ON c.id = a.candidate_id
+            JOIN hr.recruitment_requisition q ON q.id = a.requisition_id
+            LEFT JOIN hr.department d ON d.id = o.department_id
+            OUTER APPLY (
+              SELECT COUNT(*) AS required_docs
+              FROM hr.recruitment_document_type t
+              WHERE t.is_active = 1 AND t.code NOT LIKE N'BGV-%'
+            ) req
+            OUTER APPLY (
+              SELECT COUNT(DISTINCT doc.document_type_id) AS uploaded_docs
+              FROM hr.recruitment_document doc
+              JOIN hr.recruitment_document_type t ON t.id = doc.document_type_id
+              WHERE doc.candidate_id = c.id AND doc.storage_key <> N'checklist'
+                AND t.is_active = 1 AND t.code NOT LIKE N'BGV-%'
+            ) up
+            OUTER APPLY (
+              SELECT COUNT(*) AS verified_required
+              FROM hr.recruitment_document_type t
+              OUTER APPLY (
+                SELECT TOP 1 doc.id, doc.verification_status
+                FROM hr.recruitment_document doc
+                WHERE doc.candidate_id = c.id AND doc.document_type_id = t.id AND doc.storage_key <> N'checklist'
+                ORDER BY doc.id DESC
+              ) latest
+              WHERE t.is_active = 1 AND t.code NOT LIKE N'BGV-%'
+                AND latest.id IS NOT NULL
+                AND ISNULL(latest.verification_status, N'') NOT IN (N'Rejected', N'In Progress')
+            ) verified
+            OUTER APPLY (
+              SELECT COUNT(*) AS total_docs,
+                     SUM(CASE WHEN doc.verification_status = N'Verified' THEN 1 ELSE 0 END) AS verified_docs,
+                     SUM(CASE WHEN doc.verification_status = N'Rejected' THEN 1 ELSE 0 END) AS rejected_docs
+              FROM hr.recruitment_document doc
+              JOIN hr.recruitment_document_type dt ON dt.id = doc.document_type_id AND dt.code LIKE N'BGV-%'
+              WHERE doc.candidate_id = c.id
+            ) bgvdocs
+            OUTER APPLY (
+              SELECT TOP 1
+                CASE WHEN CHARINDEX(N'|', act.message, 5) > 5
+                  THEN SUBSTRING(act.message, 5, CHARINDEX(N'|', act.message, 5) - 5)
+                  ELSE NULL END AS bgv_status
+              FROM hr.recruitment_activity act
+              WHERE act.entity_type = N'prejoining' AND act.entity_id = p.id AND act.message LIKE N'BGV|%'
+              ORDER BY act.id DESC
+            ) bgv
+        """
+
+    def _prejoining_steps_sql(self) -> str:
+        return """
+            ISNULL(verified.verified_required, 0)
+        """
+
+    def _prejoining_stage_sql(self) -> str:
+        return """
+            CASE
+              WHEN p.status = N'Confirmed' THEN N'Completed'
+              WHEN p.status <> N'Withdrawn' AND p.expected_joining < CAST(SYSUTCDATETIME() AS DATE) THEN N'Overdue'
+              WHEN p.status = N'Pending' AND ISNULL(up.uploaded_docs, 0) = 0
+                   AND ISNULL(bgvdocs.verified_docs, 0) = 0
+                   AND (bgv.bgv_status IS NULL OR bgv.bgv_status = N'Pending') THEN N'Not Started'
+              WHEN p.status = N'Withdrawn' THEN N'Withdrawn'
+              ELSE N'In Progress'
+            END
+        """
+
     def prejoining(self, actor: CurrentUser, filters: dict[str, Any]) -> dict[str, Any]:
         self._need(actor, "hr.prejoining.view", "hr.prejoining.manage", "hr.background.view", "hr.background.manage")
+        self._ensure_prejoining_rows(actor)
         scope, me = self._scope(actor)
         stage = self._prejoining_stage_sql()
         queue = str(filters.get("status") or "")
         if queue not in {"Not Started", "In Progress", "Completed", "Overdue"}:
             queue = None
+        candidate_id = int(filters["candidateId"]) if filters.get("candidateId") else None
         params = {
             "search": f"%{filters['search'].strip()}%" if filters.get("search") else None,
             "department_id": filters.get("departmentId") or None,
             "joining_month": filters.get("joiningMonth") or None,
             "queue": queue,
+            "candidate_id": candidate_id,
             "scope": scope,
             "me": me or 0,
         }
         page = self._page(filters)
         from_sql = self._prejoining_from_sql()
         shared = """
-            WHERE (:search IS NULL OR c.full_name LIKE :search OR o.offer_no LIKE :search OR q.job_title LIKE :search)
+            WHERE (:search IS NULL OR c.full_name LIKE :search OR c.candidate_no LIKE :search OR o.offer_no LIKE :search OR q.job_title LIKE :search)
               AND (:department_id IS NULL OR o.department_id = :department_id)
               AND (:joining_month IS NULL OR CONVERT(char(7), p.expected_joining, 126) = :joining_month)
+              AND (:candidate_id IS NULL OR c.id = :candidate_id)
               AND (:scope = 1 OR q.recruiter_employee_id = :me OR q.hiring_manager_employee_id = :me)
         """
         where = shared + f" AND (:queue IS NULL OR ({stage}) = :queue)"
         rows = self._rows(
             f"""
             SELECT p.id, p.status AS prejoining_status, p.expected_joining, p.confirmed_on, p.remarks,
-                   o.offer_no, c.full_name, c.email, q.job_title, d.name AS department_name,
-                   {self._prejoining_steps_sql()} AS steps_done, 5 AS steps_total,
+                   o.id AS offer_id, o.offer_no, c.id AS candidate_id, c.candidate_no, c.full_name, c.email,
+                   q.job_title, d.name AS department_name,
+                   {self._prejoining_steps_sql()} AS steps_done, ISNULL(req.required_docs, 0) AS steps_total,
                    {stage} AS stage
             {from_sql}
             {where}
@@ -2984,13 +3997,13 @@ class RecruitmentService:
         scope, me = self._scope(actor)
         return {"items": self._rows(
             """
-            SELECT o.id AS offer_id, o.offer_no, o.joining_date, c.full_name, q.job_title, p.id AS prejoining_id
+            SELECT o.id AS offer_id, o.offer_no, o.joining_date, c.id AS candidate_id, c.full_name, q.job_title, p.id AS prejoining_id
             FROM hr.recruitment_offer o
             JOIN hr.recruitment_application a ON a.id = o.application_id
             JOIN hr.recruitment_candidate c ON c.id = a.candidate_id
             JOIN hr.recruitment_requisition q ON q.id = a.requisition_id
             LEFT JOIN hr.recruitment_prejoining p ON p.offer_id = o.id
-            WHERE o.status = N'Accepted'
+            WHERE o.status = N'Accepted' AND o.is_active = 1
               AND (:scope = 1 OR q.recruiter_employee_id = :me OR q.hiring_manager_employee_id = :me)
             ORDER BY o.id DESC
             """,
@@ -3020,13 +4033,11 @@ class RecruitmentService:
                 "user_id": actor.id,
             },
         )
-        self._activity("prejoining", prejoining_id, "Background verification started.", actor)
-        self._activity("prejoining", prejoining_id, "BGV|Pending||", actor)
+        self._activity("prejoining", prejoining_id, "Pre-joining started.", actor)
         self._exec(
-            "UPDATE hr.recruitment_application SET status=N'Pre-Joining', updated_at=SYSUTCDATETIME(), updated_by_user_id=:user_id WHERE id=:id",
+            "UPDATE hr.recruitment_application SET status=N'Pre-Joining', updated_at=SYSUTCDATETIME(), updated_by_user_id=:user_id WHERE id=:id AND status NOT IN (N'Onboarding', N'Joined', N'Hired')",
             {"id": offer["application_id"], "user_id": actor.id},
         )
-        self._ensure_bgv_checks(actor)
         self._db.commit()
         return {"id": prejoining_id}
 
@@ -3036,11 +4047,10 @@ class RecruitmentService:
         row = self._one(
             f"""
             SELECT p.id, p.status AS prejoining_status, p.expected_joining, p.confirmed_on, p.remarks,
-                   o.id AS offer_id, o.offer_no, c.id AS candidate_id, c.full_name, c.email, c.mobile,
-                   c.date_of_birth, c.current_location, q.job_title, d.name AS department_name,
-                   CASE WHEN NULLIF(LTRIM(RTRIM(c.email)), N'') IS NOT NULL AND NULLIF(LTRIM(RTRIM(c.mobile)), N'') IS NOT NULL THEN 1 ELSE 0 END AS personal_done,
+                   o.id AS offer_id, o.offer_no, c.id AS candidate_id, c.candidate_no, c.full_name, c.email, c.mobile,
+                   c.date_of_birth, c.current_location, c.total_experience, q.job_title, d.name AS department_name,
                    ISNULL(req.required_docs, 0) AS required_docs, ISNULL(up.uploaded_docs, 0) AS uploaded_docs,
-                   ISNULL(bank.bank_docs, 0) AS bank_docs,
+                   ISNULL(verified.verified_required, 0) AS verified_required,
                    ISNULL(bgvdocs.total_docs, 0) AS bgv_total, ISNULL(bgvdocs.verified_docs, 0) AS bgv_verified,
                    ISNULL(bgvdocs.rejected_docs, 0) AS bgv_rejected, bgv.bgv_status
             {self._prejoining_from_sql()}
@@ -3050,14 +4060,7 @@ class RecruitmentService:
         )
         if row is None:
             raise NotFound("Pre-joining record not found.")
-        required = int(row.get("requiredDocs") or 0)
         uploaded = int(row.get("uploadedDocs") or 0)
-        if required > 0 and uploaded >= required:
-            documents = "Completed"
-        elif uploaded > 0:
-            documents = "In Progress"
-        else:
-            documents = "Pending"
         rejected = int(row.get("bgvRejected") or 0)
         bgv_total = int(row.get("bgvTotal") or 0)
         bgv_verified = int(row.get("bgvVerified") or 0)
@@ -3067,19 +4070,41 @@ class RecruitmentService:
         elif recorded == "On Hold":
             background = "On Hold"
         elif recorded == "Verified" and bgv_total > 0 and bgv_verified == bgv_total:
-            background = "Completed"
+            background = "Verified"
         elif recorded == "In Progress" or bgv_verified > 0:
             background = "In Progress"
         else:
             background = "Pending"
-        checklist = [
-            {"name": "Personal Information", "status": "Completed" if row.get("personalDone") else "Pending"},
-            {"name": "Document Collection", "status": documents},
-            {"name": "Background Details", "status": background},
-            {"name": "Bank & Payroll Details", "status": "Completed" if int(row.get("bankDocs") or 0) > 0 else "Pending"},
-            {"name": "Joining Confirmation", "status": "Completed" if row.get("prejoiningStatus") == "Confirmed" else "Pending"},
-        ]
-        done = sum(1 for item in checklist if item["status"] == "Completed")
+        documents_rows = self._rows(
+            """
+            SELECT t.id AS document_type_id, t.code, t.name AS document_type, t.is_active,
+                   d.id, d.file_name, d.verification_status, d.remarks,
+                   CASE WHEN d.id IS NULL OR d.storage_key = N'checklist' THEN 0 ELSE 1 END AS has_file
+            FROM hr.recruitment_document_type t
+            OUTER APPLY (
+              SELECT TOP 1 id, file_name, verification_status, remarks, storage_key
+              FROM hr.recruitment_document
+              WHERE candidate_id = :candidate_id AND document_type_id = t.id AND storage_key <> N'checklist'
+              ORDER BY id DESC
+            ) d
+            WHERE t.is_active = 1 AND t.code NOT LIKE N'BGV-%'
+            ORDER BY t.id
+            """,
+            {"candidate_id": row["candidateId"]},
+        )
+        checklist = []
+        for index, item in enumerate(documents_rows, start=1):
+            has_file = bool(item.get("hasFile"))
+            active = bool(item.get("isActive"))
+            status = self._document_progress(has_file, item.get("verificationStatus"))
+            item["name"] = item.get("documentType")
+            item["sequenceNo"] = index
+            item["mandatory"] = active
+            item["description"] = None
+            item["status"] = status
+            checklist.append(item)
+        mandatory_items = [item for item in checklist if item["mandatory"]]
+        done = sum(1 for item in mandatory_items if item["status"] in {"Submitted", "Verified", "Completed"})
         joining_text = str(row.get("expectedJoining") or "")[:10]
         joining = date.fromisoformat(joining_text) if joining_text else None
         today = date.today()
@@ -3087,13 +4112,7 @@ class RecruitmentService:
             stage = "Completed"
         elif row.get("prejoiningStatus") != "Withdrawn" and joining is not None and joining < today:
             stage = "Overdue"
-        elif (
-            row.get("prejoiningStatus") == "Pending"
-            and uploaded == 0
-            and int(row.get("bankDocs") or 0) == 0
-            and bgv_verified == 0
-            and recorded in {None, "Pending"}
-        ):
+        elif row.get("prejoiningStatus") == "Pending" and uploaded == 0 and bgv_verified == 0 and recorded in {None, "Pending"}:
             stage = "Not Started"
         elif row.get("prejoiningStatus") == "Withdrawn":
             stage = "Withdrawn"
@@ -3101,114 +4120,46 @@ class RecruitmentService:
             stage = "In Progress"
         if stage == "Completed":
             readiness = "Ready"
-        elif stage == "Overdue" or row.get("prejoiningStatus") == "Postponed":
-            readiness = "Delayed" if stage == "Overdue" else "At Risk"
+        elif stage == "Overdue":
+            readiness = "Delayed"
+        elif row.get("prejoiningStatus") == "Postponed":
+            readiness = "At Risk"
         else:
             readiness = "On Track"
         row["stage"] = stage
         row["readiness"] = readiness
+        row["backgroundStatus"] = background
         row["stepsDone"] = done
-        row["stepsTotal"] = len(checklist)
-        documents_rows = self._rows(
-            """
-            SELECT t.id AS document_type_id, t.code, t.name AS document_type,
-                   d.id, d.file_name, d.verification_status,
-                   CASE WHEN d.id IS NULL OR d.storage_key = N'checklist' THEN 0 ELSE 1 END AS has_file
-            FROM hr.recruitment_document_type t
-            OUTER APPLY (
-              SELECT TOP 1 id, file_name, verification_status, storage_key
-              FROM hr.recruitment_document
-              WHERE candidate_id = :candidate_id AND document_type_id = t.id AND storage_key <> N'checklist'
-              ORDER BY id DESC
-            ) d
-            WHERE t.is_active = 1 AND t.code NOT LIKE N'BGV-%'
-            ORDER BY t.name
-            """,
-            {"candidate_id": row["candidateId"]},
-        )
+        row["stepsTotal"] = len(mandatory_items)
         activity = self._rows(
             """
-            SELECT message, created_at FROM hr.recruitment_activity
+            SELECT a.id, a.message, a.created_at,
+                   NULLIF(LTRIM(RTRIM(e.first_name + N' ' + ISNULL(e.last_name, N''))), N'') AS actor_line
+            FROM hr.recruitment_activity a
+            LEFT JOIN core.app_user u ON u.id = a.created_by_user_id
+            LEFT JOIN core.employee e ON e.id = u.employee_id
             WHERE (
-                (entity_type = N'prejoining' AND entity_id = :prejoining_id)
-                OR (entity_type = N'candidate' AND entity_id = :candidate_id)
-            ) AND message NOT LIKE N'BGV|%'
-            ORDER BY id DESC
+                (a.entity_type = N'prejoining' AND a.entity_id = :prejoining_id)
+                OR (a.entity_type = N'candidate' AND a.entity_id = :candidate_id)
+            ) AND a.message NOT LIKE N'BGV|%'
+            ORDER BY a.id DESC
             """,
             {"prejoining_id": prejoining_id, "candidate_id": row["candidateId"]},
         )
-        return {"case": row, "checklist": checklist, "documents": documents_rows, "activity": activity}
+        return {"case": row, "checklist": checklist, "documents": checklist, "activity": activity}
 
-    def _prejoining_from_sql(self) -> str:
-        return """
-            FROM hr.recruitment_prejoining p
-            JOIN hr.recruitment_offer o ON o.id = p.offer_id
-            JOIN hr.recruitment_application a ON a.id = p.application_id
-            JOIN hr.recruitment_candidate c ON c.id = a.candidate_id
-            JOIN hr.recruitment_requisition q ON q.id = a.requisition_id
-            LEFT JOIN hr.department d ON d.id = o.department_id
-            OUTER APPLY (
-              SELECT COUNT(*) AS required_docs
-              FROM hr.recruitment_document_type t
-              WHERE t.is_active = 1 AND t.code NOT LIKE N'BGV-%' AND t.code NOT IN (N'BANK', N'OTHER')
-            ) req
-            OUTER APPLY (
-              SELECT COUNT(DISTINCT doc.document_type_id) AS uploaded_docs
-              FROM hr.recruitment_document doc
-              JOIN hr.recruitment_document_type t ON t.id = doc.document_type_id
-              WHERE doc.candidate_id = c.id AND doc.storage_key <> N'checklist'
-                AND t.is_active = 1 AND t.code NOT LIKE N'BGV-%' AND t.code NOT IN (N'BANK', N'OTHER')
-            ) up
-            OUTER APPLY (
-              SELECT COUNT(*) AS bank_docs
-              FROM hr.recruitment_document doc
-              JOIN hr.recruitment_document_type t ON t.id = doc.document_type_id AND t.code = N'BANK'
-              WHERE doc.candidate_id = c.id AND doc.storage_key <> N'checklist'
-            ) bank
-            OUTER APPLY (
-              SELECT COUNT(*) AS total_docs,
-                     SUM(CASE WHEN doc.verification_status = N'Verified' THEN 1 ELSE 0 END) AS verified_docs,
-                     SUM(CASE WHEN doc.verification_status = N'Rejected' THEN 1 ELSE 0 END) AS rejected_docs
-              FROM hr.recruitment_document doc
-              JOIN hr.recruitment_document_type dt ON dt.id = doc.document_type_id AND dt.code LIKE N'BGV-%'
-              WHERE doc.candidate_id = c.id
-            ) bgvdocs
-            OUTER APPLY (
-              SELECT TOP 1
-                CASE WHEN CHARINDEX(N'|', act.message, 5) > 5
-                  THEN SUBSTRING(act.message, 5, CHARINDEX(N'|', act.message, 5) - 5)
-                  ELSE NULL END AS bgv_status
-              FROM hr.recruitment_activity act
-              WHERE act.entity_type = N'prejoining' AND act.entity_id = p.id AND act.message LIKE N'BGV|%'
-              ORDER BY act.id DESC
-            ) bgv
-        """
-
-    def _prejoining_steps_sql(self) -> str:
-        return """
-            (
-              CASE WHEN NULLIF(LTRIM(RTRIM(c.email)), N'') IS NOT NULL AND NULLIF(LTRIM(RTRIM(c.mobile)), N'') IS NOT NULL THEN 1 ELSE 0 END
-              + CASE WHEN ISNULL(req.required_docs, 0) > 0 AND ISNULL(up.uploaded_docs, 0) >= ISNULL(req.required_docs, 0) THEN 1 ELSE 0 END
-              + CASE WHEN ISNULL(bgvdocs.rejected_docs, 0) = 0 AND bgv.bgv_status = N'Verified'
-                      AND ISNULL(bgvdocs.total_docs, 0) > 0
-                      AND ISNULL(bgvdocs.verified_docs, 0) = ISNULL(bgvdocs.total_docs, 0) THEN 1 ELSE 0 END
-              + CASE WHEN ISNULL(bank.bank_docs, 0) > 0 THEN 1 ELSE 0 END
-              + CASE WHEN p.status = N'Confirmed' THEN 1 ELSE 0 END
-            )
-        """
-
-    def _prejoining_stage_sql(self) -> str:
-        return """
-            CASE
-              WHEN p.status = N'Confirmed' THEN N'Completed'
-              WHEN p.status <> N'Withdrawn' AND p.expected_joining < CAST(SYSUTCDATETIME() AS DATE) THEN N'Overdue'
-              WHEN p.status = N'Pending' AND ISNULL(up.uploaded_docs, 0) = 0 AND ISNULL(bank.bank_docs, 0) = 0
-                   AND ISNULL(bgvdocs.verified_docs, 0) = 0
-                   AND (bgv.bgv_status IS NULL OR bgv.bgv_status = N'Pending') THEN N'Not Started'
-              WHEN p.status = N'Withdrawn' THEN N'Withdrawn'
-              ELSE N'In Progress'
-            END
-        """
+    def update_background(self, actor: CurrentUser, prejoining_id: int, body: dict[str, Any]) -> dict[str, Any]:
+        self._need(actor, "hr.background.manage")
+        status = _text(body, "status", 30)
+        if status not in {"Pending", "In Progress", "On Hold", "Verified", "Failed"}:
+            raise ApiError("Choose Pending, In Progress, On Hold, Verified or Failed.")
+        remarks = str(body.get("remarks") or "").strip().replace("|", "/")
+        if status in {"Failed", "On Hold"} and not remarks:
+            raise ApiError("Record the reason.")
+        self._require("hr.recruitment_prejoining", prejoining_id)
+        self._activity("prejoining", prejoining_id, f"BGV|{status}|{remarks}|", actor)
+        self._db.commit()
+        return self.prejoining_case(actor, prejoining_id)
 
     def update_prejoining(self, actor: CurrentUser, prejoining_id: int, body: dict[str, Any]) -> dict[str, Any]:
         self._need(actor, "hr.prejoining.manage", "hr.background.manage")
@@ -3220,6 +4171,31 @@ class RecruitmentService:
         confirmed = body.get("confirmedOn") if status == "Confirmed" else None
         if status == "Confirmed" and not confirmed:
             raise ApiError("Record the date the candidate confirmed joining.")
+        if status == "Confirmed":
+            current = self._require("hr.recruitment_prejoining", prejoining_id)
+            application = self._require("hr.recruitment_application", int(current["application_id"]))
+            missing = self._rows(
+                """
+                SELECT t.name
+                FROM hr.recruitment_document_type t
+                OUTER APPLY (
+                  SELECT TOP 1 id, verification_status
+                  FROM hr.recruitment_document
+                  WHERE candidate_id = :candidate_id AND document_type_id = t.id AND storage_key <> N'checklist'
+                  ORDER BY id DESC
+                ) latest
+                WHERE t.is_active = 1 AND t.code NOT LIKE N'BGV-%'
+                  AND (
+                    latest.id IS NULL
+                    OR latest.verification_status IN (N'Rejected', N'In Progress')
+                  )
+                ORDER BY t.id
+                """,
+                {"candidate_id": application["candidate_id"]},
+            )
+            if missing:
+                names = ", ".join(str(item["name"]) for item in missing)
+                raise ApiError(f"Submit the mandatory documents before completing pre-joining: {names}.")
         self._exec(
             """
             UPDATE hr.recruitment_prejoining
@@ -3246,16 +4222,31 @@ class RecruitmentService:
 
     def onboarding(self, actor: CurrentUser, filters: dict[str, Any]) -> dict[str, Any]:
         self._need(actor, "hr.onboarding.view", "hr.onboarding.manage", "hr.induction.view", "hr.induction.manage")
+        if self._sync_all_checklists(actor):
+            self._db.commit()
         params = self._page(filters)
-        stage = """
-            CASE
-              WHEN o.status IN (N'Completed', N'Joined') OR o.employee_id IS NOT NULL THEN N'Completed'
-              WHEN o.joining_date < CAST(SYSUTCDATETIME() AS DATE) AND o.status NOT IN (N'Completed', N'Joined', N'Cancelled') THEN N'Overdue'
-              WHEN ISNULL(tasks.task_done, 0) = 0 THEN N'Not Started'
-              ELSE N'In Progress'
-            END
+        where = """
+            WHERE (
+                :status IS NULL
+                OR (:status = N'Open' AND o.status NOT IN (N'Completed', N'Joined', N'Cancelled'))
+                OR (:status = N'Done' AND o.status IN (N'Completed', N'Joined'))
+                OR (:status = N'Converted' AND o.employee_id IS NOT NULL)
+                OR o.status = :status
+            )
+              AND (:search IS NULL OR c.full_name LIKE :search OR o.onboarding_no LIKE :search OR f.offer_no LIKE :search OR c.candidate_no LIKE :search)
+              AND (:department_id IS NULL OR q.department_id = :department_id)
+              AND (:branch_id IS NULL OR q.branch_id = :branch_id)
+              AND (:joining_month IS NULL OR FORMAT(o.joining_date, 'yyyy-MM') = :joining_month)
+              AND (:candidate_id IS NULL OR c.id = :candidate_id)
         """
-        from_sql = f"""
+        params["candidate_id"] = int(filters["candidateId"]) if filters.get("candidateId") else None
+        items = self._hide(actor, self._rows(
+            f"""
+            SELECT o.*, c.id AS candidate_id, c.full_name, c.candidate_no, c.email, c.mobile, f.offer_no,
+                   g.name AS designation_name, d.name AS department_name, b.name AS branch_name, f.annual_ctc,
+                   0 AS task_total,
+                   0 AS task_done,
+                   0 AS open_tasks
             FROM hr.recruitment_onboarding o
             JOIN hr.recruitment_application a ON a.id = o.application_id
             JOIN hr.recruitment_candidate c ON c.id = a.candidate_id
@@ -3264,70 +4255,28 @@ class RecruitmentService:
             LEFT JOIN hr.designation g ON g.id = f.designation_id
             LEFT JOIN hr.department d ON d.id = q.department_id
             LEFT JOIN core.branch b ON b.id = q.branch_id
-            LEFT JOIN core.employee e ON e.id = o.employee_id
-            OUTER APPLY (
-              SELECT COUNT(*) AS task_total,
-                     SUM(CASE WHEN t.status = N'Completed' THEN 1 ELSE 0 END) AS task_done
-              FROM hr.recruitment_task t
-              WHERE t.onboarding_id = o.id
-                AND t.name IN ({_sql_names(_ONBOARDING_CHECKLIST)})
-                AND t.status <> N'Cancelled'
-            ) tasks
-        """
-        shared = """
-            WHERE (:search IS NULL OR c.full_name LIKE :search OR o.onboarding_no LIKE :search OR f.offer_no LIKE :search OR c.candidate_no LIKE :search OR e.employee_code LIKE :search)
-              AND (:department_id IS NULL OR q.department_id = :department_id)
-              AND (:branch_id IS NULL OR q.branch_id = :branch_id)
-              AND (:joining_month IS NULL OR CONVERT(char(7), o.joining_date, 126) = :joining_month)
-        """
-        where = shared + f"""
-              AND (
-                :status IS NULL
-                OR (:status = N'This Week' AND o.joining_date >= CAST(SYSUTCDATETIME() AS DATE) AND o.joining_date < DATEADD(day, 7, CAST(SYSUTCDATETIME() AS DATE)) AND o.status <> N'Cancelled')
-                OR (:status <> N'This Week' AND ({stage}) = :status)
-              )
-        """
-        list_params = {
-            "search": params["search"],
-            "department_id": params["department_id"],
-            "branch_id": params["branch_id"],
-            "joining_month": params["joining_month"],
-            "status": params["status"],
-            "offset": params["offset"],
-            "limit": params["limit"],
-        }
-        items = self._hide(actor, self._rows(
-            f"""
-            SELECT o.id, o.status, o.joining_date, o.employee_id, o.onboarding_no,
-                   c.id AS candidate_id, c.full_name, c.email, f.offer_no,
-                   g.name AS designation_name, d.name AS department_name, e.employee_code,
-                   ISNULL(tasks.task_total, 0) AS task_total, ISNULL(tasks.task_done, 0) AS task_done,
-                   {stage} AS stage
-            {from_sql}
             {where}
             ORDER BY o.id DESC OFFSET :offset ROWS FETCH NEXT :limit ROWS ONLY
             """,
-            list_params,
+            params,
         ))
-        count_params = {key: list_params[key] for key in ("search", "department_id", "branch_id", "joining_month")}
+        for item in items:
+            checklist = self._onboarding_checklist(int(item["id"]))
+            item["taskTotal"] = len(checklist)
+            item["taskDone"] = sum(1 for task in checklist if task.get("status") == "Completed")
+            item["openTasks"] = sum(1 for task in checklist if task.get("status") not in {"Completed", "Cancelled"})
         total = self._one(
-            f"SELECT COUNT(*) AS total {from_sql} {where}",
-            {key: list_params[key] for key in ("search", "department_id", "branch_id", "joining_month", "status")},
-        )
-        counts = self._one(
             f"""
-            SELECT COUNT(*) AS all_count,
-              SUM(CASE WHEN ({stage}) = N'Not Started' THEN 1 ELSE 0 END) AS not_started_count,
-              SUM(CASE WHEN ({stage}) = N'In Progress' THEN 1 ELSE 0 END) AS progress_count,
-              SUM(CASE WHEN ({stage}) = N'Completed' THEN 1 ELSE 0 END) AS completed_count,
-              SUM(CASE WHEN ({stage}) = N'Overdue' THEN 1 ELSE 0 END) AS overdue_count,
-              SUM(CASE WHEN o.status <> N'Cancelled' AND o.joining_date >= CAST(SYSUTCDATETIME() AS DATE)
-                        AND o.joining_date < DATEADD(day, 7, CAST(SYSUTCDATETIME() AS DATE)) THEN 1 ELSE 0 END) AS week_count
-            {from_sql}
-            {shared}
+            SELECT COUNT(*) AS total
+            FROM hr.recruitment_onboarding o
+            JOIN hr.recruitment_application a ON a.id = o.application_id
+            JOIN hr.recruitment_candidate c ON c.id = a.candidate_id
+            JOIN hr.recruitment_offer f ON f.id = o.offer_id
+            JOIN hr.recruitment_requisition q ON q.id = a.requisition_id
+            {where}
             """,
-            count_params,
-        ) or {}
+            {key: value for key, value in params.items() if key not in {"offset", "limit"}},
+        )
         ready = self._hide(actor, self._rows(
             """
             SELECT TOP 50 f.id AS offer_id, f.offer_no, c.id AS candidate_id, c.full_name, c.candidate_no,
@@ -3346,7 +4295,7 @@ class RecruitmentService:
             ORDER BY p.expected_joining
             """
         ))
-        return {"items": items, "total": int((total or {}).get("total") or 0), "counts": counts, "ready": ready, "summary": self._one(
+        return {"items": items, "total": int((total or {}).get("total") or 0), "ready": ready, "summary": self._one(
             """
             SELECT
               (SELECT COUNT(*) FROM hr.recruitment_onboarding WHERE joining_date >= DATEFROMPARTS(YEAR(SYSUTCDATETIME()), MONTH(SYSUTCDATETIME()), 1) AND joining_date < DATEADD(month, 1, DATEFROMPARTS(YEAR(SYSUTCDATETIME()), MONTH(SYSUTCDATETIME()), 1))) AS joining_this_month,
@@ -3356,8 +4305,8 @@ class RecruitmentService:
               (SELECT COUNT(*) FROM hr.recruitment_task WHERE status NOT IN (N'Completed', N'Cancelled')) AS pending_actions,
               (SELECT COUNT(*) FROM hr.recruitment_prejoining WHERE status=N'Confirmed' AND expected_joining >= CAST(SYSUTCDATETIME() AS DATE)) AS upcoming_joiners,
               (SELECT COUNT(*) FROM hr.recruitment_prejoining WHERE status=N'Confirmed' AND expected_joining = CAST(SYSUTCDATETIME() AS DATE)) AS joining_today,
-              (SELECT COUNT(*) FROM hr.recruitment_document d WHERE d.verification_status=N'Pending' AND NOT EXISTS (SELECT 1 FROM hr.recruitment_document_type t WHERE t.id = d.document_type_id AND t.code LIKE N'BGV-%')) AS documents_pending,
-              (SELECT COUNT(*) FROM hr.recruitment_document d WHERE d.verification_status=N'Pending' AND NOT EXISTS (SELECT 1 FROM hr.recruitment_document_type t WHERE t.id = d.document_type_id AND t.code LIKE N'BGV-%')) AS verification_pending,
+              (SELECT COUNT(*) FROM hr.recruitment_document WHERE verification_status=N'Pending') AS documents_pending,
+              (SELECT COUNT(*) FROM hr.recruitment_document WHERE verification_status=N'Pending') AS verification_pending,
               (SELECT COUNT(*) FROM hr.recruitment_task WHERE status<>N'Completed' AND due_on < CAST(SYSUTCDATETIME() AS DATE)) AS overdue_tasks,
               (SELECT COUNT(*) FROM hr.recruitment_onboarding WHERE status=N'Completed') AS onboarding_completed
             """
@@ -3391,7 +4340,7 @@ class RecruitmentService:
                 "user_id": actor.id,
             },
         )
-        self._ensure_checklist(int(onboarding_id), actor, _ONBOARDING_CHECKLIST)
+        self._sync_onboarding_tasks(actor, int(onboarding_id), True)
         self._exec(
             "UPDATE hr.recruitment_application SET status=N'Onboarding', updated_at=SYSUTCDATETIME(), updated_by_user_id=:user_id WHERE id=:id",
             {"id": offer["application_id"], "user_id": actor.id},
@@ -3401,134 +4350,52 @@ class RecruitmentService:
         self._db.commit()
         return {"id": onboarding_id}
 
-    def update_onboarding_status(self, actor: CurrentUser, onboarding_id: int, body: dict[str, Any]) -> dict[str, Any]:
-        self._need(actor, "hr.onboarding.manage", "hr.induction.manage")
-        status = _text(body, "status", 30)
-        if status not in {"Initiated", "In Progress", "Completed"}:
-            raise ApiError("Choose Not Started, In Progress or Completed.")
-        if status == "Completed":
-            open_tasks = self._one(
-                f"SELECT COUNT(*) AS open_tasks FROM hr.recruitment_task WHERE onboarding_id=:id AND name IN ({_sql_names(_ONBOARDING_CHECKLIST)}) AND status NOT IN (N'Completed', N'Cancelled')",
-                {"id": onboarding_id},
-            )
-            if int((open_tasks or {}).get("openTasks") or 0) > 0:
-                raise ApiError("Complete the checklist before marking onboarding completed.")
-        self._exec(
-            "UPDATE hr.recruitment_onboarding SET status=:status, updated_at=SYSUTCDATETIME(), updated_by_user_id=:user_id WHERE id=:id",
-            {"id": onboarding_id, "status": status, "user_id": actor.id},
-        )
-        self._activity("onboarding", onboarding_id, f"Onboarding set to {status}.", actor)
-        self._db.commit()
-        return {"id": onboarding_id, "status": status}
-
-    def onboarding_action(self, actor: CurrentUser, onboarding_id: int, body: dict[str, Any]) -> dict[str, Any]:
-        self._need(actor, "hr.onboarding.manage", "hr.induction.manage")
-        self._require("hr.recruitment_onboarding", onboarding_id)
-        action = _text(body, "action", 20)
-        if action == "welcome":
-            message = "Welcome and induction kit sent."
-        elif action == "assign":
-            self._ensure_checklist(onboarding_id, actor, _INDUCTION_CHECKLIST)
-            message = "Induction and training assigned."
-        else:
-            raise ApiError("Choose Send or Assign.")
-        self._activity("onboarding", onboarding_id, message, actor)
-        self._db.commit()
-        return {"id": onboarding_id, "action": action}
-
-    def save_onboarding_setup(self, actor: CurrentUser, onboarding_id: int, body: dict[str, Any]) -> dict[str, Any]:
-        self._need(actor, "hr.onboarding.manage", "hr.induction.manage")
-        link = self._one(
-            """
-            SELECT a.requisition_id, o.offer_id
-            FROM hr.recruitment_onboarding o
-            JOIN hr.recruitment_application a ON a.id = o.application_id
-            WHERE o.id=:id
-            """,
-            {"id": onboarding_id},
-        )
-        if link is None:
-            raise NotFound("Onboarding not found.")
-        department_id = body.get("departmentId")
-        designation_id = body.get("designationId")
-        manager_id = body.get("reportingManagerEmployeeId")
-        if department_id:
-            self._exec(
-                "UPDATE hr.recruitment_requisition SET department_id=:department_id, updated_at=SYSUTCDATETIME(), updated_by_user_id=:user_id WHERE id=:id",
-                {"id": link["requisitionId"], "department_id": int(department_id), "user_id": actor.id},
-            )
-        if designation_id:
-            self._exec(
-                "UPDATE hr.recruitment_offer SET designation_id=:designation_id, updated_at=SYSUTCDATETIME(), updated_by_user_id=:user_id WHERE id=:id",
-                {"id": link["offerId"], "designation_id": int(designation_id), "user_id": actor.id},
-            )
-            self._exec(
-                "UPDATE hr.recruitment_requisition SET designation_id=:designation_id, updated_at=SYSUTCDATETIME(), updated_by_user_id=:user_id WHERE id=:id",
-                {"id": link["requisitionId"], "designation_id": int(designation_id), "user_id": actor.id},
-            )
-        if manager_id:
-            self._exec(
-                "UPDATE hr.recruitment_requisition SET hiring_manager_employee_id=:manager_id, updated_at=SYSUTCDATETIME(), updated_by_user_id=:user_id WHERE id=:id",
-                {"id": link["requisitionId"], "manager_id": int(manager_id), "user_id": actor.id},
-            )
-        self._activity("onboarding", onboarding_id, "Department and reporting setup saved.", actor)
-        self._db.commit()
-        return {"id": onboarding_id}
-
     def onboarding_detail(self, actor: CurrentUser, onboarding_id: int, scope: str = "onboarding") -> dict[str, Any]:
         self._need(actor, "hr.onboarding.view", "hr.onboarding.manage", "hr.induction.view", "hr.induction.manage")
         row = self._one(
             """
             SELECT o.*, c.id AS candidate_id, c.full_name, c.candidate_no, c.email, c.mobile, c.date_of_birth, c.current_location,
-                   f.offer_no, f.annual_ctc, f.designation_id, g.name AS designation_name,
-                   q.department_id, d.name AS department_name, b.name AS branch_name,
+                   f.offer_no, f.annual_ctc, f.department_id, f.designation_id, f.reporting_manager_employee_id,
+                   g.name AS designation_name, d.name AS department_name, b.name AS branch_name,
                    q.hiring_manager_employee_id,
-                   LTRIM(RTRIM(mgr.first_name + N' ' + ISNULL(mgr.last_name, N''))) AS hiring_manager_name,
-                   e.employee_code, pj.status AS prejoining_status,
-                   COALESCE(NULLIF(LTRIM(RTRIM(owner_emp.first_name + N' ' + ISNULL(owner_emp.last_name, N''))), N''), owner_user.username) AS owner_name
+                   NULLIF(LTRIM(RTRIM(mgr.first_name + N' ' + ISNULL(mgr.last_name, N''))), N'') AS hiring_manager_name,
+                   e.employee_code
             FROM hr.recruitment_onboarding o
             JOIN hr.recruitment_application a ON a.id = o.application_id
             JOIN hr.recruitment_candidate c ON c.id = a.candidate_id
             JOIN hr.recruitment_offer f ON f.id = o.offer_id
             JOIN hr.recruitment_requisition q ON q.id = a.requisition_id
             LEFT JOIN hr.designation g ON g.id = f.designation_id
-            LEFT JOIN hr.department d ON d.id = q.department_id
+            LEFT JOIN hr.department d ON d.id = f.department_id
             LEFT JOIN core.branch b ON b.id = q.branch_id
-            LEFT JOIN core.employee e ON e.id = o.employee_id
             LEFT JOIN core.employee mgr ON mgr.id = q.hiring_manager_employee_id
-            LEFT JOIN core.app_user owner_user ON owner_user.id = o.created_by_user_id
-            LEFT JOIN core.employee owner_emp ON owner_emp.id = owner_user.employee_id
-            OUTER APPLY (
-              SELECT TOP 1 status FROM hr.recruitment_prejoining WHERE offer_id = f.id ORDER BY id DESC
-            ) pj
+            LEFT JOIN core.employee e ON e.id = o.employee_id
             WHERE o.id=:id
             """,
             {"id": onboarding_id},
         )
         if row is None:
             raise NotFound("Onboarding not found.")
-        changed = self._ensure_checklist(onboarding_id, actor, _ONBOARDING_CHECKLIST)
-        if scope == "induction":
-            changed = self._ensure_checklist(onboarding_id, actor, _INDUCTION_CHECKLIST) or changed
-        changed = self._mark_onboarding_completed(onboarding_id, actor) or changed
-        if self._retire_other_tasks(onboarding_id, actor) or changed:
+        if scope not in {"onboarding", "induction"}:
+            scope = "onboarding"
+        if self._sync_all_checklists(actor):
             self._db.commit()
-        tasks = self._checklist_rows(onboarding_id, _ONBOARDING_CHECKLIST)
-        done = sum(1 for task in tasks if task.get("status") == "Completed")
+        tasks = self._onboarding_checklist(onboarding_id)
+        induction_tasks = self._induction_tasks(onboarding_id)
+        shown = induction_tasks if scope == "induction" else tasks
+        done = sum(1 for task in shown if task.get("status") == "Completed")
         return {
             "onboarding": self._hide_one(actor, row),
             "tasks": tasks,
-            "inductionTasks": self._checklist_rows(onboarding_id, _INDUCTION_CHECKLIST),
-            "induction": self._induction_state(onboarding_id),
-            "inductionTemplates": self._induction_templates(),
-            "backgroundStatus": self._background_status(int(row["offerId"])),
-            "progress": 0 if not tasks else round(done * 100 / len(tasks), 2),
+            "inductionTasks": induction_tasks,
+            "induction": self._induction_state(induction_tasks),
+            "progress": 0 if not shown else round(done * 100 / len(shown), 2),
             "documents": self._rows(
                 """
                 SELECT d.id, d.file_name, d.verification_status, d.remarks, d.created_at, d.verified_at, t.name AS document_type
                 FROM hr.recruitment_document d
                 LEFT JOIN hr.recruitment_document_type t ON t.id = d.document_type_id
-                WHERE d.candidate_id=:id AND ISNULL(d.storage_key, N'') <> N'checklist' ORDER BY d.id DESC
+                WHERE d.candidate_id=:id ORDER BY d.id DESC
                 """,
                 {"id": row["candidateId"]},
             ),
@@ -3542,489 +4409,334 @@ class RecruitmentService:
             ),
         }
 
-    def _ensure_checklist(
-        self,
-        onboarding_id: int,
-        actor: CurrentUser,
-        items: tuple[tuple[str, str, tuple[str, ...]], ...],
-    ) -> bool:
+    def _ensure_onboarding_templates(self) -> bool:
         changed = False
-        due = (date.today() + timedelta(days=7)).isoformat()
-        for name, description, aliases in items:
-            if self._one(
-                "SELECT id FROM hr.recruitment_task WHERE onboarding_id=:id AND name=:name",
-                {"id": onboarding_id, "name": name},
-            ):
-                continue
-            renamed = False
-            for alias in aliases:
-                row = self._one(
-                    "SELECT TOP 1 id FROM hr.recruitment_task WHERE onboarding_id=:id AND name=:name",
-                    {"id": onboarding_id, "name": alias},
+        for code, name, description, previous in _JOINING_TEMPLATE_SEEDS:
+            row = self._one("SELECT id, name, is_active FROM hr.recruitment_task_template WHERE code=:code", {"code": code})
+            if row is None:
+                self._exec(
+                    """
+                    INSERT INTO hr.recruitment_task_template (code, name, description, due_days, priority, is_active)
+                    VALUES (:code, :name, :description, 7, N'Medium', 1)
+                    """,
+                    {"code": code, "name": name, "description": description},
                 )
-                if row is None:
+                changed = True
+            elif _task_key(row.get("name")) == _task_key(previous):
+                self._exec(
+                    """
+                    UPDATE hr.recruitment_task_template
+                    SET name=:name, description=:description, is_active=1, updated_at=SYSUTCDATETIME()
+                    WHERE id=:id
+                    """,
+                    {"id": row["id"], "name": name, "description": description},
+                )
+                changed = True
+        department = self._one(
+            "SELECT id FROM hr.recruitment_task_template WHERE code=:code OR name=:name",
+            {"code": _DEPARTMENT_TEMPLATE[0], "name": _DEPARTMENT_TEMPLATE[1]},
+        )
+        if department is None:
+            code, name, description, due_days, priority = _DEPARTMENT_TEMPLATE
+            self._exec(
+                """
+                INSERT INTO hr.recruitment_task_template (code, name, description, due_days, priority, is_active)
+                VALUES (:code, :name, :description, :due_days, :priority, 1)
+                """,
+                {"code": code, "name": name, "description": description, "due_days": due_days, "priority": priority},
+            )
+            changed = True
+        for code, name in _RETIRED_TEMPLATE_SEEDS:
+            row = self._one(
+                "SELECT id, name, is_active, updated_by_user_id FROM hr.recruitment_task_template WHERE code=:code",
+                {"code": code},
+            )
+            if row and row.get("isActive") and row.get("updatedByUserId") is None and _task_key(row.get("name")) == _task_key(name):
+                self._exec(
+                    "UPDATE hr.recruitment_task_template SET is_active=0, updated_at=SYSUTCDATETIME() WHERE id=:id",
+                    {"id": row["id"]},
+                )
+                changed = True
+        return changed
+
+    def _task_templates(self) -> list[dict[str, Any]]:
+        return self._rows(
+            f"""
+            SELECT id, code, name, description, due_days, priority, is_active
+            FROM hr.recruitment_task_template
+            ORDER BY {_TEMPLATE_ORDER}, id
+            """
+        )
+
+    def _template_names(self, template: dict[str, Any]) -> set[str]:
+        names = {_task_key(template.get("name"))}
+        names.update(_task_key(name) for name in _LEGACY_TASK_NAMES.get(str(template.get("code")), ()))
+        return names
+
+    def _induction_names(self) -> set[str]:
+        names = {_task_key(name) for name in _INDUCTION_SESSIONS}
+        for template in self._task_templates():
+            if str(template.get("code")) in _INDUCTION_CODES:
+                names.add(_task_key(template.get("name")))
+        return names
+
+    def _open_onboarding(self, status: object) -> bool:
+        return str(status or "") not in {"Completed", "Joined", "Cancelled"}
+
+    def _sync_all_checklists(self, actor: CurrentUser) -> bool:
+        changed = self._ensure_onboarding_templates()
+        for row in self._rows("SELECT id, status FROM hr.recruitment_onboarding"):
+            if self._sync_onboarding_tasks(actor, int(row["id"]), self._open_onboarding(row.get("status"))):
+                changed = True
+        return changed
+
+    def _sync_onboarding_tasks(self, actor: CurrentUser, onboarding_id: int, assign_missing: bool) -> bool:
+        changed = False
+        existing = self._rows(
+            "SELECT id, name, description, status FROM hr.recruitment_task WHERE onboarding_id=:id ORDER BY id",
+            {"id": onboarding_id},
+        )
+        for template in self._task_templates():
+            if not template.get("isActive"):
+                continue
+            names = self._template_names(template)
+            matches = [
+                task for task in existing
+                if task.get("status") != "Cancelled" and _task_key(task.get("name")) in names
+            ]
+            if not matches:
+                if not assign_missing:
                     continue
+                due_days = int(template.get("dueDays") or 7)
+                self._exec(
+                    """
+                    INSERT INTO hr.recruitment_task (onboarding_id, name, description, due_on, priority, status, created_by_user_id)
+                    VALUES (:onboarding_id, :name, :description, :due_on, :priority, N'Open', :user_id)
+                    """,
+                    {
+                        "onboarding_id": onboarding_id,
+                        "name": template.get("name"),
+                        "description": template.get("description"),
+                        "due_on": (date.today() + timedelta(days=due_days)).isoformat(),
+                        "priority": template.get("priority") or "Medium",
+                        "user_id": actor.id,
+                    },
+                )
+                changed = True
+                continue
+            primary = matches[0]
+            for task in matches[1:]:
+                if self._task_rank(task) < self._task_rank(primary):
+                    primary = task
+            next_name = str(template.get("name") or "")
+            next_description = str(template.get("description") or "")
+            if str(primary.get("name") or "") != next_name or str(primary.get("description") or "") != next_description:
                 self._exec(
                     """
                     UPDATE hr.recruitment_task
                     SET name=:name, description=:description, updated_at=SYSUTCDATETIME(), updated_by_user_id=:user_id
                     WHERE id=:id
                     """,
-                    {"id": row["id"], "name": name, "description": description, "user_id": actor.id},
+                    {"id": primary["id"], "name": next_name, "description": next_description, "user_id": actor.id},
                 )
-                renamed = True
                 changed = True
-                break
-            if renamed:
-                continue
-            self._exec(
-                """
-                INSERT INTO hr.recruitment_task (onboarding_id, name, description, due_on, priority, status, created_by_user_id)
-                VALUES (:onboarding_id, :name, :description, :due_on, N'Medium', N'Open', :user_id)
-                """,
-                {
-                    "onboarding_id": onboarding_id,
-                    "name": name,
-                    "description": description,
-                    "due_on": due,
-                    "user_id": actor.id,
-                },
-            )
-            changed = True
         return changed
 
-    def _retire_other_tasks(self, onboarding_id: int, actor: CurrentUser) -> bool:
-        keep = _sql_names(_ONBOARDING_CHECKLIST + _INDUCTION_CHECKLIST)
-        before = self._one(
-            f"""
-            SELECT COUNT(*) AS total FROM hr.recruitment_task
-            WHERE onboarding_id=:id AND priority <> N'Induction' AND name NOT IN ({keep}) AND status NOT IN (N'Completed', N'Cancelled')
-            """,
-            {"id": onboarding_id},
-        )
-        if int((before or {}).get("total") or 0) == 0:
-            return False
-        self._exec(
-            f"""
-            UPDATE hr.recruitment_task
-            SET status=N'Cancelled', updated_at=SYSUTCDATETIME(), updated_by_user_id=:user_id
-            WHERE onboarding_id=:id AND priority <> N'Induction' AND name NOT IN ({keep}) AND status NOT IN (N'Completed', N'Cancelled')
-            """,
-            {"id": onboarding_id, "user_id": actor.id},
-        )
-        return True
+    def _present_task(self, task: dict[str, Any], template: dict[str, Any] | None) -> dict[str, Any]:
+        if template is None:
+            return task
+        return {
+            **task,
+            "name": template.get("name"),
+            "description": template.get("description") or task.get("description"),
+            "templateId": template.get("id"),
+            "templateCode": template.get("code"),
+        }
 
-    def _checklist_rows(
-        self,
-        onboarding_id: int,
-        items: tuple[tuple[str, str, tuple[str, ...]], ...],
-    ) -> list[dict[str, Any]]:
-        order = " ".join(f"WHEN N'{name.replace(chr(39), chr(39) * 2)}' THEN {index}" for index, (name, _description, _aliases) in enumerate(items, start=1))
-        return self._rows(
-            f"""
-            SELECT * FROM hr.recruitment_task
-            WHERE onboarding_id=:id AND name IN ({_sql_names(items)}) AND status <> N'Cancelled'
-            ORDER BY CASE name {order} ELSE 99 END, id
-            """,
+    def _onboarding_checklist(self, onboarding_id: int) -> list[dict[str, Any]]:
+        templates = [row for row in self._task_templates() if row.get("isActive")]
+        induction_names = self._induction_names()
+        stored = self._rows(
+            "SELECT * FROM hr.recruitment_task WHERE onboarding_id=:id ORDER BY id",
             {"id": onboarding_id},
         )
+        grouped: dict[Any, dict[str, Any]] = {}
+        used: set[Any] = set()
+        for task in stored:
+            if task.get("status") == "Cancelled":
+                continue
+            key = _task_key(task.get("name"))
+            if key in induction_names:
+                continue
+            match = next((template for template in templates if key in self._template_names(template)), None)
+            if match is None:
+                continue
+            current = grouped.get(match["id"])
+            if current is None or self._task_rank(task) < self._task_rank(current):
+                grouped[match["id"]] = task
+        for task in grouped.values():
+            used.add(task.get("id"))
+        rows = [self._present_task(grouped[template["id"]], template) for template in templates if template["id"] in grouped]
+        for task in stored:
+            if task.get("status") == "Cancelled" or task.get("id") in used:
+                continue
+            if _task_key(task.get("name")) in induction_names:
+                continue
+            if any(_task_key(task.get("name")) in self._template_names(template) for template in templates):
+                continue
+            rows.append(task)
+        return rows
+
+    def _induction_scope(self, actor: CurrentUser) -> tuple[str, dict[str, Any]]:
+        if actor.can("hr.induction.manage", "hr.onboarding.manage"):
+            return "", {}
+        return (
+            """
+              AND EXISTS (
+                SELECT 1 FROM hr.recruitment_task mine
+                WHERE mine.onboarding_id = o.id
+                  AND mine.assigned_employee_id = :actor_employee_id
+                  AND mine.status <> N'Cancelled'
+                  AND mine.name <> N'Induction plan'
+              )
+            """,
+            {"actor_employee_id": actor.employee_id or 0},
+        )
+
+    def _induction_tasks(self, onboarding_id: int) -> list[dict[str, Any]]:
+        names = self._induction_names()
+        return [
+            task for task in self._rows(
+                """
+                SELECT t.*,
+                       NULLIF(LTRIM(RTRIM(tr.first_name + N' ' + ISNULL(tr.last_name, N''))), N'') AS trainer_name,
+                       tr.employee_code AS trainer_code,
+                       td.name AS trainer_department_name,
+                       tg.name AS trainer_designation_name
+                FROM hr.recruitment_task t
+                LEFT JOIN core.employee tr ON tr.id = t.assigned_employee_id
+                LEFT JOIN hr.department td ON td.id = tr.department_id
+                LEFT JOIN hr.designation tg ON tg.id = tr.designation_id
+                WHERE t.onboarding_id=:id
+                ORDER BY t.id
+                """,
+                {"id": onboarding_id},
+            )
+            if task.get("status") != "Cancelled" and _task_key(task.get("name")) in names
+        ]
+
+    def _task_rank(self, task: dict[str, Any]) -> tuple[int, int]:
+        order = {"Completed": 0, "In Progress": 1, "Open": 2}
+        return (order.get(str(task.get("status")), 9), int(task.get("id") or 0))
 
     def tasks(self, actor: CurrentUser, onboarding_id: int) -> list[dict[str, Any]]:
         self._need(actor, "hr.onboarding.view", "hr.onboarding.manage", "hr.induction.view", "hr.induction.manage")
-        if self._ensure_checklist(onboarding_id, actor, _ONBOARDING_CHECKLIST):
+        row = self._one("SELECT id, status FROM hr.recruitment_onboarding WHERE id=:id", {"id": onboarding_id})
+        if row is None:
+            raise NotFound("Onboarding not found.")
+        if self._sync_onboarding_tasks(actor, onboarding_id, self._open_onboarding(row.get("status"))):
             self._db.commit()
-        return self._checklist_rows(onboarding_id, _ONBOARDING_CHECKLIST)
+        return self._onboarding_checklist(onboarding_id)
+
+    def save_onboarding_setup(self, actor: CurrentUser, onboarding_id: int, body: dict[str, Any]) -> dict[str, Any]:
+        self._need(actor, "hr.onboarding.manage")
+        onboarding = self._require("hr.recruitment_onboarding", onboarding_id)
+        offer = self._require("hr.recruitment_offer", int(onboarding["offer_id"]))
+        department_id = _optional_id(body, "departmentId")
+        designation_id = _optional_id(body, "designationId")
+        manager_id = _optional_id(body, "reportingManagerEmployeeId")
+        team_id = _optional_id(body, "teamId")
+        if department_id and self._one("SELECT id FROM hr.department WHERE id=:id AND is_active=1", {"id": department_id}) is None:
+            raise ApiError("Choose a saved department.", {"departmentId": ["That department was not found."]})
+        if designation_id:
+            designation = self._one(
+                "SELECT id, department_id FROM hr.designation WHERE id=:id AND is_active=1",
+                {"id": designation_id},
+            )
+            if designation is None:
+                raise ApiError("Choose a saved designation.", {"designationId": ["That designation was not found."]})
+            owner = designation.get("departmentId")
+            if department_id and owner and int(owner) != department_id:
+                raise ApiError("That designation is not in the selected department.", {"designationId": ["Choose a designation for this department."]})
+        if manager_id and self._one("SELECT id FROM core.employee WHERE id=:id AND is_active=1", {"id": manager_id}) is None:
+            raise ApiError("Choose an active reporting manager.", {"reportingManagerEmployeeId": ["That employee was not found."]})
+        if team_id:
+            team = self._one("SELECT id, department_id FROM core.team WHERE id=:id AND is_active=1", {"id": team_id})
+            if team is None:
+                raise ApiError("Choose a saved team.", {"teamId": ["That team was not found."]})
+            owner = team.get("departmentId")
+            if department_id and owner and int(owner) != department_id:
+                raise ApiError("That team is not in the selected department.", {"teamId": ["Choose a team for this department."]})
+        values: dict[str, Any] = {"id": offer["id"], "user_id": actor.id}
+        columns: list[str] = []
+        if department_id:
+            columns.append("department_id=:department_id")
+            values["department_id"] = department_id
+        if designation_id:
+            columns.append("designation_id=:designation_id")
+            values["designation_id"] = designation_id
+        if manager_id:
+            columns.append("reporting_manager_employee_id=:reporting_manager_employee_id")
+            values["reporting_manager_employee_id"] = manager_id
+        if columns:
+            self._exec(
+                f"""
+                UPDATE hr.recruitment_offer
+                SET {", ".join(columns)}, updated_at=SYSUTCDATETIME(), updated_by_user_id=:user_id
+                WHERE id=:id
+                """,
+                values,
+            )
+        self._activity("onboarding", onboarding_id, "Department and reporting setup saved.", actor)
+        self._db.commit()
+        return {"id": onboarding_id, "offerId": int(offer["id"])}
 
     def update_task(self, actor: CurrentUser, task_id: int, body: dict[str, Any]) -> dict[str, Any]:
         self._need(actor, "hr.onboarding.manage", "hr.induction.manage")
+        task = self._require("hr.recruitment_task", task_id)
         status = _text(body, "status", 30)
         if status not in {"Open", "In Progress", "Completed", "Cancelled"}:
             raise ApiError("Task status must be Open, In Progress, Completed or Cancelled.")
+        remarks = body.get("remarks")
+        remarks = None if remarks in (None, "") else str(remarks)[:500]
+        due_on = _due_on(body.get("dueOn"))
+        if "assignedEmployeeId" in body:
+            assignee = _optional_id(body, "assignedEmployeeId")
+        else:
+            assignee = task.get("assignedEmployeeId")
         self._exec(
             """
             UPDATE hr.recruitment_task
-            SET status=:status, assigned_employee_id=:assigned_employee_id, due_on=:due_on, remarks=:remarks,
-                completed_on=CASE WHEN :status=N'Completed' THEN CAST(SYSUTCDATETIME() AS DATE) ELSE NULL END,
+            SET status=:status, assigned_employee_id=:assigned_employee_id, due_on=COALESCE(:due_on, due_on), remarks=:remarks,
+                completed_on=CASE WHEN :status=N'Completed' THEN CAST(SYSUTCDATETIME() AS DATE) ELSE completed_on END,
                 updated_at=SYSUTCDATETIME(), updated_by_user_id=:user_id
             WHERE id=:id
             """,
             {
                 "id": task_id,
                 "status": status,
-                "assigned_employee_id": body.get("assignedEmployeeId"),
-                "due_on": body.get("dueOn"),
-                "remarks": body.get("remarks"),
+                "assigned_employee_id": assignee,
+                "due_on": due_on,
+                "remarks": remarks,
                 "user_id": actor.id,
             },
         )
         if body.get("assignedEmployeeId"):
             self._notify("task_assigned", "task", task_id, "An onboarding task was assigned to you.", [int(body["assignedEmployeeId"])])
-        onboarding_id = int(self._require("hr.recruitment_task", task_id)["onboarding_id"])
-        self._activity("onboarding", onboarding_id, f"Checklist updated: {status}.", actor)
-        self._mark_onboarding_completed(onboarding_id, actor)
+        self._activity("onboarding", int(self._require("hr.recruitment_task", task_id)["onboarding_id"]), f"Checklist updated: {status}.", actor)
         self._db.commit()
         return {"id": task_id, "status": status}
-
-    def _mark_onboarding_completed(self, onboarding_id: int, actor: CurrentUser) -> bool:
-        names = _sql_names(_ONBOARDING_CHECKLIST)
-        row = self._one(
-            f"""
-            SELECT o.status,
-              (SELECT COUNT(*) FROM hr.recruitment_task t WHERE t.onboarding_id=o.id AND t.name IN ({names}) AND t.status <> N'Cancelled') AS total_tasks,
-              (SELECT COUNT(*) FROM hr.recruitment_task t WHERE t.onboarding_id=o.id AND t.name IN ({names}) AND t.status = N'Completed') AS done_tasks
-            FROM hr.recruitment_onboarding o WHERE o.id=:id
-            """,
-            {"id": onboarding_id},
-        )
-        if row is None or row["status"] in {"Completed", "Joined"}:
-            return False
-        total = int(row.get("totalTasks") or 0)
-        done = int(row.get("doneTasks") or 0)
-        if total < len(_ONBOARDING_CHECKLIST) or done < total:
-            return False
-        self._exec(
-            "UPDATE hr.recruitment_onboarding SET status=N'Completed', updated_at=SYSUTCDATETIME(), updated_by_user_id=:user_id WHERE id=:id",
-            {"id": onboarding_id, "user_id": actor.id},
-        )
-        self._activity("onboarding", onboarding_id, f"ONB|Completed|{datetime.now(UTC).replace(microsecond=0).isoformat()}", actor)
-        self._activity("onboarding", onboarding_id, "Onboarding completed successfully.", actor)
-        return True
-
-    def _induction_templates(self) -> list[dict[str, Any]]:
-        configured = self._rows(
-            "SELECT name, description FROM hr.recruitment_task_template WHERE is_active = 1 AND code LIKE N'IND-%' ORDER BY id"
-        )
-        sessions = [
-            {"name": name, "description": description, "duration": duration}
-            for name, description, duration in _INDUCTION_SESSIONS
-        ]
-        templates = [{"code": "STANDARD", "name": "Standard induction", "sessions": sessions}]
-        if configured:
-            templates.append({
-                "code": "CONFIGURED",
-                "name": "Configured induction",
-                "sessions": [{"name": row["name"], "description": row["description"], "duration": 60} for row in configured],
-            })
-        return templates
-
-    def _background_status(self, offer_id: int) -> str | None:
-        row = self._one(
-            """
-            SELECT TOP 1 a.message
-            FROM hr.recruitment_activity a
-            JOIN hr.recruitment_prejoining p ON p.id = a.entity_id
-            WHERE a.entity_type = N'prejoining' AND p.offer_id = :offer AND a.message LIKE N'BGV|%'
-            ORDER BY a.id DESC
-            """,
-            {"offer": offer_id},
-        )
-        if row is None:
-            return None
-        parts = str(row["message"]).split("|")
-        return parts[1] if len(parts) > 1 else None
-
-    def _induction_state(self, onboarding_id: int) -> dict[str, Any] | None:
-        header = self._one(
-            """
-            SELECT t.*, LTRIM(RTRIM(e.first_name + N' ' + ISNULL(e.last_name, N''))) AS owner_name
-            FROM hr.recruitment_task t
-            LEFT JOIN core.employee e ON e.id = t.assigned_employee_id
-            WHERE t.onboarding_id=:id AND t.priority=N'Induction' AND t.name=:name
-            """,
-            {"id": onboarding_id, "name": _INDUCTION_PLAN},
-        )
-        if header is None:
-            return None
-        try:
-            meta = json.loads(header.get("remarks") or "{}")
-        except json.JSONDecodeError:
-            meta = {}
-        sessions = self._rows(
-            """
-            SELECT t.id, t.name, t.description, t.status, t.due_on, t.remarks, t.assigned_employee_id, t.completed_on,
-                   LTRIM(RTRIM(e.first_name + N' ' + ISNULL(e.last_name, N''))) AS trainer_name
-            FROM hr.recruitment_task t
-            LEFT JOIN core.employee e ON e.id = t.assigned_employee_id
-            WHERE t.onboarding_id=:id AND t.priority=N'Induction' AND t.name<>:name
-            ORDER BY t.id
-            """,
-            {"id": onboarding_id, "name": _INDUCTION_PLAN},
-        )
-        parsed = []
-        for session in sessions:
-            try:
-                extra = json.loads(session.get("remarks") or "{}")
-            except json.JSONDecodeError:
-                extra = {}
-            parsed.append({
-                **session,
-                "sessionStatus": "Pending" if session["status"] == "Open" else session["status"],
-                "startsAt": extra.get("time"),
-                "duration": extra.get("duration"),
-                "attendance": extra.get("attendance") or "",
-                "feedback": extra.get("feedback") or "",
-            })
-        done = sum(1 for item in parsed if item["status"] == "Completed")
-        mandatory = [item for item in parsed if item["status"] != "Cancelled"]
-        status = header["status"]
-        end = meta.get("endDate")
-        if status not in {"Completed", "Cancelled"} and end and str(end) < date.today().isoformat():
-            status = "Overdue"
-        return {
-            "status": status,
-            "startDate": meta.get("startDate"),
-            "endDate": end,
-            "ownerEmployeeId": header.get("assignedEmployeeId"),
-            "ownerName": header.get("ownerName"),
-            "template": meta.get("template") or "STANDARD",
-            "trainerIds": meta.get("trainers") or [],
-            "sessions": parsed,
-            "progress": 0 if not mandatory else round(done * 100 / len(mandatory)),
-            "completedOn": header.get("completedOn"),
-            "createdAt": header.get("createdAt"),
-        }
-
-    def start_induction(self, actor: CurrentUser, onboarding_id: int, body: dict[str, Any]) -> dict[str, Any]:
-        self._need(actor, "hr.induction.manage", "hr.onboarding.manage")
-        onboarding = self._require("hr.recruitment_onboarding", onboarding_id)
-        existing = self._one(
-            """
-            SELECT id FROM hr.recruitment_task WITH (UPDLOCK, HOLDLOCK)
-            WHERE onboarding_id=:id AND priority=N'Induction' AND name=:name
-            """,
-            {"id": onboarding_id, "name": _INDUCTION_PLAN},
-        )
-        if existing is not None:
-            raise ApiError("Induction is already scheduled for this employee.")
-        pre = self._one("SELECT TOP 1 * FROM hr.recruitment_prejoining WHERE offer_id=:id ORDER BY id DESC", {"id": onboarding["offer_id"]})
-        if pre is None or pre["status"] != "Confirmed" or not pre.get("confirmedOn"):
-            raise ApiError("Confirm joining before starting induction.")
-        self._mark_onboarding_completed(onboarding_id, actor)
-        current = self._require("hr.recruitment_onboarding", onboarding_id)
-        if current["status"] not in {"Completed", "Joined"}:
-            raise ApiError("Complete all six onboarding steps before starting induction.")
-        start = _text(body, "startDate", 10)
-        end = _text(body, "endDate", 10)
-        owner_id = body.get("ownerEmployeeId")
-        trainers = [int(item) for item in body.get("trainerIds") or [] if str(item).strip()]
-        template = _text(body, "template", 30) or "STANDARD"
-        try:
-            start_on = date.fromisoformat(start)
-            end_on = date.fromisoformat(end)
-        except ValueError as exc:
-            raise ApiError("Enter the induction start and end dates.") from exc
-        joining = str(onboarding.get("joining_date") or pre.get("expectedJoining") or pre.get("confirmedOn"))[:10]
-        if start_on < date.fromisoformat(joining):
-            raise ApiError("Induction cannot start before the joining date.")
-        if end_on < start_on:
-            raise ApiError("The induction end date must be on or after the start date.")
-        if not owner_id:
-            raise ApiError("Choose the induction owner.")
-        if not trainers:
-            raise ApiError("Choose at least one trainer.")
-        chosen = next((item for item in self._induction_templates() if item["code"] == template), None)
-        if chosen is None:
-            raise ApiError("Choose a training template.")
-        status = "In Progress" if start_on <= date.today() else "Scheduled"
-        remarks = json.dumps({
-            "startDate": start_on.isoformat(),
-            "endDate": end_on.isoformat(),
-            "template": template,
-            "trainers": trainers,
-        })
-        self._exec(
-            """
-            INSERT INTO hr.recruitment_task (onboarding_id, name, description, assigned_employee_id, due_on, priority, status, remarks, created_by_user_id)
-            VALUES (:onboarding_id, :name, :description, :owner_id, :due_on, N'Induction', :status, :remarks, :user_id)
-            """,
-            {
-                "onboarding_id": onboarding_id,
-                "name": _INDUCTION_PLAN,
-                "description": "Induction schedule for this employee.",
-                "owner_id": int(owner_id),
-                "due_on": end_on.isoformat(),
-                "status": status,
-                "remarks": remarks,
-                "user_id": actor.id,
-            },
-        )
-        for name, description, duration in ((item["name"], item["description"], item["duration"]) for item in chosen["sessions"]):
-            self._exec(
-                """
-                INSERT INTO hr.recruitment_task (onboarding_id, name, description, assigned_employee_id, due_on, priority, status, remarks, created_by_user_id)
-                VALUES (:onboarding_id, :name, :description, :trainer_id, :due_on, N'Induction', N'Open', :remarks, :user_id)
-                """,
-                {
-                    "onboarding_id": onboarding_id,
-                    "name": name,
-                    "description": description,
-                    "trainer_id": trainers[0],
-                    "due_on": start_on.isoformat(),
-                    "remarks": json.dumps({"time": "09:00", "duration": duration, "attendance": "", "feedback": "", "trainers": trainers}),
-                    "user_id": actor.id,
-                },
-            )
-        self._activity("onboarding", onboarding_id, f"Induction {status.lower()} from {start_on.isoformat()} to {end_on.isoformat()}.", actor)
-        people = [int(owner_id), *trainers]
-        if onboarding.get("employee_id"):
-            people.append(int(onboarding["employee_id"]))
-        self._notify("induction_scheduled", "onboarding", onboarding_id, "Induction has been scheduled.", people)
-        self._db.commit()
-        return self._induction_state(onboarding_id) or {"id": onboarding_id, "status": status}
-
-    def induction_list(self, actor: CurrentUser, filters: dict[str, Any]) -> dict[str, Any]:
-        self._need(actor, "hr.induction.view", "hr.induction.manage", "hr.onboarding.view", "hr.onboarding.manage")
-        params = self._page(filters)
-        stage = """
-            CASE
-              WHEN t.status = N'Completed' THEN N'Completed'
-              WHEN t.status <> N'Cancelled' AND t.due_on < CAST(SYSUTCDATETIME() AS DATE) THEN N'Overdue'
-              ELSE t.status
-            END
-        """
-        shared = """
-            FROM hr.recruitment_task t
-            JOIN hr.recruitment_onboarding o ON o.id = t.onboarding_id
-            JOIN hr.recruitment_application a ON a.id = o.application_id
-            JOIN hr.recruitment_candidate c ON c.id = a.candidate_id
-            JOIN hr.recruitment_offer f ON f.id = o.offer_id
-            JOIN hr.recruitment_requisition q ON q.id = a.requisition_id
-            LEFT JOIN hr.department d ON d.id = q.department_id
-            LEFT JOIN hr.designation g ON g.id = f.designation_id
-            LEFT JOIN core.employee e ON e.id = o.employee_id
-            LEFT JOIN core.employee owner ON owner.id = t.assigned_employee_id
-            OUTER APPLY (
-              SELECT COUNT(*) AS session_total,
-                     SUM(CASE WHEN s.status = N'Completed' THEN 1 ELSE 0 END) AS session_done
-              FROM hr.recruitment_task s
-              WHERE s.onboarding_id = o.id AND s.priority = N'Induction' AND s.name <> t.name AND s.status <> N'Cancelled'
-            ) sessions
-            OUTER APPLY (
-              SELECT TOP 1 LTRIM(RTRIM(te.first_name + N' ' + ISNULL(te.last_name, N''))) AS trainer_name
-              FROM hr.recruitment_task s
-              JOIN core.employee te ON te.id = s.assigned_employee_id
-              WHERE s.onboarding_id = o.id AND s.priority = N'Induction' AND s.name <> t.name
-              ORDER BY s.id
-            ) trainer
-            WHERE t.priority = N'Induction' AND t.name = :plan
-              AND (:search IS NULL OR c.full_name LIKE :search OR e.employee_code LIKE :search OR f.offer_no LIKE :search)
-              AND (:department_id IS NULL OR q.department_id = :department_id)
-        """
-        where = shared + f" AND (:status IS NULL OR ({stage}) = :status)"
-        list_params = {
-            "plan": _INDUCTION_PLAN,
-            "search": params["search"],
-            "department_id": params["department_id"],
-            "status": params["status"],
-            "offset": params["offset"],
-            "limit": params["limit"],
-        }
-        items = self._rows(
-            f"""
-            SELECT o.id, o.joining_date, o.employee_id, c.full_name, e.employee_code, d.name AS department_name,
-                   g.name AS designation_name, t.status, t.due_on AS end_date, t.created_at,
-                   t.remarks, LTRIM(RTRIM(owner.first_name + N' ' + ISNULL(owner.last_name, N''))) AS owner_name,
-                   trainer.trainer_name, ISNULL(sessions.session_total, 0) AS session_total,
-                   ISNULL(sessions.session_done, 0) AS session_done, {stage} AS stage
-            {where}
-            ORDER BY t.id DESC OFFSET :offset ROWS FETCH NEXT :limit ROWS ONLY
-            """,
-            list_params,
-        )
-        counts = self._one(
-            f"""
-            SELECT COUNT(*) AS all_count,
-              SUM(CASE WHEN ({stage}) = N'Scheduled' THEN 1 ELSE 0 END) AS scheduled_count,
-              SUM(CASE WHEN ({stage}) = N'In Progress' THEN 1 ELSE 0 END) AS progress_count,
-              SUM(CASE WHEN ({stage}) = N'Completed' THEN 1 ELSE 0 END) AS completed_count,
-              SUM(CASE WHEN ({stage}) = N'Overdue' THEN 1 ELSE 0 END) AS overdue_count
-            {shared}
-            """,
-            {"plan": _INDUCTION_PLAN, "search": params["search"], "department_id": params["department_id"]},
-        ) or {}
-        total = self._one(f"SELECT COUNT(*) AS total {where}", {key: list_params[key] for key in ("plan", "search", "department_id", "status")})
-        return {"items": items, "total": int((total or {}).get("total") or 0), "counts": counts}
-
-    def update_induction_session(self, actor: CurrentUser, task_id: int, body: dict[str, Any]) -> dict[str, Any]:
-        task = self._one(
-            "SELECT * FROM hr.recruitment_task WHERE id=:id AND priority=N'Induction' AND name<>:name",
-            {"id": task_id, "name": _INDUCTION_PLAN},
-        )
-        if task is None:
-            raise NotFound("Induction session not found.")
-        manages = actor.can("hr.induction.manage", "hr.onboarding.manage")
-        try:
-            extra = json.loads(task.get("remarks") or "{}")
-        except json.JSONDecodeError:
-            extra = {}
-        trainers = [int(item) for item in extra.get("trainers") or []]
-        assigned = task.get("assignedEmployeeId")
-        is_trainer = actor.employee_id is not None and (actor.employee_id == assigned or actor.employee_id in trainers)
-        if not manages and not (is_trainer and actor.can("hr.induction.view")):
-            raise Forbidden("You can update only the induction sessions assigned to you.")
-        status = _text(body, "status", 30) or ("Pending" if task["status"] == "Open" else task["status"])
-        mapped = {"Pending": "Open", "In Progress": "In Progress", "Completed": "Completed", "Cancelled": "Cancelled"}.get(status)
-        if mapped is None:
-            raise ApiError("Session status must be Pending, In Progress, Completed or Cancelled.")
-        if mapped == "Completed" and not manages and not is_trainer:
-            raise Forbidden("Confirm the session before marking it completed.")
-        extra.update({
-            "time": str(body.get("startsAt") or extra.get("time") or "09:00")[:8],
-            "duration": int(body.get("duration") or extra.get("duration") or 60),
-            "attendance": str(body.get("attendance") if "attendance" in body else extra.get("attendance") or "")[:200],
-            "feedback": str(body.get("feedback") if "feedback" in body else extra.get("feedback") or "")[:300],
-            "trainers": trainers,
-        })
-        trainer_id = body.get("trainerId") or assigned
-        due = str(body.get("sessionDate") or task.get("dueOn") or "")[:10] or None
-        self._exec(
-            """
-            UPDATE hr.recruitment_task
-            SET status=:status, assigned_employee_id=:trainer_id, due_on=:due_on, remarks=:remarks,
-                completed_on=CASE WHEN :status=N'Completed' THEN CAST(SYSUTCDATETIME() AS DATE) ELSE NULL END,
-                updated_at=SYSUTCDATETIME(), updated_by_user_id=:user_id
-            WHERE id=:id
-            """,
-            {"id": task_id, "status": mapped, "trainer_id": trainer_id, "due_on": due, "remarks": json.dumps(extra), "user_id": actor.id},
-        )
-        self._activity("onboarding", int(task["onboardingId"]), f"Induction session {task['name']} set to {status}.", actor)
-        self._db.commit()
-        return {"id": task_id, "status": status}
-
-    def complete_induction(self, actor: CurrentUser, onboarding_id: int) -> dict[str, Any]:
-        self._need(actor, "hr.induction.manage", "hr.onboarding.manage")
-        state = self._induction_state(onboarding_id)
-        if state is None:
-            raise ApiError("Start induction before completing it.")
-        open_sessions = [item for item in state["sessions"] if item["status"] not in {"Completed", "Cancelled"}]
-        if open_sessions or not state["sessions"]:
-            raise ApiError("Complete every induction session before closing induction.")
-        self._exec(
-            """
-            UPDATE hr.recruitment_task
-            SET status=N'Completed', completed_on=CAST(SYSUTCDATETIME() AS DATE), updated_at=SYSUTCDATETIME(), updated_by_user_id=:user_id
-            WHERE onboarding_id=:id AND priority=N'Induction' AND name=:name
-            """,
-            {"id": onboarding_id, "name": _INDUCTION_PLAN, "user_id": actor.id},
-        )
-        self._activity("onboarding", onboarding_id, f"IND|Completed|{datetime.now(UTC).replace(microsecond=0).isoformat()}", actor)
-        self._activity("onboarding", onboarding_id, "Induction completed.", actor)
-        self._db.commit()
-        return self._induction_state(onboarding_id) or {"id": onboarding_id, "status": "Completed"}
 
     def convert(self, actor: CurrentUser, body: dict[str, Any]) -> dict[str, Any]:
         self._need(actor, "hr.onboarding.manage")
         onboarding = self._require("hr.recruitment_onboarding", _int(body, "onboardingId"))
         if onboarding["employee_id"]:
             raise ApiError("This candidate is already an employee.")
-        induction = self._induction_state(int(onboarding["id"]))
-        if induction is None or induction.get("status") != "Completed":
-            raise ApiError("Complete induction before activating the employee.")
-        open_tasks = self._one(
-            f"SELECT COUNT(*) AS open_tasks FROM hr.recruitment_task WHERE onboarding_id=:id AND name IN ({_sql_names(_ONBOARDING_CHECKLIST)}) AND status NOT IN (N'Completed', N'Cancelled')",
-            {"id": onboarding["id"]},
+        open_tasks = sum(
+            1 for task in self._onboarding_checklist(int(onboarding["id"]))
+            if task.get("status") not in {"Completed", "Cancelled"}
         )
-        if open_tasks and int(open_tasks.get("openTasks") or 0) > 0:
+        if open_tasks:
             raise ApiError("Complete the checklist before creating the employee.")
         offer = self._require("hr.recruitment_offer", int(onboarding["offer_id"]))
         if offer["status"] != "Accepted":
@@ -4034,23 +4746,14 @@ class RecruitmentService:
             raise ApiError("Joining must be confirmed before the employee is created.")
         application = self._require("hr.recruitment_application", int(offer["application_id"]))
         candidate = self._require("hr.recruitment_candidate", int(application["candidate_id"]))
-        if candidate["employee_id"]:
-            raise ApiError("This candidate is already linked to an employee.")
         requisition = self._require("hr.recruitment_requisition", int(application["requisition_id"]))
-        open_vacancy = self._one(
-            "SELECT id FROM hr.recruitment_requisition WHERE id=:id AND filled_count < vacancies AND status=N'Open'",
-            {"id": requisition["id"]},
-        )
-        if open_vacancy is None:
-            raise ApiError("This requisition has no remaining open vacancy. Expand it with configuration permission before converting.")
-        mobile_owner = self._employee_mobile_owner(candidate)
         branch = self._one("SELECT id, company_id FROM core.branch WHERE id=:id", {"id": requisition["branch_id"]})
         if branch is None:
             raise ApiError("The requisition branch no longer exists.")
         names = str(candidate["full_name"]).split(" ", 1)
         first, last = names[0], names[1] if len(names) > 1 else None
-        code = self._next_employee_code()
         joining = body.get("joiningDate") or onboarding["joining_date"] or pre.get("expectedJoining") or date.today().isoformat()
+        existing = self._resolve_existing_employee(candidate)
         manager_id = body.get("reportingManagerEmployeeId")
         team_id = body.get("teamId")
         hr_employee_id = body.get("hrEmployeeId")
@@ -4059,30 +4762,46 @@ class RecruitmentService:
                 "The hiring manager is not assigned as reporting manager unless you confirm that choice.",
                 {"reportingManagerEmployeeId": ["Confirm the reporting manager."]},
             )
-        detail = EmployeeService(self._db).create(
-            actor,
-            EmployeeCreate(
-                employee_code=code,
-                first_name=first[:60],
-                last_name=last[:60] if last else None,
-                mobile=None if mobile_owner else _mobile(candidate["mobile"]),
-                email=candidate["email"],
-                company_id=int(branch["companyId"]),
-                branch_id=int(branch["id"]),
-                department_id=int(requisition["department_id"]),
-                designation_id=int(offer["designation_id"]) if offer["designation_id"] else None,
-                reporting_manager_id=None,
-                employee_type=_employment(str(offer["employment_type"])),
-                status="Active",
-                date_of_joining=date.fromisoformat(str(joining)[:10]),
-                personal_email=candidate["email"],
-            ),
-        )
+        if existing:
+            if candidate.get("employee_id") and int(candidate["employee_id"]) != int(existing["id"]):
+                raise ApiError("This candidate is already linked to a different employee. A second link was not created.")
+            linked = self._one(
+                "SELECT id, candidate_no FROM hr.recruitment_candidate WHERE employee_id=:employee_id AND id<>:id",
+                {"employee_id": existing["id"], "id": candidate["id"]},
+            )
+            if linked:
+                raise ApiError(f"Employee {existing['employeeCode']} is already linked to {linked['candidateNo']}. A second link was not created.")
+            employee_id = int(existing["id"])
+            employee_code = str(existing["employeeCode"])
+        else:
+            if candidate.get("employee_id"):
+                raise ApiError("This candidate is already linked to an employee.")
+            detail = EmployeeService(self._db).create(
+                actor,
+                EmployeeCreate(
+                    employee_code=None,
+                    first_name=first[:60],
+                    last_name=last[:60] if last else None,
+                    mobile=_mobile(candidate["mobile"]),
+                    email=candidate["email"],
+                    company_id=self._company_for_employee(body.get("companyId"), branch.get("companyId")),
+                    branch_id=int(branch["id"]),
+                    department_id=int(offer.get("department_id") or requisition["department_id"]),
+                    designation_id=int(offer["designation_id"]) if offer["designation_id"] else None,
+                    reporting_manager_id=None,
+                    employee_type=_employment(str(offer["employment_type"])),
+                    status="Active",
+                    date_of_joining=date.fromisoformat(str(joining)[:10]),
+                    personal_email=candidate["email"],
+                ),
+            )
+            employee_id = int(detail.id)
+            employee_code = str(detail.employee_code)
         if manager_id:
             ReportingService(self._db).assign(
                 actor,
                 ReportingAssignmentCreate(
-                    employee_id=detail.id,
+                    employee_id=employee_id,
                     reporting_manager_id=int(manager_id),
                     effective_from=date.fromisoformat(str(joining)[:10]),
                     remarks="Set when the candidate joined. Not copied from the hiring manager unless confirmed.",
@@ -4096,14 +4815,14 @@ class RecruitmentService:
             self._db.add(
                 TeamMember(
                     team_id=int(team_id),
-                    employee_id=detail.id,
+                    employee_id=employee_id,
                     from_date=date.fromisoformat(str(joining)[:10]),
                     created_by_user_id=actor.id,
                     is_active=True,
                 )
             )
             self._db.commit()
-        filled = self._db.execute(
+        self._db.execute(
             text(
                 """
                 UPDATE hr.recruitment_requisition
@@ -4114,19 +4833,17 @@ class RecruitmentService:
             ),
             {"id": requisition["id"], "user_id": actor.id},
         )
-        if filled.rowcount != 1:
-            raise ApiError("This requisition has no remaining vacancy. Expand it with configuration permission before converting.")
         self._exec(
-            "UPDATE hr.recruitment_candidate SET employee_id=:employee_id, status=N'Joined', updated_at=SYSUTCDATETIME(), updated_by_user_id=:user_id WHERE id=:id",
-            {"id": candidate["id"], "employee_id": detail.id, "user_id": actor.id},
+            "UPDATE hr.recruitment_candidate SET employee_id=:employee_id, status=N'Hired', updated_at=SYSUTCDATETIME(), updated_by_user_id=:user_id WHERE id=:id",
+            {"id": candidate["id"], "employee_id": employee_id, "user_id": actor.id},
         )
         self._exec(
-            "UPDATE hr.recruitment_application SET status=N'Joined', updated_at=SYSUTCDATETIME(), updated_by_user_id=:user_id WHERE id=:id",
+            "UPDATE hr.recruitment_application SET status=N'Hired', updated_at=SYSUTCDATETIME(), updated_by_user_id=:user_id WHERE id=:id",
             {"id": application["id"], "user_id": actor.id},
         )
         self._exec(
             "UPDATE hr.recruitment_onboarding SET employee_id=:employee_id, status=N'Joined', updated_at=SYSUTCDATETIME(), updated_by_user_id=:user_id WHERE id=:id",
-            {"id": onboarding["id"], "employee_id": detail.id, "user_id": actor.id},
+            {"id": onboarding["id"], "employee_id": employee_id, "user_id": actor.id},
         )
         self._insert(
             """
@@ -4144,7 +4861,7 @@ class RecruitmentService:
                 "application_id": application["id"],
                 "requisition_id": requisition["id"],
                 "offer_id": offer["id"],
-                "employee_id": detail.id,
+                "employee_id": employee_id,
                 "reporting_manager_employee_id": manager_id,
                 "team_id": team_id,
                 "hr_employee_id": hr_employee_id,
@@ -4153,12 +4870,254 @@ class RecruitmentService:
                 "user_id": actor.id,
             },
         )
-        joined = f"Joined as employee {detail.employee_code}. HR contact {hr_employee_id or 'not set'} is separate from the reporting manager."
-        if mobile_owner:
-            joined += f" The mobile was not copied because {mobile_owner} already uses it."
-        self._activity("candidate", int(candidate["id"]), joined, actor)
+        self._activity("candidate", int(candidate["id"]), f"Hired as employee {employee_code}. HR contact {hr_employee_id or 'not set'} is separate from the reporting manager.", actor)
         self._db.commit()
-        return {"employeeId": detail.id, "employeeCode": detail.employee_code, "accountNote": _ACCOUNT_NOTE}
+        return {"employeeId": employee_id, "employeeCode": employee_code, "accountNote": _ACCOUNT_NOTE, "status": "Hired"}
+
+    def start_induction(self, actor: CurrentUser, onboarding_id: int, body: dict[str, Any]) -> dict[str, Any]:
+        self._need(actor, "hr.induction.manage", "hr.onboarding.manage")
+        onboarding = self._require("hr.recruitment_onboarding", onboarding_id)
+        if not onboarding.get("employee_id"):
+            raise ApiError("The employee ID must be created before induction is scheduled.")
+        plan = self._one(
+            "SELECT id, status FROM hr.recruitment_task WHERE onboarding_id=:id AND name=N'Induction plan'",
+            {"id": onboarding_id},
+        )
+        start = str(body.get("startDate") or onboarding.get("joining_date") or date.today().isoformat())[:10]
+        end = str(body.get("endDate") or start)[:10]
+        owner_id = body.get("ownerEmployeeId") or None
+        remarks = json.dumps({
+            "startDate": start,
+            "endDate": end,
+            "ownerEmployeeId": owner_id,
+            "trainers": body.get("trainerIds") or [],
+            "template": body.get("template") or "STANDARD",
+        })[:500]
+        if plan:
+            self._ensure_induction_sessions(onboarding_id, start, actor.id)
+            self._db.commit()
+            return {"id": onboarding_id, "status": plan.get("status") or "Scheduled"}
+        self._exec(
+            """
+            INSERT INTO hr.recruitment_task (onboarding_id, name, description, due_on, priority, status, assigned_employee_id, remarks, created_by_user_id)
+            VALUES (:onboarding_id, N'Induction plan', N'Induction scheduled from onboarding.', :due_on, N'Induction', N'Scheduled', :owner_id, :remarks, :user_id)
+            """,
+            {"onboarding_id": onboarding_id, "due_on": end, "owner_id": owner_id, "remarks": remarks, "user_id": actor.id},
+        )
+        self._ensure_induction_sessions(onboarding_id, start, actor.id)
+        self._activity("onboarding", onboarding_id, "Induction scheduled.", actor)
+        self._db.commit()
+        return {"id": onboarding_id, "status": "Scheduled"}
+
+    def _ensure_induction_sessions(self, onboarding_id: int, start: str, user_id: int) -> None:
+        for name in _INDUCTION_SESSIONS:
+            if name == "Induction plan":
+                continue
+            self._exec(
+                """
+                INSERT INTO hr.recruitment_task (onboarding_id, name, description, due_on, priority, status, created_by_user_id)
+                SELECT :onboarding_id, :name, :name, :due_on, N'Induction', N'Open', :user_id
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM hr.recruitment_task
+                    WHERE onboarding_id=:onboarding_id AND name=:name AND status <> N'Cancelled'
+                )
+                """,
+                {"onboarding_id": onboarding_id, "name": name, "due_on": start, "user_id": user_id},
+            )
+
+    def induction_list(self, actor: CurrentUser, filters: dict[str, Any]) -> dict[str, Any]:
+        self._need(actor, "hr.induction.view", "hr.induction.manage", "hr.onboarding.view", "hr.onboarding.manage")
+        params = self._page(filters)
+        session_names = ", ".join(f"N'{name}'" for name in _INDUCTION_SESSIONS if name != "Induction plan")
+        stage = """
+            CASE
+              WHEN t.status = N'Completed' THEN N'Completed'
+              WHEN t.due_on IS NOT NULL AND t.due_on < CAST(SYSUTCDATETIME() AS DATE)
+                   AND t.status <> N'Cancelled' THEN N'Overdue'
+              WHEN t.status = N'In Progress' THEN N'In Progress'
+              ELSE N'Scheduled'
+            END
+        """
+        shared = f"""
+            FROM hr.recruitment_onboarding o
+            JOIN hr.recruitment_task t ON t.id = (
+                SELECT MAX(p.id) FROM hr.recruitment_task p
+                WHERE p.onboarding_id = o.id AND p.name = N'Induction plan' AND p.status <> N'Cancelled'
+            )
+            JOIN hr.recruitment_application a ON a.id = o.application_id
+            JOIN hr.recruitment_candidate c ON c.id = a.candidate_id
+            JOIN hr.recruitment_offer f ON f.id = o.offer_id
+            JOIN hr.recruitment_requisition q ON q.id = a.requisition_id
+            LEFT JOIN core.employee e ON e.id = o.employee_id
+            LEFT JOIN hr.department d ON d.id = f.department_id
+            LEFT JOIN hr.designation g ON g.id = f.designation_id
+            LEFT JOIN core.employee owner ON owner.id = t.assigned_employee_id
+            OUTER APPLY (
+                SELECT STRING_AGG(names.trainer_name, N', ') AS trainer_name
+                FROM (
+                    SELECT DISTINCT LTRIM(RTRIM(tr.first_name + N' ' + ISNULL(tr.last_name, N''))) AS trainer_name
+                    FROM hr.recruitment_task s
+                    JOIN core.employee tr ON tr.id = s.assigned_employee_id
+                    WHERE s.onboarding_id = o.id AND s.status <> N'Cancelled' AND s.name IN ({session_names})
+                ) names
+            ) trainer
+            OUTER APPLY (
+                SELECT COUNT(*) AS session_total,
+                       SUM(CASE WHEN s.status = N'Completed' THEN 1 ELSE 0 END) AS session_done
+                FROM hr.recruitment_task s
+                WHERE s.onboarding_id = o.id AND s.status <> N'Cancelled' AND s.name IN ({session_names})
+            ) sessions
+            WHERE (:search IS NULL OR c.full_name LIKE :search OR e.employee_code LIKE :search OR f.offer_no LIKE :search OR c.candidate_no LIKE :search)
+              AND (:department_id IS NULL OR f.department_id = :department_id OR q.department_id = :department_id)
+        """
+        scope_sql, scope_params = self._induction_scope(actor)
+        where = shared + scope_sql + f" AND (:status IS NULL OR ({stage}) = :status)"
+        list_params = {
+            "search": params["search"],
+            "department_id": params["department_id"] or None,
+            "status": params["status"],
+            "offset": params["offset"],
+            "limit": params["limit"],
+            **scope_params,
+        }
+        items = self._rows(
+            f"""
+            SELECT o.id, o.joining_date, o.employee_id, c.full_name, e.employee_code, d.name AS department_name,
+                   g.name AS designation_name, t.status, t.due_on AS start_date, t.created_at, t.remarks,
+                   NULLIF(LTRIM(RTRIM(owner.first_name + N' ' + ISNULL(owner.last_name, N''))), N'') AS owner_name,
+                   trainer.trainer_name, ISNULL(sessions.session_total, 0) AS session_total,
+                   ISNULL(sessions.session_done, 0) AS session_done, {stage} AS stage
+            {where}
+            ORDER BY t.id DESC OFFSET :offset ROWS FETCH NEXT :limit ROWS ONLY
+            """,
+            list_params,
+        )
+        raw_counts = self._one(
+            f"""
+            SELECT COUNT(DISTINCT o.id) AS all_count,
+              SUM(CASE WHEN ({stage}) = N'Scheduled' THEN 1 ELSE 0 END) AS scheduled_count,
+              SUM(CASE WHEN ({stage}) = N'In Progress' THEN 1 ELSE 0 END) AS progress_count,
+              SUM(CASE WHEN ({stage}) = N'Completed' THEN 1 ELSE 0 END) AS completed_count,
+              SUM(CASE WHEN ({stage}) = N'Overdue' THEN 1 ELSE 0 END) AS overdue_count
+            {shared}{scope_sql}
+            """,
+            {"search": list_params["search"], "department_id": list_params["department_id"], **scope_params},
+        ) or {}
+        counts = {key: int(raw_counts.get(key) or 0) for key in ("allCount", "scheduledCount", "progressCount", "completedCount", "overdueCount")}
+        total = self._one(
+            f"SELECT COUNT(*) AS total {where}",
+            {key: list_params[key] for key in ("search", "department_id", "status", *scope_params)},
+        )
+        return {"items": items, "total": int((total or {}).get("total") or 0), "counts": counts}
+
+    def update_induction_session(self, actor: CurrentUser, task_id: int, body: dict[str, Any]) -> dict[str, Any]:
+        task = self._one("SELECT * FROM hr.recruitment_task WHERE id=:id AND name <> N'Induction plan'", {"id": task_id})
+        if task is None or _task_key(task.get("name")) not in {_task_key(name) for name in _INDUCTION_SESSIONS}:
+            raise NotFound("Induction session not found.")
+        manages = actor.can("hr.induction.manage", "hr.onboarding.manage")
+        try:
+            extra = json.loads(task.get("remarks") or "{}")
+        except json.JSONDecodeError:
+            extra = {}
+        if not isinstance(extra, dict):
+            extra = {}
+        trainers = [int(item) for item in extra.get("trainers") or [] if str(item).isdigit()]
+        assigned = int(task["assignedEmployeeId"]) if task.get("assignedEmployeeId") else None
+        is_trainer = actor.employee_id is not None and (actor.employee_id == assigned or actor.employee_id in trainers)
+        if not manages and not (is_trainer and actor.can("hr.induction.view")):
+            raise Forbidden("You can update only the induction sessions assigned to you.")
+        status = str(body.get("status") or "").strip() or ("Pending" if task.get("status") == "Open" else str(task.get("status") or "Pending"))
+        if not manages and status == "Cancelled":
+            raise Forbidden("Only HR can cancel an induction session.")
+        mapped = {"Pending": "Open", "Open": "Open", "In Progress": "In Progress", "Completed": "Completed", "Cancelled": "Cancelled"}.get(status)
+        if mapped is None:
+            raise ApiError("Session status must be Pending, In Progress, Completed or Cancelled.")
+        trainer_id = assigned
+        if manages and "trainerId" in body:
+            raw = body.get("trainerId")
+            trainer_id = int(raw) if raw not in (None, "", 0, "0") else None
+            if trainer_id and self._one("SELECT id FROM core.employee WHERE id=:id AND is_active = 1", {"id": trainer_id}) is None:
+                raise ApiError("Choose an active employee as the trainer.")
+        history = extra.get("history") if isinstance(extra.get("history"), list) else []
+        if assigned and assigned != trainer_id:
+            history.append({"trainerId": assigned, "status": task.get("status"), "on": date.today().isoformat()})
+        progress = extra.get("progress") or 0
+        if "progress" in body:
+            try:
+                progress = int(body.get("progress") or 0)
+            except (TypeError, ValueError):
+                progress = 0
+        progress = 100 if mapped == "Completed" else max(0, min(100, int(progress or 0)))
+        if manages:
+            extra["time"] = str(body.get("startsAt") or extra.get("time") or "09:00")[:8]
+            extra["duration"] = int(body.get("duration") or extra.get("duration") or 60)
+            due = str(body.get("sessionDate") or task.get("dueOn") or "")[:10] or None
+            scheduled = str(body.get("scheduledDate") or extra.get("scheduledDate") or due or "")[:10]
+            description = str(body.get("description") or task.get("description") or task.get("name") or "")[:300]
+        else:
+            due = str(task.get("dueOn") or "")[:10] or None
+            scheduled = str(extra.get("scheduledDate") or due or "")[:10]
+            description = str(task.get("description") or task.get("name") or "")
+        extra.update({
+            "scheduledDate": scheduled,
+            "attendance": str(body.get("attendance") if "attendance" in body else extra.get("attendance") or "")[:160],
+            "feedback": str(body.get("feedback") if "feedback" in body else extra.get("feedback") or "")[:160],
+            "note": str(body.get("remarks") if "remarks" in body else extra.get("note") or "")[:160],
+            "progress": progress,
+            "history": history[-4:],
+        })
+        self._exec(
+            """
+            UPDATE hr.recruitment_task
+            SET status=:status, assigned_employee_id=:trainer_id, due_on=:due_on, description=:description, remarks=:remarks,
+                completed_on=CASE WHEN :status=N'Completed' THEN CAST(SYSUTCDATETIME() AS DATE) ELSE completed_on END,
+                updated_at=SYSUTCDATETIME(), updated_by_user_id=:user_id
+            WHERE id=:id
+            """,
+            {
+                "id": task_id,
+                "status": mapped,
+                "trainer_id": trainer_id,
+                "due_on": due,
+                "description": description,
+                "remarks": _fit_remarks(extra),
+                "user_id": actor.id,
+            },
+        )
+        plan = self._one(
+            "SELECT id, status FROM hr.recruitment_task WHERE onboarding_id=:id AND name=N'Induction plan' AND status <> N'Cancelled'",
+            {"id": task["onboardingId"]},
+        )
+        if plan and plan.get("status") == "Scheduled" and mapped in {"Open", "In Progress", "Completed"}:
+            self._exec(
+                "UPDATE hr.recruitment_task SET status=N'In Progress', updated_at=SYSUTCDATETIME(), updated_by_user_id=:user_id WHERE id=:id AND status=N'Scheduled'",
+                {"id": plan["id"], "user_id": actor.id},
+            )
+        change = f"assigned to employee {trainer_id}" if assigned != trainer_id else f"set to {status}"
+        self._activity("onboarding", int(task["onboardingId"]), f"Induction session {task['name']} {change}.", actor)
+        self._db.commit()
+        return {"id": task_id, "status": status}
+
+    def complete_induction(self, actor: CurrentUser, onboarding_id: int) -> dict[str, Any]:
+        self._need(actor, "hr.induction.manage", "hr.onboarding.manage")
+        tasks = self._induction_tasks(onboarding_id)
+        state = self._induction_state(tasks)
+        if state is None:
+            raise ApiError("Start induction before completing it.")
+        open_sessions = [item for item in state["sessions"] if item.get("status") not in {"Completed", "Cancelled"}]
+        if open_sessions or not state["sessions"]:
+            raise ApiError("Complete every induction session before closing induction.")
+        self._exec(
+            """
+            UPDATE hr.recruitment_task
+            SET status=N'Completed', completed_on=CAST(SYSUTCDATETIME() AS DATE), updated_at=SYSUTCDATETIME(), updated_by_user_id=:user_id
+            WHERE onboarding_id=:id AND name=N'Induction plan' AND status <> N'Cancelled'
+            """,
+            {"id": onboarding_id, "user_id": actor.id},
+        )
+        self._activity("onboarding", onboarding_id, "Induction completed.", actor)
+        self._db.commit()
+        return self._induction_state(self._induction_tasks(onboarding_id)) or {"id": onboarding_id, "status": "Completed"}
 
     def report(self, actor: CurrentUser, code: str, filters: dict[str, Any]) -> dict[str, Any]:
         self._need(actor, "hr.recruitment.report.view")
@@ -4222,6 +5181,7 @@ class RecruitmentService:
         tables = {
             "stages": ("hr.recruitment_stage", "code, name, sequence_no, is_active, created_by_user_id", ":code, :name, :sequence_no, :is_active, :user_id"),
             "sources": ("hr.recruitment_source", "code, name, is_active, created_by_user_id", ":code, :name, :is_active, :user_id"),
+            "institutions": ("hr.recruitment_institution", "code, name, is_active, created_by_user_id", ":code, :name, :is_active, :user_id"),
             "rounds": ("hr.recruitment_round", "code, name, sequence_no, is_active, created_by_user_id", ":code, :name, :sequence_no, :is_active, :user_id"),
             "criteria": ("hr.recruitment_criterion", "code, name, is_active, created_by_user_id", ":code, :name, :is_active, :user_id"),
             "documents": ("hr.recruitment_document_type", "code, name, is_active, created_by_user_id", ":code, :name, :is_active, :user_id"),
@@ -4274,7 +5234,7 @@ class RecruitmentService:
                 "code": _text(body, "code", 40),
                 "name": _text(body, "name", 120),
                 "sequence_no": int(body.get("sequenceNo") or 0),
-                "description": body.get("description") or body.get("name"),
+                "description": body.get("description") if kind == "documents" else (body.get("description") or body.get("name")),
                 "due_days": int(body.get("dueDays") or 7),
                 "priority": body.get("priority") or "Medium",
                 "body": body.get("body") or "",
@@ -4282,10 +5242,41 @@ class RecruitmentService:
                 "is_active": 1 if body.get("isActive", True) else 0,
                 "user_id": actor.id,
             }
+            previous_task = self._one(
+                "SELECT name, description FROM hr.recruitment_task_template WHERE id=:id",
+                {"id": row_id},
+            ) if kind == "tasks" and row_id else None
             if row_id:
-                self._exec(f"UPDATE {table} SET is_active=:is_active, name=:name, updated_at=SYSUTCDATETIME(), updated_by_user_id=:user_id WHERE id=:id", {**values, "id": row_id})
+                if kind == "tasks":
+                    self._exec(
+                        f"""
+                        UPDATE {table}
+                        SET code=:code, name=:name, description=:description, due_days=:due_days, priority=:priority,
+                            is_active=:is_active, updated_at=SYSUTCDATETIME(), updated_by_user_id=:user_id
+                        WHERE id=:id
+                        """,
+                        {**values, "id": row_id},
+                    )
+                else:
+                    self._exec(f"UPDATE {table} SET is_active=:is_active, name=:name, updated_at=SYSUTCDATETIME(), updated_by_user_id=:user_id WHERE id=:id", {**values, "id": row_id})
             else:
                 row_id = self._insert(f"INSERT INTO {table} ({columns}) OUTPUT INSERTED.id VALUES ({places})", values)
+            if kind == "tasks":
+                if previous_task and _task_key(previous_task.get("name")) != _task_key(values["name"]):
+                    self._exec(
+                        """
+                        UPDATE hr.recruitment_task
+                        SET name=:name, description=:description, updated_at=SYSUTCDATETIME(), updated_by_user_id=:user_id
+                        WHERE status <> N'Cancelled' AND name=:old_name
+                        """,
+                        {
+                            "name": values["name"],
+                            "description": values["description"],
+                            "old_name": previous_task.get("name"),
+                            "user_id": actor.id,
+                        },
+                    )
+                self._sync_all_checklists(actor)
         else:
             raise NotFound("Configuration section not found.")
         self._db.commit()
@@ -4630,23 +5621,131 @@ class RecruitmentService:
             {"email": email, "mobile": mobile, "id": candidate_id},
         )
 
-    def _employee_mobile_owner(self, candidate: dict[str, Any]) -> str | None:
-        email = candidate.get("email")
-        if email:
-            by_email = self._one(
-                "SELECT TOP 1 employee_code FROM core.employee WHERE is_active=1 AND email=:email",
-                {"email": email},
-            )
-            if by_email:
-                raise ApiError(f"An employee already uses this email ({by_email['employeeCode']}). A new employee was not created.")
-        mobile = _mobile(candidate.get("mobile"))
-        if not mobile:
+    def _induction_state(self, tasks: list[dict[str, Any]]) -> dict[str, Any] | None:
+        plan = next((task for task in tasks if _task_key(task.get("name")) == "induction plan"), None)
+        if plan is None:
             return None
-        by_mobile = self._one(
-            "SELECT TOP 1 employee_code FROM core.employee WHERE is_active=1 AND mobile=:mobile",
-            {"mobile": mobile},
+        sessions = []
+        for task in tasks:
+            if task is plan or task.get("status") == "Cancelled":
+                continue
+            try:
+                extra = json.loads(task.get("remarks") or "{}")
+            except json.JSONDecodeError:
+                extra = {}
+            if not isinstance(extra, dict):
+                extra = {}
+            sessions.append({
+                **task,
+                "sessionStatus": "Pending" if task.get("status") == "Open" else task.get("status"),
+                "startsAt": extra.get("time") or "09:00",
+                "duration": extra.get("duration") or 60,
+                "attendance": extra.get("attendance") or "",
+                "feedback": extra.get("feedback") or "",
+                "scheduledDate": extra.get("scheduledDate") or task.get("dueOn"),
+                "dueDate": task.get("dueOn"),
+                "progress": 100 if task.get("status") == "Completed" else int(extra.get("progress") or 0),
+                "note": extra.get("note") or "",
+                "trainerHistory": extra.get("history") if isinstance(extra.get("history"), list) else [],
+            })
+        done = sum(1 for task in sessions if task.get("status") == "Completed")
+        try:
+            plan_extra = json.loads(plan.get("remarks") or "{}")
+        except json.JSONDecodeError:
+            plan_extra = {}
+        if not isinstance(plan_extra, dict):
+            plan_extra = {}
+        owner = None
+        if plan.get("assignedEmployeeId"):
+            owner = self._one(
+                "SELECT NULLIF(LTRIM(RTRIM(first_name + N' ' + ISNULL(last_name, N''))), N'') AS name FROM core.employee WHERE id=:id",
+                {"id": plan["assignedEmployeeId"]},
+            )
+        return {
+            "status": plan.get("status") or "Scheduled",
+            "startDate": plan_extra.get("startDate") or plan.get("dueOn"),
+            "endDate": plan_extra.get("endDate") or plan.get("dueOn"),
+            "ownerName": (owner or {}).get("name"),
+            "progress": 0 if not sessions else round(done * 100 / len(sessions), 2),
+            "sessions": sessions,
+        }
+
+    def _company_for_employee(self, requested: Any, branch_company_id: Any) -> int:
+        company_id = int(requested) if requested not in (None, "", 0) else None
+        if company_id is None:
+            named = self._one(
+                """
+                SELECT TOP 1 id FROM core.company
+                WHERE is_active = 1
+                  AND employee_code_prefix IS NOT NULL
+                  AND LEN(LTRIM(RTRIM(employee_code_prefix))) = 2
+                  AND (legal_name = N'Trishul' OR code = N'TRISHUL')
+                ORDER BY id
+                """
+            )
+            company_id = int(named["id"]) if named else int(branch_company_id)
+        row = self._one(
+            "SELECT id, legal_name, employee_code_prefix FROM core.company WHERE id=:id AND is_active = 1",
+            {"id": company_id},
         )
-        return str(by_mobile["employeeCode"]) if by_mobile else None
+        if row is None:
+            raise ApiError("Choose a company.", {"companyId": ["That company was not found."]})
+        prefix = str(row.get("employeeCodePrefix") or "").strip()
+        if len(prefix) != 2:
+            raise ApiError(
+                f"Set a two-letter employee code prefix for {row.get('legalName') or 'this company'} before adding an employee.",
+                {"companyId": ["Missing company prefix."]},
+            )
+        return int(row["id"])
+
+    def _resolve_existing_employee(self, candidate: dict[str, Any]) -> dict[str, Any] | None:
+        email = str(candidate.get("email") or "").strip()
+        mobile = _mobile(candidate.get("mobile")) or ""
+        if not email and not mobile:
+            return None
+        rows = self._rows(
+            """
+            SELECT id, employee_code, email, mobile
+            FROM core.employee
+            WHERE is_active = 1
+              AND (
+                (:email <> N'' AND LOWER(email) = LOWER(:email))
+                OR (:mobile <> N'' AND mobile = :mobile)
+              )
+            """,
+            {"email": email, "mobile": mobile},
+        )
+
+        def same_email(row: dict[str, Any]) -> bool:
+            other = str(row.get("email") or "").strip()
+            return bool(email and other) and other.casefold() == email.casefold()
+
+        def same_mobile(row: dict[str, Any]) -> bool:
+            return bool(mobile) and str(row.get("mobile") or "") == mobile
+
+        def conflicts(row: dict[str, Any]) -> bool:
+            other_email = str(row.get("email") or "").strip()
+            other_mobile = str(row.get("mobile") or "")
+            email_conflict = bool(email and other_email and other_email.casefold() != email.casefold())
+            mobile_conflict = bool(mobile and other_mobile and other_mobile != mobile)
+            return email_conflict or mobile_conflict
+
+        confirmed = [row for row in rows if (same_email(row) or same_mobile(row)) and not conflicts(row)]
+        blocked = [row for row in rows if conflicts(row)]
+        if blocked and not confirmed:
+            codes = ", ".join(str(row.get("employeeCode")) for row in blocked)
+            raise ApiError(
+                f"This email or mobile belongs to employee {codes}, who is not this candidate. "
+                "The employee was not created and the candidate was not marked Hired. Verify the contact details."
+            )
+        if len(confirmed) == 1 and not blocked:
+            return confirmed[0]
+        if confirmed or blocked:
+            raise ApiError(
+                "More than one employee matches this email or mobile. "
+                "The employee was not created and the candidate was not marked Hired. Verify the person before linking."
+            )
+        return None
 
     def _next_employee_code(self) -> str:
         current = self._db.execute(text("SELECT employee_code FROM core.employee WHERE employee_code LIKE N'EMP[0-9]%'")).scalars().all()
@@ -4728,6 +5827,22 @@ def _int(body: dict[str, Any], key: str) -> int:
     if value in (None, ""):
         raise ApiError(f"Enter {key}.")
     return int(value)
+
+
+def _optional_id(body: dict[str, Any], key: str) -> int | None:
+    value = body.get(key)
+    if value in (None, "", 0):
+        return None
+    return int(value)
+
+
+def _due_on(value: Any) -> str | None:
+    if value in (None, ""):
+        return None
+    try:
+        return date.fromisoformat(str(value)[:10]).isoformat()
+    except ValueError:
+        return None
 
 
 def _mobile(value: Any) -> str | None:

@@ -68,6 +68,6 @@ th, td { padding: 0.7rem 0.55rem; border-top: 1px solid #e8eef5; text-align: lef
 .info div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.45rem 0; border-bottom: 1px solid #e8eef5; }
 .info dt { color: #64748b; }
 .info dd { margin: 0; font-weight: 700; }
-.activity { display: flex; justify-content: space-between; gap: 0.75rem; border-bottom: 1px solid #e8eef5; }
+.activity { display: flex; flex-direction: column; align-items: flex-start; gap: 0.12rem; padding: 0.45rem 0; border-bottom: 1px solid #e8eef5; }
 .activity small { color: #64748b; }
 @media (max-width: 1100px) { .kpis { grid-template-columns: 1fr 1fr; } }

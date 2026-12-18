@@ -6,6 +6,7 @@ import {
   EMPLOYEE_VIEW_PERMISSIONS,
   HR_MANAGEMENT_VIEW,
   ORGANIZATION_VIEW_PERMISSIONS,
+  PERFORMANCE_ACCESS,
   RECRUITMENT_ACCESS,
 } from '@trishul/hr-data-access';
 import { HrDashboardPage } from './dashboard/hr-dashboard.page';
@@ -28,8 +29,10 @@ import { AttendanceRulesPage } from './attendance/attendance-rules.page';
 import { biometricRoutes } from './biometric/biometric.routes';
 import { faceAttendanceRoutes } from './face-attendance/face-attendance.routes';
 import { leaveRoutes } from './leave/leave.routes';
+import { performanceRoutes } from './performance/performance.routes';
 import { recruitmentRoutes } from './recruitment/recruitment.routes';
 import { payrollRoutes } from './payroll/payroll.routes';
+import { SeparationPage } from './separation/separation.page';
 import { FaPunchesPage } from './face-attendance/fa-punches.page';
 import { MyBankPage } from './payroll/bank/my-bank.page';
 import { ClaimsPage } from './payroll/claims/claims.page';
@@ -286,6 +289,11 @@ export const hrRoutes: Route[] = [
     children: recruitmentRoutes,
   },
   {
+    path: 'performance',
+    canActivate: [permissionGuard(...PERFORMANCE_ACCESS)],
+    children: performanceRoutes,
+  },
+  {
     path: 'rewards',
     pathMatch: 'full',
     component: RewardsPage,
@@ -411,5 +419,36 @@ export const hrRoutes: Route[] = [
   {
     path: 'payroll',
     children: payrollRoutes,
+  },
+  {
+    path: 'separation',
+    pathMatch: 'full',
+    component: SeparationPage,
+    canActivate: [permissionGuard(HR_MANAGEMENT_VIEW, 'hr.team.approvals.view')],
+    data: { section: 'requests' },
+  },
+  {
+    path: 'separation/clearance',
+    component: SeparationPage,
+    canActivate: [permissionGuard(HR_MANAGEMENT_VIEW)],
+    data: { section: 'clearance' },
+  },
+  {
+    path: 'separation/settlement',
+    component: SeparationPage,
+    canActivate: [permissionGuard(HR_MANAGEMENT_VIEW)],
+    data: { section: 'settlement' },
+  },
+  {
+    path: 'separation/reports',
+    component: SeparationPage,
+    canActivate: [permissionGuard(HR_MANAGEMENT_VIEW)],
+    data: { section: 'reports' },
+  },
+  {
+    path: 'separation/mine',
+    component: SeparationPage,
+    canActivate: [permissionGuard('ess.dashboard.view')],
+    data: { section: 'mine' },
   },
 ];

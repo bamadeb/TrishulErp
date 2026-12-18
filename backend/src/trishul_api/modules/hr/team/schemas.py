@@ -140,15 +140,38 @@ class RecruitmentApprovalRow(ApiModel):
     recommendation: str
     submitted_at: UtcDateTime
     status: str
+    stage: str
     can_decide: bool
 
 
 class RecruitmentApprovalPage(ApiModel):
     total: int
+    pending_count: int
     page: int
     page_size: int
     items: list[RecruitmentApprovalRow]
     departments: list[TeamOption]
+
+
+class ReopeningApprovalRow(ApiModel):
+    application_id: int
+    candidate_id: int
+    candidate_no: str
+    candidate_name: str
+    job_title: str
+    department: str
+    branch: str
+    rejected_by: str
+    rejected_at: UtcDateTime | None
+    requested_by: str
+    requested_at: UtcDateTime
+    reason: str
+    status: str
+
+
+class ReopeningApprovalPage(ApiModel):
+    total: int
+    items: list[ReopeningApprovalRow]
 
 
 class RecruitmentFeedbackItem(ApiModel):
@@ -171,6 +194,7 @@ class RecruitmentApprovalDetail(ApiModel):
     selection_id: int
     can_decide: bool
     status: str
+    stage: str
     hod_name: str
     hr_owner: str
     recommendation: str
@@ -212,8 +236,15 @@ class RecruitmentDecisionOut(ApiModel):
     status: str
 
 
+class ReopeningDecisionOut(ApiModel):
+    application_id: int
+    status: str
+    stage: str | None = None
+
+
 class TeamPending(ApiModel):
     leave: list[TeamPendingItem]
     regularization: list[TeamPendingItem]
     recruitment: RecruitmentApprovalPage
+    reopening: ReopeningApprovalPage
     as_of: date

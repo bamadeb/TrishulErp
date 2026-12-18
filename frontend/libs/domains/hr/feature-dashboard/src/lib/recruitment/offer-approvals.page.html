@@ -135,8 +135,8 @@
           @for (step of history(); track $index) {
             <article class="history-row">
               <strong>{{ step['action'] }} · Level {{ step['levelNo'] }}</strong>
-              <small>{{ step['approverName'] || 'Approver' }}@if (step['decidedAt']) { · {{ when(step['decidedAt']) }} }</small>
-              @if (step['comments']) { <p>{{ step['comments'] }}</p> }
+              <small>{{ step['actorLine'] }}@if (step['decidedAt']) { · {{ when(step['decidedAt']) }} }</small>
+              @if (step['comments']) { <p>Remarks: {{ step['comments'] }}</p> }
             </article>
           } @empty { <p class="hint">No approval history is stored for this offer.</p> }
         </div>

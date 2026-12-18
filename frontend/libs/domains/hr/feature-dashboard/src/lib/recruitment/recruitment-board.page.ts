@@ -10,10 +10,12 @@ import { MatInputModule } from '@angular/material/input';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatProgressBar } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthStore } from '@trishul/core-auth';
 import { NavPipelineState } from '@trishul/core-layout';
 import { EMPLOYEE_TYPES, RecruitmentApi } from '@trishul/hr-data-access';
+import { OnboardingPage } from './onboarding.page';
+import { PrejoiningPanel } from './prejoining-panel.component';
 
 interface Field {
   key: string;
@@ -253,7 +255,7 @@ function sectionFor(key: string): BoardSection {
 
 @Component({
   selector: 'trishul-recruitment-board-page',
-  imports: [FormsModule, NgTemplateOutlet, MatButtonModule, MatDatepickerModule, MatFormFieldModule, MatIconModule, MatInputModule, MatMenuModule, MatProgressBar, MatSelectModule],
+  imports: [FormsModule, NgTemplateOutlet, RouterLink, MatButtonModule, MatDatepickerModule, MatFormFieldModule, MatIconModule, MatInputModule, MatMenuModule, MatProgressBar, MatSelectModule, OnboardingPage, PrejoiningPanel],
   providers: [provideNativeDateAdapter()],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './recruitment-board.page.html',
@@ -287,12 +289,47 @@ export class RecruitmentBoardPage {
   protected readonly candidateCounts = signal<Record<string, unknown>>({});
   protected readonly viewedCandidate = signal<Record<string, unknown> | null>(null);
   protected readonly candidateProfile = signal<Record<string, unknown> | null>(null);
-  protected readonly candidateDrawerTab = signal<'profile' | 'screening' | 'interview' | 'selection' | 'offer' | 'notes'>('screening');
+  protected readonly candidateDetailLoading = signal(false);
+  private candidateRequest = 0;
+  protected readonly candidateDrawerTab = signal<'profile' | 'screening' | 'interview' | 'selection' | 'offer' | 'notes' | 'prejoining' | 'onboarding'>('profile');
+  private preferPrejoining = false;
+  private tabChosen = false;
   protected readonly employeeTypes = EMPLOYEE_TYPES;
   protected readonly noticeChoices = [15, 30, 45, 60, 90];
   protected readonly offerForm = signal<Record<string, unknown>>({ ctcType: 'Annual' });
   protected readonly offerNote = signal('');
+  protected readonly offerError = signal('');
+  protected readonly offerMissing = signal<string[]>([]);
   protected readonly screenDecision = signal('Shortlisted');
+  protected readonly holdReason = signal('');
+  protected readonly laterHoldRemarks = signal('');
+  protected readonly showHoldForm = signal(false);
+  protected readonly holdReasons = ['Candidate requested more time', 'Awaiting documents', 'Position on hold', 'Hiring freeze', 'Other'];
+  protected readonly screeningBusy = signal(false);
+  protected readonly resumeOpen = signal(false);
+  protected readonly resumeBusy = signal(false);
+  protected readonly resumeRemarks = signal('');
+  protected readonly resumeStage = signal('');
+  protected readonly resumeCandidateId = signal(0);
+  protected readonly holdHistoryOpen = signal(false);
+  protected readonly holdHistory = signal<Record<string, unknown>[]>([]);
+  protected readonly holdGap = signal<Record<string, unknown> | null>(null);
+  protected readonly repairOpen = signal(false);
+  protected readonly repairBusy = signal(false);
+  protected readonly repairStage = signal('');
+  protected readonly repairReason = signal('');
+  protected readonly repairRemarks = signal('');
+  protected readonly repairStages = [
+    ['Screening', 'Screening'],
+    ['Shortlisted', 'Shortlisted / Interview'],
+    ['Moved to Interview', 'Interview'],
+    ['Pending Selection', 'Selection'],
+    ['Offer', 'Offer'],
+    ['Pre-Joining', 'Pre-Joining'],
+    ['Onboarding', 'Onboarding'],
+  ] as const;
+  protected readonly rejectConfirm = signal(false);
+  protected readonly notice = signal('');
   protected readonly screenNotes = signal('');
   protected readonly screenChecks = signal<Record<string, string>>({
     experience: 'review', skills: 'review', education: 'review', location: 'review', notice: 'review',
@@ -305,8 +342,11 @@ export class RecruitmentBoardPage {
   protected readonly feedbackForm = signal<Record<string, unknown>>({ recommendation: 'Next Round' });
   protected readonly formNote = signal('');
   protected readonly selectionNote = signal('');
+  protected readonly selectionNoteError = signal(false);
+  protected readonly selectionBusy = signal(false);
   protected readonly selectionDecision = signal('Selected');
   protected readonly selectionRemarks = signal('');
+  protected readonly hodRemarks = signal('');
   protected readonly selectionManagerNote = signal('');
   protected readonly scoreKeys = [
     ['technical', 'Technical knowledge'],
@@ -315,7 +355,11 @@ export class RecruitmentBoardPage {
     ['experience', 'Relevant experience'],
     ['confidence', 'Confidence'],
   ] as const;
-  protected readonly pipeline = ['Shortlisted', 'Interview', 'Selection', 'Offer', 'Onboarding'];
+  protected readonly pipeline = ['Application', 'Screening', 'Interview', 'Selection', 'Offer', 'Pre-Joining', 'Onboarding'];
+  private readonly roadmapTabs = ['profile', 'screening', 'interview', 'selection', 'offer', 'prejoining', 'onboarding'] as const;
+  protected readonly onboardingPreview = signal<Record<string, unknown> | null>(null);
+  protected readonly onboardingNote = signal('');
+  protected readonly prejoiningConfirmed = signal(false);
   protected readonly screenCriteria = [
     ['experience', 'Minimum experience', 'totalExperience'],
     ['skills', 'Required skills', 'skills'],
@@ -327,6 +371,7 @@ export class RecruitmentBoardPage {
   protected candidateFile: File | null = null;
   protected candidatePhoto: File | null = null;
   protected readonly candidateSteps = ['Personal Details', 'Education', 'Experience', 'Additional Info', 'Documents', 'Review & Save'];
+  protected readonly qualificationOptions = ['10th', '12th', 'ITI', 'Diploma', 'Graduation', 'Post Graduation', 'B.Tech / B.E.', 'M.Tech / M.E.', 'MBA', 'MCA', 'PhD'];
   protected readonly requestPage = signal(1);
   protected readonly requestPageSize = 5;
   protected readonly period = signal('');
@@ -636,8 +681,6 @@ export class RecruitmentBoardPage {
   private applyCandidateStatus(raw: string): void {
     if (this.route.snapshot.data['section'] !== 'candidates' && this.key() !== 'candidates') return;
     const tab = this.knownCandidateStatus(raw);
-    const drawer = tab === 'screening' ? 'screening' : tab === 'interview' ? 'interview' : tab === 'selected' ? 'selection' : tab === 'offer' ? 'offer' : null;
-    if (drawer && this.viewedCandidate()) this.candidateDrawerTab.set(drawer);
     if (tab === this.candidateTab()) {
       this.revealCandidateTab();
       return;
@@ -684,14 +727,76 @@ export class RecruitmentBoardPage {
     return date.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
   }
 
+  protected stageAction(row: Record<string, unknown>): { label: string; route: string; inDrawer?: boolean } | null {
+    const status = this.requestText(row, 'status').trim().toLowerCase();
+    if (!Number(row['id'] || 0) || status === 'draft' || status === 'on hold' || status.includes('reject')) return null;
+    const allow = (...codes: string[]) => this.auth.hasAnyPermission(codes);
+    if (status === 'pre-joining' || status === 'prejoining') {
+      return allow('hr.prejoining.view', 'hr.prejoining.manage', 'hr.background.view', 'hr.background.manage')
+        ? { label: 'Open Pre-Joining', route: '', inDrawer: true } : null;
+    }
+    if (status === 'onboarding' || status === 'joined' || status === 'hired') {
+      return allow('hr.onboarding.view', 'hr.onboarding.manage')
+        ? { label: 'Open Onboarding', route: '/hr/recruitment/onboarding' } : null;
+    }
+    if (status.includes('offer')) {
+      return allow('hr.offer.view', 'hr.offer.manage', 'hr.recruitment.approve')
+        ? { label: 'Open Offer', route: '/hr/recruitment/offers' } : null;
+    }
+    if (status.includes('select')) {
+      return allow('hr.candidate.view', 'hr.candidate.manage', 'hr.selection.view', 'hr.selection.manage')
+        ? { label: 'Open Selection', route: '/hr/recruitment/selection' } : null;
+    }
+    if (status.includes('interview') || status.includes('shortlist')) {
+      return allow('hr.interview.view', 'hr.interview.manage', 'hr.interview.feedback')
+        ? { label: 'Open Interview', route: '/hr/recruitment/interviews' } : null;
+    }
+    if (status.includes('screen')) {
+      return allow('hr.candidate.screen.view', 'hr.candidate.screen.manage', 'hr.candidate.view', 'hr.candidate.manage')
+        ? { label: 'Open Screening', route: '/hr/recruitment/screening' } : null;
+    }
+    return null;
+  }
+
+  protected isPrejoiningStatus(row: Record<string, unknown>): boolean {
+    const status = this.requestText(row, 'status').trim().toLowerCase();
+    return status === 'pre-joining' || status === 'prejoining';
+  }
+
+  protected openPrejoining(row: Record<string, unknown>): void {
+    this.preferPrejoining = true;
+    this.openCandidate(row);
+    if (this.route.snapshot.data['section'] !== 'candidates') return;
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { tab: 'prejoining', candidateId: row['id'] },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
+
   protected openCandidate(row: Record<string, unknown>): void {
-    const fresh = this.viewedCandidate()?.['id'] !== row['id'];
+    const stayOnPrejoining = this.preferPrejoining;
+    this.preferPrejoining = false;
+    const fresh = Number(this.viewedCandidate()?.['id']) !== Number(row['id']);
     this.viewedCandidate.set(row);
-    const routedTab = this.routePipelineTab();
+    if (fresh) this.tabChosen = false;
+    if (!this.tabChosen && (stayOnPrejoining || (fresh && this.stageTab(String(row['status'] || row['overallStatus'] || '')) === 'prejoining'))) {
+      this.candidateDrawerTab.set('prejoining');
+    }
     if (fresh) {
       this.candidateProfile.set(null);
-      this.candidateDrawerTab.set(routedTab ?? 'screening');
+      this.applyOpenedStage = !this.tabChosen;
+      this.showHoldForm.set(false);
+      if (!this.tabChosen) this.candidateDrawerTab.set(this.stageTab(String(row['status'] || row['overallStatus'] || '')));
+      this.holdGap.set(null);
+      this.repairOpen.set(false);
+      this.resumeOpen.set(false);
+      this.resumeRemarks.set('');
       this.screenDecision.set('Shortlisted');
+      this.holdReason.set('');
+      this.rejectConfirm.set(false);
+      this.notice.set('');
       this.screenNotes.set('');
       this.screenChecks.set({ experience: 'review', skills: 'review', education: 'review', location: 'review', notice: 'review' });
       this.scheduleOpen.set(false);
@@ -700,20 +805,24 @@ export class RecruitmentBoardPage {
       this.selectedInterviewId.set(null);
       this.feedbackForm.set({ recommendation: 'Next Round' });
       this.formNote.set('');
-      this.selectionNote.set('');
+      this.showSelectionNote('');
       this.selectionDecision.set('Selected');
       this.selectionRemarks.set('');
       this.selectionManagerNote.set('');
       this.offerForm.set({ ctcType: 'Annual' });
-      this.offerNote.set('');
+      this.clearOfferFeedback();
       this.interviewForm.set({ mode: 'In person' });
     }
     this.error.set('');
+    const request = ++this.candidateRequest;
+    this.candidateDetailLoading.set(true);
     this.api.get(`/candidates/${row['id']}`).subscribe({
       next: (profile) => {
+        if (request !== this.candidateRequest) return;
         this.candidateProfile.set(profile);
+        this.candidateDetailLoading.set(false);
         const cards = Array.isArray(profile['roundCards']) ? profile['roundCards'] as Record<string, unknown>[] : [];
-        const pending = cards.find((card) => card['workflowStatus'] === 'Completed – Feedback Pending' && card['interviewId']);
+        const pending = cards.find((card) => card['workflowStatus'] === 'Pending Feedback' && card['interviewId']);
         const chosen = pending || cards.find((card) => card['interviewId']);
         if (chosen) this.applyEvaluation(chosen);
         const screening = profile['screening'] as Record<string, unknown> | null;
@@ -724,24 +833,47 @@ export class RecruitmentBoardPage {
         if (person && typeof person === 'object') {
           this.viewedCandidate.update((current) => ({ ...(current || {}), ...(person as Record<string, unknown>) }));
         }
+        const overall = String(application?.['status'] || (person as Record<string, unknown> | undefined)?.['overallStatus'] || '').toLowerCase();
+        const rejected = overall === 'rejected';
+        const held = overall === 'on hold';
+        if (person && typeof person === 'object') {
+          this.viewedCandidate.update((current) => ({ ...(current || {}), overallStatus: (person as Record<string, unknown>)['overallStatus'] }));
+        }
+        const stage = this.stageTab(String(application?.['status'] || overall));
+        if (this.tabChosen) {
+          this.applyOpenedStage = false;
+        } else if (stayOnPrejoining || stage === 'prejoining') {
+          this.applyOpenedStage = false;
+          this.candidateDrawerTab.set('prejoining');
+        } else if (this.applyOpenedStage) {
+          this.applyOpenedStage = false;
+          this.candidateDrawerTab.set(rejected || held ? 'profile' : this.stageTab(String(application?.['status'] || overall)));
+        } else if ((rejected || held) && ['interview', 'selection', 'offer'].includes(this.candidateDrawerTab())) {
+          this.scheduleOpen.set(false);
+          this.candidateDrawerTab.set('profile');
+        }
+        const gap = profile['holdGap'];
+        if (gap && typeof gap === 'object') {
+          const record = gap as Record<string, unknown>;
+          this.holdGap.set(record);
+          this.repairStage.set(String(record['previousStatus'] || ''));
+          this.repairReason.set(String(record['holdReason'] || ''));
+          this.repairRemarks.set(String(record['holdRemarks'] || ''));
+        } else {
+          this.holdGap.set(null);
+        }
         this.pipelineState.setCandidate(Number(row['id']), applicationStatus, offerStatus);
         const selections = Array.isArray(profile['selections']) ? profile['selections'] as Record<string, unknown>[] : [];
         if (selections[0]) {
-          const decision = String(selections[0]['decision'] || 'Selected');
-          this.selectionDecision.set(decision === 'Hold' ? 'Hold' : decision);
+          const decision = String(selections[0]['decision'] || '');
+          this.selectionDecision.set(decision === 'Selected' || decision === 'Rejected' || decision === 'Hold' ? decision : '');
           this.selectionRemarks.set(String(selections[0]['remarks'] || ''));
-        }
-        if (fresh) {
-          const routed = this.routePipelineTab();
-          if (routed) this.candidateDrawerTab.set(routed);
-          else if (applicationStatus.includes('offer')) this.showCandidateTab('offer');
-          else if (applicationStatus.includes('select')) this.showCandidateTab('selection');
-          else if (screening) this.showCandidateTab('interview');
         }
         this.applyStoredOffer(profile);
         if (!screening) return;
         const decision = String(screening['decision'] || '');
-        if (decision === 'Rejected' || decision === 'On Hold' || decision === 'Shortlisted') this.screenDecision.set(decision);
+        if (decision === 'On Hold' && !held) this.screenDecision.set('Shortlisted');
+        else if (decision === 'Rejected' || decision === 'On Hold' || decision === 'Shortlisted') this.screenDecision.set(decision);
         if (decision === 'Moved to Interview') this.screenDecision.set('Shortlisted');
         this.screenNotes.set(String(screening['notes'] || screening['rejectionReason'] || ''));
         const mark = (value: unknown) => (value === true || value === 1 || value === '1' ? 'met' : 'gap');
@@ -753,17 +885,73 @@ export class RecruitmentBoardPage {
           notice: mark(screening['noticeFit']),
         });
       },
-      error: () => this.error.set('The candidate profile could not be loaded.'),
+      error: () => {
+        if (request !== this.candidateRequest) return;
+        this.candidateDetailLoading.set(false);
+        this.error.set('The candidate profile could not be loaded.');
+      },
+    });
+  }
+
+  protected continueCandidate(row: Record<string, unknown>): void {
+    this.api.get(`/candidates/${row['id']}`).subscribe({
+      next: (profile) => {
+        const person = (profile['candidate'] as Record<string, unknown>) || {};
+        const application = Array.isArray(profile['applications']) ? profile['applications'][0] as Record<string, unknown> : null;
+        const documents = Array.isArray(profile['documents']) ? profile['documents'] as Record<string, unknown>[] : [];
+        this.form.set({
+          id: person['id'],
+          name: person['fullName'] || '',
+          email: person['email'] || '',
+          mobile: person['mobile'] || '',
+          alternateContact: person['alternateContact'] || '',
+          dateOfBirth: person['dateOfBirth'] || '',
+          gender: person['gender'] || '',
+          maritalStatus: person['maritalStatus'] || '',
+          currentLocation: person['currentLocation'] || '',
+          preferredLocation: person['preferredLocation'] || '',
+          sourceId: person['sourceId'] || '',
+          requisitionId: application?.['requisitionId'] || '',
+          remarks: person['remarks'] || '',
+          ...this.educationFields('qualification', String(person['qualification'] || '')),
+          ...this.educationFields('institution', String(person['institution'] || '')),
+          totalExperience: person['totalExperience'] || '',
+          relevantExperience: person['relevantExperience'] || '',
+          currentEmployer: person['currentEmployer'] || '',
+          currentDesignation: person['currentDesignation'] || '',
+          noticePeriod: person['noticePeriod'] || '',
+          skills: person['skills'] || '',
+          availabilityDate: person['availabilityDate'] || '',
+          expectedCtc: person['expectedCtc'] || '',
+          documents,
+        });
+        this.candidateFile = null;
+        this.candidatePhoto = null;
+        this.candidateStep.set(0);
+        this.error.set('');
+        this.formOpen.set(true);
+      },
+      error: () => this.error.set('The candidate draft could not be opened.'),
     });
   }
 
   protected closeCandidate(): void {
+    this.candidateRequest += 1;
+    this.candidateDetailLoading.set(false);
     this.viewedCandidate.set(null);
     this.candidateProfile.set(null);
     this.pipelineState.setCandidate(null);
   }
 
-  protected showCandidateTab(tab: 'profile' | 'screening' | 'interview' | 'selection' | 'offer' | 'notes'): void {
+  protected showCandidateTab(tab: 'profile' | 'screening' | 'interview' | 'selection' | 'offer' | 'notes' | 'prejoining' | 'onboarding'): void {
+    this.tabChosen = true;
+    this.applyOpenedStage = false;
+    if (tab === 'onboarding') this.loadOnboarding();
+    if ((this.candidateRejected() || this.screeningStopped()) && (tab === 'interview' || tab === 'selection' || tab === 'offer' || tab === 'prejoining' || tab === 'onboarding')) {
+      this.scheduleOpen.set(false);
+      this.candidateDrawerTab.set(this.screeningStopped() ? 'screening' : 'profile');
+      return;
+    }
     this.candidateDrawerTab.set(tab);
     if (this.route.snapshot.data['section'] !== 'candidates') return;
     const current = this.route.snapshot.queryParamMap.get('tab') || '';
@@ -789,11 +977,29 @@ export class RecruitmentBoardPage {
     return null;
   }
 
+  private applyOpenedStage = false;
+
+  private stageTab(status: string): 'profile' | 'screening' | 'interview' | 'selection' | 'offer' | 'prejoining' | 'onboarding' {
+    const key = status.trim().toLowerCase();
+    if (!key || key === 'draft' || key === 'rejected' || key === 'on hold' || key.includes('new')) return 'profile';
+    if (key === 'onboarding' || key === 'joined' || key === 'hired') return 'onboarding';
+    if (key === 'pre-joining' || key === 'prejoining') return 'prejoining';
+    if (key === 'screening' || key.includes('under screening')) return 'screening';
+    if (key.includes('shortlist') || key.includes('interview')) return 'interview';
+    if (key.includes('select')) return 'selection';
+    if (key.includes('offer')) return 'offer';
+    return 'profile';
+  }
+
   private openCandidateFromRoute(): void {
-    const tab = this.routePipelineTab();
-    if (tab) this.candidateDrawerTab.set(tab);
+    const onCandidates = this.route.snapshot.data['section'] === 'candidates' || this.key() === 'candidates';
+    if (!onCandidates) {
+      const tab = this.routePipelineTab();
+      if (tab) this.candidateDrawerTab.set(tab);
+    }
     const id = Number(this.route.snapshot.queryParamMap.get('candidateId') || 0);
     if (!id) return;
+    if (this.route.snapshot.queryParamMap.get('tab') === 'prejoining') this.preferPrejoining = true;
     if (Number(this.viewedCandidate()?.['id']) !== id) this.openCandidate({ id });
   }
 
@@ -816,7 +1022,87 @@ export class RecruitmentBoardPage {
     this.screenChecks.update((checks) => ({ ...checks, [key]: value }));
   }
 
+  protected setScreenDecision(value: string): void {
+    this.screenDecision.set(value);
+    if (value !== 'Rejected') this.rejectConfirm.set(false);
+    this.error.set('');
+  }
+
+  protected screeningStopped(): boolean {
+    return this.candidateOnHold();
+  }
+
+  protected openHoldStage(): string {
+    const rows = this.candidateProfile()?.['holds'];
+    const open = Array.isArray(rows) ? (rows as Record<string, unknown>[]).find((item) => !item['resumedAt']) : null;
+    return String(open?.['stageLabel'] || open?.['previousStatus'] || 'the previous stage');
+  }
+
+  protected openHoldForm(): void {
+    this.holdReason.set('');
+    this.laterHoldRemarks.set('');
+    this.error.set('');
+    this.showHoldForm.set(true);
+  }
+
+  protected cancelHoldForm(): void {
+    this.showHoldForm.set(false);
+    this.holdReason.set('');
+    this.laterHoldRemarks.set('');
+    this.error.set('');
+  }
+
+  protected canPlaceOnHold(): boolean {
+    if (!this.canScreenCandidate() || this.candidateOnHold() || this.candidateRejected()) return false;
+    const status = String(this.currentApplication()['status'] || this.viewedCandidate()?.['overallStatus'] || this.viewedCandidate()?.['status'] || '').trim().toLowerCase();
+    if (!status || status === 'draft' || status.includes('join') || status.includes('hired') || status.includes('withdraw')) return false;
+    return !this.screeningStillOpen();
+  }
+
+  protected placeOnHold(): void {
+    const id = Number(this.viewedCandidate()?.['id'] || 0);
+    const remarks = this.laterHoldRemarks().trim();
+    if (!id || this.screeningBusy()) return;
+    if (!this.holdReason().trim()) {
+      this.error.set('Select the hold reason.');
+      return;
+    }
+    if (!remarks) {
+      this.error.set('Enter the hold remarks.');
+      return;
+    }
+    this.screeningBusy.set(true);
+    this.error.set('');
+    this.api.post(`/candidates/${id}/hold`, { holdReason: this.holdReason(), remarks }).subscribe({
+      next: () => {
+        this.screeningBusy.set(false);
+        this.showHoldForm.set(false);
+        this.notice.set('The candidate was put on hold.');
+        this.scheduleOpen.set(false);
+        this.candidateDrawerTab.set('profile');
+        this.reload();
+        this.openCandidate({ id, status: 'On Hold', overallStatus: 'On Hold' });
+      },
+      error: (err) => {
+        this.screeningBusy.set(false);
+        this.error.set(err?.error?.detail || 'The candidate could not be placed on hold.');
+      },
+    });
+  }
+
+  protected candidateOnHold(): boolean {
+    const status = String(
+      this.currentApplication()['status']
+      || this.profilePerson()['overallStatus']
+      || this.viewedCandidate()?.['overallStatus']
+      || this.viewedCandidate()?.['status']
+      || '',
+    ).trim().toLowerCase();
+    return status === 'on hold';
+  }
+
   protected readonly canScreenCandidate = computed(() => this.auth.hasPermission('hr.candidate.screen.manage'));
+  protected readonly canResumeCandidate = computed(() => this.auth.hasAnyPermission(['hr.candidate.screen.manage', 'hr.candidate.manage']));
 
   protected screeningRecord(): Record<string, unknown> | null {
     const value = this.candidateProfile()?.['screening'];
@@ -832,14 +1118,82 @@ export class RecruitmentBoardPage {
     return !!this.screeningRecord() || !this.screeningStillOpen();
   }
 
+  protected canGoForScreening(): boolean {
+    if (!this.canScreenCandidate() || this.candidateRejected() || this.candidateOnHold()) return false;
+    const status = String(this.currentApplication()['status'] || this.viewedCandidate()?.['status'] || '').toLowerCase();
+    return status === 'applied' || status === 'new' || status === 'new application';
+  }
+
+  protected goForScreening(): void {
+    if (this.screeningBusy()) return;
+    if (!this.canGoForScreening()) {
+      this.error.set('Only a new application can be moved into screening.');
+      return;
+    }
+    const application = this.profileList('applications').find((row) => {
+      const status = String(row['status'] || '').trim().toLowerCase();
+      return status === 'applied' || status === 'new' || status === 'new application';
+    });
+    const applicationId = Number(application?.['id'] || 0);
+    const candidateId = Number(this.viewedCandidate()?.['id'] || 0);
+    this.screeningBusy.set(true);
+    this.error.set('');
+    if (applicationId) {
+      this.moveApplicationToScreening(applicationId);
+      return;
+    }
+    const openings = this.lookupRows('openRequisitions');
+    const requisitionId = openings.length === 1 ? Number(openings[0]['id'] || 0) : 0;
+    if (!candidateId || !requisitionId) {
+      this.screeningBusy.set(false);
+      this.error.set('Choose the job opening for this candidate before screening.');
+      return;
+    }
+    this.api.post('/applications', { candidateId, requisitionId }, true).subscribe({
+      next: (created) => this.moveApplicationToScreening(Number(created['id'] || 0)),
+      error: (err) => {
+        this.screeningBusy.set(false);
+        this.error.set(err?.error?.detail || 'Screening could not be started.');
+      },
+    });
+  }
+
+  private moveApplicationToScreening(applicationId: number): void {
+    if (!applicationId) {
+      this.screeningBusy.set(false);
+      this.error.set('This candidate is not linked to a job opening.');
+      return;
+    }
+    this.api.post(`/applications/${applicationId}/screening`, {}, true).subscribe({
+      next: () => {
+        this.screeningBusy.set(false);
+        this.notice.set('The candidate is in screening.');
+        const row = this.viewedCandidate();
+        if (row) this.viewedCandidate.set({ ...row, status: 'Under Screening', overallStatus: 'Under Screening' });
+        this.showCandidateTab('screening');
+        this.reload();
+        if (row) this.openCandidate({ ...row, status: 'Under Screening', overallStatus: 'Under Screening' });
+      },
+      error: (err) => {
+        this.screeningBusy.set(false);
+        this.error.set(err?.error?.detail || 'Screening could not be started.');
+      },
+    });
+  }
+
   protected canEditScreening(): boolean {
-    return this.canScreenCandidate() && this.screeningStillOpen() && !this.screeningRecord();
+    if (!this.canScreenCandidate() || this.candidateOnHold() || !this.screeningStillOpen()) return false;
+    const decision = String(this.screeningRecord()?.['decision'] || '');
+    return !this.screeningRecord() || decision === 'On Hold';
   }
 
   protected screeningLockMessage(): string {
     const decision = String(this.screeningRecord()?.['decision'] || '');
     if (decision === 'Rejected') {
       return 'Screening is complete. This candidate was rejected, and the original checklist, decision and remarks stay as submitted.';
+    }
+    if (decision === 'On Hold') {
+      return 'Screening is complete. This candidate is on hold. Interview, selection and offer stay closed, and the original checklist, decision and remarks stay as submitted.';
     }
     return 'Screening is complete and this candidate has moved ahead. The checklist, decision and remarks below are the original record.';
   }
@@ -863,40 +1217,221 @@ export class RecruitmentBoardPage {
     return rows.find((row) => Number(row['id']) === id) || rows[0] || null;
   }
 
+  protected readonly reopenOpen = signal(false);
+  protected readonly reopenRemarks = signal('');
+  protected readonly reopenBusy = signal(false);
+  protected readonly canReopenCandidate = computed(() => this.auth.hasPermission('hr.candidate.manage'));
+
+  protected reopenRequest(): Record<string, unknown> | null {
+    const value = this.candidateProfile()?.['reopenRequest'];
+    return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
+  }
+
+  protected canShowReopen(): boolean {
+    const request = this.reopenRequest();
+    return this.canReopenCandidate() || request?.['canRequest'] === true || request?.['pending'] === true;
+  }
+
+  protected headerStatus(person: Record<string, unknown>): string {
+    return String(person['overallStatus'] || this.currentApplication()['status'] || person['status'] || '');
+  }
+
+  protected candidateRejected(): boolean {
+    const person = this.profilePerson();
+    const status = String(
+      person['overallStatus']
+      || this.currentApplication()['status']
+      || this.viewedCandidate()?.['overallStatus']
+      || this.viewedCandidate()?.['status']
+      || '',
+    ).trim().toLowerCase();
+    return status === 'rejected';
+  }
+
+  protected rejectedSteps(): { label: string; state: 'done' | 'rejected' }[] {
+    let stop = 0;
+    if (this.profileList('offers').length) stop = 3;
+    else if (this.profileList('selections').length) stop = 2;
+    else if (this.profileList('interviews').length) stop = 1;
+    const prior = [
+      { label: 'Shortlisted', index: 0 },
+      { label: 'Selection', index: 2 },
+      { label: 'Offer', index: 3 },
+    ].filter((item) => item.index < stop);
+    return [...prior.map((item) => ({ label: item.label, state: 'done' as const })), { label: 'Rejected', state: 'rejected' }];
+  }
+
+  protected confirmReopen(): void {
+    const remarks = this.reopenRemarks().trim();
+    const id = Number(this.viewedCandidate()?.['id'] || 0);
+    if (!id || !remarks) {
+      this.error.set('Enter the remarks for reopening this candidate.');
+      return;
+    }
+    this.reopenBusy.set(true);
+    this.error.set('');
+    this.api.post(`/candidates/${id}/reopen`, { confirm: true, remarks }).subscribe({
+      next: (saved) => {
+        this.reopenBusy.set(false);
+        this.reopenOpen.set(false);
+        this.reopenRemarks.set('');
+        const row = this.viewedCandidate();
+        if (saved['requestStatus'] === 'Pending') {
+          this.notice.set('Reopening request sent for HR approval.');
+          if (row) this.openCandidate(row);
+          return;
+        }
+        if (row) this.viewedCandidate.set({ ...row, status: saved['status'] || row['status'] });
+        if (row) this.openCandidate({ ...row, status: saved['status'] || row['status'] });
+      },
+      error: (err) => {
+        this.reopenBusy.set(false);
+        this.error.set(err?.error?.detail || 'The candidate could not be reopened.');
+      },
+    });
+  }
+
   protected pipelineIndex(): number {
-    const status = String(this.currentApplication()['status'] || this.viewedCandidate()?.['status'] || '').toLowerCase();
-    if (status.includes('onboard') || status.includes('join') || status.includes('hired')) return 5;
-    if (status.includes('offer') || status.includes('pre-joining')) return 4;
+    const status = String(this.currentApplication()['status'] || this.viewedCandidate()?.['overallStatus'] || this.viewedCandidate()?.['status'] || '').toLowerCase();
+    if (status === 'onboarding' || status === 'joined' || status === 'hired') return 6;
+    if (status === 'pre-joining' || status === 'prejoining') return 5;
+    if (status.includes('offer')) return 4;
     if (status.includes('select')) return 3;
-    if (status.includes('interview')) return 2;
-    if (status.includes('shortlist')) return 1;
+    if (status.includes('interview') || status.includes('shortlist')) return 2;
+    if (status.includes('screen')) return 1;
     return 0;
   }
 
+  protected onboardingCompleted(): boolean {
+    const status = String(this.currentApplication()['status'] || this.viewedCandidate()?.['overallStatus'] || this.viewedCandidate()?.['status'] || '').toLowerCase();
+    return status === 'hired' || status === 'joined';
+  }
+
+  protected roadmapState(index: number): 'done' | 'current' | 'wait' {
+    const stage = this.pipelineIndex();
+    if (this.onboardingCompleted()) return index <= stage ? 'done' : 'wait';
+    if (index < stage) return 'done';
+    if (index === stage) return 'current';
+    return 'wait';
+  }
+
+  protected refreshHiredStatus(): void {
+    if (this.onboardingCompleted()) return;
+    const row = this.viewedCandidate();
+    if (row?.['id']) this.openCandidate(row);
+  }
+
+  protected openRoadmap(index: number): void {
+    const tab = this.roadmapTabs[index];
+    if (tab) this.showCandidateTab(tab);
+  }
+
+  private loadOnboarding(): void {
+    const candidateId = Number(this.viewedCandidate()?.['id'] || 0);
+    if (!candidateId) return;
+    this.onboardingNote.set('');
+    this.api.list('/onboarding', { candidateId, page: 1, pageSize: 5 }).subscribe({
+      next: (data) => {
+        const items = data.items || [];
+        const match = items.find((row) => Number(row['candidateId']) === candidateId) || (items.length === 1 ? items[0] : null);
+        this.onboardingPreview.set(match);
+        if (!match) this.onboardingNote.set('Onboarding opens after pre-joining is confirmed. Accepting the offer does not complete pre-joining.');
+      },
+      error: () => this.onboardingNote.set('Onboarding could not be loaded.'),
+    });
+    this.api.list('/prejoining', { candidateId, page: 1, pageSize: 1 }).subscribe({
+      next: (data) => {
+        const row = (data.items || [])[0];
+        this.prejoiningConfirmed.set(row?.['stage'] === 'Completed' || row?.['prejoiningStatus'] === 'Confirmed');
+      },
+      error: () => this.prejoiningConfirmed.set(false),
+    });
+  }
+
+  protected startOnboarding(): void {
+    const offers = this.candidateProfile()?.['offers'];
+    const offerId = Number((Array.isArray(offers) ? offers[0] as Record<string, unknown> : {})['id'] || 0);
+    if (!offerId || !this.prejoiningConfirmed() || this.offerBusy()) return;
+    this.offerBusy.set(true);
+    this.api.post('/onboarding', { offerId }, true).subscribe({
+      next: () => {
+        this.offerBusy.set(false);
+        this.loadOnboarding();
+        const row = this.viewedCandidate();
+        if (row) this.openCandidate(row);
+      },
+      error: (err) => {
+        this.offerBusy.set(false);
+        this.onboardingNote.set(err?.error?.detail || 'Onboarding could not be started.');
+      },
+    });
+  }
+
+  protected readonly selectionMove = signal(false);
+
   protected canProceedToSelection(): boolean {
+    if (this.candidateRejected() || this.screeningStopped() || this.selectionMove()) return false;
     if (!this.auth.hasPermission('hr.selection.manage')) return false;
-    const hr = this.roundCards().find((card) => card['code'] === 'HR');
+    const hr = this.roundCards().find((card) => card['finalRound']);
     if (!hr || hr['workflowStatus'] !== 'Selected') return false;
-    const status = String(this.viewedCandidate()?.['status'] || '').toLowerCase();
-    return !status.includes('select') && !status.includes('offer') && !status.includes('join') && !status.includes('hired') && !status.includes('onboard');
+    const status = String(this.currentApplication()['status'] || this.viewedCandidate()?.['overallStatus'] || this.viewedCandidate()?.['status'] || '').toLowerCase();
+    return status.includes('interview') && !status.includes('select') && !status.includes('offer') && !status.includes('join') && !status.includes('hired') && !status.includes('onboard');
   }
 
   protected proceedToSelection(): void {
-    this.selectionNote.set('');
-    this.showCandidateTab('selection');
+    const applicationId = Number(this.currentApplication()['id'] || 0);
+    if (!applicationId || !this.canProceedToSelection()) return;
+    this.selectionMove.set(true);
+    this.showSelectionNote('');
+    this.api.post('/selection', { applicationId, draft: true }, true).subscribe({
+      next: () => {
+        this.selectionMove.set(false);
+        const row = this.viewedCandidate();
+        const updated = row ? { ...row, status: 'Pending Selection', overallStatus: 'Pending Selection' } : null;
+        if (updated) this.viewedCandidate.set(updated);
+        this.candidateProfile.update((profile) => {
+          if (!profile) return profile;
+          const applications = Array.isArray(profile['applications']) ? [...(profile['applications'] as Record<string, unknown>[])] : [];
+          if (applications[0]) applications[0] = { ...applications[0], status: 'Pending Selection' };
+          const candidate = profile['candidate'] && typeof profile['candidate'] === 'object'
+            ? { ...(profile['candidate'] as Record<string, unknown>), status: 'Pending Selection', overallStatus: 'Pending Selection' }
+            : profile['candidate'];
+          return { ...profile, applications, candidate };
+        });
+        this.showCandidateTab('selection');
+        this.reload();
+        if (updated) this.openCandidate(updated);
+      },
+      error: (err) => {
+        this.selectionMove.set(false);
+        this.showSelectionNote(err?.error?.detail || 'Selection could not be started.', true);
+      },
+    });
   }
 
   protected readonly offerBusy = signal(false);
 
+  protected canProceedToOffer(): boolean {
+    if (!this.hodApproved() || this.candidateRejected() || this.screeningStopped()) return false;
+    if (this.profileList('offers').length > 0) return false;
+    const status = String(this.currentApplication()['status'] || this.viewedCandidate()?.['status'] || '').toLowerCase();
+    return !status.includes('offer') && status !== 'pre-joining' && status !== 'prejoining' && !status.includes('onboard') && status !== 'joined' && status !== 'hired';
+  }
+
   protected proceedToOffer(): void {
+    if (!this.canProceedToOffer()) return;
+    if (this.candidateRejected() || this.screeningStopped()) {
+      this.showSelectionNote('This candidate cannot move to an offer from the current screening decision.', true);
+      return;
+    }
     const application = this.currentApplication();
-    this.selectionNote.set('');
+    this.showSelectionNote('');
     if (!this.hodApproved()) {
-      this.selectionNote.set('The head of department must approve the selection before an offer.');
+      this.showSelectionNote('The head of department must approve the selection before an offer.', true);
       return;
     }
     if (!application['id']) {
-      this.selectionNote.set('This candidate is not linked to a job opening.');
+      this.showSelectionNote('This candidate is not linked to a job opening.', true);
       return;
     }
     this.offerBusy.set(true);
@@ -911,12 +1446,12 @@ export class RecruitmentBoardPage {
           return { ...profile, applications };
         });
         this.showCandidateTab('offer');
-        this.offerNote.set('');
+        this.clearOfferFeedback();
         if (row) this.openCandidate({ ...row, status: 'Offer' });
       },
       error: (err) => {
         this.offerBusy.set(false);
-        this.selectionNote.set(err?.error?.detail || 'The candidate could not be moved to offer.');
+        this.showSelectionNote(err?.error?.detail || 'The candidate could not be moved to offer.', true);
       },
     });
   }
@@ -968,8 +1503,26 @@ export class RecruitmentBoardPage {
     return '';
   }
 
+  protected offerFieldInvalid(key: string): boolean {
+    return this.offerMissing().includes(key);
+  }
+
   protected patchOffer(key: string, value: unknown): void {
     this.offerForm.update((form) => ({ ...form, [key]: value }));
+    if (!this.offerError()) return;
+    const missing = this.offerMissing().filter((item) => item !== key);
+    this.offerMissing.set(missing);
+    if (!missing.length) this.offerError.set('');
+  }
+
+  protected chooseOfferTemplate(templateId: unknown): void {
+    this.patchOffer('templateId', templateId || null);
+    const template = this.lookupRows('offerTemplates').find((row) => String(row['id']) === String(templateId));
+    const days = Number(template?.['validityDays'] || 0);
+    if (!template || !days || this.offerForm()['validUntil']) return;
+    const valid = new Date();
+    valid.setDate(valid.getDate() + days);
+    this.patchOffer('validUntil', valid.toISOString().slice(0, 10));
   }
 
   protected offerEmploymentTypes(): string[] {
@@ -1051,32 +1604,58 @@ export class RecruitmentBoardPage {
     });
   }
 
+  private failOffer(message: string, missing: string[] = []): void {
+    this.offerError.set(message);
+    this.offerMissing.set(missing);
+    this.offerNote.set('');
+  }
+
+  private succeedOffer(message: string): void {
+    this.offerError.set('');
+    this.offerMissing.set([]);
+    this.offerNote.set(message);
+  }
+
+  private clearOfferFeedback(): void {
+    this.offerError.set('');
+    this.offerMissing.set([]);
+    this.offerNote.set('');
+  }
+
   protected saveOffer(then?: 'preview' | 'submit'): void {
     if (!this.canEditOffer()) {
-      this.offerNote.set('This offer can no longer be changed.');
+      this.failOffer('This offer can no longer be changed.');
       return;
     }
     const application = this.currentApplication();
     const form = this.offerForm();
     const annual = this.offerAnnual();
     const missing = [
-      !form['designationId'] ? 'designation' : '',
-      !annual ? 'offer CTC (for example 400000 or 4 lacs)' : '',
-      !form['joiningDate'] ? 'joining date' : '',
-      !form['validUntil'] ? 'offer validity' : '',
-      !form['employmentType'] ? 'employment type' : '',
-      !form['reportingManagerEmployeeId'] ? 'reporting manager' : '',
+      !form['designationId'] ? 'designationId' : '',
+      !annual ? 'annualCtc' : '',
+      !form['joiningDate'] ? 'joiningDate' : '',
+      !form['validUntil'] ? 'validUntil' : '',
+      !form['employmentType'] ? 'employmentType' : '',
+      !form['reportingManagerEmployeeId'] ? 'reportingManagerEmployeeId' : '',
     ].filter(Boolean);
     if (!application['id'] || missing.length) {
-      this.offerNote.set(missing.length ? `Enter ${missing.join(', ')}.` : 'This candidate is not linked to a job opening.');
+      const labels: Record<string, string> = {
+        designationId: 'designation',
+        annualCtc: 'offer CTC (for example 400000 or 4 lacs)',
+        joiningDate: 'joining date',
+        validUntil: 'offer validity',
+        employmentType: 'employment type',
+        reportingManagerEmployeeId: 'reporting manager',
+      };
+      this.failOffer(missing.length ? `Enter ${missing.map((key) => labels[key]).join(', ')}.` : 'This candidate is not linked to a job opening.', missing);
       return;
     }
     const id = Number(form['id'] || 0) || undefined;
-    this.offerNote.set('');
+    this.clearOfferFeedback();
     this.offerBusy.set(true);
     this.api.save('/offers', {
       applicationId: application['id'],
-      selectionId: this.latestSelection()?.['id'] || null,
+      selectionId: this.hodApproved() ? this.newestSelection()?.['id'] || null : null,
       designationId: form['designationId'],
       employmentType: form['employmentType'],
       annualCtc: annual,
@@ -1086,6 +1665,7 @@ export class RecruitmentBoardPage {
       validUntil: form['validUntil'],
       terms: String(form['terms'] || '').slice(0, 500) || null,
       jobTitle: application['jobTitle'],
+      templateId: form['templateId'] || null,
     }, id, true).subscribe({
       next: (saved) => {
         const offerId = Number(saved['id'] || id);
@@ -1099,13 +1679,13 @@ export class RecruitmentBoardPage {
           this.submitOffer(offerId);
           return;
         }
-        this.offerNote.set('Draft saved.');
+        this.succeedOffer('Draft saved.');
         const row = this.viewedCandidate();
         if (row) this.openCandidate(row);
       },
       error: (err) => {
         this.offerBusy.set(false);
-        this.offerNote.set(err?.error?.detail || 'The offer could not be saved.');
+        this.failOffer(err?.error?.detail || 'The offer could not be saved.');
       },
     });
   }
@@ -1117,7 +1697,7 @@ export class RecruitmentBoardPage {
       return;
     }
     if (!id) {
-      this.offerNote.set('Save the offer before previewing the letter.');
+      this.failOffer('Save the offer before previewing the letter.');
       return;
     }
     this.openOfferLetter(id);
@@ -1130,7 +1710,7 @@ export class RecruitmentBoardPage {
   protected sendOffer(): void {
     const id = Number(this.offerForm()['id'] || 0);
     if (this.offerPhase() !== 'approved' || !id) {
-      this.offerNote.set('Send the offer only after every approval level has approved it.');
+      this.failOffer('Send the offer only after every approval level has approved it.');
       return;
     }
     this.releaseOffer(id);
@@ -1142,8 +1722,30 @@ export class RecruitmentBoardPage {
     this.openOfferLetter(id);
   }
 
-  protected proceedToOnboarding(): void {
-    this.router.navigate(['/hr/recruitment/onboarding']);
+  protected canProceedToPrejoining(): boolean {
+    if (this.offerPhase() !== 'accepted' || this.candidateRejected() || this.screeningStopped()) return false;
+    if (!this.auth.hasPermission('hr.prejoining.manage') && !this.auth.hasPermission('hr.background.manage')) return false;
+    const status = String(this.currentApplication()['status'] || this.viewedCandidate()?.['status'] || '').toLowerCase();
+    return status.includes('offer') && !status.includes('pre-joining') && status !== 'prejoining';
+  }
+
+  protected proceedToPrejoining(): void {
+    const offerId = Number(this.offerForm()['id'] || 0);
+    if (!this.canProceedToPrejoining() || !offerId || this.offerBusy()) return;
+    this.offerBusy.set(true);
+    this.showSelectionNote('');
+    this.api.post('/prejoining/start', { offerId }, true).subscribe({
+      next: () => {
+        this.offerBusy.set(false);
+        const row = this.viewedCandidate();
+        this.showCandidateTab('prejoining');
+        if (row) this.openCandidate({ ...row, status: 'Pre-Joining', overallStatus: 'Pre-Joining' });
+      },
+      error: (err) => {
+        this.offerBusy.set(false);
+        this.failOffer(err?.error?.detail || 'The candidate could not be moved to pre-joining.');
+      },
+    });
   }
 
   private submitOffer(offerId: number): void {
@@ -1151,13 +1753,13 @@ export class RecruitmentBoardPage {
     this.api.post(`/offers/${offerId}/submit`, {}, true).subscribe({
       next: () => {
         this.offerBusy.set(false);
-        this.offerNote.set('Submitted for approval. It can be sent to the candidate after approval.');
+        this.succeedOffer('Submitted for approval. It can be sent to the candidate after approval.');
         const row = this.viewedCandidate();
         if (row) this.openCandidate(row);
       },
       error: (err) => {
         this.offerBusy.set(false);
-        this.offerNote.set(err?.error?.detail || 'The offer could not be submitted. Add an offer approver in Recruitment Configuration first.');
+        this.failOffer(err?.error?.detail || 'The offer could not be submitted. Add an offer approver in Recruitment Configuration first.');
       },
     });
   }
@@ -1167,13 +1769,13 @@ export class RecruitmentBoardPage {
     this.api.post(`/offers/${offerId}/release`, {}, true).subscribe({
       next: () => {
         this.offerBusy.set(false);
-        this.offerNote.set('Offer sent to the candidate.');
+        this.succeedOffer('Offer sent to the candidate.');
         const row = this.viewedCandidate();
         if (row) this.openCandidate(row);
       },
       error: (err) => {
         this.offerBusy.set(false);
-        this.offerNote.set(err?.error?.detail || 'The offer could not be sent.');
+        this.failOffer(err?.error?.detail || 'The offer could not be sent.');
       },
     });
   }
@@ -1189,10 +1791,10 @@ export class RecruitmentBoardPage {
           link.download = `${this.offerForm()['offerNo'] || 'Offer-Letter'}.pdf`;
           link.click();
         }
-        this.offerNote.set('Offer letter is ready.');
+        this.succeedOffer('Offer letter is ready.');
         setTimeout(() => URL.revokeObjectURL(url), 60_000);
       },
-      error: () => this.offerNote.set('The offer letter could not be opened. Confirm you can view salary.'),
+      error: () => this.failOffer('The offer letter could not be opened. Confirm you can view salary.'),
     });
   }
 
@@ -1217,12 +1819,26 @@ export class RecruitmentBoardPage {
     return this.profileList('applications')[0] || {};
   }
 
-  protected latestSelection(): Record<string, unknown> | null {
+  protected newestSelection(): Record<string, unknown> | null {
     return this.profileList('selections')[0] || null;
   }
 
+  protected activeSelection(): Record<string, unknown> | null {
+    return this.profileList('selections').find((row) => row['cycleOpen'] === true) || null;
+  }
+
+  protected latestSelection(): Record<string, unknown> | null {
+    return this.activeSelection();
+  }
+
+  protected approvalStage(): string {
+    return String(this.activeSelection()?.['approvalStage'] || '');
+  }
+
   protected hodAction(): string {
-    return String(this.latestSelection()?.['hodAction'] || '');
+    const active = this.activeSelection();
+    if (active) return String(active['hodAction'] || '');
+    return String(this.newestSelection()?.['hodAction'] || '');
   }
 
   protected hodDecided(): boolean {
@@ -1230,7 +1846,18 @@ export class RecruitmentBoardPage {
   }
 
   protected hodApproved(): boolean {
-    return this.hodAction() === 'Approved';
+    if (this.activeSelection()) return false;
+    return String(this.newestSelection()?.['hodAction'] || '') === 'Approved';
+  }
+
+  protected managerSubmitted(): boolean {
+    const action = String(this.activeSelection()?.['managerAction'] || this.newestSelection()?.['managerAction'] || '');
+    if (action === 'Approved' || action === 'Rejected') return true;
+    return this.approvalStage() === 'HOD Approval' || this.approvalStage() === 'Final Selection' || this.hodApproved();
+  }
+
+  protected hrRecommended(): boolean {
+    return String(this.hrFeedback()?.['recommendation'] || '') === 'Selected';
   }
 
   protected hodStatusLabel(): string {
@@ -1250,15 +1877,53 @@ export class RecruitmentBoardPage {
     return 'chip chip-pending';
   }
 
+  protected canEditSelection(): boolean {
+    if (this.candidateRejected() || this.hodApproved() || !this.selectionReady()) return false;
+    const cycle = this.activeSelection();
+    if (cycle?.['canSubmit']) return true;
+    if (cycle) return false;
+    return this.auth.hasPermission('hr.selection.manage');
+  }
+
+  protected showSelectionForm(): boolean {
+    return this.canEditSelection() && !this.activeSelection()?.['canDecide'] && !this.canProceedToOffer();
+  }
+
+  protected hiringManagerLabel(): string {
+    const name = String(this.currentApplication()['hiringManagerName'] || this.activeSelection()?.['hiringManagerName'] || '').trim();
+    return name || 'Hiring Manager not assigned';
+  }
+
+  protected hodLabel(): string {
+    const name = String(this.activeSelection()?.['approverName'] || this.currentApplication()['hodName'] || '').trim();
+    return name || 'Head of department not assigned';
+  }
+
+  protected selectionWaiting(): boolean {
+    const cycle = this.activeSelection();
+    if (!cycle?.['cycleOpen'] || this.canProceedToOffer()) return false;
+    return !cycle['canSubmit'] && !cycle['canDecide'] && !cycle['canDecideManager'];
+  }
+
+  protected stageApproverLabel(): string {
+    const named = String(this.activeSelection()?.['stageApproverName'] || '').trim();
+    if (named) return named;
+    if (this.approvalStage() === 'HOD Approval') return this.hodLabel();
+    if (this.approvalStage() === 'Hiring Manager') return this.hiringManagerLabel();
+    return 'the assigned approver';
+  }
+
   protected selectionReady(): boolean {
-    const hr = this.roundCards().find((card) => card['code'] === 'HR');
+    const hr = this.roundCards().find((card) => card['finalRound']);
     if (hr?.['workflowStatus'] === 'Selected') return true;
     const status = String(this.viewedCandidate()?.['status'] || this.currentApplication()['status'] || '').toLowerCase();
     return status.includes('select') || status.includes('offer');
   }
 
   protected hrFeedback(): Record<string, unknown> | undefined {
-    return this.feedbackRows().find((row) => String(row['roundName'] || '').toLowerCase().includes('hr'));
+    const final = this.roundCards().find((card) => card['finalRound']);
+    if (!final) return undefined;
+    return this.feedbackRows().find((row) => String(row['roundId']) === String(final['roundId']));
   }
 
   protected experienceLabel(): string {
@@ -1293,58 +1958,146 @@ export class RecruitmentBoardPage {
     return Object.values(parsed).map(Number).filter((value) => !Number.isNaN(value) && value > 0);
   }
 
+  private showSelectionNote(message: string, error = false): void {
+    this.selectionNote.set(message);
+    this.selectionNoteError.set(error && !!message);
+  }
+
   protected saveSelectionDraft(): void {
-    if (this.latestSelection()) return;
-    this.selectionNote.set('Draft kept on this form. Submit for approval to record the decision.');
+    if (this.selectionBusy()) return;
+    const cycle = this.activeSelection();
+    if (cycle ? !cycle['canSubmit'] : !this.canEditSelection()) return;
+    const application = this.currentApplication();
+    if (!application['id']) {
+      this.showSelectionNote('This candidate is not linked to a job opening.', true);
+      return;
+    }
+    this.selectionBusy.set(true);
+    this.showSelectionNote('');
+    this.api.post('/selection', {
+      applicationId: application['id'],
+      draft: true,
+      remarks: this.selectionRemarks().trim(),
+    }, true).subscribe({
+      next: () => {
+        this.selectionBusy.set(false);
+        this.showSelectionNote('Draft saved. Submit for approval when the hiring decision is ready.');
+        this.reload();
+      },
+      error: (err) => {
+        this.selectionBusy.set(false);
+        this.showSelectionNote(err?.error?.detail || 'The draft could not be saved.', true);
+      },
+    });
   }
 
   protected submitSelection(): void {
-    if (this.latestSelection()) return;
+    if (this.selectionBusy()) return;
+    const cycle = this.activeSelection();
+    if (cycle ? !cycle['canSubmit'] : !this.canEditSelection()) return;
     const application = this.currentApplication();
     const remarks = this.selectionRemarks().trim();
-    this.selectionNote.set('');
+    this.showSelectionNote('');
     if (!application['id']) {
-      this.selectionNote.set('This candidate is not linked to a job opening.');
+      this.showSelectionNote('This candidate is not linked to a job opening.', true);
       return;
     }
     if (!remarks) {
-      this.selectionNote.set('Enter the remarks.');
+      this.showSelectionNote('Enter the remarks.', true);
+      return;
+    }
+    const decision = this.selectionDecision();
+    if (this.hiringManagerLabel() === 'Hiring Manager not assigned' && decision === 'Selected') {
+      this.showSelectionNote('Hiring Manager not assigned. Assign a hiring manager on the requisition before continuing.', true);
+      return;
+    }
+    if (decision !== 'Selected' && decision !== 'Rejected' && decision !== 'Hold') {
+      this.showSelectionNote('Select Approve, Reject, or Put On Hold.', true);
       return;
     }
     const managerNote = this.selectionManagerNote().trim();
-    const decision = this.selectionDecision() === 'Hold' ? 'Hold' : this.selectionDecision();
+    this.selectionBusy.set(true);
     this.api.post('/selection', {
       applicationId: application['id'],
       decision,
       remarks: managerNote ? `${remarks} ${managerNote}` : remarks,
     }, true).subscribe({
-      next: () => {
+      next: (saved) => {
+        this.selectionBusy.set(false);
         const row = this.viewedCandidate();
         const status = decision === 'Rejected' ? 'Rejected' : decision === 'Hold' ? 'On Hold' : 'Pending Selection';
         const updated = row ? { ...row, status } : null;
         if (updated) this.viewedCandidate.set(updated);
-        const profile = this.candidateProfile();
-        if (profile) {
-          const saved = {
-            decision,
-            remarks,
-            createdAt: new Date().toISOString().slice(0, 19).replace('T', ' '),
-          };
-          this.candidateProfile.set({ ...profile, selections: [saved, ...this.profileList('selections')] });
-        }
         this.selectionManagerNote.set('');
-        this.selectionNote.set('Submitted for approval.');
+        const stage = String(saved?.['approvalStage'] || '');
+        this.showSelectionNote(stage === 'Hiring Manager'
+          ? 'Submitted. The hiring manager can now approve this selection.'
+          : stage === 'HOD Approval'
+            ? 'Submitted. The head of department can now approve this selection.'
+            : 'Submitted for approval.');
         this.showCandidateTab('selection');
         this.reload();
         if (updated) this.openCandidate(updated);
       },
-      error: (err) => this.selectionNote.set(err?.error?.detail || 'The selection could not be submitted.'),
+      error: (err) => {
+        this.selectionBusy.set(false);
+        this.showSelectionNote(err?.error?.detail || 'The selection could not be submitted.', true);
+      },
+    });
+  }
+
+  protected decideSelection(action: 'Approved' | 'Rejected' | 'Hold'): void {
+    const cycle = this.activeSelection();
+    const remarks = this.hodRemarks().trim();
+    if ((!cycle?.['canDecide'] && !cycle?.['canDecideManager']) || !cycle['id']) return;
+    if (!remarks) {
+      this.showSelectionNote('Enter the approval remarks.', true);
+      return;
+    }
+    if (this.selectionBusy()) return;
+    this.selectionBusy.set(true);
+    this.showSelectionNote('');
+    this.api.post(`/selection/${cycle['id']}/decision`, { action, remarks }, true).subscribe({
+      next: () => {
+        this.selectionBusy.set(false);
+        this.hodRemarks.set('');
+        this.showSelectionNote(action === 'Approved' ? 'Selection approved.' : action === 'Hold' ? 'Selection put on hold.' : 'Selection rejected.');
+        const row = this.viewedCandidate();
+        const status = action === 'Approved' ? 'Selected' : action === 'Hold' ? 'On Hold' : 'Rejected';
+        if (row) this.openCandidate({ ...row, status, overallStatus: status });
+        this.reload();
+      },
+      error: (err) => {
+        this.selectionBusy.set(false);
+        this.showSelectionNote(err?.error?.detail || 'The decision could not be saved.', true);
+      },
     });
   }
 
   protected roundCards(): Record<string, unknown>[] {
-    const cards = this.profileList('roundCards');
-    return cards.length ? cards : [];
+    const progress = new Map(this.profileList('roundCards').map((card) => [String(card['roundId']), card]));
+    const seen = new Set<string>();
+    const rows: Record<string, unknown>[] = this.lookupRows('rounds').map((round) => {
+      const id = String(round['id']);
+      seen.add(id);
+      const card = progress.get(id);
+      const blank: Record<string, unknown> = {
+        roundId: round['id'],
+        code: round['code'],
+        name: round['name'],
+        sequenceNo: round['sequenceNo'],
+        title: round['name'],
+        isActive: true,
+        finalRound: false,
+        workflowStatus: 'Not Scheduled',
+        canSchedule: false,
+      };
+      return card ? { ...blank, ...card } : blank;
+    });
+    for (const card of this.profileList('roundCards')) {
+      if (!seen.has(String(card['roundId']))) rows.push(card);
+    }
+    return rows.sort((left, right) => Number(left['sequenceNo'] || 0) - Number(right['sequenceNo'] || 0) || Number(left['roundId'] || 0) - Number(right['roundId'] || 0));
   }
 
   protected interviewForRound(roundId: unknown): Record<string, unknown> | null {
@@ -1363,18 +2116,25 @@ export class RecruitmentBoardPage {
 
   protected shownDecision(card: Record<string, unknown>): string {
     const value = this.decisionValue();
-    if (card['code'] === 'HR' && value === 'Next Round') return 'Selected';
-    if (card['code'] === 'TECH' && value === 'Selected') return 'Next Round';
+    if (card['finalRound'] && value === 'Next Round') return 'Selected';
+    if (!card['finalRound'] && value === 'Selected') return 'Next Round';
     return value;
   }
 
   protected recordDecision(card: Record<string, unknown>): void {
     if (!card['interviewId']) return;
-    this.api.post(`/interviews/${card['interviewId']}/decision`, { decision: this.shownDecision(card) }).subscribe({
+    const decision = this.shownDecision(card);
+    const moveToSelection = !!card['finalRound'] && decision === 'Selected';
+    this.api.post(`/interviews/${card['interviewId']}/decision`, { decision }).subscribe({
       next: () => {
         const row = this.viewedCandidate();
+        const updated = moveToSelection && row
+          ? { ...row, status: 'Pending Selection', overallStatus: 'Pending Selection' }
+          : row;
+        if (updated) this.viewedCandidate.set(updated);
+        if (moveToSelection) this.showCandidateTab('selection');
         this.reload();
-        if (row) this.openCandidate(row);
+        if (updated) this.openCandidate(updated);
       },
       error: (err) => this.error.set(err?.error?.detail || 'The round decision could not be saved.'),
     });
@@ -1412,11 +2172,7 @@ export class RecruitmentBoardPage {
       recommendation: feedback['recommendation'] || 'Pending',
       strengths: feedback['strengths'] || '',
       improvements: feedback['improvements'] || feedback['comments'] || '',
-      technical: scores['technical'],
-      communication: scores['communication'],
-      problemSolving: scores['problemSolving'],
-      experience: scores['experience'],
-      confidence: scores['confidence'],
+      ...scores,
       locked: true,
     });
   }
@@ -1438,6 +2194,21 @@ export class RecruitmentBoardPage {
     return `${hour % 12 || 12}:${String(minute).padStart(2, '0')} ${suffix}`;
   }
 
+  protected evaluationCriteria(): [string, string][] {
+    const configured = this.lookupRows('criteria')
+      .map((row) => [String(row['code'] || ''), String(row['name'] || '')] as [string, string])
+      .filter((item) => item[0]);
+    const reserved = new Set(['recommendation', 'strengths', 'improvements', 'locked']);
+    const stored = Object.entries(this.feedbackForm())
+      .filter(([key, value]) => !reserved.has(key) && Number(value) > 0)
+      .map(([key]) => key);
+    const known = new Set(configured.map((item) => item[0]));
+    const labels = new Map<string, string>(this.scoreKeys.map((item) => [item[0], item[1]]));
+    const extra = stored.filter((key) => !known.has(key)).map((key) => [key, labels.get(key) || key] as [string, string]);
+    const rows = this.feedbackLocked() ? [...configured, ...extra] : configured;
+    return rows.length ? rows : this.scoreKeys.map((item) => [item[0], item[1]]);
+  }
+
   protected scoreValue(key: string): number {
     return Number(this.feedbackForm()[key] || 0);
   }
@@ -1454,6 +2225,7 @@ export class RecruitmentBoardPage {
   protected feedbackRows(): Record<string, unknown>[] {
     return this.profileList('interviews').flatMap((interview) => this.parseList(interview['feedback']).map((item) => ({
       ...item,
+      roundId: interview['roundId'],
       roundName: interview['roundName'] || 'Interview',
       interviewerName: item['interviewerName'] || item['interviewer_name'],
       submittedAt: item['submittedAt'] || item['submitted_at'],
@@ -1484,28 +2256,155 @@ export class RecruitmentBoardPage {
     return key || '—';
   }
 
+  protected askRejectCandidate(): void {
+    if (!this.screeningReady()) return;
+    this.error.set('');
+    this.rejectConfirm.set(true);
+  }
+
+  protected confirmRejectCandidate(): void {
+    this.persistScreening(false);
+  }
+
+  protected openHoldHistory(row: Record<string, unknown>): void {
+    this.api.get(`/candidates/${row['id']}`).subscribe({
+      next: (profile) => {
+        const rows = Array.isArray(profile['holds']) ? profile['holds'] as Record<string, unknown>[] : [];
+        this.holdHistory.set(rows);
+        this.holdHistoryOpen.set(true);
+        this.error.set('');
+      },
+      error: () => this.error.set('The hold history could not be loaded.'),
+    });
+  }
+
+  protected openResume(row: Record<string, unknown>): void {
+    const id = Number(row['id'] || this.viewedCandidate()?.['id'] || 0);
+    if (!id) return;
+    if (Number(this.viewedCandidate()?.['id']) !== id) this.openCandidate(row);
+    this.resumeCandidateId.set(id);
+    this.error.set('');
+    this.resumeOpen.set(true);
+    this.showCandidateTab('profile');
+  }
+
+  protected confirmRepair(): void {
+    const id = this.resumeCandidateId() || Number(this.viewedCandidate()?.['id'] || 0);
+    this.resumeCandidateId.set(id);
+    const gap = this.holdGap();
+    const previous = String(gap?.['previousStatus'] || this.repairStage() || '').trim();
+    const reason = String(gap?.['holdReason'] || this.repairReason() || '').trim();
+    const remarks = String(gap?.['holdRemarks'] || this.repairRemarks() || '').trim();
+    if (!id || this.repairBusy()) return;
+    if (!previous) {
+      this.error.set('Select the previous recruitment stage.');
+      return;
+    }
+    if (!reason) {
+      this.error.set('Select the hold reason.');
+      return;
+    }
+    if (!remarks) {
+      this.error.set('Enter the hold remarks.');
+      return;
+    }
+    this.repairBusy.set(true);
+    this.error.set('');
+    this.api.post(`/candidates/${id}/hold-repair`, { previousStatus: previous, holdReason: reason, remarks }).subscribe({
+      next: (saved) => {
+        this.repairBusy.set(false);
+        this.repairOpen.set(false);
+        this.holdGap.set(null);
+        this.resumeStage.set(String(saved['stageLabel'] || saved['previousStatus'] || previous));
+        this.resumeRemarks.set('');
+        this.notice.set('The hold record was restored.');
+        this.resumeOpen.set(true);
+        this.openCandidate({ id, status: 'On Hold', overallStatus: 'On Hold' });
+      },
+      error: (err) => {
+        this.repairBusy.set(false);
+        this.error.set(err?.error?.detail || 'The hold record could not be restored.');
+      },
+    });
+  }
+
+  protected confirmResume(): void {
+    const id = this.resumeCandidateId() || Number(this.viewedCandidate()?.['id'] || 0);
+    const remarks = this.resumeRemarks().trim();
+    if (!id || this.resumeBusy()) return;
+    if (!remarks) {
+      this.error.set('Enter the remarks for resuming recruitment.');
+      return;
+    }
+    this.resumeBusy.set(true);
+    this.error.set('');
+    this.api.post(`/candidates/${id}/resume`, { confirm: true, remarks }).subscribe({
+      next: (saved) => {
+        this.resumeBusy.set(false);
+        this.resumeOpen.set(false);
+        this.resumeRemarks.set('');
+        const status = String(saved['status'] || '');
+        this.notice.set(`Recruitment resumed at ${saved['stage'] || this.resumeStage()}.`);
+        this.reload();
+        this.openCandidate({ id, status, overallStatus: status });
+      },
+      error: (err) => {
+        this.resumeBusy.set(false);
+        this.error.set(err?.error?.detail || 'Recruitment could not be resumed.');
+      },
+    });
+  }
+
+  protected scheduleFromScreening(): void {
+    if (this.screenDecision() !== 'Shortlisted') return;
+    this.persistScreening(true);
+  }
+
   protected saveScreening(): void {
+    if (this.screenDecision() === 'Rejected') {
+      this.askRejectCandidate();
+      return;
+    }
+    this.persistScreening(false);
+  }
+
+  private screeningReady(): boolean {
+    if (this.screeningBusy()) return false;
     if (!this.canEditScreening()) {
       this.error.set('Screening can be changed only while the candidate is still in screening.');
-      return;
+      return false;
     }
-    const application = this.profileList('applications')[0];
-    const notes = this.screenNotes().trim();
-    if (!application) {
+    if (!this.profileList('applications')[0]) {
       this.error.set('This candidate is not linked to a job opening.');
-      return;
+      return false;
     }
-    if (!notes) {
+    if (!this.screenNotes().trim()) {
       this.error.set('Enter the screening remarks.');
-      return;
+      return false;
     }
+    if (this.screenDecision() === 'On Hold' && !this.holdReason().trim()) {
+      this.error.set('Select the hold reason.');
+      return false;
+    }
+    return true;
+  }
+
+  private persistScreening(openSchedule: boolean): void {
+    if (!this.screeningReady()) return;
+    const application = this.profileList('applications')[0];
+    const decision = this.screenDecision();
+    const notes = this.screenNotes().trim();
     const checks = this.screenChecks();
     const met = (key: string) => checks[key] === 'met';
+    this.screeningBusy.set(true);
+    this.error.set('');
+    this.notice.set('');
     this.api.post('/screening', {
       applicationId: application['id'],
-      decision: this.screenDecision(),
+      decision,
       notes,
-      rejectionReason: this.screenDecision() === 'Rejected' ? notes : null,
+      holdReason: decision === 'On Hold' ? this.holdReason() : null,
+      rejectionReason: decision === 'Rejected' ? notes : null,
       experienceMatch: met('experience'),
       technicalMatch: met('skills'),
       qualificationMatch: met('education'),
@@ -1513,12 +2412,29 @@ export class RecruitmentBoardPage {
       noticeFit: met('notice'),
     }).subscribe({
       next: () => {
+        this.screeningBusy.set(false);
+        this.rejectConfirm.set(false);
         const row = this.viewedCandidate();
-        this.showCandidateTab('interview');
+        const status = decision === 'Rejected' ? 'Rejected' : decision === 'On Hold' ? 'On Hold' : 'Shortlisted';
+        const updated = row ? { ...row, status, overallStatus: status } : null;
+        if (decision === 'Shortlisted') {
+          this.notice.set(openSchedule ? 'Screening saved. Schedule the interview.' : 'Screening saved. The candidate is shortlisted.');
+          if (updated) this.viewedCandidate.set(updated);
+          this.showCandidateTab('interview');
+          this.scheduleOpen.set(openSchedule);
+        } else {
+          this.scheduleOpen.set(false);
+          this.candidateDrawerTab.set('screening');
+          this.notice.set(decision === 'Rejected' ? 'The candidate was rejected.' : 'The candidate was put on hold.');
+          if (updated) this.viewedCandidate.set(updated);
+        }
         this.reload();
-        if (row) this.openCandidate(row);
+        if (updated) this.openCandidate(updated);
       },
-      error: (err) => this.error.set(err?.error?.detail || 'The screening decision could not be saved.'),
+      error: (err) => {
+        this.screeningBusy.set(false);
+        this.error.set(err?.error?.detail || 'The screening decision could not be saved.');
+      },
     });
   }
 
@@ -1547,6 +2463,11 @@ export class RecruitmentBoardPage {
   }
 
   protected saveInterview(): void {
+    if (this.candidateRejected() || this.screeningStopped()) {
+      this.error.set('Interview scheduling is not available for this candidate.');
+      this.scheduleOpen.set(false);
+      return;
+    }
     const application = this.profileList('applications')[0];
     const form = this.interviewForm();
     const interviewers = form['interviewerIds'];
@@ -1622,13 +2543,7 @@ export class RecruitmentBoardPage {
       this.formNote.set('Submitted feedback cannot be edited.');
       return;
     }
-    const scores = {
-      technical: Number(form['technical'] || 0),
-      communication: Number(form['communication'] || 0),
-      problemSolving: Number(form['problemSolving'] || 0),
-      experience: Number(form['experience'] || 0),
-      confidence: Number(form['confidence'] || 0),
-    };
+    const scores = Object.fromEntries(this.evaluationCriteria().map(([key]) => [key, Number(form[key] || 0)]));
     if (Object.values(scores).some((value) => value < 1)) {
       this.formNote.set('Rate each criterion.');
       return;
@@ -1737,6 +2652,7 @@ export class RecruitmentBoardPage {
     const key = status.trim().toLowerCase();
     if (key === 'applied' || key === 'new' || key === 'new application') return 'New Application';
     if (key.includes('interview')) return 'In Interview';
+    if (key === 'pending selection' || key.includes('select')) return 'Selection';
     return status;
   }
 
@@ -1754,7 +2670,7 @@ export class RecruitmentBoardPage {
     if (key.startsWith('completed') || key.includes('feedback submitted') || key.includes('selected')) return 'chip chip-approved';
     if (key.includes('progress') || key === 'scheduled' || key.includes('resched')) return 'chip chip-submitted';
     if (key.includes('not scheduled') || key.includes('pending') || key.includes('sent back')) return 'chip chip-pending';
-    if (key.includes('approv')) return 'chip chip-approved';
+    if (key.includes('approv') || key === 'hired' || key === 'joined') return 'chip chip-approved';
     return 'chip chip-draft';
   }
 
@@ -1950,8 +2866,30 @@ export class RecruitmentBoardPage {
     this.candidatePhoto = file;
   }
 
+  protected institutionOptions(): Record<string, unknown>[] {
+    return this.lookupRows('institutions').filter((row) => String(row['name'] || '').trim().toLowerCase() !== 'other');
+  }
+
+  protected setEducationChoice(kind: 'qualification' | 'institution', value: string): void {
+    const choiceKey = kind === 'qualification' ? 'qualificationChoice' : 'institutionChoice';
+    const otherKey = kind === 'qualification' ? 'qualificationOther' : 'institutionOther';
+    const other = value === 'Other' ? String(this.form()[otherKey] || '') : '';
+    this.form.update((form) => ({
+      ...form,
+      [choiceKey]: value,
+      [otherKey]: other,
+      [kind]: value === 'Other' ? other.trim().slice(0, 200) : value,
+    }));
+  }
+
+  protected setEducationOther(kind: 'qualification' | 'institution', value: string): void {
+    const otherKey = kind === 'qualification' ? 'qualificationOther' : 'institutionOther';
+    this.form.update((form) => ({ ...form, [otherKey]: value, [kind]: value.trim().slice(0, 200) }));
+  }
+
   protected nextCandidateStep(): void {
     if (this.candidateStep() === 0 && !this.candidatePersonalReady()) return;
+    if (this.candidateStep() === 1 && !this.educationReady()) return;
     this.error.set('');
     this.candidateStep.update((step) => Math.min(step + 1, 5));
   }
@@ -1959,6 +2897,10 @@ export class RecruitmentBoardPage {
   protected saveCandidate(draft: boolean): void {
     if (!this.candidatePersonalReady()) {
       this.candidateStep.set(0);
+      return;
+    }
+    if (!this.educationReady()) {
+      this.candidateStep.set(1);
       return;
     }
     const form = this.form();
@@ -1984,10 +2926,12 @@ export class RecruitmentBoardPage {
       availabilityDate: form['availabilityDate'] || null,
       expectedCtc: form['expectedCtc'] || null,
       remarks: form['remarks'] || null,
+      requisitionId: form['requisitionId'] || null,
       status: draft ? 'Draft' : 'Applied',
     };
     this.error.set('');
-    this.api.save(this.section().path, body).subscribe({
+    const existingId = Number(form['id'] || 0) || undefined;
+    this.api.save(this.section().path, body, existingId).subscribe({
       next: (saved) => {
         const id = Number(saved['id']);
         const finish = () => {
@@ -2012,20 +2956,6 @@ export class RecruitmentBoardPage {
           });
         };
         const afterFiles = () => uploadThen(this.candidatePhoto, () => uploadThen(this.candidateFile, finish));
-        if (!draft && form['requisitionId'] && id) {
-          this.api.post('/applications', {
-            candidateId: id,
-            requisitionId: form['requisitionId'],
-            sourceId: form['sourceId'],
-          }).subscribe({
-            next: () => afterFiles(),
-            error: (err) => {
-              this.error.set(err?.error?.detail || 'The candidate was saved, but the job application could not be created.');
-              afterFiles();
-            },
-          });
-          return;
-        }
         afterFiles();
       },
       error: (err) => this.error.set(err?.error?.detail || 'The candidate could not be saved.'),
@@ -2037,12 +2967,46 @@ export class RecruitmentBoardPage {
     const name = String(form['name'] || '').trim();
     const email = String(form['email'] || '').trim();
     const mobile = String(form['mobile'] || '').trim();
-    if (!name || !email || !mobile || !form['gender'] || !form['sourceId'] || !form['requisitionId']) {
-      this.error.set('Full name, email, mobile, gender, source and job opening are required.');
+    const missing = [
+      !name ? 'full name' : '',
+      !email ? 'email' : '',
+      !mobile ? 'mobile' : '',
+      !form['gender'] ? 'gender' : '',
+      !form['sourceId'] ? 'source' : '',
+      !form['requisitionId'] ? 'job opening' : '',
+    ].filter(Boolean);
+    if (missing.length) {
+      this.error.set(`${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} required.`);
       return false;
     }
     if (!email.includes('@') || !email.includes('.')) {
       this.error.set('Enter a valid email address.');
+      return false;
+    }
+    return true;
+  }
+
+  private educationFields(kind: 'qualification' | 'institution', saved: string): Record<string, string> {
+    const value = saved.trim();
+    const options = kind === 'qualification'
+      ? this.qualificationOptions
+      : this.institutionOptions().map((row) => String(row['name'] || ''));
+    const match = options.find((option) => option.toLowerCase() === value.toLowerCase());
+    const choiceKey = kind === 'qualification' ? 'qualificationChoice' : 'institutionChoice';
+    const otherKey = kind === 'qualification' ? 'qualificationOther' : 'institutionOther';
+    if (!value) return { [kind]: '', [choiceKey]: '', [otherKey]: '' };
+    if (match) return { [kind]: match, [choiceKey]: match, [otherKey]: '' };
+    return { [kind]: value.slice(0, 200), [choiceKey]: 'Other', [otherKey]: value.slice(0, 200) };
+  }
+
+  private educationReady(): boolean {
+    const form = this.form();
+    if (form['qualificationChoice'] === 'Other' && !String(form['qualificationOther'] || '').trim()) {
+      this.error.set('Enter the qualification.');
+      return false;
+    }
+    if (form['institutionChoice'] === 'Other' && !String(form['institutionOther'] || '').trim()) {
+      this.error.set('Enter the institution name.');
       return false;
     }
     return true;

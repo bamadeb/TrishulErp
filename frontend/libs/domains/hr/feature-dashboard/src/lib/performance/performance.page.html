@@ -1,0 +1,743 @@
+<trishul-performance-page-header [title]="title()" [subtitle]="subtitle()" [tone]="section() === 'settings' || section() === 'cycles' || section() === 'goals' ? 'primary' : ''">
+  @if (section() === 'goals' && canManage && goalTab() === 'employee') {
+    <button mat-flat-button color="primary" type="button" (click)="openGoal()">Add Goal</button>
+  }
+  @if (section() === 'cycles' && canManage) {
+    <button mat-flat-button color="primary" type="button" (click)="openCycle()">+ Create Appraisal Cycle</button>
+  }
+  @if (section() === 'reports') {
+    <button mat-stroked-button type="button" (click)="exportReport()">Export</button>
+  }
+  @if (section() === 'approval' && selected().length) {
+    <button mat-flat-button color="primary" type="button" (click)="bulkApprove()">Approve selected</button>
+  }
+</trishul-performance-page-header>
+
+@if (section() !== 'settings' && section() !== 'cycles' && section() !== 'goals') {
+<trishul-performance-filter-bar>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Cycle</mat-label>
+    <mat-select [ngModel]="cycleId()" (ngModelChange)="cycleId.set($event); page.set(1); reload()" name="cycle">
+      <mat-option value="">All cycles</mat-option>
+      @for (cycle of cycles(); track cycle['id']) { <mat-option [value]="cycle['id']">{{ cycle['name'] }}</mat-option> }
+    </mat-select>
+  </mat-form-field>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Department</mat-label>
+    <mat-select [ngModel]="departmentId()" (ngModelChange)="departmentId.set($event); page.set(1); reload()" name="department">
+      <mat-option value="">All departments</mat-option>
+      @for (item of departments(); track item['id']) { <mat-option [value]="item['id']">{{ item['name'] }}</mat-option> }
+    </mat-select>
+  </mat-form-field>
+  @if (section() !== 'dashboard' && section() !== 'cycles' && section() !== 'settings' && section() !== 'reports') {
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Search</mat-label>
+      <input matInput placeholder="Name or employee code" [ngModel]="search()" (ngModelChange)="search.set($event); page.set(1)" name="search" />
+    </mat-form-field>
+  }
+  <button mat-stroked-button type="button" (click)="reload()">Refresh</button>
+</trishul-performance-filter-bar>
+}
+
+@if (loading()) { <mat-progress-bar mode="indeterminate" /> }
+@if (error()) { <p class="error">{{ error() }}</p> }
+@if (message()) { <p class="note">{{ message() }}</p> }
+
+@if (section() === 'dashboard') {
+  <nav class="flow">
+    <a routerLink="/hr/performance/cycles">Cycle setup</a>
+    <a routerLink="/hr/performance/goals">Goal setting</a>
+    <a routerLink="/hr/performance/self">Self assessment</a>
+    <a routerLink="/hr/performance/manager">Manager review</a>
+    <a routerLink="/hr/performance/hod">HOD review</a>
+    <a routerLink="/hr/performance/calibration">Calibration</a>
+    <a routerLink="/hr/performance/approval">Final approval</a>
+    <a routerLink="/hr/performance/letters">Letter</a>
+    <a routerLink="/hr/performance/development">Development</a>
+  </nav>
+  <section class="kpis">
+    @for (card of kpis(); track card.key) {
+      <trishul-performance-kpi-card [label]="card.label" [value]="kpi(card.key)" [icon]="card.icon" />
+    }
+  </section>
+  <section class="panels">
+    <trishul-performance-form-section title="Appraisal progress">
+      @for (card of kpis(); track card.key) {
+        <p class="bar-row">
+          <span>{{ card.label }}</span>
+          <strong>{{ kpi(card.key) }}</strong>
+          <span class="track"><i [style.width.%]="kpi('totalEligible') ? (kpi(card.key) / kpi('totalEligible')) * 100 : 0"></i></span>
+        </p>
+      }
+    </trishul-performance-form-section>
+    <trishul-performance-form-section title="Pending actions">
+      @for (row of pending(); track row['id']) {
+        <button type="button" class="pending" (click)="open(row)">
+          <strong>{{ row['employeeName'] }}</strong>
+          <small>{{ row['employeeCode'] }} · {{ row['departmentName'] }}</small>
+          <trishul-performance-status-badge [status]="text(row['stage'])" />
+        </button>
+      } @empty { <p class="empty">No appraisals are waiting.</p> }
+    </trishul-performance-form-section>
+  </section>
+}
+
+@if (section() === 'cycles') {
+  <section class="cycle-kpis">
+    <article><span class="bubble blue"><mat-icon>calendar_today</mat-icon></span><span><small>Total Appraisal Cycles</small><strong>{{ cycleCount('total') }}</strong></span></article>
+    <article><span class="bubble amber"><mat-icon>edit_note</mat-icon></span><span><small>Draft</small><strong>{{ cycleCount('Draft') }}</strong></span></article>
+    <article><span class="bubble blue"><mat-icon>publish</mat-icon></span><span><small>Published</small><strong>{{ cycleCount('Published') }}</strong></span></article>
+    <article><span class="bubble green"><mat-icon>check_circle</mat-icon></span><span><small>In Progress</small><strong>{{ cycleCount('In Progress') }}</strong></span></article>
+    <article><span class="bubble green"><mat-icon>task_alt</mat-icon></span><span><small>Completed</small><strong>{{ cycleCount('Completed') }}</strong></span></article>
+  </section>
+  <section class="settings-card">
+    <div class="cycle-filters">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Financial Year</mat-label>
+        <mat-select [ngModel]="cycleYear()" (ngModelChange)="cycleYear.set($event); cyclePage.set(1)" name="cycleYear">
+          <mat-option value="">All</mat-option>
+          @for (year of financialYears(); track year) { <mat-option [value]="year">{{ year }}</mat-option> }
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Appraisal Type</mat-label>
+        <mat-select [ngModel]="cycleTypeFilter()" (ngModelChange)="cycleTypeFilter.set($event); cyclePage.set(1)" name="cycleTypeFilter">
+          <mat-option value="">All</mat-option>
+          @for (item of appraisalTypes(); track item) { <mat-option [value]="item">{{ item }}</mat-option> }
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Department</mat-label>
+        <mat-select [ngModel]="cycleDepartment()" (ngModelChange)="cycleDepartment.set($event); cyclePage.set(1)" name="cycleDepartment">
+          <mat-option value="">All</mat-option>
+          @for (item of departments(); track item['id']) { <mat-option [value]="item['id']">{{ item['name'] }}</mat-option> }
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Status</mat-label>
+        <mat-select [ngModel]="cycleStatus()" (ngModelChange)="cycleStatus.set($event); cyclePage.set(1)" name="cycleStatus">
+          <mat-option value="">All</mat-option>
+          <mat-option value="Draft">Draft</mat-option>
+          <mat-option value="Published">Published</mat-option>
+          <mat-option value="In Progress">In Progress</mat-option>
+          <mat-option value="Completed">Completed</mat-option>
+        </mat-select>
+      </mat-form-field>
+    </div>
+    <table>
+      <thead><tr><th>Cycle Name</th><th>Appraisal Type</th><th>Financial Year</th><th>Start Date</th><th>End Date</th><th>Eligible Employees</th><th>Completed Employees</th><th>Status</th><th>Actions</th></tr></thead>
+      <tbody>
+        @for (cycle of pagedCycles(); track cycle['id']) {
+          <tr>
+            <td>{{ cycle['name'] }}</td>
+            <td>{{ cycle['cycleType'] }}</td>
+            <td>{{ cycle['financialYear'] }}</td>
+            <td>{{ shortDate(cycle['periodStart']) }}</td>
+            <td>{{ shortDate(cycle['periodEnd']) }}</td>
+            <td>{{ cycle['eligibleCount'] || 0 }}</td>
+            <td>{{ cycle['completedCount'] || 0 }}</td>
+            <td><span [class]="cycleChip(cycle['displayStatus'])">{{ cycle['displayStatus'] }}</span></td>
+            <td class="row-actions">
+              <button mat-icon-button type="button" aria-label="View" (click)="openCycle(cycle, true)"><mat-icon>visibility</mat-icon></button>
+              <button mat-icon-button type="button" aria-label="Edit" [disabled]="!canManage || cycle['status'] !== 'Draft'" (click)="openCycle(cycle)"><mat-icon>edit</mat-icon></button>
+              <button mat-icon-button type="button" aria-label="Preview" (click)="openCycle(cycle, true, 4)"><mat-icon>preview</mat-icon></button>
+              <button mat-icon-button type="button" aria-label="Publish" [disabled]="!canManage || cycle['status'] !== 'Draft'" (click)="publish(+$any(cycle['id']))"><mat-icon>publish</mat-icon></button>
+              <button mat-icon-button type="button" aria-label="Close" [disabled]="!canManage || cycle['status'] === 'Draft' || cycle['status'] === 'Closed'" (click)="closeCycleRecord(+$any(cycle['id']))"><mat-icon>lock</mat-icon></button>
+            </td>
+          </tr>
+        } @empty { <tr><td class="empty" colspan="9">No appraisal cycle is stored yet.</td></tr> }
+      </tbody>
+    </table>
+    <footer class="settings-pager">
+      <span>Showing {{ cycleFrom() }} to {{ cycleTo() }} of {{ filteredCycles().length }} entries</span>
+      <span class="pager-controls">
+        <button mat-stroked-button type="button" [disabled]="cyclePage() <= 1" (click)="cyclePage.set(cyclePage() - 1)">Previous</button>
+        <button mat-flat-button color="primary" type="button">{{ cyclePage() }}</button>
+        <button mat-stroked-button type="button" [disabled]="cyclePage() >= cyclePageCount()" (click)="cyclePage.set(cyclePage() + 1)">Next</button>
+      </span>
+    </footer>
+  </section>
+  @if (cycleOpen()) {
+    <div class="backdrop" (click)="closeCycle()"></div>
+    <aside class="cycle-drawer">
+      <header>
+        <h2>{{ cycleView() ? 'Appraisal Cycle' : cycleForm['id'] ? 'Edit Appraisal Cycle' : 'Create Appraisal Cycle' }}</h2>
+        <button mat-icon-button type="button" aria-label="Close" (click)="closeCycle()"><mat-icon>close</mat-icon></button>
+      </header>
+      <ol class="steps">
+        @for (step of cycleSteps; track step.n) {
+          <li [class.on]="cycleStep() === step.n" [class.done]="cycleStep() > step.n" (click)="goToStep(step.n)">
+            <span>{{ step.n }}</span>{{ step.label }}
+          </li>
+        }
+      </ol>
+      <div class="editor-body">
+        @if (cycleStep() === 1) {
+          <h3>Cycle Details</h3>
+          <div class="fields">
+            <label class="field"><span>Cycle Name <i>*</i></span>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic"><input matInput [(ngModel)]="cycleForm['name']" name="cycleName" [readonly]="cycleView()" /></mat-form-field>
+            </label>
+            <label class="field"><span>Appraisal Type <i>*</i></span>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-select [(ngModel)]="cycleForm['cycleType']" name="cycleType" [disabled]="cycleView()" placeholder="Select">
+                  @for (item of appraisalTypes(); track item) { <mat-option [value]="item">{{ item }}</mat-option> }
+                </mat-select>
+              </mat-form-field>
+            </label>
+            <label class="field"><span>Financial Year <i>*</i></span>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-select [ngModel]="cycleForm['financialYear']" (ngModelChange)="setFinancialYear($event)" name="fy" [disabled]="cycleView()">
+                  @for (year of financialYears(); track year) { <mat-option [value]="year">{{ year }}</mat-option> }
+                </mat-select>
+              </mat-form-field>
+            </label>
+            <label class="field"><span>Start Date <i>*</i></span>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <input matInput [matDatepicker]="startPicker" [ngModel]="periodStartDate" (ngModelChange)="onPeriodStart($event)" name="cycleStart" [disabled]="cycleView()" />
+                <mat-datepicker-toggle matIconSuffix [for]="startPicker" />
+                <mat-datepicker #startPicker />
+              </mat-form-field>
+            </label>
+            <label class="field"><span>End Date <i>*</i></span>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <input matInput [matDatepicker]="endPicker" [ngModel]="periodEndDate" (ngModelChange)="onPeriodEnd($event)" name="cycleEnd" [disabled]="cycleView()" />
+                <mat-datepicker-toggle matIconSuffix [for]="endPicker" />
+                <mat-datepicker #endPicker />
+              </mat-form-field>
+            </label>
+            <label class="field wide"><span>Description</span>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic"><textarea matInput rows="2" [(ngModel)]="cycleForm['description']" name="cycleDescription" [readonly]="cycleView()"></textarea></mat-form-field>
+            </label>
+          </div>
+        }
+        @if (cycleStep() === 2) {
+          <h3>Eligibility</h3>
+          <div class="fields">
+            <div class="field"><span>Eligible Departments <i>*</i></span>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-select multiple [ngModel]="departmentIds()" (ngModelChange)="setDepartments($event)" [compareWith]="sameId" name="cycleDepartments" [disabled]="cycleView()" placeholder="All Departments">
+                  <mat-select-trigger>
+                    @if (departmentIds().includes(0)) { <span class="pick">All Departments</span> }
+                    @else { @for (id of departmentIds(); track id) { <span class="pick">{{ departmentName(id) }}</span> } }
+                  </mat-select-trigger>
+                  <mat-option [value]="0">All Departments</mat-option>
+                  @for (item of departments(); track item['id']) { <mat-option [value]="item['id']">{{ item['name'] }}</mat-option> }
+                </mat-select>
+              </mat-form-field>
+            </div>
+            <div class="field"><span>Eligible Designations</span>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-select multiple [ngModel]="designationIds()" (ngModelChange)="setDesignations($event)" [compareWith]="sameId" name="cycleDesignations" [disabled]="cycleView()" placeholder="All Designations">
+                  <mat-select-trigger>
+                    @if (designationIds().includes(0)) { <span class="pick">All Designations</span> }
+                    @else { @for (id of designationIds(); track id) { <span class="pick">{{ designationName(id) }}</span> } }
+                  </mat-select-trigger>
+                  <mat-option [value]="0">All Designations</mat-option>
+                  @for (item of designations(); track item['id']) { <mat-option [value]="item['id']">{{ item['name'] }}</mat-option> }
+                </mat-select>
+              </mat-form-field>
+            </div>
+          </div>
+          <p class="choice-label">Employee Selection <i>*</i></p>
+          <mat-radio-group [(ngModel)]="cycleForm['selectionMode']" name="selectionMode" class="choice" [disabled]="cycleView()">
+            <mat-radio-button value="All">All Eligible Employees</mat-radio-button>
+            <mat-radio-button value="Selected">Select Specific Employees</mat-radio-button>
+          </mat-radio-group>
+          <button mat-stroked-button type="button" (click)="loadPreview()">Refresh eligibility</button>
+          <div class="tally">
+            <span>Total {{ previewCount('totalCount') }}</span>
+            <span>Eligible {{ previewCount('eligibleCount') }}</span>
+            <span>Excluded {{ previewCount('excludedCount') }}</span>
+            <span>No manager {{ previewCount('missingManagerCount') }}</span>
+            <span>No HOD {{ previewCount('missingHodCount') }}</span>
+          </div>
+          <div class="people">
+            @for (row of previewRows(); track row['id']) {
+              <article>
+                @if (cycleForm['selectionMode'] === 'Selected' && !row['reason'] && !cycleView()) {
+                  <input type="checkbox" [checked]="isChosen(row['id'])" (change)="toggleEmployee(row['id'])" />
+                }
+                <div>
+                  <strong>{{ row['employeeCode'] }} · {{ row['name'] }}</strong>
+                  <small>{{ row['departmentName'] || '—' }} · {{ row['designationName'] || '—' }} · Joined {{ shortDate(row['dateOfJoining']) }}</small>
+                  <small>Manager {{ row['managerName'] || '—' }} · HOD {{ row['hodName'] || '—' }}</small>
+                </div>
+                <em [class.off]="row['reason']">{{ row['reason'] || row['flag'] || 'Eligible' }}</em>
+              </article>
+            } @empty { <p class="empty">Refresh eligibility to load employees from the employee master.</p> }
+          </div>
+        }
+        @if (cycleStep() === 3) {
+          <h3>Deadlines</h3>
+          <div class="deadlines">
+            @for (item of deadlineFields; track item.code) {
+              <label class="field"><span>{{ item.label }} <i>*</i></span>
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                  <input matInput [matDatepicker]="duePicker" [ngModel]="deadlineDates[item.code]" (ngModelChange)="onDeadline(item.code, $event)" [name]="'due' + item.code" [disabled]="cycleView()" />
+                  <mat-datepicker-toggle matIconSuffix [for]="duePicker" />
+                  <mat-datepicker #duePicker />
+                </mat-form-field>
+              </label>
+            }
+          </div>
+        }
+        @if (cycleStep() === 4) {
+          <h3>Review &amp; Publish</h3>
+          <dl class="summary">
+            <dt>Cycle</dt><dd>{{ cycleForm['name'] || '—' }} · {{ cycleForm['cycleType'] }} · {{ cycleForm['financialYear'] }}</dd>
+            <dt>Period</dt><dd>{{ shortDate(cycleForm['periodStart']) }} to {{ shortDate(cycleForm['periodEnd']) }}</dd>
+            <dt>Description</dt><dd>{{ cycleForm['description'] || '—' }}</dd>
+            <dt>Departments</dt><dd>{{ scopeLabel('department') }}</dd>
+            <dt>Designations</dt><dd>{{ scopeLabel('designation') }}</dd>
+            <dt>Employees</dt><dd>Eligible {{ previewCount('eligibleCount') }} · Excluded {{ previewCount('excludedCount') }}</dd>
+            @for (item of deadlineFields; track item.code) { <dt>{{ item.label }}</dt><dd>{{ shortDate(deadline(item.code)) }}</dd> }
+            <dt>Rating</dt><dd>{{ masterNames('band').join(', ') || '—' }}</dd>
+            <dt>Weightage</dt><dd>{{ masterNames('weight').join(', ') || '—' }}</dd>
+            <dt>Workflow</dt><dd>{{ masterNames('workflow').join(', ') || '—' }}</dd>
+          </dl>
+        }
+      </div>
+      <footer>
+        <button mat-stroked-button type="button" (click)="closeCycle()">Cancel</button>
+        @if (cycleStep() > 1) { <button mat-stroked-button type="button" (click)="previousCycle()">Previous</button> }
+        @if (!cycleView()) { <button mat-stroked-button type="button" class="draft" [disabled]="!canManage" (click)="saveCycle()">Save as Draft</button> }
+        @if (cycleStep() === 4) { <button mat-stroked-button type="button" (click)="loadPreview()">Preview</button> }
+        @if (cycleStep() < 4) { <button mat-flat-button color="primary" type="button" (click)="nextCycle()">Next</button> }
+        @if (cycleStep() === 4 && !cycleView()) { <button mat-flat-button color="primary" type="button" [disabled]="!canManage" (click)="publish(+$any(cycleForm['id'] || 0))">Publish</button> }
+      </footer>
+    </aside>
+  }
+}
+
+@if (section() === 'settings') {
+}
+
+@if (section() === 'settings') {
+  <nav class="setting-tabs">
+    @for (tab of settingTabs; track tab.key) {
+      <button type="button" [class.active]="settingsTab() === tab.key" (click)="chooseSetting(tab.key)">
+        <mat-icon>{{ tab.icon }}</mat-icon>{{ tab.label }}
+      </button>
+    }
+  </nav>
+  <div class="settings-layout" [class.open]="editorOpen()">
+    <section class="settings-card">
+      <header>
+        <div>
+          <h2>{{ activeSetting().label }}</h2>
+          <p>{{ activeSetting().blurb }}</p>
+        </div>
+        @if (!activeSetting().locked && canConfigure) {
+          <button mat-flat-button color="primary" type="button" (click)="openSetting()"><mat-icon>add</mat-icon> {{ activeSetting().add }}</button>
+        }
+      </header>
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>{{ activeSetting().nameLabel }}</th>
+            @if (activeSetting().showScore) { <th>Score</th> }
+            @if (activeSetting().showDescription) { <th>Description</th> }
+            @if (activeSetting().showCategory) { <th>Goal category</th> }
+            @if (activeSetting().showFrequency) { <th>Frequency</th> }
+            @if (activeSetting().showRange) { <th>From</th><th>To</th> }
+            @if (activeSetting().showWeight) { <th>Weight %</th> }
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of pagedSettings(); track row['id']; let index = $index) {
+            <tr>
+              <td>{{ (settingsPage() - 1) * settingsPageSize() + index + 1 }}</td>
+              <td>{{ row['name'] }}</td>
+              @if (activeSetting().showScore) { <td>{{ row['sortOrder'] }}</td> }
+              @if (activeSetting().showDescription) { <td>{{ row['description'] || '—' }}</td> }
+              @if (activeSetting().showCategory) { <td>{{ row['categoryName'] || '—' }}</td> }
+              @if (activeSetting().showFrequency) { <td><span [class]="frequencyClass(row['frequency'])">{{ row['frequency'] || '—' }}</span></td> }
+              @if (activeSetting().showRange) { <td>{{ row['minScore'] }}</td><td>{{ row['maxScore'] }}</td> }
+              @if (activeSetting().showWeight) { <td>{{ row['weight'] }}</td> }
+              <td><span [class]="row['isActive'] === false ? 'state off' : 'state on'">{{ row['isActive'] === false ? 'Inactive' : 'Active' }}</span></td>
+              <td class="row-actions">
+                <button mat-icon-button type="button" aria-label="View" (click)="openSetting(row, true)"><mat-icon>visibility</mat-icon></button>
+                <button mat-icon-button type="button" aria-label="Edit" [disabled]="!canConfigure" (click)="openSetting(row)"><mat-icon>edit</mat-icon></button>
+                <button mat-icon-button type="button" [attr.aria-label]="row['isActive'] === false ? 'Activate' : 'Deactivate'" [disabled]="!canConfigure" (click)="toggleSetting(row)"><mat-icon>{{ row['isActive'] === false ? 'toggle_off' : 'toggle_on' }}</mat-icon></button>
+                @if (!activeSetting().locked) {
+                  <button mat-icon-button type="button" class="remove" aria-label="Delete" [disabled]="!canConfigure" (click)="removeSetting(row)"><mat-icon>delete</mat-icon></button>
+                }
+              </td>
+            </tr>
+          } @empty { <tr><td class="empty" [attr.colspan]="8">No records in this section yet.</td></tr> }
+        </tbody>
+      </table>
+      <footer class="settings-pager">
+        <span>Showing {{ settingsFrom() }} to {{ settingsTo() }} of {{ settingRows().length }} entries</span>
+        <span class="pager-controls">
+          <button mat-stroked-button type="button" [disabled]="settingsPage() <= 1" (click)="settingsPage.set(settingsPage() - 1)">‹</button>
+          <button mat-flat-button color="primary" type="button">{{ settingsPage() }}</button>
+          <button mat-stroked-button type="button" [disabled]="settingsPage() >= settingsPageCount()" (click)="settingsPage.set(settingsPage() + 1)">›</button>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-select [ngModel]="settingsPageSize()" (ngModelChange)="settingsPageSize.set($event); settingsPage.set(1)" name="pageSize">
+              <mat-option [value]="10">10 / page</mat-option>
+              <mat-option [value]="25">25 / page</mat-option>
+              <mat-option [value]="50">50 / page</mat-option>
+            </mat-select>
+          </mat-form-field>
+        </span>
+      </footer>
+    </section>
+    @if (editorOpen()) {
+      <aside class="settings-editor">
+        <header>
+          <h2>{{ settingsView() ? 'View' : draft['id'] ? 'Edit' : 'Add' }} {{ activeSetting().singular }}</h2>
+          <button mat-icon-button type="button" aria-label="Close" (click)="closeSetting()"><mat-icon>close</mat-icon></button>
+        </header>
+        <div class="editor-body">
+          <mat-form-field appearance="outline"><mat-label>{{ activeSetting().nameLabel }} *</mat-label><input matInput [(ngModel)]="draft['name']" name="settingName" [readonly]="settingsView() || activeSetting().locked" /></mat-form-field>
+          @if (activeSetting().showCategory) {
+            <mat-form-field appearance="outline"><mat-label>Goal category *</mat-label>
+              <mat-select [(ngModel)]="draft['categoryId']" name="settingCategory" [disabled]="settingsView()">
+                @for (item of goalCategories(); track item['id']) { <mat-option [value]="item['id']">{{ item['name'] }}</mat-option> }
+              </mat-select>
+            </mat-form-field>
+          }
+          @if (activeSetting().showDescription) {
+            <mat-form-field appearance="outline"><mat-label>Description *</mat-label><textarea matInput rows="3" [(ngModel)]="draft['description']" name="settingDescription" [readonly]="settingsView()"></textarea></mat-form-field>
+          }
+          @if (activeSetting().showFrequency) {
+            <mat-form-field appearance="outline"><mat-label>Frequency *</mat-label>
+              <mat-select [(ngModel)]="draft['frequency']" name="settingFrequency" [disabled]="settingsView()">
+                <mat-option value="Yearly">Yearly</mat-option>
+                <mat-option value="Semi-Annual">Semi-Annual</mat-option>
+                <mat-option value="Quarterly">Quarterly</mat-option>
+                <mat-option value="Monthly">Monthly</mat-option>
+                <mat-option value="Probation">Probation</mat-option>
+                <mat-option value="Project">Project</mat-option>
+              </mat-select>
+            </mat-form-field>
+          }
+          @if (activeSetting().showWeight) {
+            <mat-form-field appearance="outline"><mat-label>Weight % *</mat-label><input matInput type="number" [(ngModel)]="draft['weight']" name="settingWeight" [readonly]="settingsView()" /></mat-form-field>
+          }
+          @if (activeSetting().showRange) {
+            <mat-form-field appearance="outline"><mat-label>From *</mat-label><input matInput type="number" [(ngModel)]="draft['minScore']" name="settingMin" [readonly]="settingsView()" /></mat-form-field>
+            <mat-form-field appearance="outline"><mat-label>To *</mat-label><input matInput type="number" [(ngModel)]="draft['maxScore']" name="settingMax" [readonly]="settingsView()" /></mat-form-field>
+          }
+          <div class="status-row">
+            <span>Status</span>
+            <mat-slide-toggle [(ngModel)]="draft['isActive']" name="settingActive" color="primary" [disabled]="settingsView()">{{ draft['isActive'] === false ? 'Inactive' : 'Active' }}</mat-slide-toggle>
+          </div>
+        </div>
+        <footer>
+          <button mat-stroked-button type="button" (click)="closeSetting()">{{ settingsView() ? 'Close' : 'Cancel' }}</button>
+          @if (!settingsView()) { <button mat-flat-button color="primary" type="button" [disabled]="!canConfigure" (click)="saveMaster()">Save</button> }
+        </footer>
+      </aside>
+    }
+  </div>
+}
+
+@if (section() === 'reports') {
+  <section class="panels reports">
+    <trishul-performance-form-section title="Department comparison">
+      <table>
+        <thead><tr><th>Department</th><th>Employees</th><th>Average</th></tr></thead>
+        <tbody>
+          @for (row of reportRows('byDepartment'); track row['label']) { <tr><td>{{ row['label'] }}</td><td>{{ row['value'] }}</td><td>{{ row['averageScore'] || '—' }}</td></tr> }
+          @empty { <tr><td class="empty" colspan="3">No department figures yet.</td></tr> }
+        </tbody>
+      </table>
+    </trishul-performance-form-section>
+    <trishul-performance-form-section title="Rating distribution">
+      <table>
+        <thead><tr><th>Rating</th><th>Employees</th></tr></thead>
+        <tbody>
+          @for (row of reportRows('byRating'); track row['label']) { <tr><td>{{ row['label'] }}</td><td>{{ row['value'] }}</td></tr> }
+          @empty { <tr><td class="empty" colspan="2">No ratings yet.</td></tr> }
+        </tbody>
+      </table>
+    </trishul-performance-form-section>
+    <trishul-performance-form-section title="Appraisal completion">
+      <table>
+        <thead><tr><th>Stage</th><th>Employees</th></tr></thead>
+        <tbody>
+          @for (row of reportRows('byStage'); track row['label']) { <tr><td><trishul-performance-status-badge [status]="text(row['label'])" /></td><td>{{ row['value'] }}</td></tr> }
+          @empty { <tr><td class="empty" colspan="2">No stage figures yet.</td></tr> }
+        </tbody>
+      </table>
+    </trishul-performance-form-section>
+  </section>
+}
+
+@if (section() === 'goals') {
+  <section class="cycle-kpis goal-kpis">
+    <article><span class="bubble blue"><mat-icon>groups</mat-icon></span><span><small>Total Employees</small><strong>{{ goalSummary()['totalEmployees'] || 0 }}</strong></span></article>
+    <article><span class="bubble green"><mat-icon>flag</mat-icon></span><span><small>Goals Assigned</small><strong>{{ goalSummary()['goalsAssigned'] || 0 }}</strong></span></article>
+    <article><span class="bubble amber"><mat-icon>schedule</mat-icon></span><span><small>Pending Confirmation</small><strong>{{ goalSummary()['pendingConfirmation'] || 0 }}</strong></span></article>
+    <article><span class="bubble blue"><mat-icon>task_alt</mat-icon></span><span><small>Confirmed Goals</small><strong>{{ goalSummary()['confirmedGoals'] || 0 }}</strong></span></article>
+  </section>
+  <nav class="setting-tabs">
+    <button type="button" [class.active]="goalTab() === 'employee'" (click)="goalTab.set('employee'); goalPage.set(1); loadGoalBoard()">Employee Goals</button>
+    <button type="button" [class.active]="goalTab() === 'mine'" (click)="goalTab.set('mine'); goalPage.set(1); loadGoalBoard()">My Goals</button>
+  </nav>
+  <section class="settings-card">
+    <div class="cycle-filters">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Cycle</mat-label>
+        <mat-select [ngModel]="cycleId()" (ngModelChange)="cycleId.set($event); goalPage.set(1); loadGoalBoard()" name="goalCycle">
+          <mat-option value="">Published cycles</mat-option>
+          @for (cycle of publishedCycles(); track cycle['id']) { <mat-option [value]="cycle['id']">{{ cycle['name'] }}</mat-option> }
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Department</mat-label>
+        <mat-select [ngModel]="departmentId()" (ngModelChange)="departmentId.set($event); goalPage.set(1); loadGoalBoard()" name="goalDepartment">
+          <mat-option value="">All Departments</mat-option>
+          @for (item of departments(); track item['id']) { <mat-option [value]="item['id']">{{ item['name'] }}</mat-option> }
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Goal Status</mat-label>
+        <mat-select [ngModel]="goalStatus()" (ngModelChange)="goalStatus.set($event); goalPage.set(1); loadGoalBoard()" name="goalStatus">
+          <mat-option value="">All</mat-option>
+          <mat-option value="Draft">Draft</mat-option>
+          <mat-option value="Pending">Pending</mat-option>
+          <mat-option value="Confirmed">Confirmed</mat-option>
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Search by Employee ID / Name</mat-label>
+        <input matInput [ngModel]="goalSearch()" (ngModelChange)="goalSearch.set($event)" (keyup.enter)="goalPage.set(1); loadGoalBoard()" name="goalSearch" />
+      </mat-form-field>
+    </div>
+    <div class="goal-refresh"><button mat-stroked-button type="button" (click)="loadGoalBoard()">Refresh</button></div>
+    <table>
+      <thead><tr><th>Employee</th><th>Department</th><th>Designation</th><th>Goals</th><th>Status</th><th>Actions</th></tr></thead>
+      <tbody>
+        @for (row of rows(); track row['id']) {
+          <tr>
+            <td>{{ row['employeeName'] }}<small class="note"> {{ row['employeeCode'] }}</small></td>
+            <td>{{ row['departmentName'] || '—' }}</td>
+            <td>{{ row['designationName'] || '—' }}</td>
+            <td>{{ row['goalCount'] || 0 }}</td>
+            <td><span [class]="row['goalStatus'] === 'Confirmed' ? 'state on' : row['goalStatus'] === 'Pending' ? 'state draft' : 'state info'">{{ row['goalStatus'] }}</span></td>
+            <td class="row-actions">
+              <button mat-icon-button type="button" aria-label="View" (click)="openGoal(row, true)"><mat-icon>visibility</mat-icon></button>
+              @if (canManage && goalTab() === 'employee') { <button mat-icon-button type="button" aria-label="Edit" (click)="openGoal(row, false, true)"><mat-icon>edit</mat-icon></button> }
+            </td>
+          </tr>
+        } @empty { <tr><td class="empty" colspan="6">No employees are enrolled in a published appraisal cycle.</td></tr> }
+      </tbody>
+    </table>
+    <footer class="settings-pager">
+      <span>Showing {{ goalTotal() ? (goalPage() - 1) * 10 + 1 : 0 }} to {{ goalPage() * 10 < goalTotal() ? goalPage() * 10 : goalTotal() }} of {{ goalTotal() }} entries</span>
+      <span class="pager-controls">
+        <button mat-stroked-button type="button" [disabled]="goalPage() <= 1" (click)="goalPage.set(goalPage() - 1); loadGoalBoard()">Previous</button>
+        <button mat-flat-button color="primary" type="button">{{ goalPage() }}</button>
+        <button mat-stroked-button type="button" [disabled]="goalPage() >= goalPages()" (click)="goalPage.set(goalPage() + 1); loadGoalBoard()">Next</button>
+      </span>
+    </footer>
+  </section>
+  @if (goalOpen()) {
+    <div class="backdrop" (click)="goalOpen.set(false)"></div>
+    <aside class="cycle-drawer goal-drawer">
+      <header class="goal-head">
+        <div class="goal-title"><mat-icon>flag</mat-icon><h2>{{ goalForm['id'] ? 'Edit Goal' : 'Add Goal' }}</h2></div>
+        <button mat-icon-button type="button" aria-label="Close" (click)="goalOpen.set(false)"><mat-icon>close</mat-icon></button>
+      </header>
+      <article class="goal-person">
+        <span class="avatar">{{ initials(goalForm['employeeName']) }}</span>
+        <div>
+          <strong>{{ goalForm['employeeName'] || 'Select an employee' }}</strong>
+          <small>@if (goalForm['employeeCode']) { {{ goalForm['employeeCode'] }} · }{{ goalForm['departmentName'] || '—' }} | {{ goalForm['designationName'] || '—' }}</small>
+        </div>
+        <div class="cycle-side"><small>Appraisal Cycle</small><strong>{{ goalForm['cycleName'] || '—' }}</strong></div>
+      </article>
+      <div class="editor-body">
+        @if (!goalForm['memberId']) {
+          <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Employee</mat-label>
+            <mat-select [ngModel]="goalForm['memberId']" (ngModelChange)="openGoal(rows().find((item) => item['id'] === $event))" name="goalEmployee">
+              @for (row of rows(); track row['id']) { <mat-option [value]="row['id']">{{ row['employeeName'] }} · {{ row['employeeCode'] }}</mat-option> }
+            </mat-select>
+          </mat-form-field>
+          @if (goalTried() && !goalForm['memberId']) { <small class="field-error">Choose an employee.</small> }
+        }
+        <h3><mat-icon>flag</mat-icon> Goal Details</h3>
+        <div class="fields goal-grid">
+          <label class="field"><span>Goal Category <i>*</i></span>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-select [(ngModel)]="goalForm['category']" name="goalCategory" placeholder="Select category" [disabled]="goalView()">
+                @for (item of goalCategories(); track item['id']) { <mat-option [value]="item['name']">{{ item['name'] }}</mat-option> }
+              </mat-select>
+            </mat-form-field>
+            @if (goalTried() && !goalForm['category']) { <small class="field-error">Choose a category.</small> }
+          </label>
+          <label class="field"><span>Goal Title <i>*</i></span>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic"><input matInput [(ngModel)]="goalForm['name']" name="goalTitle" placeholder="Enter goal title" [readonly]="goalView()" /></mat-form-field>
+            @if (goalTried() && !goalForm['name']) { <small class="field-error">Enter the goal title.</small> }
+          </label>
+          <label class="field wide"><span>Description</span>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic"><textarea matInput rows="2" [(ngModel)]="goalForm['description']" name="goalDescription" placeholder="Describe the goal" [readonly]="goalView()"></textarea></mat-form-field>
+          </label>
+        </div>
+        <div class="goal-dates">
+          <label class="field"><span>Start Date <i>*</i></span>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <input matInput [matDatepicker]="goalStartPicker" [ngModel]="goalStartDate" (ngModelChange)="onGoalStart($event)" name="goalStart" placeholder="Start date" [disabled]="goalView()" />
+              <mat-datepicker-toggle matIconSuffix [for]="goalStartPicker" />
+              <mat-datepicker #goalStartPicker />
+            </mat-form-field>
+            @if (goalTried() && !goalForm['periodStart']) { <small class="field-error">Choose a start date.</small> }
+          </label>
+          <label class="field"><span>Due Date <i>*</i></span>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <input matInput [matDatepicker]="goalDuePicker" [ngModel]="goalDueDate" (ngModelChange)="onGoalDue($event)" name="goalDue" placeholder="Due date" [disabled]="goalView()" />
+              <mat-datepicker-toggle matIconSuffix [for]="goalDuePicker" />
+              <mat-datepicker #goalDuePicker />
+            </mat-form-field>
+            @if (goalTried() && !goalForm['dueOn']) { <small class="field-error">Choose a due date.</small> }
+          </label>
+          <label class="field"><span>Goal Weightage (%) <i>*</i></span>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic"><input matInput type="number" [(ngModel)]="goalForm['weightage']" name="goalWeight" placeholder="0" [readonly]="goalView()" /></mat-form-field>
+            @if (goalTried() && !goalForm['weightage']) { <small class="field-error">Enter the weightage.</small> }
+          </label>
+        </div>
+        <h3><mat-icon>bar_chart</mat-icon> KPIs</h3>
+        <table class="kpi-table">
+          <thead><tr><th>#</th><th>KPI Name</th><th>Target</th><th>Measurement Type</th><th>Weightage (%)</th><th>Actions</th></tr></thead>
+          <tbody>
+            @for (kpi of goalKpis; track kpi['id'] ?? $index) {
+              <tr>
+                <td>{{ $index + 1 }}</td>
+                <td><input [id]="'kpi-name-' + $index" [(ngModel)]="kpi['name']" [name]="'kpiName' + $index" placeholder="KPI name" [readonly]="goalView()" /></td>
+                <td><input [(ngModel)]="kpi['targetText']" [name]="'kpiTarget' + $index" placeholder="Target" [readonly]="goalView()" /></td>
+                <td>
+                  <select [(ngModel)]="kpi['measureType']" [name]="'kpiType' + $index" [disabled]="goalView()">
+                    <option value="Percentage">Percentage</option>
+                    <option value="Number">Number</option>
+                    <option value="Currency">Currency</option>
+                    <option value="Rating">Rating</option>
+                    <option value="Yes/No">Yes/No</option>
+                  </select>
+                </td>
+                <td><input type="number" [(ngModel)]="kpi['weightage']" [name]="'kpiWeight' + $index" placeholder="0" [readonly]="goalView()" /></td>
+                <td class="kpi-actions">
+                  <button mat-icon-button type="button" aria-label="Edit KPI" (click)="focusKpi($index)"><mat-icon>edit</mat-icon></button>
+                  <button mat-icon-button type="button" aria-label="Delete KPI" [disabled]="goalView()" (click)="removeKpi($index)"><mat-icon>delete</mat-icon></button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <div class="weight-summary">
+          <span>Total KPI Weightage <b [class]="weightTone(kpiTotal(), true)">{{ kpiTotal() }}%</b></span>
+          <span>Total Goal Weightage <b [class]="weightTone(+$any(goalForm['weightage'] || 0))">{{ goalForm['weightage'] || 0 }}%</b></span>
+        </div>
+        @if (goalTried() && kpiTotal() !== 100) { <small class="field-error">KPI weightage must total 100%.</small> }
+        @if (!goalView()) { <button mat-stroked-button type="button" class="add-kpi" (click)="addKpi()">+ Add KPI</button> }
+        @if ($any(goalForm['existing'] || []).length) {
+          <div class="existing-goals">
+            <span>Assigned goals</span>
+            @for (goal of $any(goalForm['existing'] || []); track goal['id']) {
+              <button type="button" [class.on]="goalForm['id'] === goal['id']" (click)="editGoal(goal)">{{ goal['name'] }} · {{ $any(goal['kpis'] || []).length }} KPIs</button>
+            }
+            @if (!goalView() && canManage) { <button type="button" (click)="newGoal()">New goal</button> }
+          </div>
+        }
+      </div>
+      <footer>
+        <button mat-stroked-button type="button" (click)="goalOpen.set(false)">Cancel</button>
+        @if (goalTab() === 'mine') { <button mat-stroked-button type="button" (click)="confirmMine(true)">Confirm goals</button> }
+        @if (!goalView() && canManage) { <button mat-flat-button color="primary" type="button" (click)="saveGoal(false)">Save Goal</button> }
+      </footer>
+    </aside>
+  }
+}
+
+@if (section() !== 'dashboard' && section() !== 'cycles' && section() !== 'settings' && section() !== 'reports' && section() !== 'goals') {
+  <trishul-performance-data-table
+    [total]="filteredRows().length"
+    [from]="pageFrom()"
+    [to]="pageTo()"
+    [page]="page()"
+    [pageCount]="pageCount()"
+    (pageChange)="page.set($event)">
+    <table>
+      <thead><tr><th></th><th>Employee</th><th>Department</th><th>Designation</th><th>Manager</th><th>Stage</th><th>Rating</th><th></th></tr></thead>
+      <tbody>
+        @for (row of pagedRows(); track row['id']) {
+          <tr>
+            <td>@if (section() === 'approval') { <input type="checkbox" [attr.aria-label]="'Select ' + row['employeeName']" (change)="toggle(+$any(row['id']))" /> }</td>
+            <td>{{ row['employeeName'] }}<small>{{ row['employeeCode'] }}</small></td>
+            <td>{{ row['departmentName'] || '—' }}</td>
+            <td>{{ row['designationName'] || '—' }}</td>
+            <td>{{ row['managerName'] || '—' }}</td>
+            <td><trishul-performance-status-badge [status]="text(row['stage'])" /></td>
+            <td>{{ row['finalRating'] || '—' }}</td>
+            <td><button mat-icon-button type="button" aria-label="Open appraisal" (click)="open(row)"><mat-icon>visibility</mat-icon></button></td>
+          </tr>
+        } @empty { <tr><td class="empty" colspan="8">No employees are at this stage. Publish a cycle to enroll active employees.</td></tr> }
+      </tbody>
+    </table>
+  </trishul-performance-data-table>
+}
+
+<trishul-performance-detail-drawer
+  [open]="!!detail()"
+  [title]="text(member()['employeeName'])"
+  [subtitle]="text(member()['employeeCode']) + ' · ' + text(member()['departmentName']) + ' · ' + text(member()['designationName'])"
+  (closed)="close()">
+  <p class="score">Score {{ score()['score'] || '—' }} · {{ score()['rating'] || 'Unrated' }} · <trishul-performance-status-badge [status]="text(member()['stage'])" /></p>
+  <h3>Goals</h3>
+  <div class="fields">
+    @for (goal of goalDraft; track $index) {
+      <mat-form-field appearance="outline" class="wide"><mat-label>Goal</mat-label><input matInput [(ngModel)]="goal['name']" [name]="'g' + $index" /></mat-form-field>
+      <mat-form-field appearance="outline"><mat-label>Weight %</mat-label><input matInput type="number" [(ngModel)]="goal['weightage']" [name]="'w' + $index" /></mat-form-field>
+      <mat-form-field appearance="outline"><mat-label>Target</mat-label><input matInput type="number" [(ngModel)]="goal['targetValue']" [name]="'t' + $index" /></mat-form-field>
+      <mat-form-field appearance="outline"><mat-label>Actual</mat-label><input matInput type="number" [(ngModel)]="goal['actualValue']" [name]="'a' + $index" /></mat-form-field>
+      <mat-form-field appearance="outline"><mat-label>Self rating</mat-label><input matInput type="number" [(ngModel)]="goal['selfRating']" [name]="'s' + $index" /></mat-form-field>
+      <mat-form-field appearance="outline"><mat-label>Manager rating</mat-label><input matInput type="number" [(ngModel)]="goal['managerRating']" [name]="'m' + $index" /></mat-form-field>
+    }
+  </div>
+  <button mat-stroked-button type="button" (click)="addGoal()">Add goal</button>
+  <h3>Review</h3>
+  <div class="fields">
+    <mat-form-field appearance="outline" class="wide"><mat-label>Achievements</mat-label><textarea matInput rows="2" [(ngModel)]="review['achievements']" name="achievements"></textarea></mat-form-field>
+    <mat-form-field appearance="outline" class="wide"><mat-label>Challenges</mat-label><textarea matInput rows="2" [(ngModel)]="review['challenges']" name="challenges"></textarea></mat-form-field>
+    <mat-form-field appearance="outline" class="wide"><mat-label>Competencies</mat-label><textarea matInput rows="2" [(ngModel)]="review['competencies']" name="competencies"></textarea></mat-form-field>
+    <mat-form-field appearance="outline" class="wide"><mat-label>Comments</mat-label><textarea matInput rows="2" [(ngModel)]="review['comments']" name="comments"></textarea></mat-form-field>
+    <mat-form-field appearance="outline" class="wide"><mat-label>Strengths</mat-label><textarea matInput rows="2" [(ngModel)]="review['strengths']" name="strengths"></textarea></mat-form-field>
+    <mat-form-field appearance="outline" class="wide"><mat-label>Improvements</mat-label><textarea matInput rows="2" [(ngModel)]="review['improvements']" name="improvements"></textarea></mat-form-field>
+    <mat-form-field appearance="outline"><mat-label>Quality</mat-label><input matInput type="number" [(ngModel)]="review['qualityScore']" name="quality" /></mat-form-field>
+    <mat-form-field appearance="outline"><mat-label>Productivity</mat-label><input matInput type="number" [(ngModel)]="review['productivityScore']" name="productivity" /></mat-form-field>
+    <mat-form-field appearance="outline"><mat-label>Behaviour</mat-label><input matInput type="number" [(ngModel)]="review['behaviourScore']" name="behaviour" /></mat-form-field>
+    <mat-form-field appearance="outline"><mat-label>Attendance and discipline</mat-label><input matInput type="number" [(ngModel)]="review['attendanceScore']" name="attendance" /></mat-form-field>
+    <mat-form-field appearance="outline" class="wide"><mat-label>HOD recommendation</mat-label><textarea matInput rows="2" [(ngModel)]="review['recommendation']" name="recommendation"></textarea></mat-form-field>
+    <mat-form-field appearance="outline"><mat-label>Adjusted rating</mat-label><input matInput type="number" [(ngModel)]="review['adjustedRating']" name="adjusted" /></mat-form-field>
+    <mat-form-field appearance="outline"><mat-label>Calibration reason</mat-label><input matInput [(ngModel)]="review['reason']" name="reason" /></mat-form-field>
+    <mat-form-field appearance="outline"><mat-label>Potential</mat-label>
+      <mat-select [(ngModel)]="review['potential']" name="potential">
+        <mat-option value="Low">Low</mat-option>
+        <mat-option value="Medium">Medium</mat-option>
+        <mat-option value="High">High</mat-option>
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline"><mat-label>Increment %</mat-label><input matInput type="number" [(ngModel)]="review['incrementPercent']" name="increment" /></mat-form-field>
+  </div>
+  <h3>Activity</h3>
+  @for (item of history(); track item['id']) {
+    <p class="activity"><trishul-performance-status-badge [status]="text(item['stage'])" /> {{ item['action'] }} · {{ item['createdAt'] }}</p>
+  } @empty { <p class="empty">No activity yet.</p> }
+  <div drawerActions>
+    @if (show('goals-save')) { <button mat-stroked-button type="button" (click)="saveGoals(false)">Save goals</button> }
+    @if (show('goals-assign')) { <button mat-flat-button color="primary" type="button" (click)="saveGoals(true)">Assign goals</button> }
+    @if (show('confirm-yes')) { <button mat-flat-button color="primary" type="button" (click)="confirm(true)">Accept goals</button> }
+    @if (show('confirm-no')) { <button mat-stroked-button type="button" (click)="confirm(false)">Request changes</button> }
+    @if (show('self-draft')) { <button mat-stroked-button type="button" (click)="saveSelf(false)">Save draft</button> }
+    @if (show('self-submit')) { <button mat-flat-button color="primary" type="button" (click)="saveSelf(true)">Submit self assessment</button> }
+    @if (show('manager')) { <button mat-flat-button color="primary" type="button" (click)="saveReview('manager', true)">Submit manager review</button> }
+    @if (show('hod')) { <button mat-flat-button color="primary" type="button" (click)="saveReview('hod', true)">Submit HOD review</button> }
+    @if (show('calibrate')) { <button mat-flat-button color="primary" type="button" (click)="calibrate()">Save calibration</button> }
+    @if (show('approve')) { <button mat-flat-button color="primary" type="button" (click)="decide('Approved')">Approve</button> }
+    @if (show('hold')) { <button mat-stroked-button type="button" (click)="decide('Hold')">Hold</button> }
+    @if (show('reject')) { <button mat-stroked-button type="button" (click)="decide('Rejected')">Reject</button> }
+    @if (show('send-back')) { <button mat-stroked-button type="button" (click)="sendBack()">Send back</button> }
+    @if (show('letter')) { <button mat-flat-button color="primary" type="button" (click)="publishLetter()">Publish letter</button> }
+    @if (show('pdf')) { <button mat-stroked-button type="button" (click)="downloadLetter()">Download PDF</button> }
+    @if (show('development')) { <button mat-stroked-button type="button" (click)="saveDevelopment(false)">Save development plan</button> }
+    @if (show('close')) { <button mat-flat-button color="primary" type="button" (click)="saveDevelopment(true)">Close appraisal</button> }
+  </div>
+</trishul-performance-detail-drawer>

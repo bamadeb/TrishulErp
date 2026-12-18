@@ -33,6 +33,9 @@ from trishul_api.modules.hr.team.schemas import (
     RecruitmentApprovalPage,
     RecruitmentApprovalRow,
     RecruitmentDecisionOut,
+    ReopeningApprovalPage,
+    ReopeningApprovalRow,
+    ReopeningDecisionOut,
     RecruitmentFeedbackItem,
     RecruitmentHistoryItem,
     TeamPending,
@@ -243,6 +246,7 @@ class TeamService:
                 actor, search=search, department_id=department_id, status=status,
                 date_from=date_from, date_to=date_to, page=page, page_size=page_size,
             ),
+            reopening=self._pending_reopening(actor),
             as_of=date.today(),
         )
 
@@ -595,41 +599,75 @@ class TeamService:
         page = max(page, 1)
         page_size = min(max(page_size, 1), 50)
         if actor.employee_id is None:
-            return RecruitmentApprovalPage(total=0, page=page, page_size=page_size, items=[], departments=[])
+            return RecruitmentApprovalPage(total=0, pending_count=0, page=page, page_size=page_size, items=[], departments=[])
         rows = self._db.execute(
             text(
                 """
                 SELECT s.id, s.application_id, s.created_at, s.remarks, c.candidate_no, c.full_name,
                        q.job_title, q.requisition_no, d.id AS department_id, d.name AS department_name, b.name AS branch_name,
-                       CASE WHEN EXISTS (
-                         SELECT 1 FROM hr.recruitment_decision hd
-                         WHERE hd.entity_type = N'selection' AND hd.entity_id = s.id AND hd.action = N'Hold'
-                           AND hd.id = (SELECT MAX(id) FROM hr.recruitment_decision WHERE entity_type = N'selection' AND entity_id = s.id)
-                       ) THEN N'On Hold' ELSE N'Pending' END AS approval_status
+                       CASE
+                         WHEN latest.action = N'Hold' THEN N'On Hold'
+                         ELSE N'Pending'
+                       END AS approval_status,
+                       CASE
+                         WHEN level1.action IN (N'Pending', N'Hold') THEN N'Hiring Manager'
+                         ELSE N'HOD Approval'
+                       END AS approval_stage
                 FROM hr.recruitment_selection s
                 JOIN hr.recruitment_application a ON a.id = s.application_id
                 JOIN hr.recruitment_candidate c ON c.id = a.candidate_id
                 JOIN hr.recruitment_requisition q ON q.id = a.requisition_id
-                JOIN hr.department d ON d.id = q.department_id
+                LEFT JOIN hr.department d ON d.id = q.department_id
+                LEFT JOIN hr.designation g ON g.id = q.designation_id
+                LEFT JOIN hr.department gd ON gd.id = g.department_id
+                LEFT JOIN core.employee hm ON hm.id = q.hiring_manager_employee_id
+                LEFT JOIN hr.department md ON md.id = hm.department_id
                 JOIN core.branch b ON b.id = q.branch_id
-                WHERE s.decision = N'Selected'
-                  AND d.head_employee_id = :employee_id
-                  AND s.id = (SELECT MAX(s2.id) FROM hr.recruitment_selection s2 WHERE s2.application_id = s.application_id AND s2.decision = N'Selected')
-                  AND NOT EXISTS (
-                    SELECT 1 FROM hr.recruitment_decision rd
-                    WHERE rd.entity_type = N'selection' AND rd.entity_id = s.id
-                      AND rd.action IN (N'Approved', N'Rejected', N'Returned')
+                OUTER APPLY (
+                    SELECT TOP 1 action, approver_employee_id
+                    FROM hr.recruitment_decision
+                    WHERE entity_type = N'selection' AND entity_id = s.id AND level_no = 1
+                    ORDER BY id DESC
+                ) level1
+                OUTER APPLY (
+                    SELECT TOP 1 action, approver_employee_id
+                    FROM hr.recruitment_decision
+                    WHERE entity_type = N'selection' AND entity_id = s.id AND level_no = 2
+                    ORDER BY id DESC
+                ) level2
+                OUTER APPLY (
+                    SELECT TOP 1 action
+                    FROM hr.recruitment_decision
+                    WHERE entity_type = N'selection' AND entity_id = s.id
+                    ORDER BY id DESC
+                ) latest
+                WHERE a.status NOT IN (N'Offer', N'Pre-Joining', N'Onboarding', N'Joined', N'Hired')
+                  AND s.id = (SELECT MAX(s2.id) FROM hr.recruitment_selection s2 WHERE s2.application_id = s.application_id)
+                  AND (
+                    (
+                      level1.action IN (N'Pending', N'Hold')
+                      AND (level1.approver_employee_id = :employee_id OR q.hiring_manager_employee_id = :employee_id)
+                    )
+                    OR (
+                      level1.action = N'Approved'
+                      AND level2.action IN (N'Pending', N'Hold')
+                      AND COALESCE(d.head_employee_id, gd.head_employee_id, md.head_employee_id) = :employee_id
+                    )
                   )
                 ORDER BY s.created_at DESC
                 """
             ),
             {"employee_id": actor.employee_id},
         ).mappings().all()
-        departments = {int(row["department_id"]): row["department_name"] for row in rows}
+        departments = {
+            int(row["department_id"]): row["department_name"]
+            for row in rows
+            if row["department_id"] is not None
+        }
         needle = (search or "").strip().lower()
         filtered = []
         for row in rows:
-            if department_id and int(row["department_id"]) != department_id:
+            if department_id and int(row["department_id"] or 0) != department_id:
                 continue
             if status and status != row["approval_status"]:
                 continue
@@ -653,24 +691,64 @@ class TeamService:
                 candidate_name=row["full_name"],
                 job_title=row["job_title"],
                 requisition_no=row["requisition_no"],
-                department=row["department_name"],
-                department_id=int(row["department_id"]),
-                branch=row["branch_name"],
+                department=row["department_name"] or "—",
+                department_id=int(row["department_id"] or 0),
+                branch=row["branch_name"] or "—",
                 rating=ratings.get(int(row["application_id"]), "—"),
                 recommendation="Selected",
                 submitted_at=row["created_at"],
                 status=row["approval_status"],
+                stage=row["approval_stage"],
                 can_decide=True,
             )
             for row in window
         ]
         return RecruitmentApprovalPage(
             total=total,
+            pending_count=len(rows),
             page=page,
             page_size=page_size,
             items=items,
             departments=[TeamOption(id=key, name=name) for key, name in sorted(departments.items(), key=lambda item: item[1])],
         )
+
+    def _pending_reopening(self, actor: CurrentUser) -> ReopeningApprovalPage:
+        from trishul_api.modules.hr.recruitment.service import RecruitmentService
+
+        rows = RecruitmentService(self._db).pending_reopen_requests(actor)
+        items = [
+            ReopeningApprovalRow(
+                application_id=int(row["applicationId"]),
+                candidate_id=int(row["candidateId"]),
+                candidate_no=row["candidateNo"],
+                candidate_name=row["fullName"],
+                job_title=row["jobTitle"],
+                department=row["departmentName"],
+                branch=row["branchName"],
+                rejected_by=self._named(row.get("rejectedBy"), row.get("rejectedByRole") or "HOD"),
+                rejected_at=row.get("rejectedAt"),
+                requested_by=self._named(row.get("requestedBy"), row.get("requestedByRole") or "Hiring Manager"),
+                requested_at=row["requestedAt"],
+                reason=row.get("reason") or "—",
+                status="Pending",
+            )
+            for row in rows
+        ]
+        return ReopeningApprovalPage(total=len(items), items=items)
+
+    @staticmethod
+    def _named(name: object, role: object) -> str:
+        person = str(name or "").strip()
+        label = str(role or "").strip()
+        if person and label:
+            return f"{person} ({label})"
+        return person or "Employee information unavailable"
+
+    def decide_reopen(self, actor: CurrentUser, application_id: int, action: str, remarks: str | None) -> ReopeningDecisionOut:
+        from trishul_api.modules.hr.recruitment.service import RecruitmentService
+
+        saved = RecruitmentService(self._db).decide_reopen(actor, application_id, action, remarks)
+        return ReopeningDecisionOut(application_id=application_id, status=str(saved["status"]), stage=saved.get("stage"))
 
     def recruitment_detail(self, actor: CurrentUser, selection_id: int) -> RecruitmentApprovalDetail:
         row = self._selection_for_hod(actor, selection_id)
@@ -714,6 +792,7 @@ class TeamService:
             selection_id=selection_id,
             can_decide=True,
             status=row["approval_status"],
+            stage=self._open_stage_name(selection_id),
             hod_name=row["hod_name"] or "—",
             hr_owner=row["hr_owner"] or "—",
             recommendation=row["decision"],
@@ -763,30 +842,79 @@ class TeamService:
             ],
         )
 
+    def _open_stage_name(self, selection_id: int) -> str:
+        stage = self._open_decision(selection_id)
+        return str(stage["stage"]) if stage else "Closed"
+
+    def _open_decision(self, selection_id: int):
+        return self._db.execute(
+            text(
+                """
+                SELECT
+                    CASE
+                        WHEN level1.action IN (N'Pending', N'Hold') THEN N'Hiring Manager'
+                        WHEN level1.action = N'Approved' AND level2.action IN (N'Pending', N'Hold') THEN N'HOD Approval'
+                        ELSE NULL
+                    END AS stage,
+                    CASE
+                        WHEN level1.action IN (N'Pending', N'Hold') THEN level1.id
+                        WHEN level1.action = N'Approved' AND level2.action IN (N'Pending', N'Hold') THEN level2.id
+                        ELSE NULL
+                    END AS decision_id
+                FROM (SELECT :id AS selection_id) seed
+                OUTER APPLY (
+                    SELECT TOP 1 id, action
+                    FROM hr.recruitment_decision
+                    WHERE entity_type = N'selection' AND entity_id = seed.selection_id AND level_no = 1
+                    ORDER BY id DESC
+                ) level1
+                OUTER APPLY (
+                    SELECT TOP 1 id, action
+                    FROM hr.recruitment_decision
+                    WHERE entity_type = N'selection' AND entity_id = seed.selection_id AND level_no = 2
+                    ORDER BY id DESC
+                ) level2
+                """
+            ),
+            {"id": selection_id},
+        ).mappings().first()
+
+    def _save_decision(self, decision_id: int, action: str, note: str, actor: CurrentUser) -> None:
+        saved = self._db.execute(
+            text(
+                """
+                UPDATE hr.recruitment_decision
+                SET action = :action, comments = :comments, decided_at = SYSUTCDATETIME(), decided_by_user_id = :user_id
+                OUTPUT INSERTED.id
+                WHERE id = :id AND action IN (N'Pending', N'Hold')
+                """
+            ),
+            {"id": decision_id, "action": action, "comments": note or None, "user_id": actor.id},
+        ).scalar()
+        if saved is None:
+            raise ApiError("This selection has already been decided.")
+
     def decide_recruitment(self, actor: CurrentUser, selection_id: int, action: str, remarks: str | None) -> RecruitmentDecisionOut:
         if action not in {"Approved", "Rejected", "Returned", "Hold"}:
             raise ApiError("Choose approve, reject, return to HR or hold.")
         note = (remarks or "").strip()
-        if action in {"Rejected", "Returned"} and not note:
+        if not note:
             raise ApiError("Remarks are required for this decision.")
         row = self._selection_for_hod(actor, selection_id)
-        if row["approval_status"] == "Closed":
+        open_stage = self._open_decision(selection_id)
+        if open_stage is None or not open_stage["stage"] or not open_stage["decision_id"]:
             raise ApiError("This selection has already been decided.")
+        if open_stage["stage"] == "Hiring Manager":
+            return self._decide_manager_selection(actor, selection_id, action, note, row, int(open_stage["decision_id"]))
+        if int(row["head_employee_id"] or 0) != int(actor.employee_id or 0):
+            raise Forbidden("Only the assigned head of department can decide this selection.")
         application_status = {
             "Approved": "Selected",
             "Rejected": "Rejected",
             "Returned": "Returned to HR",
             "Hold": None,
         }[action]
-        self._db.execute(
-            text(
-                """
-                INSERT INTO hr.recruitment_decision (entity_type, entity_id, level_no, approver_employee_id, action, comments, decided_by_user_id)
-                VALUES (N'selection', :id, 1, :employee_id, :action, :comments, :user_id)
-                """
-            ),
-            {"id": selection_id, "employee_id": actor.employee_id, "action": action, "comments": note or None, "user_id": actor.id},
-        )
+        self._save_decision(int(open_stage["decision_id"]), action, note, actor)
         if application_status:
             self._db.execute(
                 text(
@@ -794,6 +922,18 @@ class TeamService:
                     UPDATE hr.recruitment_application
                     SET status = :status, updated_at = SYSUTCDATETIME(), updated_by_user_id = :user_id
                     WHERE id = :id
+                    """
+                ),
+                {"status": application_status, "user_id": actor.id, "id": int(row["application_id"])},
+            )
+        if action in {"Approved", "Rejected"}:
+            self._db.execute(
+                text(
+                    """
+                    UPDATE hr.recruitment_candidate
+                    SET status = :status, updated_at = SYSUTCDATETIME(), updated_by_user_id = :user_id
+                    WHERE id = (SELECT candidate_id FROM hr.recruitment_application WHERE id = :id)
+                      AND status NOT IN (N'Joined', N'Hired')
                     """
                 ),
                 {"status": application_status, "user_id": actor.id, "id": int(row["application_id"])},
@@ -828,16 +968,19 @@ class TeamService:
                 SELECT s.id, s.application_id, s.decision, s.remarks, s.proposed_salary, s.proposed_joining, s.created_at,
                        c.candidate_no, c.full_name, c.email, c.mobile, c.qualification, c.institution, c.total_experience,
                        c.notice_period, c.current_ctc, c.expected_ctc, c.availability_date, c.current_employer, c.current_designation,
-                       q.requisition_no, q.job_title, d.name AS department_name, d.head_employee_id, b.name AS branch_name,
+                       q.requisition_no, q.job_title, d.name AS department_name,
+                       COALESCE(d.head_employee_id, gd.head_employee_id, md.head_employee_id) AS head_employee_id,
+                       b.name AS branch_name,
                        g.name AS designation_name,
                        LTRIM(RTRIM(m.first_name + N' ' + ISNULL(m.last_name, N''))) AS hiring_manager,
                        LTRIM(RTRIM(h.first_name + N' ' + ISNULL(h.last_name, N''))) AS hod_name,
                        LTRIM(RTRIM(r.first_name + N' ' + ISNULL(r.last_name, N''))) AS hr_owner,
                        LTRIM(RTRIM(su.first_name + N' ' + ISNULL(su.last_name, N''))) AS submitted_by,
+                       pending.level_no AS pending_level,
                        CASE
                          WHEN EXISTS (
                            SELECT 1 FROM hr.recruitment_decision rd
-                           WHERE rd.entity_type = N'selection' AND rd.entity_id = s.id
+                           WHERE rd.entity_type = N'selection' AND rd.entity_id = s.id AND rd.level_no = 2
                              AND rd.action IN (N'Approved', N'Rejected', N'Returned')
                          ) THEN N'Closed'
                          WHEN EXISTS (
@@ -851,24 +994,121 @@ class TeamService:
                 JOIN hr.recruitment_application a ON a.id = s.application_id
                 JOIN hr.recruitment_candidate c ON c.id = a.candidate_id
                 JOIN hr.recruitment_requisition q ON q.id = a.requisition_id
-                JOIN hr.department d ON d.id = q.department_id
-                JOIN core.branch b ON b.id = q.branch_id
+                LEFT JOIN hr.department d ON d.id = q.department_id
                 LEFT JOIN hr.designation g ON g.id = q.designation_id
+                LEFT JOIN hr.department gd ON gd.id = g.department_id
+                LEFT JOIN core.employee hm ON hm.id = q.hiring_manager_employee_id
+                LEFT JOIN hr.department md ON md.id = hm.department_id
+                JOIN core.branch b ON b.id = q.branch_id
                 LEFT JOIN core.employee m ON m.id = q.hiring_manager_employee_id
-                LEFT JOIN core.employee h ON h.id = d.head_employee_id
+                LEFT JOIN core.employee h ON h.id = COALESCE(d.head_employee_id, gd.head_employee_id, md.head_employee_id)
                 LEFT JOIN core.employee r ON r.id = q.recruiter_employee_id
                 LEFT JOIN core.app_user u ON u.id = s.created_by_user_id
                 LEFT JOIN core.employee su ON su.id = u.employee_id
-                WHERE s.id = :id AND s.decision = N'Selected'
+                OUTER APPLY (
+                    SELECT TOP 1 level_no
+                    FROM hr.recruitment_decision
+                    WHERE entity_type = N'selection' AND entity_id = s.id
+                      AND action IN (N'Pending', N'Hold')
+                      AND approver_employee_id = :employee_id
+                    ORDER BY level_no
+                ) pending
+                WHERE s.id = :id
                 """
             ),
-            {"id": selection_id},
+            {"id": selection_id, "employee_id": actor.employee_id},
         ).mappings().first()
         if row is None:
             raise NotFound("Selection approval was not found.")
-        if int(row["head_employee_id"] or 0) != int(actor.employee_id):
+        is_head = int(row["head_employee_id"] or 0) == int(actor.employee_id)
+        is_assigned = int(row.get("pending_level") or 0) in {1, 2}
+        if not is_head and not is_assigned:
+            raise Forbidden("Only the assigned approver can decide this selection.")
+        if int(row.get("pending_level") or 0) == 2 and not is_head:
             raise Forbidden("Only the head of this department can decide the selection.")
         return row
+
+    def _decide_manager_selection(self, actor: CurrentUser, selection_id: int, action: str, note: str, row, decision_id: int) -> RecruitmentDecisionOut:
+        if action == "Returned":
+            raise ApiError("Return to HR is available to the head of department.")
+        manager_id = self._db.execute(
+            text(
+                """
+                SELECT q.hiring_manager_employee_id
+                FROM hr.recruitment_selection s
+                JOIN hr.recruitment_application a ON a.id = s.application_id
+                JOIN hr.recruitment_requisition q ON q.id = a.requisition_id
+                WHERE s.id = :id
+                """
+            ),
+            {"id": selection_id},
+        ).scalar()
+        if int(manager_id or 0) != int(actor.employee_id or 0):
+            raise Forbidden("Only the assigned hiring manager can decide this selection.")
+        decision = {"Approved": "Selected", "Rejected": "Rejected", "Hold": "Hold"}[action]
+        head_id = int(row["head_employee_id"] or 0)
+        if decision == "Selected" and not head_id:
+            raise ApiError("This requisition has no head of department. Assign one before continuing this approval.")
+        self._save_decision(decision_id, "Approved" if decision == "Selected" else decision, note, actor)
+        self._db.execute(
+            text("UPDATE hr.recruitment_selection SET decision = :decision, remarks = :remarks WHERE id = :id"),
+            {"id": selection_id, "decision": decision, "remarks": note or None},
+        )
+        if decision == "Selected":
+            existing = self._db.execute(
+                text(
+                    """
+                    SELECT TOP 1 id FROM hr.recruitment_decision
+                    WHERE entity_type = N'selection' AND entity_id = :id AND level_no = 2 AND action = N'Pending'
+                    """
+                ),
+                {"id": selection_id},
+            ).scalar()
+            if existing is None:
+                self._db.execute(
+                    text(
+                        """
+                        INSERT INTO hr.recruitment_decision (entity_type, entity_id, level_no, approver_employee_id, action, decided_by_user_id)
+                        VALUES (N'selection', :id, 2, :approver, N'Pending', :user_id)
+                        """
+                    ),
+                    {"id": selection_id, "approver": head_id, "user_id": actor.id},
+                )
+            application_status = "Pending Selection"
+        else:
+            application_status = "Rejected" if decision == "Rejected" else "On Hold"
+        self._db.execute(
+            text(
+                """
+                UPDATE hr.recruitment_application
+                SET status = :status, updated_at = SYSUTCDATETIME(), updated_by_user_id = :user_id
+                WHERE id = :id
+                """
+            ),
+            {"status": application_status, "user_id": actor.id, "id": int(row["application_id"])},
+        )
+        self._db.execute(
+            text(
+                """
+                UPDATE hr.recruitment_candidate
+                SET status = :status, updated_at = SYSUTCDATETIME(), updated_by_user_id = :user_id
+                WHERE id = (SELECT candidate_id FROM hr.recruitment_application WHERE id = :id)
+                  AND status NOT IN (N'Joined', N'Hired')
+                """
+            ),
+            {"status": application_status, "user_id": actor.id, "id": int(row["application_id"])},
+        )
+        self._db.execute(
+            text(
+                """
+                INSERT INTO hr.recruitment_activity (entity_type, entity_id, message, created_by_user_id)
+                VALUES (N'application', :id, :message, :user_id)
+                """
+            ),
+            {"id": int(row["application_id"]), "message": f"Hiring manager submitted: {decision}."[:500], "user_id": actor.id},
+        )
+        self._db.commit()
+        return RecruitmentDecisionOut(selection_id=selection_id, status=application_status)
 
     def _selection_ratings(self, application_ids: list[int]) -> dict[int, str]:
         if not application_ids:

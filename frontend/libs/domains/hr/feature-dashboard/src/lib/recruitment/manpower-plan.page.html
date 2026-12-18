@@ -215,7 +215,7 @@
 
 @if (drawer()) {
   <div class="drawer-backdrop" (click)="close()"></div>
-  <aside class="drawer" role="dialog" aria-labelledby="plan-drawer-title">
+  <aside class="drawer plan-drawer" role="dialog" aria-labelledby="plan-drawer-title">
     <header>
       <h2 id="plan-drawer-title">
         @if (decision(); as current) {
@@ -257,18 +257,18 @@
       } @else {
       <h3 class="section-title">Planning Details</h3>
       <div class="drawer-grid">
-        <mat-form-field appearance="outline"><mat-label>Financial year</mat-label><input matInput name="fy" placeholder="FY 2026-27" [(ngModel)]="form.financialYear" required /></mat-form-field>
-        <mat-form-field appearance="outline"><mat-label>Department</mat-label>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Financial year</mat-label><input matInput name="fy" placeholder="FY 2026-27" [(ngModel)]="form.financialYear" required /></mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Department</mat-label>
           <mat-select name="department" placeholder="Select Department" [ngModel]="form.departmentId" (ngModelChange)="onDepartment($event)" required>
             @for (option of departments(); track option.id) { <mat-option [value]="option.id">{{ option.name }}</mat-option> }
           </mat-select>
         </mat-form-field>
-        <mat-form-field appearance="outline"><mat-label>Designation</mat-label>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Designation</mat-label>
           <mat-select name="designation" placeholder="Select Designation" [(ngModel)]="form.designationId" required>
             @for (option of designationChoices(); track option.id) { <mat-option [value]="option.id">{{ option.name }}</mat-option> }
           </mat-select>
         </mat-form-field>
-        <mat-form-field appearance="outline"><mat-label>Branch / Location</mat-label>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Branch / Location</mat-label>
           <mat-select name="branch" placeholder="Select Branch" [(ngModel)]="form.branchId" required>
             @for (option of branches(); track option.id) { <mat-option [value]="option.id">{{ option.name }}</mat-option> }
           </mat-select>
@@ -276,29 +276,29 @@
       </div>
       <h3 class="section-title">Headcount Details</h3>
       <div class="drawer-grid">
-        <mat-form-field appearance="outline"><mat-label>Planned headcount</mat-label><input matInput type="number" min="0" name="planned" [(ngModel)]="form.plannedHeadcount" required /></mat-form-field>
-        <mat-form-field appearance="outline"><mat-label>Existing headcount</mat-label><input matInput type="number" min="0" name="existing" [(ngModel)]="form.existingHeadcount" required /></mat-form-field>
-        <mat-form-field class="wide" appearance="outline"><mat-label>Required headcount</mat-label><input matInput [value]="requiredHeadcount()" disabled /><span class="hint">Planned headcount minus existing headcount.</span></mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Planned headcount</mat-label><input matInput type="number" min="0" name="planned" [(ngModel)]="form.plannedHeadcount" (ngModelChange)="touchHeadcount()" required /></mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Existing headcount</mat-label><input matInput type="number" min="0" name="existing" [(ngModel)]="form.existingHeadcount" (ngModelChange)="touchHeadcount()" required /></mat-form-field>
+        <mat-form-field class="wide" appearance="outline" subscriptSizing="dynamic"><mat-label>Required headcount</mat-label><input matInput name="required" [ngModel]="requiredHeadcount()" readonly /><mat-hint>Planned headcount minus existing headcount.</mat-hint></mat-form-field>
       </div>
       <h3 class="section-title">Budget & Hiring</h3>
       <div class="drawer-grid">
-        <mat-form-field class="wide" appearance="outline"><mat-label>Annual salary budget</mat-label><input matInput type="number" min="0" name="budget" placeholder="Enter amount" [(ngModel)]="form.salaryBudget" [disabled]="!canSalary" required /></mat-form-field>
-        <mat-form-field appearance="outline"><mat-label>Priority</mat-label>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Annual salary budget</mat-label><input matInput type="number" min="0" name="budget" placeholder="Enter amount" [(ngModel)]="form.salaryBudget" [disabled]="!canSalary" required /></mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Priority</mat-label>
           <mat-select name="priority" placeholder="Select Priority" [(ngModel)]="form.priority" required>
             @for (priority of priorities; track priority) { <mat-option [value]="priority">{{ priority }}</mat-option> }
           </mat-select>
         </mat-form-field>
-        <mat-form-field appearance="outline"><mat-label>Hiring timeline</mat-label>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Hiring timeline</mat-label>
           <mat-select name="timeline" placeholder="Select Timeline" [(ngModel)]="form.hiringTimeline" required>
             @for (timeline of timelines; track timeline) { <mat-option [value]="timeline">{{ timeline }}</mat-option> }
           </mat-select>
         </mat-form-field>
-        <mat-form-field class="wide" appearance="outline"><mat-label>Expected hiring date</mat-label><input matInput type="date" name="expected" [(ngModel)]="form.expectedHiringDate" /></mat-form-field>
+        <mat-form-field class="date-field" appearance="outline" subscriptSizing="dynamic"><mat-label>Expected hiring date</mat-label><input matInput [matDatepicker]="hiringPicker" name="expected" placeholder="Select date" [ngModel]="hiringDate()" (dateChange)="setHiringDate($event.value)" (click)="hiringPicker.open()" /><mat-datepicker-toggle matIconSuffix [for]="hiringPicker" /><mat-datepicker #hiringPicker /></mat-form-field>
       </div>
       <h3 class="section-title">Additional Information</h3>
       <div class="drawer-grid">
-        <mat-form-field class="wide" appearance="outline"><mat-label>Business justification</mat-label><textarea matInput rows="3" name="justification" placeholder="Enter business justification..." [(ngModel)]="form.justification" required></textarea></mat-form-field>
-        <mat-form-field class="wide" appearance="outline"><mat-label>Remarks</mat-label><textarea matInput rows="2" name="remarks" placeholder="Enter remarks..." [(ngModel)]="form.remarks" required></textarea>        </mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Business justification</mat-label><textarea matInput rows="2" name="justification" placeholder="Enter business justification..." [(ngModel)]="form.justification" required></textarea></mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Remarks</mat-label><textarea matInput rows="2" name="remarks" placeholder="Enter remarks..." [(ngModel)]="form.remarks" required></textarea></mat-form-field>
       </div>
       }
     </div>

@@ -39,7 +39,10 @@
 .approval-tabs { display: flex; gap: 1rem; border-bottom: 1px solid #e6edf5; margin-bottom: 0.75rem; }
 .approval-tabs button { border: 0; background: transparent; padding: 0.55rem 0.1rem; cursor: pointer; color: #64748b; }
 .approval-tabs button.active { color: #2563eb; border-bottom: 2px solid #2563eb; font-weight: 700; }
+.approval-subtabs { margin: 0.2rem 0 0.8rem; }
 .filter-btn, .review-btn { border: 0; border-radius: 8px; background: #2563eb; color: #fff; padding: 0.35rem 0.7rem; cursor: pointer; text-decoration: none; display: inline-block; }
+.icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; border: 0; border-radius: 8px; background: transparent; color: #2563eb; cursor: pointer; }
+.icon-btn mat-icon { font-size: 20px; width: 20px; height: 20px; }
 .section-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; }
 .section-head h2 { margin-bottom: 0.15rem; }
 .muted { display: block; color: #64748b; font-size: 0.72rem; }
