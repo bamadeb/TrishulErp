@@ -52,6 +52,8 @@ TABLES = [
     "core.team",
     "core.team_member",
     "svc.service_call",
+    "svc.service_report",
+    "svc.service_part_request",
     "svc.service_visit",
     "trk.trackable_activity_module",
     "trk.trackable_activity",

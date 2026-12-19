@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session, aliased
 from trishul_api.auth import CurrentUser, RequestScope
 from trishul_api.common.errors import ApiError, Conflict, NotFound
 from trishul_api.common.schemas import Page
+from trishul_api.common.scoping import scope_conditions
 from trishul_api.db.models import (
     AppUser,
     Branch,
@@ -205,7 +206,7 @@ class PartRequestService:
         call = self._db.get(ServiceCall, call_id)
         if call is None or not (self._actor.can(CAN_REVIEW_PARTS) or can_read(self._db, self._actor, call)):
             raise NotFound("Service call not found.")
-        if not self._actor.can_use_branch(call.branch_id):
+        if not self._sees(call):
             raise NotFound("Service call not found.")
         statement = self._listing().where(ServicePartRequest.service_call_id == call.id)
         return [self._list_item(row) for row in self._db.execute(statement.order_by(ServicePartRequest.id))]
@@ -364,10 +365,7 @@ class PartRequestService:
 
     def _filtered(self, scope: RequestScope, query: PartRequestQuery) -> Select[*tuple[Any, ...]]:
         statement = self._listing()
-        if scope.branch_id is not None:
-            statement = statement.where(ServiceCall.branch_id == scope.branch_id)
-        if scope.principal_id is not None:
-            statement = statement.where(ServiceCall.principal_id == scope.principal_id)
+        statement = statement.where(*scope_conditions(scope, ServiceCall.branch_id, ServiceCall.principal_id))
         if query.status is not None:
             statement = statement.where(ServicePartRequest.status == query.status)
         if query.branch_id is not None:

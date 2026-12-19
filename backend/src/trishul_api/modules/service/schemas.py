@@ -238,6 +238,13 @@ class ServiceCallDetail(ApiModel):
     allowed_statuses: list[CallStatus] = Field(
         default_factory=list, description="Statuses the signed-in user may move this call to."
     )
+    override_statuses: list[CallStatus] = Field(
+        default_factory=list,
+        description="Statuses a team lead may set out of the usual order; remarks are then required.",
+    )
+    open_part_requests: int = Field(
+        0, description="Parts requested on the call and not yet delivered, fitted, returned, rejected or cancelled."
+    )
     row_version: RowVersion
 
 

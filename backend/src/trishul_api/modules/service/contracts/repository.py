@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session, aliased
 from trishul_api.auth import CurrentUser, RequestScope
 from trishul_api.common.paging import SortColumns, order_by_sort, paginate
 from trishul_api.common.schemas import Page
+from trishul_api.common.scoping import scope_conditions
 from trishul_api.db.models import (
     Branch,
     ContractCoverage,
@@ -149,8 +150,7 @@ class ContractRepository:
         # Row-level security limits the brands; the branches the user may work in are applied here.
         if actor.branch_ids is not None:
             statement = statement.where(ServiceContract.branch_id.in_(actor.branch_ids or [0]))
-        if scope.principal_id is not None:
-            statement = statement.where(ServiceContract.principal_id == scope.principal_id)
+        statement = statement.where(*scope_conditions(scope, None, ServiceContract.principal_id))
         if query.branch_id is not None:
             statement = statement.where(ServiceContract.branch_id == query.branch_id)
         if query.machine_unit_id is not None:
@@ -356,9 +356,7 @@ class ContractRepository:
 
     def call_under_contract(self, contract: ServiceContract, call_id: int) -> ServiceCall | None:
         return self._session.scalars(
-            select(ServiceCall).where(
-                ServiceCall.id == call_id, ServiceCall.is_active, self._under_contract(contract)
-            )
+            select(ServiceCall).where(ServiceCall.id == call_id, ServiceCall.is_active, self._under_contract(contract))
         ).one_or_none()
 
     def visit_record(self, call_id: int) -> ContractVisit | None:

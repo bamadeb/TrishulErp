@@ -2,6 +2,7 @@ import { DatePipe, DecimalPipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   effect,
   inject,
   input,
@@ -15,6 +16,7 @@ import {
   Validators,
 } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
+import { MatOptgroup } from '@angular/material/core';
 import { MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
@@ -63,6 +65,9 @@ const PRIORITY_SEVERITY: Record<CallPriority, StatusSeverity> = {
 };
 
 /** One service call (/service/calls/:callId): details, status change and the status history. */
+/** Statuses that finish a call (the server checks a report was submitted and no trip is running). */
+const FINISHING_STATUSES: CallStatus[] = ['Completed', 'Closed', 'Pending OEM closure'];
+
 @Component({
   selector: 'trishul-call-detail-page',
   imports: [
@@ -78,6 +83,7 @@ const PRIORITY_SEVERITY: Record<CallPriority, StatusSeverity> = {
     MatProgressBar,
     MatSelect,
     MatOption,
+    MatOptgroup,
     PageHeader,
     StatusBadge,
     AscBadge,
@@ -110,6 +116,25 @@ export class CallDetailPage {
     }),
   });
 
+  /** The status picked in the form, to tell an out-of-order move (remarks required) from a usual one. */
+  protected readonly chosenStatus = signal<CallStatus | null>(null);
+  protected readonly outOfOrder = computed(() => {
+    const call = this.call();
+    const status = this.chosenStatus();
+    return !!call && !!status && (call.overrideStatuses ?? []).includes(status);
+  });
+  /** Finishing the call while parts are still on order: allowed, but the user is warned. */
+  protected readonly finishingWithOpenParts = computed(() => {
+    const call = this.call();
+    const status = this.chosenStatus();
+    return (
+      !!call &&
+      !!status &&
+      FINISHING_STATUSES.includes(status) &&
+      (call.openPartRequests ?? 0) > 0
+    );
+  });
+
   constructor() {
     effect(() => {
       const id = this.callId();
@@ -117,6 +142,17 @@ export class CallDetailPage {
         if (id) this.load(Number(id));
       });
     });
+  }
+
+  protected onStatusChosen(status: CallStatus | null): void {
+    this.chosenStatus.set(status);
+    const remarks = this.statusForm.controls.remarks;
+    remarks.setValidators(
+      this.outOfOrder()
+        ? [Validators.required, Validators.maxLength(500)]
+        : Validators.maxLength(500),
+    );
+    remarks.updateValueAndValidity();
   }
 
   protected changeStatus(): void {
@@ -139,6 +175,7 @@ export class CallDetailPage {
       .subscribe((updated) => {
         this.call.set(updated);
         this.statusForm.reset();
+        this.onStatusChosen(null);
         this.loadHistory(call.id);
         this.snackBar.open(`Status changed to ${updated.currentStatus}`, 'OK', {
           duration: 4000,

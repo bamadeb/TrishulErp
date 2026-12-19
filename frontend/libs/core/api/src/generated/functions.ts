@@ -1479,6 +1479,8 @@ export type { GetTrip$Params as GetTrip$Params } from './fn/tracking/get-trip';
 export { getTrip as getTrip } from './fn/tracking/get-trip';
 export type { AdjustTripDistance$Params as AdjustTripDistance$Params } from './fn/tracking/adjust-trip-distance';
 export { adjustTripDistance as adjustTripDistance } from './fn/tracking/adjust-trip-distance';
+export type { ForceStopTrip$Params as ForceStopTrip$Params } from './fn/tracking/force-stop-trip';
+export { forceStopTrip as forceStopTrip } from './fn/tracking/force-stop-trip';
 export type { ListTripAdjustments$Params as ListTripAdjustments$Params } from './fn/tracking/list-trip-adjustments';
 export { listTripAdjustments as listTripAdjustments } from './fn/tracking/list-trip-adjustments';
 export type { CreateManualTravel$Params as CreateManualTravel$Params } from './fn/tracking/create-manual-travel';

@@ -57,6 +57,16 @@ export interface ServiceCallDetail {
   machineWarrantyEndDate: (string | null);
   needsMasterLinking: boolean;
   oemCallId: (string | null);
+
+  /**
+   * Parts requested on the call and not yet delivered, fitted, returned, rejected or cancelled.
+   */
+  openPartRequests?: number;
+
+  /**
+   * Statuses a team lead may set out of the usual order; remarks are then required.
+   */
+  overrideStatuses?: Array<'Logged' | 'Assigned' | 'Call ID linked' | 'Customer contacted' | 'Trip started' | 'Reached site' | 'In progress' | 'Report submitted' | 'Awaiting parts' | 'Quotation sent' | 'Parts ready' | 'Revisit scheduled' | 'Closed' | 'Pending OEM closure' | 'Completed' | 'Reopened' | 'Cancelled'>;
   principalCode: string;
   principalName: (string | null);
   priority: 'Critical' | 'High' | 'Normal' | 'Low';

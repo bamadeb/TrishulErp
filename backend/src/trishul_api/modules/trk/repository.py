@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from trishul_api.auth import RequestScope
 from trishul_api.common.paging import SortColumns, order_by_sort, paginate
 from trishul_api.common.schemas import Page, PageQuery
+from trishul_api.common.scoping import scope_conditions
 from trishul_api.db.models import (
     AppUser,
     Employee,
@@ -342,6 +343,16 @@ class TripRepository:
             kept = [*kept, rows[-1]]
         return [RoutePoint.model_validate(r) for r in kept], quality
 
+    def running_trips_started_before(self, cutoff: datetime) -> list[TrkTrip]:
+        """Trips still in progress that started before the cutoff, oldest first."""
+        return list(
+            self._session.scalars(
+                select(TrkTrip)
+                .where(TrkTrip.status == IN_PROGRESS, TrkTrip.is_active, TrkTrip.start_at < cutoff)
+                .order_by(TrkTrip.start_at)
+            )
+        )
+
     def gps_fixes(self, trip_id: int) -> list[GpsFix]:
         rows = self._session.execute(
             select(
@@ -392,9 +403,8 @@ class TripRepository:
             .join(Employee, Employee.id == TrkTrip.employee_id)
             .where(TrkTrip.is_active)
         )
-        # Managers see trips of their branch; row-level security is the backstop.
-        if scope.branch_id is not None:
-            statement = statement.where(Employee.branch_id == scope.branch_id)
+        # Managers see trips of the selected branch, or else of every branch they may work in.
+        statement = statement.where(*scope_conditions(scope, Employee.branch_id, None))
         if query.employee_id is not None:
             statement = statement.where(TrkTrip.employee_id == query.employee_id)
         if query.status:

@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from trishul_api.auth import RequestScope
 from trishul_api.common.errors import NotFound
+from trishul_api.common.scoping import scope_allows
 from trishul_api.db.models import (
     Branch,
     CallAssignment,
@@ -145,7 +146,12 @@ def engineer_workload(
     call = None
     if query.call_id is not None:
         call = db.get(ServiceCall, query.call_id)
-        if call is None or not call.is_active or not visibility.allows(assignees(db, call)):
+        if (
+            call is None
+            or not call.is_active
+            or not scope_allows(scope, call.branch_id, call.principal_id)
+            or not visibility.allows(assignees(db, call))
+        ):
             raise NotFound("Service call not found.")
 
     engineers = list(

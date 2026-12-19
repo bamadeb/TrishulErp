@@ -442,6 +442,7 @@ export type { FinanceSanction } from './models/finance-sanction';
 export type { FiscalYearCreate } from './models/fiscal-year-create';
 export type { FiscalYearDetail } from './models/fiscal-year-detail';
 export type { FiscalYearListItem } from './models/fiscal-year-list-item';
+export type { ForceStopTripInput } from './models/force-stop-trip-input';
 export type { FunnelReport } from './models/funnel-report';
 export type { FunnelStep } from './models/funnel-step';
 export type { GpsBatchInput } from './models/gps-batch-input';

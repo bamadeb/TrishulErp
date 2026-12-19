@@ -159,20 +159,27 @@
     <p class="complaint">{{ c.complaintDescription }}</p>
   </section>
 
-  @if (c.allowedStatuses.length) {
+  @if (c.allowedStatuses.length || c.overrideStatuses?.length) {
   <section class="card wide-card">
     <h2>Change status</h2>
     <form class="status-form" [formGroup]="statusForm" (ngSubmit)="changeStatus()">
       <mat-form-field appearance="outline" class="status-select">
         <mat-label>New status</mat-label>
-        <mat-select formControlName="status">
+        <mat-select formControlName="status" (selectionChange)="onStatusChosen($event.value)">
           @for (s of c.allowedStatuses; track s) {
           <mat-option [value]="s">{{ s }}</mat-option>
+          }
+          @if (c.overrideStatuses?.length) {
+          <mat-optgroup label="Out of the usual order (remarks required)">
+            @for (s of c.overrideStatuses; track s) {
+            <mat-option [value]="s">{{ s }}</mat-option>
+            }
+          </mat-optgroup>
           }
         </mat-select>
       </mat-form-field>
       <mat-form-field appearance="outline" class="remarks">
-        <mat-label>Remarks (optional)</mat-label>
+        <mat-label>{{ outOfOrder() ? 'Remarks (required: why out of order)' : 'Remarks (optional)' }}</mat-label>
         <input matInput formControlName="remarks" maxlength="500" />
       </mat-form-field>
       <button
@@ -184,6 +191,12 @@
         Change status
       </button>
     </form>
+    @if (finishingWithOpenParts()) {
+    <p class="status-warning">
+      <mat-icon>warning</mat-icon>
+      {{ c.openPartRequests }} requested part(s) on this call are not yet delivered, fitted or settled.
+    </p>
+    }
   </section>
   }
 

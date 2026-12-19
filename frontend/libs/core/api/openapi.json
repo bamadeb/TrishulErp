@@ -76825,6 +76825,124 @@
         }
       }
     },
+    "/trk/trips/{tripId}/force-stop": {
+      "post": {
+        "tags": [
+          "tracking"
+        ],
+        "summary": "Close a trip the engineer left running (Team Lead); no arrival is recorded",
+        "operationId": "forceStopTrip",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tripId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Tripid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForceStopTripInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TripOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another user changed the record since it was loaded; reload and retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "The If-Match header with the record's rowVersion is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/trk/trips/{tripId}/adjustments": {
       "get": {
         "tags": [
@@ -180917,6 +181035,39 @@
           "rowVersion": {
             "type": "string",
             "title": "Rowversion"
+          },
+          "overrideStatuses": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "Logged",
+                "Assigned",
+                "Call ID linked",
+                "Customer contacted",
+                "Trip started",
+                "Reached site",
+                "In progress",
+                "Report submitted",
+                "Awaiting parts",
+                "Quotation sent",
+                "Parts ready",
+                "Revisit scheduled",
+                "Closed",
+                "Pending OEM closure",
+                "Completed",
+                "Reopened",
+                "Cancelled"
+              ]
+            },
+            "type": "array",
+            "title": "Overridestatuses",
+            "description": "Statuses a team lead may set out of the usual order; remarks are then required."
+          },
+          "openPartRequests": {
+            "type": "integer",
+            "title": "Openpartrequests",
+            "default": 0,
+            "description": "Parts requested on the call and not yet delivered, fitted, returned, rejected or cancelled."
           }
         },
         "type": "object",
@@ -197588,6 +197739,23 @@
           "customerType"
         ],
         "title": "LeadCustomerOption"
+      },
+      "ForceStopTripInput": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "ForceStopTripInput",
+        "description": "A Team Lead closes a trip the engineer left running. No arrival is recorded: the visit goes back to planned. The trip ends at its last GPS point."
       }
     },
     "securitySchemes": {

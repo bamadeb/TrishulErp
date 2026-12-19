@@ -79,6 +79,8 @@ TABLES = [
     "inv.defective_return",
     "inv.movement_class",
     "svc.service_call",
+    "svc.service_visit",
+    "svc.service_report",
     "svc.service_part_request",
     "svc.call_assignment",
     "sal.sales_order",

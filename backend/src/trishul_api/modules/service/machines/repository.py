@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from trishul_api.auth import RequestScope
 from trishul_api.common.paging import SortColumns, order_by_sort, paginate
 from trishul_api.common.schemas import Page
+from trishul_api.common.scoping import scope_conditions
 from trishul_api.db.models import (
     Branch,
     Customer,
@@ -73,9 +74,8 @@ class MachineRepository:
 
     def search(self, scope: RequestScope, query: MachineQuery) -> Page[MachineListItem]:
         statement = _list_select()
-        # Row-level security limits the brands the user may see; this narrows it to the selected one.
-        if scope.principal_id is not None:
-            statement = statement.where(MachineUnit.principal_id == scope.principal_id)
+        # The selected brand, or else every brand the user may see.
+        statement = statement.where(*scope_conditions(scope, None, MachineUnit.principal_id))
         if query.status != "all":
             statement = statement.where(MachineUnit.is_active == (query.status == "active"))
         if query.customer_id is not None:

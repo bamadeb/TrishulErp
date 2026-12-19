@@ -11,6 +11,7 @@ from trishul_api.modules.trk.manual_travel import ManualTravelService
 from trishul_api.modules.trk.master_service import TripMasterService
 from trishul_api.modules.trk.schemas import (
     AdjustDistanceInput,
+    ForceStopTripInput,
     GpsBatchInput,
     GpsDiagnosticBatchInput,
     GpsDiagnosticItem,
@@ -238,6 +239,22 @@ def adjust_trip_distance(
     return service.adjust_distance(user, trip_id, if_match, data)
 
 
+@router.post(
+    "/trips/{tripId}/force-stop",
+    summary="Close a trip the engineer left running (Team Lead); no arrival is recorded",
+    responses={**NOT_FOUND_RESPONSE, **CONCURRENCY_RESPONSES},
+    dependencies=[Depends(require_permission("trk.trip.adjust"))],
+)
+def force_stop_trip(
+    trip_id: TripId,
+    data: ForceStopTripInput,
+    user: CurrentUserDep,
+    service: TripServiceDep,
+    if_match: Annotated[bytes, Depends(if_match_row_version)],
+) -> TripOut:
+    return service.force_stop(user, trip_id, if_match, data)
+
+
 @router.get(
     "/trips/{tripId}/adjustments",
     summary="Audit trail of a trip's manual distance adjustments (engineers: own trips only)",
@@ -314,6 +331,7 @@ def delete_manual_travel(
 
 
 # ---- tracking configuration the mobile app fetches instead of hard-coding
+
 
 def get_tracking_config_service(db: DbSession) -> TrackingConfigService:
     return TrackingConfigService(db)

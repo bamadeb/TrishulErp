@@ -80,6 +80,9 @@ class Settings(BaseSettings):
     user_cache_seconds: int = 60
     # Background jobs (the TrishulJobs service): how often scheduled alert rules are evaluated.
     alert_job_interval_seconds: int = 60
+    # A trip still running this many hours after it started is closed by the jobs service (status Auto closed),
+    # so an engineer who forgot to stop it can start the next one. 0 switches the auto-close off.
+    trip_auto_close_hours: int = 12
 
     # Biometric (eSSL) integration. Sync stays off until official API docs and Secrets Manager
     # credentials are provided. Only the secret *id* lives here — never the secret value.

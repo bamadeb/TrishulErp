@@ -16,6 +16,7 @@ from trishul_api.common.errors import ApiError, Forbidden, NotFound
 from trishul_api.db.models import Attachment, Employee, ServiceCall, TrkManualTravel
 from trishul_api.modules.core.documents import storage
 from trishul_api.modules.core.documents.registry import DocumentTarget, register_target
+from trishul_api.modules.service.access import in_scope
 from trishul_api.modules.service.assignment import assignees
 from trishul_api.modules.trk.master_service import InvalidMasterValue, TripMasterService
 from trishul_api.modules.trk.schemas import (
@@ -44,7 +45,7 @@ def _visible(db: Session, user: CurrentUser, travel_id: int) -> TrkManualTravel 
         return row
     if _reviews(user):
         call = db.get(ServiceCall, row.service_call_id)
-        if call is not None and user.can_use_branch(call.branch_id):
+        if call is not None and in_scope(user, call):
             return row
     return None
 
@@ -165,7 +166,7 @@ class ManualTravelService:
     def for_call(self, user: CurrentUser, call_id: int) -> list[ManualTravelOut]:
         """A call's manual travel: everyone's for a reviewer in the call's branch, otherwise your own."""
         call = self._db.get(ServiceCall, call_id)
-        if call is None or not call.is_active or not user.can_use_branch(call.branch_id):
+        if call is None or not call.is_active or not in_scope(user, call):
             raise NotFound("Service call not found.")
         statement = select(TrkManualTravel).where(TrkManualTravel.service_call_id == call_id, TrkManualTravel.is_active)
         if not _reviews(user):

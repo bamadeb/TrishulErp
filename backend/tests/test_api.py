@@ -168,7 +168,7 @@ def test_service_calls_parse_query_and_scope(api: FastAPI, client: TestClient, s
     assert response.status_code == 200
 
     scope, query = repo.calls[0]
-    assert scope == RequestScope(branch_id=2, principal_id=10)
+    assert (scope.branch_id, scope.principal_id) == (2, 10)
     assert (query.page, query.page_size, query.sort, query.search) == (2, 50, "-slaDueAt", "Sahyadri")
     assert query.status == ["Logged", "Awaiting parts"]
     assert query.priority == ["Critical"]
@@ -184,7 +184,7 @@ def test_service_calls_parse_query_and_scope(api: FastAPI, client: TestClient, s
 def test_service_calls_default_to_the_users_branch(api: FastAPI, client: TestClient, signed_in: CurrentUser) -> None:
     repo = use_service_repo(api)
     client.get("/api/v1/svc/service-calls")
-    assert repo.calls[0][0] == RequestScope(branch_id=1, principal_id=None)
+    assert (repo.calls[0][0].branch_id, repo.calls[0][0].principal_id) == (1, None)
     # A team lead (employee 7) sees their own, their team's (8, 9) and unassigned calls.
     assert repo.visibility == CallVisibility(engineer_ids=frozenset({7, 8, 9}), unassigned=True)
 
@@ -238,7 +238,7 @@ def test_assigned_calls_scope_to_the_signed_in_engineer(api: FastAPI, client: Te
     assert response.status_code == 200
     engineer_id, scope, query = repo.assigned_calls[0]
     assert engineer_id == 42
-    assert scope == RequestScope(branch_id=2, principal_id=10)
+    assert (scope.branch_id, scope.principal_id) == (2, 10)
     assert query.status == ["Assigned", "Trip started"]
 
     item = response.json()["items"][0]

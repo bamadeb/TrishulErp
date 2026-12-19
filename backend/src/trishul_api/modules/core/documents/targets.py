@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from trishul_api.auth import CurrentUser
 from trishul_api.db.models import ChecklistTemplate, Customer, Employee, ServiceCall, ServiceReport, ServiceVisit
 from trishul_api.modules.core.documents.registry import DocumentTarget, register_target
-from trishul_api.modules.service.access import call_visibility
+from trishul_api.modules.service.access import call_visibility, in_scope
 from trishul_api.modules.service.assignment import assignees
 from trishul_api.modules.service.repository import ServiceCallRepository
 
@@ -28,7 +28,7 @@ def _like(text: str) -> str:
 
 def _call_visible(db: Session, user: CurrentUser, call_id: int) -> bool:
     call = db.get(ServiceCall, call_id)
-    if call is None or not call.is_active or not user.can_use_branch(call.branch_id):
+    if call is None or not call.is_active or not in_scope(user, call):
         return False
     visibility = call_visibility(user, ServiceCallRepository(db).team_members)
     return visibility.allows(assignees(db, call))

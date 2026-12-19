@@ -37,7 +37,7 @@ from trishul_api.db.models import (
     ServiceVisit,
 )
 from trishul_api.modules.core.documents import storage
-from trishul_api.modules.service.access import FINISHED_STATUSES, call_visibility
+from trishul_api.modules.service.access import FINISHED_STATUSES, call_visibility, in_scope
 from trishul_api.modules.service.assignment import assignees, plan_visit
 from trishul_api.modules.service.reports.schemas import (
     CallVisit,
@@ -76,7 +76,7 @@ def can_write(db: Session, user: CurrentUser, call: ServiceCall) -> bool:
 
 
 def can_read(db: Session, user: CurrentUser, call: ServiceCall) -> bool:
-    if not call.is_active or not user.can_use_branch(call.branch_id):
+    if not call.is_active or not in_scope(user, call):
         return False
     return call_visibility(user, ServiceCallRepository(db).team_members).allows(assignees(db, call))
 

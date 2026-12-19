@@ -31,6 +31,8 @@ TABLES = [
     "core.audit_log",
     "core.attachment",
     "svc.service_call",
+    "svc.service_visit",
+    "svc.service_part_request",
     "svc.call_assignment",
     "trk.trip_vehicle_type",
     "trk.manual_travel",

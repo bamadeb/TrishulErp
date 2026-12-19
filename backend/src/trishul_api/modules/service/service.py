@@ -24,11 +24,22 @@ from trishul_api.db.models import (
     MachineUnit,
     Principal,
     ServiceCall,
+    ServicePartRequest,
+    ServiceReport,
     ServiceVisit,
+    TrackableActivity,
+    TrkTrip,
 )
 from trishul_api.modules.alerts.engine import AlertEngine
 from trishul_api.modules.service import sla
-from trishul_api.modules.service.access import CallVisibility, allowed_statuses, call_visibility
+from trishul_api.modules.service.access import (
+    COMPLETING_STATUSES,
+    CallVisibility,
+    allowed_statuses,
+    call_visibility,
+    in_scope,
+    override_statuses,
+)
 from trishul_api.modules.service.assignment import assignees, plan_visit, set_engineers, support_ids
 from trishul_api.modules.service.contracts.repository import ContractRepository
 from trishul_api.modules.service.machine_engineer import assign_machine_engineer
@@ -44,8 +55,12 @@ from trishul_api.modules.service.schemas import (
 from trishul_api.modules.service.settings import max_pending_calls
 from trishul_api.modules.service.status_log import record_status_change
 from trishul_api.modules.service.workload import leave_on, open_calls_of
+from trishul_api.modules.trk.constants import IN_PROGRESS as TRIP_IN_PROGRESS
 
 log = logging.getLogger(__name__)
+
+# Part requests that no longer wait on anyone: the call can be finished without a warning.
+_SETTLED_PART_STATUSES = ("Delivered to site", "Fitted", "Returned", "Rejected", "Cancelled")
 
 
 class ServiceCallService:
@@ -127,9 +142,7 @@ class ServiceCallService:
         self, call_id: int, expected_row_version: bytes, data: ServiceCallTriageUpdate
     ) -> ServiceCallListItem:
         """A team lead changes the engineers and/or re-prioritises a call from the register."""
-        call = self._db.get(ServiceCall, call_id)
-        if call is None or not call.is_active or not self.visibility.allows(assignees(self._db, call)):
-            raise NotFound("Service call not found.")
+        call = self._open(call_id)
         check_row_version(call.row_version, expected_row_version)
         changed = data.model_fields_set
         status_before = call.current_status
@@ -263,6 +276,7 @@ class ServiceCallService:
 
     def detail(self, call_id: int) -> ServiceCallDetail:
         """One call in full, with the statuses this user may move it to."""
+        self._open(call_id)
         detail = self._repo.detail(call_id)
         if detail is None:
             raise NotFound("Service call not found.")
@@ -274,6 +288,10 @@ class ServiceCallService:
         detail.allowed_statuses = allowed_statuses(  # type: ignore[assignment]
             self._actor, detail.current_status, on_call
         )
+        detail.override_statuses = override_statuses(  # type: ignore[assignment]
+            self._actor, detail.current_status, on_call
+        )
+        detail.open_part_requests = self._open_part_requests(call_id)
         if detail.machine_unit_id is not None:
             detail.asc = (
                 ContractRepository(self._db)
@@ -283,31 +301,35 @@ class ServiceCallService:
         return detail
 
     def status_history(self, call_id: int) -> list[CallStatusLogItem]:
-        call = self._db.get(ServiceCall, call_id)
-        if call is None or not call.is_active or not self.visibility.allows(assignees(self._db, call)):
-            raise NotFound("Service call not found.")
+        self._open(call_id)
         return self._repo.status_history(call_id)
 
     def change_status(
         self, call_id: int, expected_row_version: bytes, data: ServiceCallStatusChange
     ) -> ServiceCallDetail:
         """Move a call to another status (team lead: any call; engineer: their own) and record it."""
-        call = self._db.get(ServiceCall, call_id)
-        if call is None or not call.is_active:
-            raise NotFound("Service call not found.")
+        call = self._open(call_id)
         on_call = assignees(self._db, call)
-        if not self.visibility.allows(on_call):
-            raise NotFound("Service call not found.")
         check_row_version(call.row_version, expected_row_version)
         if data.status == call.current_status:
             raise ApiError(
                 "The call is already in that status.", errors={"status": [f"Already '{call.current_status}'."]}
             )
+        remarks = (data.remarks or "").strip() or None
         if data.status not in allowed_statuses(self._actor, call.current_status, on_call):
-            raise Forbidden(f"You can't change this call to '{data.status}'.")
+            if data.status not in override_statuses(self._actor, call.current_status, on_call):
+                raise Forbidden(f"You can't change this call from '{call.current_status}' to '{data.status}'.")
+            if remarks is None:
+                raise ApiError(
+                    f"'{data.status}' does not normally follow '{call.current_status}'. Say why in the remarks.",
+                    errors={"remarks": ["Required when the status is changed out of the usual order."]},
+                )
+            remarks = f"Out of order: {remarks}"[:500]
 
-        if data.status in ("Completed", "Closed"):
-            self._require_reports_submitted(call.id)
+        if data.status in COMPLETING_STATUSES:
+            self._require_work_done(call.id)
+        elif data.status == "Report submitted":
+            self._require_submitted_report(call.id)
 
         previous = call.current_status
         now = _now()
@@ -326,25 +348,87 @@ class ServiceCallService:
             call.first_response_at = now
         call.updated_at = now
         call.updated_by_user_id = self._actor.id
-        record_status_change(self._db, call.id, previous, data.status, self._actor.id, data.remarks)
+        record_status_change(self._db, call.id, previous, data.status, self._actor.id, remarks)
         if data.status == "Reopened":
             self._raise_event_alerts("SVC_CALL_REOPENED", call.id)
         self._db.commit()
         return self.detail(call_id)
 
-    def _require_reports_submitted(self, call_id: int) -> None:
-        """A call cannot be finished while an engineer is still on site: that visit's service report comes first."""
-        open_visits = self._db.scalars(
-            select(ServiceVisit.visit_no)
-            .where(ServiceVisit.service_call_id == call_id, ServiceVisit.is_active, ServiceVisit.status == "On site")
+    def _require_work_done(self, call_id: int) -> None:
+        """A call is finished (Completed, Closed, Pending OEM closure) only with proof of the work: a submitted
+        service report, no engineer still travelling or on site, and no trip still running."""
+        open_visits = self._db.execute(
+            select(ServiceVisit.visit_no, ServiceVisit.status)
+            .where(
+                ServiceVisit.service_call_id == call_id,
+                ServiceVisit.is_active,
+                ServiceVisit.status.in_(("On the way", "On site")),
+            )
             .order_by(ServiceVisit.visit_no)
         ).all()
-        if open_visits:
-            numbers = ", ".join(str(n) for n in open_visits)
+        on_site = [str(v.visit_no) for v in open_visits if v.status == "On site"]
+        if on_site:
             raise ApiError(
-                f"Submit the service report of visit {numbers} before completing this call.",
+                f"Submit the service report of visit {', '.join(on_site)} before completing this call.",
                 errors={"status": ["The engineer's visit is still open: submit its service report first."]},
             )
+        if open_visits or self._trip_running(call_id):
+            raise ApiError(
+                "An engineer is still on the way to this call. Stop the trip before completing it.",
+                errors={"status": ["A trip of this call is still running."]},
+            )
+        self._require_submitted_report(call_id)
+
+    def _require_submitted_report(self, call_id: int) -> None:
+        submitted = self._db.scalar(
+            select(func.count())
+            .select_from(ServiceReport)
+            .join(ServiceVisit, ServiceVisit.id == ServiceReport.service_visit_id)
+            .where(
+                ServiceVisit.service_call_id == call_id,
+                ServiceVisit.is_active,
+                ServiceReport.is_active,
+                ServiceReport.submitted_at.is_not(None),
+            )
+        )
+        if not submitted:
+            raise ApiError(
+                "This call has no submitted service report yet.",
+                errors={"status": ["Submit a service report for this call first."]},
+            )
+
+    def _trip_running(self, call_id: int) -> bool:
+        return (
+            self._db.scalar(
+                select(func.count())
+                .select_from(TrkTrip)
+                .join(TrackableActivity, TrackableActivity.id == TrkTrip.trackable_activity_id)
+                .join(ServiceVisit, ServiceVisit.id == TrackableActivity.source_id)
+                .where(
+                    TrackableActivity.module_code == "SVC",
+                    TrackableActivity.source_table == "service_visit",
+                    ServiceVisit.service_call_id == call_id,
+                    TrkTrip.status == TRIP_IN_PROGRESS,
+                    TrkTrip.is_active,
+                )
+            )
+            or 0
+        ) > 0
+
+    def _open_part_requests(self, call_id: int) -> int:
+        """Parts asked for on the call and not yet delivered, fitted, returned, rejected or cancelled."""
+        return (
+            self._db.scalar(
+                select(func.count())
+                .select_from(ServicePartRequest)
+                .where(
+                    ServicePartRequest.service_call_id == call_id,
+                    ServicePartRequest.is_active,
+                    ServicePartRequest.status.notin_(_SETTLED_PART_STATUSES),
+                )
+            )
+            or 0
+        )
 
     def _raise_event_alerts(self, alert_type: str, call_id: int) -> None:
         """Raise event alerts in the same transaction; a failure here never blocks the status change."""
@@ -355,6 +439,19 @@ class ServiceCallService:
             log.exception("Raising %s alerts for call %s failed", alert_type, call_id)
 
     # ------------------------------------------------------------------ helpers
+
+    def _open(self, call_id: int) -> ServiceCall:
+        """The call, if this user may see it: one of their branches and brands, and a call they are allowed
+        to see (all, their team's or their own). Anything else is 'not found', so ids can't be probed."""
+        call = self._db.get(ServiceCall, call_id)
+        if (
+            call is None
+            or not call.is_active
+            or not in_scope(self._actor, call)
+            or not self.visibility.allows(assignees(self._db, call))
+        ):
+            raise NotFound("Service call not found.")
+        return call
 
     def _resolve_branch(self, branch_id: int | None, scope: RequestScope) -> Branch:
         chosen = branch_id if branch_id is not None else scope.branch_id

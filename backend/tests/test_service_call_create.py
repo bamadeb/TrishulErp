@@ -1,7 +1,9 @@
 """Logging a service call: route -> service -> repository -> SQL (SQLite)."""
 
 from collections.abc import Iterator
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+from types import SimpleNamespace
 from typing import Any
 
 import httpx2 as httpx
@@ -11,12 +13,21 @@ from sqlalchemy import Engine, select, update
 from sqlalchemy.orm import Session
 
 from trishul_api.auth import get_current_user, get_db
-from trishul_api.common.errors import NotFound
+from trishul_api.common.errors import ApiError, NotFound
 from trishul_api.config import Settings
 from trishul_api.db import set_audit_context
-from trishul_api.db.models import CallAssignment, Employee, MachineUnit, ServiceCall, ServiceVisit
+from trishul_api.db.models import (
+    CallAssignment,
+    Employee,
+    MachineUnit,
+    ServiceCall,
+    ServiceReport,
+    ServiceVisit,
+    TrkTrip,
+)
 from trishul_api.main import create_app
 from trishul_api.modules.trk import handlers
+from trishul_api.modules.trk.service import TripService
 
 from .conftest import make_user
 from .sqlite_db import insert_row, sqlite_engine
@@ -41,11 +52,14 @@ TABLES = [
     "core.team_member",
     "svc.service_call",
     "svc.service_visit",
+    "svc.service_report",
+    "svc.service_part_request",
     "trk.trackable_activity_module",
     "trk.trackable_activity",
     "trk.trip_type",
     "trk.trip_status",
     "trk.trip",
+    "trk.trip_gps_point",
     "svc.call_status_log",
     "svc.call_assignment",
     "hr.holiday",
@@ -108,11 +122,18 @@ def db() -> Engine:
     return engine
 
 
-def make_client(settings: Settings, db: Engine, permissions: set[str], employee_id: int | None = 7) -> TestClient:
+def make_client(
+    settings: Settings,
+    db: Engine,
+    permissions: set[str],
+    employee_id: int | None = 7,
+    branch_ids: frozenset[int] | None = None,
+    principal_ids: frozenset[int] | None = None,
+) -> TestClient:
     app = create_app(settings, engine=db)
     api = app.state.api_v1
     actor = make_user(id=ACTOR_ID, employee_id=employee_id, permissions=frozenset(permissions),
-                      default_branch_id=BRANCH, branch_ids=None, principal_ids=None)
+                      default_branch_id=BRANCH, branch_ids=branch_ids, principal_ids=principal_ids)
     api.dependency_overrides[get_current_user] = lambda: actor
 
     def session() -> Iterator[Session]:
@@ -311,18 +332,77 @@ def test_an_inactive_attached_engineer_is_skipped(client: TestClient, db: Engine
 
 
 def test_team_lead_changes_status_and_it_is_recorded(client: TestClient) -> None:
+    call = assigned_call(client)
+    detail = client.get(f"{URL}/{call['id']}").json()
+    assert detail["allowedStatuses"] == ["Call ID linked", "Customer contacted", "Trip started"]
+    assert "Closed" not in detail["allowedStatuses"] + detail["overrideStatuses"]  # needs svc.call.close
+
+    changed = change_status(client, detail, "Customer contacted", remarks="Spoke to Ramesh")
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["currentStatus"] == "Customer contacted"
+    rows = history(client, call["id"])
+    assert (rows[0]["fromStatus"], rows[0]["toStatus"]) == ("Assigned", "Customer contacted")
+    assert rows[0]["remarks"] == "Spoke to Ramesh"
+    assert rows[0]["changedByName"] == "back.office@trishul.co"  # no linked employee -> username
+
+
+def test_out_of_order_status_needs_a_team_lead_and_a_remark(client: TestClient) -> None:
     call = create(client).json()
     detail = client.get(f"{URL}/{call['id']}").json()
-    assert "Logged" not in detail["allowedStatuses"] and "In progress" in detail["allowedStatuses"]
-    assert "Closed" not in detail["allowedStatuses"]  # needs svc.call.close
+    assert detail["allowedStatuses"] == []  # a Logged call moves on by being assigned
+    assert "In progress" in detail["overrideStatuses"]
 
-    changed = change_status(client, detail, "In progress", remarks="Started work")
-    assert changed.status_code == 200, changed.text
-    assert changed.json()["currentStatus"] == "In progress"
-    rows = history(client, call["id"])
-    assert [(r["fromStatus"], r["toStatus"]) for r in rows] == [("Logged", "In progress"), (None, "Logged")]
-    assert rows[0]["remarks"] == "Started work"
-    assert rows[0]["changedByName"] == "back.office@trishul.co"  # no linked employee -> username
+    no_remark = change_status(client, detail, "In progress")
+    assert no_remark.status_code == 400 and "remarks" in no_remark.json()["errors"]
+    moved = change_status(client, detail, "In progress", remarks="Engineer phoned in from site")
+    assert moved.status_code == 200, moved.text
+    assert history(client, call["id"])[0]["remarks"] == "Out of order: Engineer phoned in from site"
+
+
+def test_engineer_cannot_skip_steps(settings: Settings, db: Engine, client: TestClient) -> None:
+    mine = assigned_call(client)
+    with make_client(settings, db, ENGINEER, employee_id=ENGINEER_ID) as engineer:
+        detail = engineer.get(f"{URL}/{mine['id']}").json()
+        assert detail["overrideStatuses"] == []  # only a team lead overrides
+        assert change_status(engineer, detail, "Report submitted", remarks="done").status_code == 403
+        assert "Pending OEM closure" not in detail["allowedStatuses"]
+
+
+def finish_work(db: Engine, call_id: int, status: str = "Report submitted", submitted: bool = True) -> None:
+    """Put the call where an engineer has been on site and (optionally) submitted the visit's report."""
+    with db.begin() as conn:
+        conn.execute(update(ServiceCall).where(ServiceCall.id == call_id).values(current_status=status))
+    insert_row(db, "svc.service_visit", id=call_id * 10, service_call_id=call_id, visit_no=1,
+               visit_purpose="Inspection", engineer_employee_id=ENGINEER_ID, status="Completed")
+    insert_row(db, "svc.service_report", id=call_id * 10, service_visit_id=call_id * 10,
+               report_no=f"R-{call_id}", submitted_at=datetime(2026, 12, 1, 10, 0) if submitted else None)
+
+
+def test_completing_needs_a_submitted_report(settings: Settings, db: Engine, client: TestClient) -> None:
+    call = create(client).json()
+    finish_work(db, call["id"], submitted=False)
+    with make_client(settings, db, TEAM_LEAD | {"svc.call.close"}) as closer:
+        detail = closer.get(f"{URL}/{call['id']}").json()
+        refused = change_status(closer, detail, "Completed")
+        assert refused.status_code == 400 and "no submitted service report" in refused.json()["detail"]
+        with db.begin() as conn:
+            conn.execute(update(ServiceReport).where(ServiceReport.id == call["id"] * 10)
+                         .values(submitted_at=datetime(2026, 12, 1, 10, 0)))
+        done = change_status(closer, detail, "Completed")
+        assert done.status_code == 200, done.text
+
+
+def test_completing_is_refused_while_an_engineer_is_on_the_way(
+    settings: Settings, db: Engine, client: TestClient
+) -> None:
+    call = create(client).json()
+    finish_work(db, call["id"])
+    insert_row(db, "svc.service_visit", id=call["id"] * 10 + 1, service_call_id=call["id"], visit_no=2,
+               visit_purpose="Inspection", engineer_employee_id=ENGINEER_ID, status="On the way")
+    with make_client(settings, db, TEAM_LEAD | {"svc.call.close"}) as closer:
+        detail = closer.get(f"{URL}/{call['id']}").json()
+        refused = change_status(closer, detail, "Completed")
+        assert refused.status_code == 400 and "on the way" in refused.json()["detail"]
 
 
 def test_assigning_an_engineer_is_recorded(client: TestClient) -> None:
@@ -334,6 +414,7 @@ def test_assigning_an_engineer_is_recorded(client: TestClient) -> None:
 
 def test_closing_needs_the_close_permission(settings: Settings, db: Engine, client: TestClient) -> None:
     call = create(client).json()
+    finish_work(db, call["id"], status="Pending OEM closure")
     detail = client.get(f"{URL}/{call['id']}").json()
     assert change_status(client, detail, "Closed").status_code == 403
     with make_client(settings, db, TEAM_LEAD | {"svc.call.close"}) as closer:
@@ -349,6 +430,8 @@ def test_reopen_only_after_a_call_is_finished(settings: Settings, db: Engine, cl
     with make_client(settings, db, perms) as lead:
         detail = lead.get(f"{URL}/{call['id']}").json()
         assert change_status(lead, detail, "Reopened").status_code == 403  # still open
+        finish_work(db, call["id"], status="Pending OEM closure")
+        detail = lead.get(f"{URL}/{call['id']}").json()
         closed = change_status(lead, detail, "Closed").json()
         reopened = change_status(lead, closed, "Reopened")
         assert reopened.status_code == 200, reopened.text
@@ -360,7 +443,9 @@ def test_same_status_and_stale_version_are_rejected(client: TestClient) -> None:
     detail = client.get(f"{URL}/{call['id']}").json()
     assert change_status(client, detail, "Logged").status_code == 400  # already Logged
     stale = client.post(
-        f"{URL}/{call['id']}/status", json={"status": "In progress"}, headers={"If-Match": '"AAAAAAAAAAA="'}
+        f"{URL}/{call['id']}/status",
+        json={"status": "In progress", "remarks": "x"},
+        headers={"If-Match": '"AAAAAAAAAAA="'},
     )
     assert stale.status_code == 409
     assert client.post(f"{URL}/{call['id']}/status", json={"status": "In progress"}).status_code == 428
@@ -1122,3 +1207,111 @@ def test_support_engineer_can_start_a_trip_without_undoing_progress(
 
     with pytest.raises(NotFound):
         start_trip(db, call_id, LEAD_ID, monkeypatch)  # not on the call
+
+
+# --- branch and brand isolation (row-level security is off, so the API must check) -----------------------
+
+
+@pytest.mark.parametrize(
+    ("branch_ids", "principal_ids"),
+    [(frozenset({2}), None), (None, frozenset({99}))],
+    ids=["other-branch", "other-brand"],
+)
+def test_a_call_of_another_branch_or_brand_is_not_found(
+    settings: Settings,
+    db: Engine,
+    client: TestClient,
+    branch_ids: frozenset[int] | None,
+    principal_ids: frozenset[int] | None,
+) -> None:
+    call = create(client).json()
+    url = f"{URL}/{call['id']}"
+    with make_client(settings, db, TEAM_LEAD | {"svc.call.close"}, branch_ids=branch_ids,
+                     principal_ids=principal_ids) as outsider:
+        assert outsider.get(url).status_code == 404
+        assert outsider.get(f"{url}/status-history").status_code == 404
+        assert change_status(outsider, call, "Cancelled").status_code == 404
+        assert outsider.patch(url, json={"priority": "Low"}, headers=if_match(call)).status_code == 404
+        workload = outsider.get(f"{URL}/engineer-workload", params={"callId": call["id"], "onDate": TODAY})
+        assert workload.status_code in (403, 404)  # another branch is refused before the call is looked up
+        with make_client(settings, db, TEAM_LEAD, branch_ids=frozenset({BRANCH}),
+                         principal_ids=frozenset({PRINCIPAL})) as insider:
+            assert insider.get(url).status_code == 200
+
+
+def test_the_register_lists_only_the_users_brands(settings: Settings, db: Engine, client: TestClient) -> None:
+    create(client)
+    with make_client(settings, db, TEAM_LEAD, principal_ids=frozenset({99})) as outsider:
+        assert outsider.get(URL).json()["items"] == []  # no brand header: the user's brands, not all
+        with make_client(settings, db, TEAM_LEAD, principal_ids=frozenset({PRINCIPAL})) as insider:
+            assert len(insider.get(URL).json()["items"]) == 1
+
+
+# --- return trips ------------------------------------------------------------------------------------------
+
+
+def test_a_return_trip_needs_an_earlier_visit(client: TestClient, db: Engine, monkeypatch: pytest.MonkeyPatch) -> None:
+    call = assigned_call(client)
+    monkeypatch.setattr(handlers, "_get_or_create_activity", lambda *_, **__: None)
+    with Session(db) as session, pytest.raises(ApiError):
+        handlers.ServiceActivityHandler().resolve(
+            session, ENGINEER_ID, call["id"], ACTOR_ID, 20.0, 85.0, datetime.now(), None, "Return"
+        )
+
+
+def test_a_return_trip_changes_neither_the_visit_nor_the_call(
+    client: TestClient, db: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    call = create(client).json()
+    finish_work(db, call["id"])  # visit 1 completed, report submitted
+    monkeypatch.setattr(handlers, "_get_or_create_activity", lambda *_, **__: None)
+    with Session(db) as session:
+        handlers.ServiceActivityHandler().resolve(
+            session, ENGINEER_ID, call["id"], ACTOR_ID, 20.0, 85.0, datetime.now(), None, "Return"
+        )
+        session.commit()
+    assert call_status(db, call["id"]) == "Report submitted"
+    with Session(db) as session:
+        visits = [(v.visit_no, v.status) for v in session.scalars(select(ServiceVisit))]
+        assert visits == [(1, "Completed")]  # no new visit
+        activity = SimpleNamespace(source_id=call["id"] * 10, module_code="SVC")
+        handlers.ServiceActivityHandler().on_stop(
+            session, activity, ACTOR_ID, 20.0, 85.0, datetime.now(), "Return"  # type: ignore[arg-type]
+        )
+        assert session.get(ServiceVisit, call["id"] * 10).status == "Completed"  # type: ignore[union-attr]
+
+
+# --- trips left running -----------------------------------------------------------------------------------
+
+
+def running_trip(db: Engine, call_id: int, started: datetime) -> int:
+    visit = insert_row(db, "svc.service_visit", service_call_id=call_id, visit_no=1, visit_purpose="Inspection",
+                       engineer_employee_id=ENGINEER_ID, status="On the way")
+    activity = insert_row(db, "trk.trackable_activity", module_code="SVC", activity_kind="Service visit",
+                          source_schema="svc", source_table="service_visit", source_id=visit,
+                          employee_id=ENGINEER_ID)
+    trip = insert_row(db, "trk.trip", trackable_activity_id=activity, employee_id=ENGINEER_ID, trip_type="To site",
+                      start_at=started, start_latitude=Decimal("20.30"), start_longitude=Decimal("85.80"),
+                      status="In progress", is_active=True)
+    insert_row(db, "trk.trip_gps_point", trip_id=trip, recorded_at=started + timedelta(minutes=30),
+               latitude=Decimal("20.35"), longitude=Decimal("85.85"))
+    return trip
+
+
+def test_trips_left_running_are_auto_closed_without_an_arrival(client: TestClient, db: Engine) -> None:
+    call = assigned_call(client)
+    started = datetime.now(UTC).replace(tzinfo=None) - timedelta(hours=20)
+    old = running_trip(db, call["id"], started)
+    with Session(db) as session:
+        closed = TripService(session).auto_close_stale(ACTOR_ID, 12)
+    assert closed == [old]
+    with Session(db) as session:
+        trip = session.get(TrkTrip, old)
+        assert trip is not None
+        assert (trip.status, trip.end_at, float(trip.end_latitude)) == (
+            "Auto closed", started + timedelta(minutes=30), 20.35
+        )
+        assert "12 hours" in (trip.remarks or "")
+        assert [v.status for v in session.scalars(select(ServiceVisit))] == ["Planned"]
+    with Session(db) as session:  # a recent trip is left alone
+        assert TripService(session).auto_close_stale(ACTOR_ID, 24) == []

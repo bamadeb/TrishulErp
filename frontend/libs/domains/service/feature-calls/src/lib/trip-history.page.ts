@@ -29,6 +29,7 @@ import {
 } from '@trishul/service-data-access';
 import { PageHeader, StatusBadge, StatusSeverity } from '@trishul/shared-ui';
 import { openAdjustDistanceDialog } from './adjust-distance.dialog';
+import { openForceStopDialog } from './force-stop.dialog';
 import { ManualTravelDialog } from './manual-travel.dialog';
 
 const TRIP_STATUS_SEVERITY: Record<TripStatus, StatusSeverity> = {
@@ -493,6 +494,17 @@ export class TripHistoryPage {
       });
     const max = Math.max(1, ...rows.map((r) => r.value));
     return rows.map((r) => ({ ...r, pct: (r.value / max) * 100 }));
+  }
+
+  /** A Team Lead closes a trip the engineer left running; the list is reloaded to show it. */
+  protected forceStop(trip: CallTripHistoryItem, event?: Event): void {
+    event?.stopPropagation();
+    openForceStopDialog(this.dialog, trip).subscribe((stopped) => {
+      if (!stopped) return;
+      const callId = this.store.callId();
+      if (callId !== null) this.store.load(callId);
+      this.snackBar.open(`Trip #${stopped.id} stopped`, 'OK', { duration: 4000 });
+    });
   }
 
   protected adjust(trip: CallTripHistoryItem, event?: Event): void {

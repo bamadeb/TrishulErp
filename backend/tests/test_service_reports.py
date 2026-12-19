@@ -34,6 +34,7 @@ TABLES = [
     "core.lookup_type",
     "core.lookup_value",
     "svc.service_call",
+    "svc.service_part_request",
     "svc.call_assignment",
     "svc.call_status_log",
     "svc.service_visit",

@@ -9,13 +9,15 @@ from trishul_api.common.errors import ApiError, Conflict, NotFound
 from trishul_api.common.schemas import Page, PageQuery
 from trishul_api.db.models import (
     ServiceCall,
+    ServiceVisit,
     TrackableActivity,
     TrkTrip,
     TrkTripDistanceAdjustment,
     TrkTripGpsDiagnostic,
     TrkTripGpsPoint,
 )
-from trishul_api.modules.trk.constants import COMPLETED, IN_PROGRESS, LATE_UPLOAD_GRACE_DAYS
+from trishul_api.modules.service.access import in_scope
+from trishul_api.modules.trk.constants import AUTO_CLOSED, COMPLETED, IN_PROGRESS, LATE_UPLOAD_GRACE_DAYS
 from trishul_api.modules.trk.distance import REVIEW_UNTRACKED_KM, accepted_fixes, gps_gaps, route_distance_km
 from trishul_api.modules.trk.handlers import handler_for
 from trishul_api.modules.trk.master_service import TripMasterService
@@ -23,6 +25,7 @@ from trishul_api.modules.trk.repository import TripRepository, untracked_km
 from trishul_api.modules.trk.schemas import (
     AdjustDistanceInput,
     CallTripHistoryItem,
+    ForceStopTripInput,
     GpsBatchInput,
     GpsDiagnosticBatchInput,
     GpsDiagnosticItem,
@@ -111,6 +114,7 @@ class TripService:
             data.start_longitude,
             now,
             data.client_uuid,
+            trip_type,
         )
         device_pk = self._repo.device_id_for(user.id, data.device_id) if data.device_id else None
         trip = TrkTrip(
@@ -269,7 +273,7 @@ class TripService:
         activity = self._repo.get_activity(trip.trackable_activity_id)
         if activity is not None:
             handler_for(activity.module_code).on_stop(
-                self._db, activity, user.id, data.end_latitude, data.end_longitude, now
+                self._db, activity, user.id, data.end_latitude, data.end_longitude, now, trip.trip_type
             )
         self._db.commit()
         return self._to_out(trip, activity)
@@ -323,13 +327,62 @@ class TripService:
         self._db.commit()
         return self._to_out(trip)
 
+    def force_stop(
+        self, user: CurrentUser, trip_id: int, expected_row_version: bytes, data: ForceStopTripInput
+    ) -> TripOut:
+        """A Team Lead closes a trip the engineer forgot to stop, so the engineer can start the next one."""
+        trip = self._repo.get_trip(trip_id)
+        if trip is None or not trip.is_active or not self._in_user_branch(user, trip.employee_id):
+            raise NotFound("Trip not found.")
+        check_row_version(trip.row_version, expected_row_version)
+        if trip.status != IN_PROGRESS:
+            raise ApiError(f"This trip is already {trip.status.lower()}.")
+        self.close_without_arrival(trip, user.id, f"Stopped by team lead: {data.reason.strip()}")
+        self._db.commit()
+        return self._to_out(trip)
+
+    def auto_close_stale(self, user_id: int, older_than_hours: int, now: datetime | None = None) -> list[int]:
+        """Close every trip still running this many hours after it started (the TrishulJobs service)."""
+        now = now or _utcnow()
+        closed: list[int] = []
+        for trip in self._repo.running_trips_started_before(now - timedelta(hours=older_than_hours)):
+            self.close_without_arrival(trip, user_id, f"Auto closed: still running after {older_than_hours} hours")
+            closed.append(trip.id)
+        self._db.commit()
+        return closed
+
+    def close_without_arrival(self, trip: TrkTrip, user_id: int, remarks: str) -> None:
+        """End a running trip at its last GPS point (else where it started), as Auto closed. Arrival is not
+        assumed: a service visit still on the way goes back to planned, and the call status is left alone."""
+        self._repo.flush()
+        fixes = [f for f in self._repo.gps_fixes(trip.id) if not _unknown_position(f.latitude, f.longitude)]
+        last = fixes[-1] if fixes else None
+        now = _utcnow()
+        trip.end_at = max(last.recorded_at, trip.start_at) if last is not None else trip.start_at
+        trip.end_latitude = Decimal(str(last.latitude)) if last is not None else trip.start_latitude
+        trip.end_longitude = Decimal(str(last.longitude)) if last is not None else trip.start_longitude
+        trip.duration_minutes = int((trip.end_at - trip.start_at).total_seconds() // 60)
+        distance = self._gps_distance(trip.id)
+        trip.gps_distance_km = Decimal(str(distance)) if distance is not None else None
+        trip.remarks = remarks[:500]
+        trip.status = AUTO_CLOSED
+        trip.updated_at = now
+        trip.updated_by_user_id = user_id
+        activity = self._repo.get_activity(trip.trackable_activity_id)
+        if activity is not None and activity.module_code == "SVC" and activity.source_table == "service_visit":
+            visit = self._db.get(ServiceVisit, activity.source_id)
+            if visit is not None and visit.status == "On the way":
+                visit.status = "Planned"
+                visit.updated_at = now
+                visit.updated_by_user_id = user_id
+
     def adjustments(self, user: CurrentUser, trip_id: int) -> list[TripAdjustmentItem]:
         self._viewable_trip(user, trip_id)
         return self._repo.adjustments_for_trip(trip_id)
 
     def trips_for_service_call(self, user: CurrentUser, call_id: int) -> list[CallTripHistoryItem]:
         call = self._db.get(ServiceCall, call_id)
-        if call is None or not call.is_active or not user.can_use_branch(call.branch_id):
+        if call is None or not call.is_active or not in_scope(user, call):
             raise NotFound("Service call not found.")
         return [self._with_gps_gaps(item) for item in self._repo.trips_for_service_call(call_id)]
 

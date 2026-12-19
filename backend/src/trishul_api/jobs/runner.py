@@ -1,4 +1,5 @@
-"""The alert-processing service: evaluates scheduled alert rules every minute (APScheduler).
+"""The background jobs service: evaluates scheduled alert rules every minute, closes trips left running, and
+runs the nightly pre-sales jobs (APScheduler).
 
 Runs as the locked 'system' account (migration 0010), which holds ADMIN so row-level security shows it every
 branch and brand; its writes are audited with source 'System'. Run exactly one instance (the TrishulJobs
@@ -23,6 +24,7 @@ from trishul_api.modules.alerts.engine import AlertEngine, RunSummary
 from trishul_api.modules.alerts.recipients import SYSTEM_USERNAME
 from trishul_api.modules.presales.rating_service import RatingService
 from trishul_api.modules.presales.snapshot_service import take_snapshot
+from trishul_api.modules.trk.service import TripService
 from trishul_api.secrets import create_secret_provider
 
 log = logging.getLogger("trishul_api.jobs")
@@ -50,6 +52,18 @@ def process_alerts(engine: Engine, user_id: int) -> RunSummary:
         len(failed),
     )
     return summary
+
+
+def auto_close_trips(engine: Engine, user_id: int, hours: int) -> int:
+    """Close trips still running `hours` after they started (Auto closed), so the engineer is not blocked."""
+    if hours <= 0:
+        return 0
+    with user_session(engine, user_id) as session:
+        set_audit_context(session, user_id=user_id, source="System", ip_address=None)
+        closed = TripService(session).auto_close_stale(user_id, hours)
+    if closed:
+        log.info("Auto-closed %d trips running over %d hours: %s", len(closed), hours, closed)
+    return len(closed)
 
 
 def pipeline_snapshot(engine: Engine, user_id: int) -> int:
@@ -83,6 +97,7 @@ def main() -> None:
 
     if args.once:
         process_alerts(engine, user_id)
+        auto_close_trips(engine, user_id, settings.trip_auto_close_hours)
         pipeline_snapshot(engine, user_id)
         pre_sales_ratings(engine, user_id)
         return
@@ -97,6 +112,15 @@ def main() -> None:
         max_instances=1,  # a slow pass is never overlapped by the next one
         coalesce=True,
         next_run_time=None,
+    )
+    scheduler.add_job(
+        auto_close_trips,
+        "interval",
+        hours=1,
+        args=[engine, user_id, settings.trip_auto_close_hours],
+        id="trip-auto-close",
+        max_instances=1,
+        coalesce=True,
     )
     scheduler.add_job(
         pipeline_snapshot,
@@ -121,8 +145,9 @@ def main() -> None:
         misfire_grace_time=3600,
     )
     log.info(
-        "TrishulJobs started: alerts every %ss, pipeline snapshot and ratings daily",
+        "TrishulJobs started: alerts every %ss, trip auto-close hourly (%sh), pipeline snapshot and ratings daily",
         settings.alert_job_interval_seconds,
+        settings.trip_auto_close_hours,
     )
     process_alerts(engine, user_id)  # first pass straight away
     try:

@@ -29,6 +29,9 @@ from trishul_api.modules.service.contracts.visit_days import count_visit_day
 from trishul_api.modules.trk.schemas import ModuleCode
 
 _WORK_UNDER_WAY = ("Trip started", "Reached site", "In progress")
+TO_SITE = "To site"
+# The way back from a call: it belongs to the engineer's last visit and moves neither the visit nor the call.
+RETURN = "Return"
 
 
 class ActivityHandler(Protocol):
@@ -44,13 +47,21 @@ class ActivityHandler(Protocol):
         lon: float,
         now: datetime,
         client_uuid: UUID | None = None,
+        trip_type: str = TO_SITE,
     ) -> TrackableActivity:
         """Return (creating if needed) the trackable activity for this trip, and advance the module
         to 'trip started'. Raise NotFound if the activity is not the employee's to travel to."""
         ...
 
     def on_stop(
-        self, session: Session, activity: TrackableActivity, user_id: int, lat: float, lon: float, now: datetime
+        self,
+        session: Session,
+        activity: TrackableActivity,
+        user_id: int,
+        lat: float,
+        lon: float,
+        now: datetime,
+        trip_type: str = TO_SITE,
     ) -> None:
         """Record arrival in the module when the trip stops."""
         ...
@@ -115,8 +126,11 @@ class ServiceActivityHandler:
         lon: float,
         now: datetime,
         client_uuid: UUID | None = None,
+        trip_type: str = TO_SITE,
     ) -> TrackableActivity:
         call = session.get(ServiceCall, reference_id)
+        if trip_type == RETURN:
+            return self._return_activity(session, call, employee_id, user_id, client_uuid)
         if call is None or not call.is_active or employee_id not in assignees(session, call):
             raise NotFound("Service call not found, or not assigned to you.")
         if call.current_status in ("Closed", "Cancelled", "Completed"):
@@ -177,8 +191,17 @@ class ServiceActivityHandler:
         return activity
 
     def on_stop(
-        self, session: Session, activity: TrackableActivity, user_id: int, lat: float, lon: float, now: datetime
+        self,
+        session: Session,
+        activity: TrackableActivity,
+        user_id: int,
+        lat: float,
+        lon: float,
+        now: datetime,
+        trip_type: str = TO_SITE,
     ) -> None:
+        if trip_type == RETURN:  # back from the site: no arrival, no ASC visit day, no call status change
+            return
         visit = session.get(ServiceVisit, activity.source_id)
         if visit is not None:
             visit.status = "On site"
@@ -189,6 +212,44 @@ class ServiceActivityHandler:
             call = session.get(ServiceCall, visit.service_call_id)
             if call is not None and call.current_status == "Trip started":
                 _advance_call(session, call, "Reached site", user_id, lat, lon, now)
+
+    def _return_activity(
+        self,
+        session: Session,
+        call: ServiceCall | None,
+        employee_id: int,
+        user_id: int,
+        client_uuid: UUID | None,
+    ) -> TrackableActivity:
+        """A return trip hangs off the engineer's latest visit to the call. It needs one: there is no way back
+        from a site the engineer never went to. Allowed whatever the call's status, since the engineer may
+        travel back after finishing it."""
+        if call is None or not call.is_active:
+            raise NotFound("Service call not found.")
+        visit = session.scalars(
+            select(ServiceVisit)
+            .where(
+                ServiceVisit.service_call_id == call.id,
+                ServiceVisit.engineer_employee_id == employee_id,
+                ServiceVisit.is_active,
+                ServiceVisit.status.in_(("On the way", "On site", "Completed")),
+            )
+            .order_by(ServiceVisit.id.desc())
+        ).first()
+        if visit is None:
+            raise ApiError("You have not travelled to this call yet, so there is no return trip to start.")
+        return _get_or_create_activity(
+            session,
+            module_code="SVC",
+            source_table="service_visit",
+            source_id=visit.id,
+            employee_id=employee_id,
+            customer_id=call.customer_id,
+            title=call.call_no,
+            activity_kind="Service visit",
+            client_uuid=client_uuid,
+            user_id=user_id,
+        )
 
     @staticmethod
     def _site_target(session: Session, call: ServiceCall) -> tuple[float | None, float | None]:
@@ -214,6 +275,7 @@ class PreSalesActivityHandler:
         lon: float,
         now: datetime,
         client_uuid: UUID | None = None,
+        trip_type: str = TO_SITE,
     ) -> TrackableActivity:
         sa = session.get(SalesActivity, reference_id)
         if sa is None or not sa.is_active or sa.employee_id != employee_id:
@@ -243,7 +305,14 @@ class PreSalesActivityHandler:
         )
 
     def on_stop(
-        self, session: Session, activity: TrackableActivity, user_id: int, lat: float, lon: float, now: datetime
+        self,
+        session: Session,
+        activity: TrackableActivity,
+        user_id: int,
+        lat: float,
+        lon: float,
+        now: datetime,
+        trip_type: str = TO_SITE,
     ) -> None:
         sa = session.get(SalesActivity, activity.source_id)
         # Arrival only; the salesperson records the outcome and completes the activity separately.

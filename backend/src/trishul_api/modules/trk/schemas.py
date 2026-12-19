@@ -223,6 +223,13 @@ class AdjustDistanceInput(InputModel):
     reason: str = Field(min_length=3, max_length=500)
 
 
+class ForceStopTripInput(InputModel):
+    """A Team Lead closes a trip the engineer left running. No arrival is recorded: the visit goes back to
+    planned. The trip ends at its last GPS point."""
+
+    reason: str = Field(min_length=3, max_length=500)
+
+
 class TripAdjustmentItem(ApiModel):
     """One entry in a trip's manual-adjustment audit trail."""
 

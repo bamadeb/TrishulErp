@@ -82,6 +82,10 @@ class RequestScope:
 
     branch_id: int | None
     principal_id: int | None
+    allowed_branch_ids: frozenset[int] | None = None
+    """Every branch the user may work in (None = all). Lists use it when no branch is selected."""
+    allowed_principal_ids: frozenset[int] | None = None
+    """Every brand the user may see (None = all). Lists use it when no brand is selected."""
 
 
 def get_scope(
@@ -94,7 +98,12 @@ def get_scope(
         raise Forbidden("You do not have access to this branch.")
     if x_principal_id is not None and not user.can_see_principal(x_principal_id):
         raise Forbidden("You do not have access to this brand.")
-    return RequestScope(branch_id=branch_id, principal_id=x_principal_id)
+    return RequestScope(
+        branch_id=branch_id,
+        principal_id=x_principal_id,
+        allowed_branch_ids=user.branch_ids,
+        allowed_principal_ids=user.principal_ids,
+    )
 
 
 ScopeDep = Annotated[RequestScope, Depends(get_scope)]

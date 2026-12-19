@@ -8,6 +8,7 @@ from sqlalchemy.orm import InstrumentedAttribute, Session, aliased
 from trishul_api.auth import RequestScope
 from trishul_api.common.paging import SortColumns, order_by_sort, paginate
 from trishul_api.common.schemas import Page
+from trishul_api.common.scoping import scope_conditions
 from trishul_api.db.models import (
     AppUser,
     Branch,
@@ -51,6 +52,7 @@ from trishul_api.modules.trk.constants import IN_PROGRESS as TRIP_IN_PROGRESS
 
 # Calls the engineer no longer needs to travel to: hidden unless the client asks for them by status.
 _CLOSED_STATUSES = ("Closed", "Cancelled")
+
 
 # A call is assigned to a Service Engineer, so the assign picker lists only employees with that
 # designation (hr.designation code), not every employee of the branch.
@@ -309,8 +311,7 @@ class ServiceCallRepository:
             .outerjoin(Employee, and_(Employee.id == MachineEngineer.engineer_employee_id, Employee.is_active))
             .where(MachineUnit.is_active)
         )
-        if scope.principal_id is not None:
-            statement = statement.where(MachineUnit.principal_id == scope.principal_id)
+        statement = statement.where(*scope_conditions(scope, None, MachineUnit.principal_id))
         if query.customer_id is not None:
             statement = statement.where(MachineUnit.customer_id == query.customer_id)
         if query.search:
@@ -341,8 +342,7 @@ class ServiceCallRepository:
         )
         if not visibility.everything:
             statement = statement.where(Employee.id.in_(visibility.engineer_ids or [0]))
-        if scope.branch_id is not None:
-            statement = statement.where(Employee.branch_id == scope.branch_id)
+        statement = statement.where(*scope_conditions(scope, Employee.branch_id, None))
         return statement
 
     @staticmethod
@@ -408,11 +408,8 @@ class ServiceCallRepository:
         statement = ServiceCallRepository._register_select()
         if not visibility.everything:
             statement = statement.where(_visible(visibility))
-        # Row-level security limits what the user may see; these narrow it to what they selected.
-        if scope.branch_id is not None:
-            statement = statement.where(ServiceCall.branch_id == scope.branch_id)
-        if scope.principal_id is not None:
-            statement = statement.where(ServiceCall.principal_id == scope.principal_id)
+        # The selected branch and brand, or else every branch and brand the user may see.
+        statement = statement.where(*scope_conditions(scope, ServiceCall.branch_id, ServiceCall.principal_id))
         if query.status:
             statement = statement.where(ServiceCall.current_status.in_(query.status))
         if query.priority:
@@ -488,10 +485,7 @@ class ServiceCallRepository:
         )
         if not (visibility.everything or visibility.unassigned):
             statement = statement.where(false())
-        if scope.branch_id is not None:
-            statement = statement.where(ServiceCall.branch_id == scope.branch_id)
-        if scope.principal_id is not None:
-            statement = statement.where(ServiceCall.principal_id == scope.principal_id)
+        statement = statement.where(*scope_conditions(scope, ServiceCall.branch_id, ServiceCall.principal_id))
         if query.priority:
             statement = statement.where(ServiceCall.priority.in_(query.priority))
         if query.search:
@@ -558,11 +552,8 @@ class ServiceCallRepository:
                 or_(ServiceCall.assigned_engineer_id == engineer_id, supports_call([engineer_id])),
             )
         )
-        # Row-level security plus the selected branch / brand narrow it further.
-        if scope.branch_id is not None:
-            statement = statement.where(ServiceCall.branch_id == scope.branch_id)
-        if scope.principal_id is not None:
-            statement = statement.where(ServiceCall.principal_id == scope.principal_id)
+        # The selected branch and brand, or else every branch and brand the user may see.
+        statement = statement.where(*scope_conditions(scope, ServiceCall.branch_id, ServiceCall.principal_id))
         # Closed and cancelled calls are hidden unless the client filters for them explicitly.
         if query.status:
             statement = statement.where(ServiceCall.current_status.in_(query.status))

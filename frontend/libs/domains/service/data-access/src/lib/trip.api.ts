@@ -16,6 +16,7 @@ import {
   TripOut,
   adjustTripDistance,
   createManualTravel,
+  forceStopTrip,
   deleteManualTravel,
   getTripRoute,
   getTripSyncStatus,
@@ -113,6 +114,18 @@ export class TripApi {
     return this.api.call(
       adjustTripDistance,
       { tripId, body },
+      withRowVersion(rowVersion),
+    );
+  }
+
+  /**
+   * Close a trip the engineer left running (Team Lead). It ends at its last GPS point as Auto closed;
+   * no arrival is recorded. A newer change by someone else gives 409.
+   */
+  forceStop(tripId: number, reason: string, rowVersion: string): Observable<TripOut> {
+    return this.api.call(
+      forceStopTrip,
+      { tripId, body: { reason } },
       withRowVersion(rowVersion),
     );
   }

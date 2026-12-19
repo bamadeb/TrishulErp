@@ -174,6 +174,8 @@ def test_points_arriving_after_the_stop_are_accepted_and_the_distance_refreshed(
     repo = _TableRepo()
     refreshed: list[int] = []
     monkeypatch.setattr(type(_service_with(repo)), "_refresh_gps_distance", lambda self, t, uid: refreshed.append(t.id))
+    # The upload comes the same day, well inside the late-upload grace period, whatever today's date is.
+    monkeypatch.setattr("trishul_api.modules.trk.service._utcnow", lambda: datetime(2026, 11, 21, 16, 0))
     service = _service(repo)
     repo._trip = trip
     result = service.upload_gps(make_user(employee_id=5), 5501, _batch(T0, T0 + timedelta(seconds=3)))
