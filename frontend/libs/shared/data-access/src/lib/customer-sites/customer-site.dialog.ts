@@ -20,6 +20,7 @@ import {
   MatDialogModule,
   MatDialogRef,
 } from '@angular/material/dialog';
+import { ErrorStateMatcher } from '@angular/material/core';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
@@ -35,10 +36,18 @@ import { EMPTY, Observable, catchError, finalize } from 'rxjs';
 export type SiteType = CustomerSiteOut['siteType'];
 export const SITE_TYPES: readonly SiteType[] = ['Site', 'Project', 'Office'];
 export const SITE_TYPE_HINTS: Record<SiteType, string> = {
-  Site: 'Where machines work: a mine, quarry, plant or yard',
-  Project: 'A road, building or other project for a period',
-  Office: 'Office or billing branch (sales uses these for documents)',
+  Site: 'Mine, quarry, plant or yard',
+  Project: 'Road, dam or building project',
+  Office: 'Office or billing address',
 };
+
+class AfterEditErrors implements ErrorStateMatcher {
+  submitted = false;
+
+  isErrorState(control: AbstractControl | null): boolean {
+    return !!control?.invalid && (control.dirty || this.submitted);
+  }
+}
 
 export interface StateChoice {
   id: number;
@@ -125,12 +134,21 @@ export function openCustomerSiteDialog(
     <mat-dialog-content>
       <p class="sub">{{ data.customerName }}</p>
       <form [formGroup]="form" class="grid" (ngSubmit)="save()" novalidate>
-        <mat-form-field appearance="outline" class="wide">
+        <mat-form-field
+          appearance="outline"
+          subscriptSizing="dynamic"
+          class="wide"
+        >
           <mat-label>Site / project name</mat-label>
-          <input matInput formControlName="siteName" maxlength="120" />
+          <input
+            matInput
+            formControlName="siteName"
+            [errorStateMatcher]="errors"
+            maxlength="120"
+          />
           <mat-error>A name is required.</mat-error>
         </mat-form-field>
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Type</mat-label>
           <mat-select formControlName="siteType">
             @for (t of siteTypes; track t) {
@@ -140,7 +158,7 @@ export function openCustomerSiteDialog(
           <mat-hint>{{ typeHint() }}</mat-hint>
         </mat-form-field>
         @if (data.states?.length) {
-          <mat-form-field appearance="outline">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>State</mat-label>
             <mat-select formControlName="stateId">
               <mat-option [value]="null">—</mat-option>
@@ -152,40 +170,54 @@ export function openCustomerSiteDialog(
         } @else {
           <span></span>
         }
-        <mat-form-field appearance="outline" class="wide">
+        <mat-form-field
+          appearance="outline"
+          subscriptSizing="dynamic"
+          class="wide"
+        >
           <mat-label>Address / how to reach</mat-label>
           <textarea
             matInput
             rows="2"
             formControlName="address"
+            [errorStateMatcher]="errors"
             maxlength="500"
             placeholder="Village / town, district"
           ></textarea>
           <mat-error>An address is required.</mat-error>
         </mat-form-field>
-        <mat-form-field appearance="outline" class="wide">
+        <mat-form-field
+          appearance="outline"
+          subscriptSizing="dynamic"
+          class="wide"
+        >
           <mat-label>GPS location</mat-label>
           <input
             matInput
             formControlName="location"
+            [errorStateMatcher]="errors"
             placeholder="20.95123, 85.21345"
             autocomplete="off"
           />
           <mat-hint>
-            Paste from Google Maps (latitude, longitude). Engineers can also
-            save it from the phone at the site.
+            Paste from Google Maps, or the engineer saves it at the site
           </mat-hint>
           <mat-error
             >Enter latitude, longitude — e.g. 20.95123, 85.21345</mat-error
           >
         </mat-form-field>
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Person at site</mat-label>
           <input matInput formControlName="siteContactName" maxlength="100" />
         </mat-form-field>
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Phone at site</mat-label>
-          <input matInput formControlName="siteContactPhone" inputmode="tel" />
+          <input
+            matInput
+            formControlName="siteContactPhone"
+            [errorStateMatcher]="errors"
+            inputmode="tel"
+          />
           <mat-error>Enter a valid phone number.</mat-error>
         </mat-form-field>
         @if (data.site) {
@@ -215,7 +247,8 @@ export function openCustomerSiteDialog(
     .grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 0.25rem 0.75rem;
+      gap: 0.75rem;
+      padding-top: 0.25rem;
     }
     .wide {
       grid-column: 1 / -1;
@@ -234,6 +267,8 @@ export class CustomerSiteDialog {
   private readonly fb = inject(NonNullableFormBuilder);
 
   protected readonly siteTypes = SITE_TYPES;
+  /** Shows a field's error once it was typed in, or after Add / Save was pressed; not just for clicking past it. */
+  protected readonly errors = new AfterEditErrors();
   protected readonly saving = signal(false);
 
   protected readonly form = this.fb.group({
@@ -266,6 +301,7 @@ export class CustomerSiteDialog {
   }
 
   protected save(): void {
+    this.errors.submitted = true;
     this.form.markAllAsTouched();
     if (this.form.invalid || this.saving()) return;
     const v = this.form.getRawValue();
