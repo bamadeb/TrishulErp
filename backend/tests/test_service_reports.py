@@ -34,6 +34,8 @@ TABLES = [
     "core.lookup_type",
     "core.lookup_value",
     "svc.service_call",
+    "trk.trackable_activity",
+    "trk.trip",
     "svc.service_part_request",
     "svc.call_assignment",
     "svc.call_status_log",
@@ -367,12 +369,12 @@ def test_call_cannot_be_completed_while_the_visit_is_open(engineer: TestClient, 
     """The completion rule itself (the status endpoint also needs the call's machine and site tables)."""
     lead_user = make_user(id=3, employee_id=LEAD, permissions=frozenset({"svc.call.view", "svc.call.close"}))
     with Session(db) as s, pytest.raises(ApiError, match="service report of visit 1"):
-        ServiceCallService(s, lead_user)._require_reports_submitted(CALL)
+        ServiceCallService(s, lead_user)._require_work_done(CALL)
 
     report = fill(engineer, start(engineer).json())
     assert submit(engineer, report).status_code == 200
     with Session(db) as s:
-        ServiceCallService(s, lead_user)._require_reports_submitted(CALL)  # no longer raises
+        ServiceCallService(s, lead_user)._require_work_done(CALL)  # no longer raises
 
 
 def test_team_lead_can_read_the_report_but_an_office_viewer_cannot_change_it(
