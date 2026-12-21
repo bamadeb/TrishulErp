@@ -26,6 +26,11 @@ export interface ServiceCallCreate {
   callerPhone: string;
   complaintDescription: string;
   customerId: number;
+
+  /**
+   * The customer's site the call is for. Defaults to the site the machine is at.
+   */
+  customerSiteId?: (number | null);
   isMachineDown?: boolean;
   machineUnitId?: (number | null);
 

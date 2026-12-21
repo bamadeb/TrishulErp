@@ -11,10 +11,16 @@ export interface MachineUnitOption {
   customerName: (string | null);
 
   /**
+   * Where the machine works now: the new call's site.
+   */
+  customerSiteId: (number | null);
+
+  /**
    * Engineer attached to the machine: a new call goes to them.
    */
   engineerName: (string | null);
   id: number;
   modelName: (string | null);
   serialNumber: string;
+  siteName: (string | null);
 }

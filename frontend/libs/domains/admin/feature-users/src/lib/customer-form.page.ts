@@ -41,6 +41,7 @@ import {
   PriorityTier,
 } from '@trishul/admin-data-access';
 import { AuthStore } from '@trishul/core-auth';
+import { CustomerSitesPanel } from '@trishul/shared-data-access';
 import { PageHeader, StatusBadge, StatusSeverity } from '@trishul/shared-ui';
 import { CustomerActions } from './customer-actions';
 
@@ -74,6 +75,7 @@ function orNull(id: number): number | null {
     MatProgressBar,
     PageHeader,
     StatusBadge,
+    CustomerSitesPanel,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './customer-form.page.html',
@@ -92,6 +94,9 @@ export class CustomerFormPage {
   protected readonly canManage = this.auth.hasPermission(
     CUSTOMER_MANAGE_PERMISSION,
   );
+  /** Sites are also kept up by those who manage machines. */
+  protected readonly canManageSites =
+    this.canManage || this.auth.hasPermission('core.machine.manage');
   protected readonly customer = signal<CustomerDetail | null>(null);
   protected readonly loading = signal(false);
   protected readonly saving = signal(false);
@@ -105,7 +110,9 @@ export class CustomerFormPage {
     this.api.formOptions().pipe(catchError(() => of(null))),
     { initialValue: null },
   );
-  protected readonly companies = computed(() => this.options()?.companies ?? []);
+  protected readonly companies = computed(
+    () => this.options()?.companies ?? [],
+  );
   protected readonly states = computed(() => this.options()?.states ?? []);
 
   protected readonly form = this.fb.group({
@@ -124,8 +131,7 @@ export class CustomerFormPage {
     email: new FormControl<string | null>(null, Validators.email),
     pan: new FormControl<string | null>(null, Validators.maxLength(10)),
     gstin: new FormControl<string | null>(null, Validators.maxLength(15)),
-    gstRegistrationType:
-      this.fb.control<GstRegistrationType>('Unregistered'),
+    gstRegistrationType: this.fb.control<GstRegistrationType>('Unregistered'),
     billingAddress: new FormControl<string | null>(
       null,
       Validators.maxLength(500),

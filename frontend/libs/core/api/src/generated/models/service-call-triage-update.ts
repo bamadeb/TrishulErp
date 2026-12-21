@@ -11,6 +11,11 @@ export interface ServiceCallTriageUpdate {
   customerId?: (number | null);
 
   /**
+   * A site of the call's customer; null takes it off.
+   */
+  customerSiteId?: (number | null);
+
+  /**
    * The lead engineer.
    */
   engineerId?: (number | null);

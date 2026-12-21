@@ -81,6 +81,7 @@ from trishul_api.db.models.leave import (
     LeaveWeeklyRestGrant,
 )
 from trishul_api.db.models.loan import LoanApplication
+from trishul_api.db.models.customer_site import MachineSiteHistory
 from trishul_api.db.models.machine import MachineEngineer
 from trishul_api.db.models.payroll_payment import PayrollPayment, PayrollPaymentBatch
 from trishul_api.db.models.presales import LeadFeedback, OpportunityItem
@@ -194,6 +195,7 @@ __all__ = [
     "ItemImportLine",
     "ItemPriceHistory",
     "MachineEngineer",
+    "MachineSiteHistory",
     "PayrollPayment",
     "PayrollPaymentBatch",
     "PriceImport",

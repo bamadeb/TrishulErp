@@ -8,6 +8,11 @@ export interface MachineCreate {
    * The customer who owns the machine.
    */
   customerId: number;
+
+  /**
+   * A site of that customer where the machine works.
+   */
+  customerSiteId?: (number | null);
   engineNumber?: (string | null);
 
   /**

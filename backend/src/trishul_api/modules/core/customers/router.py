@@ -16,6 +16,12 @@ from trishul_api.modules.core.customers.schemas import (
     CustomerUpdate,
 )
 from trishul_api.modules.core.customers.service import CustomerService
+from trishul_api.modules.core.customers.sites import (
+    CustomerSiteCreate,
+    CustomerSiteOut,
+    CustomerSites,
+    CustomerSiteUpdate,
+)
 
 router = APIRouter(prefix="/core", tags=["customers"])
 
@@ -96,3 +102,71 @@ def deactivate_customer(customer_id: CustomerId, actor: CurrentUserDep, customer
 )
 def activate_customer(customer_id: CustomerId, actor: CurrentUserDep, customers: Customers) -> CustomerDetail:
     return customers.activate(actor, customer_id)
+
+
+# ---------------------------------------------------------------------- sites (offices, operating sites, projects)
+# Seen by everyone who looks at customers, machines or calls; changed by those who manage customers or machines
+# and by the call desk, who learn of a new site when a call comes in.
+CAN_VIEW_SITES = Depends(
+    require_permission(
+        "core.customer.view",
+        "core.customer.manage",
+        "core.machine.view",
+        "core.machine.manage",
+        "svc.call.create",
+        "svc.call.assign",
+    )
+)
+CAN_MANAGE_SITES = Depends(
+    require_permission("core.customer.manage", "core.machine.manage", "svc.call.create", "svc.call.assign")
+)
+SiteId = Annotated[int, Path(alias="siteId", gt=0)]
+
+
+@router.get(
+    "/customers/{customerId}/sites",
+    summary="A customer's offices, operating sites and projects, with their GPS location and machine count",
+    dependencies=[CAN_VIEW_SITES],
+    responses=NOT_FOUND_RESPONSE,
+)
+def list_customer_sites(
+    customer_id: CustomerId,
+    db: DbSession,
+    actor: CurrentUserDep,
+    include_inactive: Annotated[bool, Query(alias="includeInactive")] = False,
+) -> list[CustomerSiteOut]:
+    return CustomerSites(db, actor.id).for_customer(customer_id, include_inactive)
+
+
+@router.post(
+    "/customers/{customerId}/sites",
+    summary="Add a site to a customer",
+    dependencies=[CAN_MANAGE_SITES],
+    responses=NOT_FOUND_RESPONSE,
+)
+def add_customer_site(
+    customer_id: CustomerId, data: CustomerSiteCreate, db: DbSession, actor: CurrentUserDep
+) -> CustomerSiteOut:
+    sites = CustomerSites(db, actor.id)
+    site = sites.create(customer_id, data)
+    db.commit()
+    return sites.one(site.id)
+
+
+@router.patch(
+    "/customer-sites/{siteId}",
+    summary="Change or deactivate a customer site",
+    dependencies=[CAN_MANAGE_SITES],
+    responses={**NOT_FOUND_RESPONSE, **CONCURRENCY_RESPONSES},
+)
+def update_customer_site(
+    site_id: SiteId,
+    data: CustomerSiteUpdate,
+    db: DbSession,
+    actor: CurrentUserDep,
+    row_version: Annotated[bytes, Depends(if_match_row_version)],
+) -> CustomerSiteOut:
+    sites = CustomerSites(db, actor.id)
+    sites.update(site_id, row_version, data)
+    db.commit()
+    return sites.one(site_id)

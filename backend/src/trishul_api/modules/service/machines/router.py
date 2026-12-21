@@ -6,6 +6,7 @@ from trishul_api.auth import CurrentUserDep, DbSession, ScopeDep, require_permis
 from trishul_api.common.concurrency import if_match_row_version
 from trishul_api.common.errors import CONCURRENCY_RESPONSES, NOT_FOUND_RESPONSE
 from trishul_api.common.schemas import Page
+from trishul_api.modules.core.customers.sites import MachineSiteHistoryItem
 from trishul_api.modules.service.machines.repository import MachineRepository
 from trishul_api.modules.service.machines.schemas import (
     MachineCreate,
@@ -46,6 +47,18 @@ def get_machine_form_options(actor: CurrentUserDep, scope: ScopeDep, repo: Machi
 @router.get("/machines/{machineId}", summary="One machine", dependencies=[CAN_VIEW], responses=NOT_FOUND_RESPONSE)
 def get_machine(machine_id: MachineId, actor: CurrentUserDep, db: DbSession) -> MachineDetail:
     return MachineService(db, actor).get(machine_id)
+
+
+@router.get(
+    "/machines/{machineId}/site-history",
+    summary="Where the machine has worked: each site, from when to when, and who moved it",
+    dependencies=[CAN_VIEW],
+    responses=NOT_FOUND_RESPONSE,
+)
+def list_machine_site_history(
+    machine_id: MachineId, actor: CurrentUserDep, db: DbSession
+) -> list[MachineSiteHistoryItem]:
+    return MachineService(db, actor).site_history(machine_id)
 
 
 @router.post("/machines", summary="Add a machine for a customer", status_code=201, dependencies=[CAN_MANAGE])

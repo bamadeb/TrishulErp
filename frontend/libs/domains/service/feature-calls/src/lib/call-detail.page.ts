@@ -16,6 +16,7 @@ import {
   Validators,
 } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
 import { MatOptgroup } from '@angular/material/core';
 import { MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
@@ -32,8 +33,13 @@ import {
   CallVisit,
   ServiceCallApi,
   ServiceCallDetail,
+  SERVICE_CALL_ASSIGN_PERMISSION,
+  SERVICE_CALL_CREATE_PERMISSION,
   ServiceReportApi,
 } from '@trishul/service-data-access';
+import { AuthStore } from '@trishul/core-auth';
+import { mapsUrl } from '@trishul/shared-data-access';
+import { CallSiteData, CallSiteDialog } from './call-site.dialog';
 import { PageHeader, StatusBadge, StatusSeverity } from '@trishul/shared-ui';
 import { AscBadge } from './asc-badge';
 
@@ -66,7 +72,11 @@ const PRIORITY_SEVERITY: Record<CallPriority, StatusSeverity> = {
 
 /** One service call (/service/calls/:callId): details, status change and the status history. */
 /** Statuses that finish a call (the server checks a report was submitted and no trip is running). */
-const FINISHING_STATUSES: CallStatus[] = ['Completed', 'Closed', 'Pending OEM closure'];
+const FINISHING_STATUSES: CallStatus[] = [
+  'Completed',
+  'Closed',
+  'Pending OEM closure',
+];
 
 @Component({
   selector: 'trishul-call-detail-page',
@@ -97,6 +107,13 @@ export class CallDetailPage {
   private readonly reports = inject(ServiceReportApi);
   private readonly router = inject(Router);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly dialog = inject(MatDialog);
+  private readonly auth = inject(AuthStore);
+  /** The office can set the call's site (engineers do it from the phone). */
+  protected readonly canSetSite =
+    this.auth.hasPermission(SERVICE_CALL_ASSIGN_PERMISSION) ||
+    this.auth.hasPermission(SERVICE_CALL_CREATE_PERMISSION);
+  protected readonly maps = mapsUrl;
 
   readonly callId = input<string>();
 
@@ -183,6 +200,35 @@ export class CallDetailPage {
       });
   }
 
+  protected changeSite(): void {
+    const c = this.call();
+    if (!c) return;
+    this.dialog
+      .open<CallSiteDialog, CallSiteData>(CallSiteDialog, {
+        data: {
+          callId: c.id,
+          callNo: c.callNo,
+          customerId: c.customerId,
+          customerName: c.customerName,
+          currentSiteId: c.customerSiteId,
+          hasMachine: c.machineUnitId !== null,
+        },
+        maxWidth: '95vw',
+      })
+      .afterClosed()
+      .subscribe((result) => {
+        if (!result) return;
+        this.snackBar.open(
+          result.machineMoved
+            ? `Site set to ${result.siteName}; the machine is now there`
+            : `Site set to ${result.siteName}`,
+          'OK',
+          { duration: 4000 },
+        );
+        this.load(c.id);
+      });
+  }
+
   private load(id: number): void {
     this.loading.set(true);
     this.api
@@ -206,7 +252,13 @@ export class CallDetailPage {
     const call = this.call();
     if (!call) return;
     const go = (): void => {
-      void this.router.navigate(['/service/calls', call.id, 'visits', visit.id, 'report']);
+      void this.router.navigate([
+        '/service/calls',
+        call.id,
+        'visits',
+        visit.id,
+        'report',
+      ]);
     };
     if (visit.report || !visit.canStartReport) {
       go();

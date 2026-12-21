@@ -9,6 +9,11 @@ export interface MachineListItem {
   customerName: (string | null);
 
   /**
+   * The customer's site where the machine works now.
+   */
+  customerSiteId: (number | null);
+
+  /**
    * Service engineer attached: new calls go to them.
    */
   engineerEmployeeId: (number | null);
@@ -20,6 +25,7 @@ export interface MachineListItem {
   modelName: string;
   productLine: 'Excavator' | 'Backhoe loader' | 'Wheel loader' | 'Mini excavator' | 'Air compressor' | 'Dryer' | 'Generator' | 'Vacuum pump' | 'Blower' | 'Air treatment' | 'Other';
   serialNumber: string;
+  siteName: (string | null);
   status: 'In stock' | 'Sold' | 'Transferred' | 'Scrapped';
   warrantyEndDate: (string | null);
 }

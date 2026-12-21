@@ -1945,3 +1945,15 @@ export type { ReverseCustomerAllocation$Params as ReverseCustomerAllocation$Para
 export { reverseCustomerAllocation as reverseCustomerAllocation } from './fn/sales/reverse-customer-allocation';
 export type { GetDashboard$Params as GetDashboard$Params } from './fn/reports/get-dashboard';
 export { getDashboard as getDashboard } from './fn/reports/get-dashboard';
+export type { ListCustomerSites$Params as ListCustomerSites$Params } from './fn/customers/list-customer-sites';
+export { listCustomerSites as listCustomerSites } from './fn/customers/list-customer-sites';
+export type { AddCustomerSite$Params as AddCustomerSite$Params } from './fn/customers/add-customer-site';
+export { addCustomerSite as addCustomerSite } from './fn/customers/add-customer-site';
+export type { UpdateCustomerSite$Params as UpdateCustomerSite$Params } from './fn/customers/update-customer-site';
+export { updateCustomerSite as updateCustomerSite } from './fn/customers/update-customer-site';
+export type { ListServiceCallSites$Params as ListServiceCallSites$Params } from './fn/service/list-service-call-sites';
+export { listServiceCallSites as listServiceCallSites } from './fn/service/list-service-call-sites';
+export type { SetServiceCallSite$Params as SetServiceCallSite$Params } from './fn/service/set-service-call-site';
+export { setServiceCallSite as setServiceCallSite } from './fn/service/set-service-call-site';
+export type { ListMachineSiteHistory$Params as ListMachineSiteHistory$Params } from './fn/machines/list-machine-site-history';
+export { listMachineSiteHistory as listMachineSiteHistory } from './fn/machines/list-machine-site-history';

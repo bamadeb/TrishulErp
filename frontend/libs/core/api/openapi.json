@@ -103363,6 +103363,602 @@
           }
         }
       }
+    },
+    "/core/customers/{customerId}/sites": {
+      "get": {
+        "tags": [
+          "customers"
+        ],
+        "summary": "A customer's offices, operating sites and projects, with their GPS location and machine count",
+        "operationId": "list_customer_sites",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "customerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Customerid"
+            }
+          },
+          {
+            "name": "includeInactive",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Includeinactive"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CustomerSiteOut"
+                  },
+                  "title": "Response List Customer Sites"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "customers"
+        ],
+        "summary": "Add a site to a customer",
+        "operationId": "add_customer_site",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "customerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Customerid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerSiteCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerSiteOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/core/customer-sites/{siteId}": {
+      "patch": {
+        "tags": [
+          "customers"
+        ],
+        "summary": "Change or deactivate a customer site",
+        "operationId": "update_customer_site",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "siteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Siteid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerSiteUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerSiteOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another user changed the record since it was loaded; reload and retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "The If-Match header with the record's rowVersion is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/svc/service-calls/{callId}/sites": {
+      "get": {
+        "tags": [
+          "service"
+        ],
+        "summary": "The call's customer's sites, to pick the one the call is for",
+        "operationId": "list_service_call_sites",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "callId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Callid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CustomerSiteOut"
+                  },
+                  "title": "Response List Service Call Sites"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/svc/service-calls/{callId}/site": {
+      "post": {
+        "tags": [
+          "service"
+        ],
+        "summary": "Set the call's site (pick or add one), save the phone's position as its location, move the machine there",
+        "operationId": "set_service_call_site",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "callId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Callid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceCallSiteSet"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceCallSiteResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/svc/machines/{machineId}/site-history": {
+      "get": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "Where the machine has worked: each site, from when to when, and who moved it",
+        "operationId": "list_machine_site_history",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "machineId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Machineid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MachineSiteHistoryItem"
+                  },
+                  "title": "Response List Machine Site History"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -151199,6 +151795,18 @@
             "title": "Customerid",
             "description": "The customer who owns the machine."
           },
+          "customerSiteId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customersiteid",
+            "description": "A site of that customer where the machine works."
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -151401,6 +152009,29 @@
             ],
             "title": "Customername"
           },
+          "customerSiteId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customersiteid",
+            "description": "The customer's site where the machine works now."
+          },
+          "siteName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sitename"
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -151570,6 +152201,8 @@
           "customerId",
           "customerCode",
           "customerName",
+          "customerSiteId",
+          "siteName",
           "status",
           "warrantyEndDate",
           "currentHmr",
@@ -151722,6 +152355,29 @@
             ],
             "title": "Customername"
           },
+          "customerSiteId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customersiteid",
+            "description": "The customer's site where the machine works now."
+          },
+          "siteName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sitename"
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -151799,6 +152455,8 @@
           "customerId",
           "customerCode",
           "customerName",
+          "customerSiteId",
+          "siteName",
           "status",
           "warrantyEndDate",
           "currentHmr",
@@ -151882,6 +152540,29 @@
             ],
             "title": "Customername"
           },
+          "customerSiteId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customersiteid",
+            "description": "Where the machine works now: the new call's site."
+          },
+          "siteName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sitename"
+          },
           "engineerName": {
             "anyOf": [
               {
@@ -151912,6 +152593,8 @@
           "serialNumber",
           "modelName",
           "customerName",
+          "customerSiteId",
+          "siteName",
           "engineerName",
           "asc"
         ],
@@ -151953,6 +152636,31 @@
               }
             ],
             "title": "Customerid"
+          },
+          "customerSiteId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customersiteid",
+            "description": "Move the machine to this site of its owner (null: at no site). The move is kept in history."
+          },
+          "siteMoveReason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sitemovereason",
+            "description": "Why it moved; kept in the history."
           },
           "status": {
             "anyOf": [
@@ -180509,6 +181217,18 @@
             ],
             "title": "Machineunitid"
           },
+          "customerSiteId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customersiteid",
+            "description": "The customer's site the call is for. Defaults to the site the machine is at."
+          },
           "branchId": {
             "anyOf": [
               {
@@ -181068,6 +181788,50 @@
             "title": "Openpartrequests",
             "default": 0,
             "description": "Parts requested on the call and not yet delivered, fitted, returned, rejected or cancelled."
+          },
+          "customerSiteId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customersiteid"
+          },
+          "siteType": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sitetype"
+          },
+          "siteLatitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sitelatitude"
+          },
+          "siteLongitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sitelongitude"
           }
         },
         "type": "object",
@@ -181114,7 +181878,11 @@
           "needsMasterLinking",
           "asc",
           "allowedStatuses",
-          "rowVersion"
+          "rowVersion",
+          "customerSiteId",
+          "siteType",
+          "siteLatitude",
+          "siteLongitude"
         ],
         "title": "ServiceCallDetail",
         "description": "Everything the call detail page shows."
@@ -181468,6 +182236,18 @@
             ],
             "title": "Machineunitid",
             "description": "Must be registered to the call's customer."
+          },
+          "customerSiteId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customersiteid",
+            "description": "A site of the call's customer; null takes it off."
           },
           "visitDate": {
             "anyOf": [
@@ -197756,6 +198536,689 @@
         ],
         "title": "ForceStopTripInput",
         "description": "A Team Lead closes a trip the engineer left running. No arrival is recorded: the visit goes back to planned. The trip ends at its last GPS point."
+      },
+      "CustomerSiteOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "customerId": {
+            "type": "integer",
+            "title": "Customerid"
+          },
+          "siteName": {
+            "type": "string",
+            "title": "Sitename"
+          },
+          "siteType": {
+            "type": "string",
+            "enum": [
+              "Office",
+              "Site",
+              "Project"
+            ],
+            "title": "Sitetype"
+          },
+          "address": {
+            "type": "string",
+            "title": "Address"
+          },
+          "stateId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stateid"
+          },
+          "stateName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Statename"
+          },
+          "latitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude"
+          },
+          "locationSetAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locationsetat",
+            "description": "When the GPS location was saved; null if never."
+          },
+          "locationSetByName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locationsetbyname"
+          },
+          "locationAccuracyM": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locationaccuracym"
+          },
+          "siteContactName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sitecontactname"
+          },
+          "siteContactPhone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sitecontactphone"
+          },
+          "isDefault": {
+            "type": "boolean",
+            "title": "Isdefault"
+          },
+          "isActive": {
+            "type": "boolean",
+            "title": "Isactive"
+          },
+          "machineCount": {
+            "type": "integer",
+            "title": "Machinecount",
+            "description": "Active machines placed at this site.",
+            "default": 0
+          },
+          "rowVersion": {
+            "type": "string",
+            "title": "Rowversion"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "customerId",
+          "siteName",
+          "siteType",
+          "address",
+          "stateId",
+          "stateName",
+          "latitude",
+          "longitude",
+          "locationSetAt",
+          "locationSetByName",
+          "locationAccuracyM",
+          "siteContactName",
+          "siteContactPhone",
+          "isDefault",
+          "isActive",
+          "machineCount",
+          "rowVersion"
+        ],
+        "title": "CustomerSiteOut"
+      },
+      "CustomerSiteCreate": {
+        "properties": {
+          "siteName": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Sitename",
+            "description": "Site, project or office name."
+          },
+          "siteType": {
+            "type": "string",
+            "enum": [
+              "Office",
+              "Site",
+              "Project"
+            ],
+            "title": "Sitetype",
+            "default": "Site"
+          },
+          "address": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Address",
+            "description": "Village / town, district: enough to find it."
+          },
+          "stateId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stateid"
+          },
+          "latitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 90.0,
+                "minimum": -90.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 180.0,
+                "minimum": -180.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude"
+          },
+          "siteContactName": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sitecontactname"
+          },
+          "siteContactPhone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 15,
+                "pattern": "^[0-9+\\-() ]{6,15}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sitecontactphone"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "siteName",
+          "address"
+        ],
+        "title": "CustomerSiteCreate"
+      },
+      "CustomerSiteUpdate": {
+        "properties": {
+          "siteName": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sitename"
+          },
+          "siteType": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "Office",
+                  "Site",
+                  "Project"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sitetype"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "stateId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stateid"
+          },
+          "latitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 90.0,
+                "minimum": -90.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 180.0,
+                "minimum": -180.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude"
+          },
+          "siteContactName": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sitecontactname"
+          },
+          "siteContactPhone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 15,
+                "pattern": "^[0-9+\\-() ]{6,15}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sitecontactphone"
+          },
+          "isActive": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Isactive"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CustomerSiteUpdate",
+        "description": "Only the fields sent are changed. Send latitude and longitude together; null both to clear them."
+      },
+      "SiteLocation": {
+        "properties": {
+          "latitude": {
+            "type": "number",
+            "maximum": 90.0,
+            "minimum": -90.0,
+            "title": "Latitude"
+          },
+          "longitude": {
+            "type": "number",
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Longitude"
+          },
+          "accuracyM": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accuracym",
+            "description": "The phone's reported accuracy in metres."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "latitude",
+          "longitude"
+        ],
+        "title": "SiteLocation",
+        "description": "The phone's position while standing at the site."
+      },
+      "MachineSiteHistoryItem": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "customerSiteId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customersiteid"
+          },
+          "siteName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sitename",
+            "description": "Null: the machine was not at any site (taken off its site)."
+          },
+          "siteType": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "Office",
+                  "Site",
+                  "Project"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sitetype"
+          },
+          "fromAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Fromat"
+          },
+          "toAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Toat",
+            "description": "Null: where the machine is now."
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "Office",
+              "Engineer"
+            ],
+            "title": "Source"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "serviceCallId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Servicecallid"
+          },
+          "callNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Callno"
+          },
+          "movedByName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Movedbyname"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "customerSiteId",
+          "siteName",
+          "siteType",
+          "fromAt",
+          "toAt",
+          "source",
+          "reason",
+          "serviceCallId",
+          "callNo",
+          "movedByName"
+        ],
+        "title": "MachineSiteHistoryItem"
+      },
+      "ServiceCallSiteSet": {
+        "properties": {
+          "customerSiteId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customersiteid",
+            "description": "An existing site of the call's customer."
+          },
+          "newSite": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CustomerSiteCreate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Add this site to the customer and use it."
+          },
+          "location": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SiteLocation"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The phone's position now, to save as the site's."
+          },
+          "replaceLocation": {
+            "type": "boolean",
+            "title": "Replacelocation",
+            "description": "Overwrite a location the site already has (otherwise it is kept).",
+            "default": false
+          },
+          "moveMachine": {
+            "type": "boolean",
+            "title": "Movemachine",
+            "description": "Also place the call's machine at this site (kept in its history).",
+            "default": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ServiceCallSiteSet",
+        "description": "Set the site a call is for, from the call (an engineer at the site, or the office). Pick an existing site\nof the call's customer or add a new one; optionally save the phone's position as the site's location."
+      },
+      "ServiceCallSiteResult": {
+        "properties": {
+          "customerSiteId": {
+            "type": "integer",
+            "title": "Customersiteid"
+          },
+          "siteName": {
+            "type": "string",
+            "title": "Sitename"
+          },
+          "siteType": {
+            "type": "string",
+            "title": "Sitetype"
+          },
+          "siteAddress": {
+            "type": "string",
+            "title": "Siteaddress"
+          },
+          "siteLatitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sitelatitude"
+          },
+          "siteLongitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sitelongitude"
+          },
+          "locationSaved": {
+            "type": "boolean",
+            "title": "Locationsaved",
+            "description": "The phone's position was saved as the site's location."
+          },
+          "locationKept": {
+            "type": "boolean",
+            "title": "Locationkept",
+            "description": "A location was sent but the site already had one, so it was kept."
+          },
+          "machineMoved": {
+            "type": "boolean",
+            "title": "Machinemoved",
+            "description": "The call's machine was placed at this site."
+          }
+        },
+        "type": "object",
+        "required": [
+          "customerSiteId",
+          "siteName",
+          "siteType",
+          "siteAddress",
+          "siteLatitude",
+          "siteLongitude",
+          "locationSaved",
+          "locationKept",
+          "machineMoved"
+        ],
+        "title": "ServiceCallSiteResult"
       }
     },
     "securitySchemes": {

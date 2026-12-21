@@ -11,6 +11,7 @@ from trishul_api.common.scoping import scope_conditions
 from trishul_api.db.models import (
     Branch,
     Customer,
+    CustomerSite,
     Designation,
     Employee,
     MachineEngineer,
@@ -51,6 +52,8 @@ def _list_select() -> Select[*tuple[Any, ...]]:
             MachineUnit.customer_id,
             Customer.code.label("customer_code"),
             Customer.name.label("customer_name"),
+            MachineUnit.customer_site_id,
+            CustomerSite.site_name,
             MachineUnit.status,
             MachineUnit.warranty_end_date,
             MachineUnit.current_hmr,
@@ -61,6 +64,7 @@ def _list_select() -> Select[*tuple[Any, ...]]:
         )
         .join(MachineModel, MachineModel.id == MachineUnit.model_id)
         .outerjoin(Customer, Customer.id == MachineUnit.customer_id)
+        .outerjoin(CustomerSite, CustomerSite.id == MachineUnit.customer_site_id)
         .outerjoin(MachineEngineer, MachineEngineer.machine_unit_id == MachineUnit.id)
         .outerjoin(Employee, Employee.id == MachineEngineer.engineer_employee_id)
     )
@@ -97,6 +101,7 @@ class MachineRepository:
                     MachineModel.model_name.contains(term, autoescape=True),
                     Customer.name.contains(term, autoescape=True),
                     Customer.code.contains(term, autoescape=True),
+                    CustomerSite.site_name.contains(term, autoescape=True),
                 )
             )
         statement = order_by_sort(

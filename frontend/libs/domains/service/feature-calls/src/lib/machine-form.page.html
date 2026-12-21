@@ -105,6 +105,47 @@
           <mat-hint>Service calls for this machine must be logged for this customer.</mat-hint>
           <mat-error>Pick the owner from the customer list.</mat-error>
         </mat-form-field>
+        <mat-form-field appearance="outline" class="wide">
+          <mat-label>Site where it works</mat-label>
+          <mat-icon matPrefix>location_on</mat-icon>
+          <mat-select formControlName="customerSiteId">
+            <mat-option [value]="null">Not at a known site</mat-option>
+            @for (s of sites() ?? []; track s.id) {
+            <mat-option [value]="s.id">
+              {{ s.siteName }} · {{ s.siteType }}
+              @if (s.latitude === null) { (no GPS) }
+            </mat-option>
+            }
+          </mat-select>
+          <mat-hint>
+            @if (sites() === null) {
+            Pick the owner first to see their sites.
+            } @else if (sites()!.length === 0) {
+            This customer has no sites yet.
+            } @else {
+            New calls on this machine are for this site; engineers navigate to it.
+            }
+          </mat-hint>
+        </mat-form-field>
+        @if (canManage && sites() !== null) {
+        <div class="site-actions wide">
+          <button mat-stroked-button type="button" (click)="addSite()">
+            <mat-icon>add_location_alt</mat-icon>New site for this customer
+          </button>
+          @if (pickedSite(); as s) { @if (s.latitude !== null && s.longitude !== null) {
+          <a mat-button [href]="maps(s.latitude, s.longitude)" target="_blank" rel="noopener">
+            <mat-icon>map</mat-icon>Open in Maps
+          </a>
+          } }
+        </div>
+        }
+        @if (siteChanged()) {
+        <mat-form-field appearance="outline" class="wide">
+          <mat-label>Why did it move? (optional)</mat-label>
+          <input matInput formControlName="siteMoveReason" maxlength="200" />
+          <mat-hint>Kept in the machine's site history.</mat-hint>
+        </mat-form-field>
+        }
       </div>
     </section>
 
@@ -190,6 +231,31 @@
       Activate
     </button>
     } }
+    <h2 class="history-title">Site history</h2>
+    @if (siteHistory().length === 0) {
+    <p class="muted">No moves recorded yet.</p>
+    } @else {
+    <ol class="history">
+      @for (h of siteHistory(); track h.id) {
+      <li>
+        <div class="site">
+          {{ h.siteName ?? 'No site' }}
+          @if (h.toAt === null) { <span class="now">now</span> }
+        </div>
+        <div class="muted">
+          {{ h.fromAt | date: 'd MMM y' }} –
+          {{ h.toAt ? (h.toAt | date: 'd MMM y') : 'today' }}
+          · {{ h.source === 'Engineer' ? 'by engineer' : 'by office' }}
+          @if (h.movedByName) { ({{ h.movedByName }}) }
+          @if (h.callNo) { · call {{ h.callNo }} }
+        </div>
+        @if (h.reason) {
+        <div class="muted">{{ h.reason }}</div>
+        }
+      </li>
+      }
+    </ol>
+    }
   </aside>
   }
 </div>

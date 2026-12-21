@@ -169,3 +169,14 @@
   </aside>
   }
 </div>
+
+@if (customer(); as current) {
+<section class="card sites">
+  <trishul-customer-sites-panel
+    [customerId]="current.id"
+    [customerName]="current.name"
+    [canManage]="canManageSites"
+    [states]="states()"
+  />
+</section>
+}
