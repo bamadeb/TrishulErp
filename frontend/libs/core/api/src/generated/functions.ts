@@ -1945,3 +1945,5 @@ export type { ReverseCustomerAllocation$Params as ReverseCustomerAllocation$Para
 export { reverseCustomerAllocation as reverseCustomerAllocation } from './fn/sales/reverse-customer-allocation';
 export type { GetDashboard$Params as GetDashboard$Params } from './fn/reports/get-dashboard';
 export { getDashboard as getDashboard } from './fn/reports/get-dashboard';
+export type { GetDataFreshness$Params as GetDataFreshness$Params } from './fn/reports/get-data-freshness';
+export { getDataFreshness as getDataFreshness } from './fn/reports/get-data-freshness';
