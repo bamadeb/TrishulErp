@@ -5,6 +5,7 @@ from pydantic import Field
 
 from trishul_api.common.schemas import ApiModel, InputModel, PageQuery, RowVersion, UtcDateTime
 from trishul_api.db.models.generated.core import MachineModelProductLine, MachineUnitStatus
+from trishul_api.modules.service.machines.cover import FinancerOption
 
 MachineStatusFilter = Literal["active", "inactive", "all"]
 
@@ -112,3 +113,4 @@ class MachineFormOptions(ApiModel):
 
     models: list[MachineModelOption]
     engineers: list[MachineEngineerOption]
+    financers: list[FinancerOption] = Field(description="Banks / NBFCs a machine's loan can be from.")

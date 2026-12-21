@@ -28,6 +28,7 @@ from trishul_api.common.errors import AlreadyExists, ApiError, NotFound
 from trishul_api.db.models import MachineOwnership, MachineUnit
 from trishul_api.modules.core.customers.sites import CustomerSites, MachineSiteHistoryItem
 from trishul_api.modules.service.machine_engineer import set_machine_engineer
+from trishul_api.modules.service.machines.cover import MachineCover, MachineCovers, MachineFinanceIn, MachineInsuranceIn
 from trishul_api.modules.service.machines.repository import MachineRepository
 from trishul_api.modules.service.machines.schemas import MachineCreate, MachineDetail, MachineUpdate
 
@@ -127,6 +128,44 @@ class MachineService:
     def site_history(self, machine_id: int) -> list[MachineSiteHistoryItem]:
         self._require(machine_id)
         return CustomerSites(self._db, self._actor.id).machine_history(machine_id)
+
+    # Insurance and finance (modules/service/machines/cover.py); every change returns the machine's full cover.
+    def cover(self, machine_id: int) -> MachineCover:
+        self._require(machine_id)
+        return self._covers().cover(machine_id)
+
+    def add_insurance(self, machine_id: int, data: MachineInsuranceIn) -> MachineCover:
+        self._require(machine_id)
+        self._covers().add_insurance(machine_id, data)
+        return self._covers().cover(machine_id)
+
+    def update_insurance(self, insurance_id: int, expected: bytes, data: MachineInsuranceIn) -> MachineCover:
+        machine_id = self._covers().insurance_machine(insurance_id)
+        self._covers().update_insurance(insurance_id, expected, data)
+        return self._covers().cover(machine_id)
+
+    def remove_insurance(self, insurance_id: int) -> MachineCover:
+        machine_id = self._covers().insurance_machine(insurance_id)
+        self._covers().remove_insurance(insurance_id)
+        return self._covers().cover(machine_id)
+
+    def add_finance(self, machine_id: int, data: MachineFinanceIn) -> MachineCover:
+        self._require(machine_id)
+        self._covers().add_finance(machine_id, data)
+        return self._covers().cover(machine_id)
+
+    def update_finance(self, finance_id: int, expected: bytes, data: MachineFinanceIn) -> MachineCover:
+        machine_id = self._covers().finance_machine(finance_id)
+        self._covers().update_finance(finance_id, expected, data)
+        return self._covers().cover(machine_id)
+
+    def remove_finance(self, finance_id: int) -> MachineCover:
+        machine_id = self._covers().finance_machine(finance_id)
+        self._covers().remove_finance(finance_id)
+        return self._covers().cover(machine_id)
+
+    def _covers(self) -> MachineCovers:
+        return MachineCovers(self._db, self._actor.id)
 
     def deactivate(self, machine_id: int) -> MachineDetail:
         machine = self._require(machine_id)

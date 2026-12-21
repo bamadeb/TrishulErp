@@ -1957,3 +1957,17 @@ export type { SetServiceCallSite$Params as SetServiceCallSite$Params } from './f
 export { setServiceCallSite as setServiceCallSite } from './fn/service/set-service-call-site';
 export type { ListMachineSiteHistory$Params as ListMachineSiteHistory$Params } from './fn/machines/list-machine-site-history';
 export { listMachineSiteHistory as listMachineSiteHistory } from './fn/machines/list-machine-site-history';
+export type { GetMachineCover$Params as GetMachineCover$Params } from './fn/machines/get-machine-cover';
+export { getMachineCover as getMachineCover } from './fn/machines/get-machine-cover';
+export type { AddMachineInsurance$Params as AddMachineInsurance$Params } from './fn/machines/add-machine-insurance';
+export { addMachineInsurance as addMachineInsurance } from './fn/machines/add-machine-insurance';
+export type { UpdateMachineInsurance$Params as UpdateMachineInsurance$Params } from './fn/machines/update-machine-insurance';
+export { updateMachineInsurance as updateMachineInsurance } from './fn/machines/update-machine-insurance';
+export type { RemoveMachineInsurance$Params as RemoveMachineInsurance$Params } from './fn/machines/remove-machine-insurance';
+export { removeMachineInsurance as removeMachineInsurance } from './fn/machines/remove-machine-insurance';
+export type { AddMachineFinance$Params as AddMachineFinance$Params } from './fn/machines/add-machine-finance';
+export { addMachineFinance as addMachineFinance } from './fn/machines/add-machine-finance';
+export type { UpdateMachineFinance$Params as UpdateMachineFinance$Params } from './fn/machines/update-machine-finance';
+export { updateMachineFinance as updateMachineFinance } from './fn/machines/update-machine-finance';
+export type { RemoveMachineFinance$Params as RemoveMachineFinance$Params } from './fn/machines/remove-machine-finance';
+export { removeMachineFinance as removeMachineFinance } from './fn/machines/remove-machine-finance';

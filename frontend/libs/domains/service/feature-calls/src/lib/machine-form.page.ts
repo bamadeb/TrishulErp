@@ -67,6 +67,7 @@ import {
 } from '@trishul/service-data-access';
 import { PageHeader, StatusBadge, StatusSeverity } from '@trishul/shared-ui';
 import { MachineActions } from './machine-actions';
+import { MachineCoverPanel } from './machine-cover.panel';
 
 type CustomerChoice = Pick<CustomerListItem, 'id' | 'name' | 'code'>;
 type CustomerValue = CustomerChoice | string;
@@ -113,6 +114,7 @@ function text(value: string | null): string | null {
     PageHeader,
     StatusBadge,
     DatePipe,
+    MachineCoverPanel,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './machine-form.page.html',
@@ -161,6 +163,9 @@ export class MachineFormPage {
   protected readonly models = computed(() => this.options()?.models ?? []);
   protected readonly engineers = computed(
     () => this.options()?.engineers ?? [],
+  );
+  protected readonly financers = computed(
+    () => this.options()?.financers ?? [],
   );
   /** The machine's engineer when not on offer (another branch, or no longer a service engineer). */
   protected readonly missingEngineer = computed(() => {

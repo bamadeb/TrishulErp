@@ -31,6 +31,7 @@ TABLES = [
     "core.machine_ownership",
     "core.customer_site",
     "core.machine_site_history",
+    "pre.financer",
     "core.audit_log",
 ]
 COMPANY, HITACHI, BYD = 1, 1, 2

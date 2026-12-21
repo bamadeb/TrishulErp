@@ -83,6 +83,7 @@ from trishul_api.db.models.leave import (
 from trishul_api.db.models.loan import LoanApplication
 from trishul_api.db.models.customer_site import MachineSiteHistory
 from trishul_api.db.models.machine import MachineEngineer
+from trishul_api.db.models.machine_cover import MachineFinance, MachineInsurance
 from trishul_api.db.models.payroll_payment import PayrollPayment, PayrollPaymentBatch
 from trishul_api.db.models.presales import LeadFeedback, OpportunityItem
 from trishul_api.db.models.price_import import ItemPriceHistory, PriceImport, PriceImportLine
@@ -195,6 +196,8 @@ __all__ = [
     "ItemImportLine",
     "ItemPriceHistory",
     "MachineEngineer",
+    "MachineFinance",
+    "MachineInsurance",
     "MachineSiteHistory",
     "PayrollPayment",
     "PayrollPaymentBatch",
