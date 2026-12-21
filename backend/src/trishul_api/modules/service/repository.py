@@ -269,8 +269,12 @@ class ServiceCallRepository:
                 ServiceCall.sla_due_at,
                 ServiceCall.first_response_at,
                 ServiceCall.closed_at,
+                ServiceCall.customer_site_id,
                 CustomerSite.site_name,
+                CustomerSite.site_type.label("site_type"),  # type: ignore[attr-defined]
                 CustomerSite.address.label("site_address"),
+                CustomerSite.latitude.label("site_latitude"),
+                CustomerSite.longitude.label("site_longitude"),
                 ServiceCall.needs_master_linking,
                 ServiceCall.row_version,
             )
@@ -302,10 +306,13 @@ class ServiceCallRepository:
                 MachineUnit.serial_number,
                 MachineModel.model_name,
                 Customer.name.label("customer_name"),
+                MachineUnit.customer_site_id,
+                CustomerSite.site_name,
                 func.concat_ws(" ", Employee.first_name, Employee.last_name).label("engineer_name"),
             )
             .outerjoin(MachineModel, MachineModel.id == MachineUnit.model_id)
             .outerjoin(Customer, Customer.id == MachineUnit.customer_id)
+            .outerjoin(CustomerSite, CustomerSite.id == MachineUnit.customer_site_id)
             # The engineer attached to the machine, who a new call goes to (only while still active).
             .outerjoin(MachineEngineer, MachineEngineer.machine_unit_id == MachineUnit.id)
             .outerjoin(Employee, and_(Employee.id == MachineEngineer.engineer_employee_id, Employee.is_active))

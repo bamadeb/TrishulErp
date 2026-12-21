@@ -85,6 +85,9 @@
           @if (m.customerName) {
           <div>{{ m.customerName }}</div>
           <div class="muted">{{ m.customerCode }}</div>
+          @if (m.siteName) {
+          <div class="muted">Site: {{ m.siteName }}</div>
+          }
           } @else {
           <span class="flag">Not linked</span>
           }

@@ -8,7 +8,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import {
   AbstractControl,
   FormControl,
@@ -22,6 +22,7 @@ import {
   MatAutocompleteTrigger,
 } from '@angular/material/autocomplete';
 import { MatButton } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
 import {
   MatError,
   MatFormField,
@@ -45,7 +46,16 @@ import {
   of,
   switchMap,
 } from 'rxjs';
+import { DatePipe } from '@angular/common';
+import {
+  ApiClient,
+  CustomerSiteOut,
+  MachineSiteHistoryItem,
+  listCustomerSites,
+  listMachineSiteHistory,
+} from '@trishul/core-api';
 import { AuthStore } from '@trishul/core-auth';
+import { mapsUrl, openCustomerSiteDialog } from '@trishul/shared-data-access';
 import {
   CustomerListItem,
   MACHINE_MANAGE_PERMISSION,
@@ -57,6 +67,7 @@ import {
 } from '@trishul/service-data-access';
 import { PageHeader, StatusBadge, StatusSeverity } from '@trishul/shared-ui';
 import { MachineActions } from './machine-actions';
+import { MachineCoverPanel } from './machine-cover.panel';
 
 type CustomerChoice = Pick<CustomerListItem, 'id' | 'name' | 'code'>;
 type CustomerValue = CustomerChoice | string;
@@ -102,6 +113,8 @@ function text(value: string | null): string | null {
     MatProgressBar,
     PageHeader,
     StatusBadge,
+    DatePipe,
+    MachineCoverPanel,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './machine-form.page.html',
@@ -114,6 +127,8 @@ export class MachineFormPage {
   private readonly router = inject(Router);
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly auth = inject(AuthStore);
+  private readonly client = inject(ApiClient);
+  private readonly dialog = inject(MatDialog);
 
   readonly machineId = input<string>();
 
@@ -127,20 +142,41 @@ export class MachineFormPage {
   protected readonly activeSeverity = ACTIVE_SEVERITY;
   protected readonly statuses = MACHINE_STATUSES;
   protected readonly customerLabel = customerLabel;
+  protected readonly maps = mapsUrl;
+  /** Sites of the picked owner; null while none is picked or they are loading. */
+  protected readonly sites = signal<CustomerSiteOut[] | null>(null);
+  protected readonly siteHistory = signal<MachineSiteHistoryItem[]>([]);
+  protected readonly pickedSite = computed(() => {
+    this.siteValue();
+    return (
+      this.sites()?.find(
+        (s) => s.id === this.form.controls.customerSiteId.value,
+      ) ?? null
+    );
+  });
+  private readonly siteValue = signal<number | null>(null);
 
   private readonly options = toSignal(
     this.api.formOptions().pipe(catchError(() => of(null))),
     { initialValue: null },
   );
   protected readonly models = computed(() => this.options()?.models ?? []);
-  protected readonly engineers = computed(() => this.options()?.engineers ?? []);
+  protected readonly engineers = computed(
+    () => this.options()?.engineers ?? [],
+  );
+  protected readonly financers = computed(
+    () => this.options()?.financers ?? [],
+  );
   /** The machine's engineer when not on offer (another branch, or no longer a service engineer). */
   protected readonly missingEngineer = computed(() => {
     const m = this.machine();
     if (!m?.engineerEmployeeId) return null;
     return this.engineers().some((e) => e.id === m.engineerEmployeeId)
       ? null
-      : { id: m.engineerEmployeeId, name: m.engineerName ?? `#${m.engineerEmployeeId}` };
+      : {
+          id: m.engineerEmployeeId,
+          name: m.engineerName ?? `#${m.engineerEmployeeId}`,
+        };
   });
 
   protected readonly form = this.fb.group({
@@ -154,7 +190,10 @@ export class MachineFormPage {
       validators: pickedCustomer,
     }),
     status: this.fb.control<MachineStatus>('Sold'),
-    engineNumber: new FormControl<string | null>(null, Validators.maxLength(40)),
+    engineNumber: new FormControl<string | null>(
+      null,
+      Validators.maxLength(40),
+    ),
     registrationNumber: new FormControl<string | null>(
       null,
       Validators.maxLength(20),
@@ -172,6 +211,11 @@ export class MachineFormPage {
       Validators.maxLength(40),
     ),
     engineerEmployeeId: new FormControl<number | null>(null),
+    customerSiteId: new FormControl<number | null>(null),
+    siteMoveReason: new FormControl<string | null>(
+      null,
+      Validators.maxLength(200),
+    ),
   });
 
   protected readonly customerOptions = toSignal(
@@ -190,6 +234,19 @@ export class MachineFormPage {
 
   constructor() {
     if (!this.canManage) this.form.disable();
+    // A new owner: load their sites, and the machine is at none of them until one is picked.
+    this.form.controls.customer.valueChanges
+      .pipe(takeUntilDestroyed())
+      .subscribe((v) => {
+        const id = v && typeof v !== 'string' ? v.id : null;
+        if (id !== this.loadedSitesFor) {
+          this.form.controls.customerSiteId.setValue(null);
+          this.loadSites(id);
+        }
+      });
+    this.form.controls.customerSiteId.valueChanges
+      .pipe(takeUntilDestroyed())
+      .subscribe((v) => this.siteValue.set(v));
     effect(() => {
       const id = this.machineId();
       untracked(() => (id ? this.load(Number(id)) : this.startNew()));
@@ -218,6 +275,13 @@ export class MachineFormPage {
       warrantyEndDate: v.warrantyEndDate || null,
       oemRegisteredProductId: text(v.oemRegisteredProductId),
       engineerEmployeeId: v.engineerEmployeeId,
+      // Only a change of site is sent, so an untouched one is not recorded as a move.
+      ...(this.isNew() || this.form.controls.customerSiteId.dirty
+        ? {
+            customerSiteId: v.customerSiteId,
+            siteMoveReason: text(v.siteMoveReason),
+          }
+        : {}),
     };
     this.saving.set(true);
     const current = this.machine();
@@ -238,9 +302,32 @@ export class MachineFormPage {
       });
   }
 
+  protected siteChanged(): boolean {
+    const m = this.machine();
+    return (
+      !!m &&
+      this.form.controls.customerSiteId.value !== (m.customerSiteId ?? null)
+    );
+  }
+
+  protected addSite(): void {
+    const customer = this.form.controls.customer.value;
+    if (!customer || typeof customer === 'string') return;
+    openCustomerSiteDialog(this.dialog, {
+      customerId: customer.id,
+      customerName: customer.name,
+    }).subscribe((site) => {
+      if (!site) return;
+      this.sites.update((list) => [...(list ?? []), site]);
+      this.form.controls.customerSiteId.setValue(site.id);
+      this.form.controls.customerSiteId.markAsDirty();
+    });
+  }
+
   protected deactivate(): void {
     const m = this.machine();
-    if (m) this.actions.deactivate(m).subscribe((updated) => this.show(updated));
+    if (m)
+      this.actions.deactivate(m).subscribe((updated) => this.show(updated));
   }
 
   protected activate(): void {
@@ -264,8 +351,32 @@ export class MachineFormPage {
       warrantyEndDate: null,
       oemRegisteredProductId: null,
       engineerEmployeeId: null,
+      customerSiteId: null,
+      siteMoveReason: null,
     });
+    this.siteHistory.set([]);
     this.form.markAsPristine();
+  }
+
+  private loadedSitesFor: number | null = null;
+
+  private loadSites(customerId: number | null): void {
+    this.loadedSitesFor = customerId;
+    this.sites.set(null);
+    if (customerId === null) return;
+    this.client
+      .call(listCustomerSites, { customerId })
+      .pipe(catchError(() => of([] as CustomerSiteOut[])))
+      .subscribe((rows) => {
+        if (this.loadedSitesFor === customerId) this.sites.set(rows);
+      });
+  }
+
+  private loadHistory(machineId: number): void {
+    this.client
+      .call(listMachineSiteHistory, { machineId })
+      .pipe(catchError(() => of([] as MachineSiteHistoryItem[])))
+      .subscribe((rows) => this.siteHistory.set(rows));
   }
 
   private load(id: number): void {
@@ -306,7 +417,11 @@ export class MachineFormPage {
       warrantyEndDate: machine.warrantyEndDate,
       oemRegisteredProductId: machine.oemRegisteredProductId,
       engineerEmployeeId: machine.engineerEmployeeId ?? null,
+      customerSiteId: machine.customerSiteId ?? null,
+      siteMoveReason: null,
     });
+    this.siteValue.set(machine.customerSiteId ?? null);
+    this.loadHistory(machine.id);
     if (!this.canManage) this.form.disable();
     this.form.markAsPristine();
   }

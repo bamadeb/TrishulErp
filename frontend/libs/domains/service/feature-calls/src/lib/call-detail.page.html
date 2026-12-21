@@ -109,10 +109,34 @@
         <dd>{{ c.machineHmr !== null ? (c.machineHmr | number: '1.0-1') : '—' }}</dd>
       </div>
       }
-      @if (c.siteName) {
-      <div><dt>Site</dt><dd>{{ c.siteName }}</dd></div>
-      } @if (c.siteAddress) {
-      <div class="wide"><dt>Site address</dt><dd>{{ c.siteAddress }}</dd></div>
+      <div>
+        <dt>Site</dt>
+        <dd>
+          @if (c.siteName) {
+          {{ c.siteName }}
+          @if (c.siteType) { <span class="muted">· {{ c.siteType }}</span> }
+          } @else {
+          <span class="muted">Not set</span>
+          }
+          @if (canSetSite && c.currentStatus !== 'Closed' && c.currentStatus !== 'Cancelled') {
+          <button mat-button type="button" class="inline" (click)="changeSite()">
+            {{ c.siteName ? 'Change' : 'Set site' }}
+          </button>
+          }
+        </dd>
+      </div>
+      @if (c.siteAddress) {
+      <div class="wide">
+        <dt>Site address</dt>
+        <dd>
+          {{ c.siteAddress }}
+          @if (c.siteLatitude !== null && c.siteLongitude !== null) {
+          · <a [href]="maps(c.siteLatitude, c.siteLongitude)" target="_blank" rel="noopener">Open in Maps</a>
+          } @else {
+          <span class="muted">· no GPS location yet (the engineer can save it at the site)</span>
+          }
+        </dd>
+      </div>
       }
     </dl>
   </section>

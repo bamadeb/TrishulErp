@@ -111,6 +111,31 @@
         }
       </div>
       }
+      <mat-form-field appearance="outline" class="wide">
+        <mat-label>Site (optional)</mat-label>
+        <mat-icon matPrefix>location_on</mat-icon>
+        <mat-select formControlName="customerSiteId">
+          <mat-option [value]="null">Not known yet</mat-option>
+          @for (s of sites() ?? []; track s.id) {
+          <mat-option [value]="s.id">
+            {{ s.siteName }} · {{ s.siteType }} — {{ s.address }}
+          </mat-option>
+          }
+        </mat-select>
+        <mat-hint>
+          @if (!hasCustomer()) { Pick the customer first to see their sites. }
+          @else if (sites() === null) { Loading the customer's sites… }
+          @else if (sites()?.length === 0) { This customer has no sites yet. }
+          @else { Where the engineer has to go. The machine's site is filled in for you. }
+        </mat-hint>
+      </mat-form-field>
+      @if (hasCustomer() && canCreate) {
+      <div class="wide">
+        <button mat-stroked-button type="button" (click)="addSite()">
+          <mat-icon>add_location_alt</mat-icon>New site for this customer
+        </button>
+      </div>
+      }
     </div>
   </section>
 

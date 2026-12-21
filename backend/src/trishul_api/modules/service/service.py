@@ -18,6 +18,7 @@ from trishul_api.common.numbering import next_document_no
 from trishul_api.db.models import (
     Branch,
     Customer,
+    CustomerSite,
     Employee,
     LookupType,
     LookupValue,
@@ -30,7 +31,9 @@ from trishul_api.db.models import (
     TrackableActivity,
     TrkTrip,
 )
+from trishul_api.db.models.customer_site import SiteMoveSource
 from trishul_api.modules.alerts.engine import AlertEngine
+from trishul_api.modules.core.customers.sites import CustomerSiteOut, CustomerSites
 from trishul_api.modules.service import sla
 from trishul_api.modules.service.access import (
     COMPLETING_STATUSES,
@@ -49,6 +52,8 @@ from trishul_api.modules.service.schemas import (
     ServiceCallCreate,
     ServiceCallDetail,
     ServiceCallListItem,
+    ServiceCallSiteResult,
+    ServiceCallSiteSet,
     ServiceCallStatusChange,
     ServiceCallTriageUpdate,
 )
@@ -81,6 +86,13 @@ class ServiceCallService:
         branch = self._resolve_branch(data.branch_id, scope)
         principal = self._resolve_principal(data.principal_id, scope)
         self._check_references(data, branch.company_id, principal.id)
+        sites = CustomerSites(self._db, self._actor.id)
+        machine = self._db.get(MachineUnit, data.machine_unit_id) if data.machine_unit_id is not None else None
+        site_id = data.customer_site_id
+        if site_id is not None:
+            sites.site_of_customer(site_id, data.customer_id)
+        elif machine is not None:
+            site_id = machine.customer_site_id  # the call is for where the machine works
 
         received_at = data.received_at.replace(tzinfo=None) if data.received_at else _now()
         # A machine under ASC on the day of the call: link the contract and attend it first.
@@ -112,6 +124,7 @@ class ServiceCallService:
             call_type_lookup_id=data.call_type_lookup_id,
             complaint_description=data.complaint_description,
             customer_id=data.customer_id,
+            customer_site_id=site_id,
             machine_unit_id=data.machine_unit_id,
             caller_name=data.caller_name,
             caller_phone=data.caller_phone,
@@ -130,6 +143,11 @@ class ServiceCallService:
         self._db.flush()
         call_id = call.id
         record_status_change(self._db, call_id, None, "Logged", self._actor.id, "Call logged")
+        if machine is not None and machine.customer_site_id is None and site_id is not None:
+            # A machine with no site yet is placed where this call says it is.
+            sites.move_machine(
+                machine, site_id, "Office", reason="Site given when the call was logged", call_id=call_id
+            )
         # By default the call goes to the engineer attached to its machine.
         if assign_machine_engineer(self._db, call, self._actor.id, _now()):
             record_status_change(
@@ -170,10 +188,19 @@ class ServiceCallService:
                 )
             call.customer_id = data.customer_id
             call.external_account_name = None  # now linked to a real customer master
+            if call.customer_site_id is not None and "customer_site_id" not in changed:
+                # The site was the old customer's: drop it (a site of the new one can be sent with it).
+                site = self._db.get(CustomerSite, call.customer_site_id)
+                if site is None or site.customer_id != data.customer_id:
+                    call.customer_site_id = None
             call.needs_master_linking = call.machine_unit_id is None and call.external_product_id is not None
         # Checked after the customer: the machine has to be the customer's being linked here.
         if "machine_unit_id" in changed and data.machine_unit_id != call.machine_unit_id:
             self._link_machine(call, data.machine_unit_id)
+        if "customer_site_id" in changed:
+            if data.customer_site_id is not None:
+                CustomerSites(self._db, self._actor.id).site_of_customer(data.customer_site_id, call.customer_id)
+            call.customer_site_id = data.customer_site_id
 
         call.updated_at = _now()
         call.updated_by_user_id = self._actor.id
@@ -437,6 +464,54 @@ class ServiceCallService:
                 AlertEngine(self._db).raise_event(alert_type, call_id)
         except Exception:
             log.exception("Raising %s alerts for call %s failed", alert_type, call_id)
+
+    def sites(self, call_id: int) -> list[CustomerSiteOut]:
+        """The sites of the call's customer, to pick from on the call (the engineer's phone or the office)."""
+        call = self._open(call_id)
+        return CustomerSites(self._db, self._actor.id).for_customer(call.customer_id)
+
+    def set_site(self, call_id: int, data: ServiceCallSiteSet) -> ServiceCallSiteResult:
+        """Set the call's site: pick one of the customer's or add one, optionally save the phone's position
+        as its location and place the call's machine there (kept in the machine's site history)."""
+        call = self._open(call_id)
+        if call.current_status in ("Closed", "Cancelled"):
+            raise ApiError("This call is closed; its site can no longer be changed.")
+        if (data.customer_site_id is None) == (data.new_site is None):
+            raise ApiError(
+                "Pick one of the customer's sites or add a new one.",
+                errors={"customerSiteId": ["Send a site or a new site, not both."]},
+            )
+        sites = CustomerSites(self._db, self._actor.id)
+        if data.new_site is not None:
+            site = sites.create(call.customer_id, data.new_site)
+        else:
+            assert data.customer_site_id is not None
+            site = sites.site_of_customer(data.customer_site_id, call.customer_id)
+        saved = sites.set_location(site, data.location, replace=data.replace_location) if data.location else False
+        moved = False
+        if data.move_machine and call.machine_unit_id is not None:
+            machine = self._db.get(MachineUnit, call.machine_unit_id)
+            if machine is not None and machine.customer_id == call.customer_id:
+                on_call = self._actor.employee_id in assignees(self._db, call)
+                source: SiteMoveSource = "Engineer" if on_call else "Office"
+                moved = sites.move_machine(
+                    machine, site.id, source, reason=f"Set on call {call.call_no}", call_id=call.id
+                )
+        call.customer_site_id = site.id
+        call.updated_at = _now()
+        call.updated_by_user_id = self._actor.id
+        self._db.commit()
+        return ServiceCallSiteResult(
+            customer_site_id=site.id,
+            site_name=site.site_name,
+            site_type=site.site_type,  # type: ignore[attr-defined]
+            site_address=site.address,
+            site_latitude=float(site.latitude) if site.latitude is not None else None,
+            site_longitude=float(site.longitude) if site.longitude is not None else None,
+            location_saved=saved,
+            location_kept=data.location is not None and not saved,
+            machine_moved=moved,
+        )
 
     # ------------------------------------------------------------------ helpers
 

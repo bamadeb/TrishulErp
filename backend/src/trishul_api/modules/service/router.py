@@ -14,6 +14,7 @@ from trishul_api.common.errors import (
 )
 from trishul_api.common.schemas import Page
 from trishul_api.common.uploads import check_workbook_archive, read_upload
+from trishul_api.modules.core.customers.sites import CustomerSiteOut
 from trishul_api.modules.service.access import CAN_VIEW_CALLS, CAN_VIEW_OWN_CALLS, call_visibility
 from trishul_api.modules.service.imports.log_repository import ImportLogRepository
 from trishul_api.modules.service.imports.schemas import (
@@ -39,6 +40,8 @@ from trishul_api.modules.service.schemas import (
     ServiceCallDetail,
     ServiceCallListItem,
     ServiceCallQuery,
+    ServiceCallSiteResult,
+    ServiceCallSiteSet,
     ServiceCallStatusChange,
     ServiceCallTriageUpdate,
     ServiceSettings,
@@ -331,6 +334,28 @@ def get_service_call_import(
 )
 def get_service_call(call_id: CallId, actor: CurrentUserDep, db: DbSession) -> ServiceCallDetail:
     return ServiceCallService(db, actor).detail(call_id)
+
+
+@router.get(
+    "/service-calls/{callId}/sites",
+    summary="The call's customer's sites, to pick the one the call is for",
+    dependencies=[CAN_OPEN_CALL],
+    responses=NOT_FOUND_RESPONSE,
+)
+def list_service_call_sites(call_id: CallId, actor: CurrentUserDep, db: DbSession) -> list[CustomerSiteOut]:
+    return ServiceCallService(db, actor).sites(call_id)
+
+
+@router.post(
+    "/service-calls/{callId}/site",
+    summary="Set the call's site (pick or add one), save the phone's position as its location, move the machine there",
+    dependencies=[CAN_OPEN_CALL],
+    responses=NOT_FOUND_RESPONSE,
+)
+def set_service_call_site(
+    call_id: CallId, data: ServiceCallSiteSet, actor: CurrentUserDep, db: DbSession
+) -> ServiceCallSiteResult:
+    return ServiceCallService(db, actor).set_site(call_id, data)
 
 
 @router.get(

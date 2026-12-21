@@ -5,6 +5,7 @@ from pydantic import Field
 
 from trishul_api.common.schemas import ApiModel, InputModel, PageQuery, RowVersion, UtcDateTime
 from trishul_api.db.models.generated.core import MachineModelProductLine, MachineUnitStatus
+from trishul_api.modules.service.machines.cover import FinancerOption
 
 MachineStatusFilter = Literal["active", "inactive", "all"]
 
@@ -27,6 +28,8 @@ class MachineListItem(ApiModel):
     customer_id: int | None
     customer_code: str | None
     customer_name: str | None
+    customer_site_id: int | None = Field(description="The customer's site where the machine works now.")
+    site_name: str | None
     status: MachineUnitStatus
     warranty_end_date: dt.date | None
     current_hmr: float | None
@@ -53,6 +56,7 @@ class MachineCreate(InputModel):
     serial_number: str = Field(min_length=1, max_length=40, description="Unique across all machines.")
     model_id: int = Field(description="The brand is taken from the model.")
     customer_id: int = Field(description="The customer who owns the machine.")
+    customer_site_id: int | None = Field(None, description="A site of that customer where the machine works.")
     status: MachineUnitStatus = "Sold"
     engine_number: str | None = Field(None, max_length=40)
     registration_number: str | None = Field(None, max_length=20)
@@ -73,6 +77,10 @@ class MachineUpdate(InputModel):
     serial_number: str | None = Field(None, min_length=1, max_length=40)
     model_id: int | None = None
     customer_id: int | None = None
+    customer_site_id: int | None = Field(
+        None, description="Move the machine to this site of its owner (null: at no site). The move is kept in history."
+    )
+    site_move_reason: str | None = Field(None, max_length=200, description="Why it moved; kept in the history.")
     status: MachineUnitStatus | None = None
     engine_number: str | None = Field(None, max_length=40)
     registration_number: str | None = Field(None, max_length=20)
@@ -105,3 +113,4 @@ class MachineFormOptions(ApiModel):
 
     models: list[MachineModelOption]
     engineers: list[MachineEngineerOption]
+    financers: list[FinancerOption] = Field(description="Banks / NBFCs a machine's loan can be from.")

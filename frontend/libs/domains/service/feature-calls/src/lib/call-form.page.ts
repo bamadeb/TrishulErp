@@ -21,6 +21,7 @@ import {
 } from '@angular/material/autocomplete';
 import { MatButton } from '@angular/material/button';
 import { MatCheckbox } from '@angular/material/checkbox';
+import { MatDialog } from '@angular/material/dialog';
 import {
   MatError,
   MatFormField,
@@ -56,7 +57,13 @@ import {
   SERVICE_CALL_CREATE_PERMISSION,
   ServiceCallApi,
 } from '@trishul/service-data-access';
+import {
+  ApiClient,
+  CustomerSiteOut,
+  listCustomerSites,
+} from '@trishul/core-api';
 import { AuthStore, BranchGroupsPipe } from '@trishul/core-auth';
+import { openCustomerSiteDialog } from '@trishul/shared-data-access';
 import { PageHeader } from '@trishul/shared-ui';
 import { AscBadge } from './asc-badge';
 
@@ -113,6 +120,8 @@ export class CallFormPage {
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly snackBar = inject(MatSnackBar);
   private readonly auth = inject(AuthStore);
+  private readonly client = inject(ApiClient);
+  private readonly dialog = inject(MatDialog);
 
   protected readonly canCreate = this.auth.hasPermission(
     SERVICE_CALL_CREATE_PERMISSION,
@@ -152,6 +161,11 @@ export class CallFormPage {
     }),
     // One of the picked customer's registered (active) machines; disabled until a customer is picked.
     machineUnitId: new FormControl<number | null>({
+      value: null,
+      disabled: true,
+    }),
+    // A site of the picked customer: filled from the machine's site, can be changed or added.
+    customerSiteId: new FormControl<number | null>({
       value: null,
       disabled: true,
     }),
@@ -211,6 +225,9 @@ export class CallFormPage {
   );
   protected readonly hasCustomer = signal(false);
 
+  /** The picked customer's sites (null while loading). */
+  protected readonly sites = signal<CustomerSiteOut[] | null>([]);
+
   private readonly machineId = toSignal(
     this.form.controls.machineUnitId.valueChanges,
     { initialValue: null },
@@ -228,11 +245,56 @@ export class CallFormPage {
     // A machine belongs to one customer: changing the customer clears the machine.
     this.customerId$.pipe(takeUntilDestroyed()).subscribe((customerId) => {
       const machine = this.form.controls.machineUnitId;
+      const site = this.form.controls.customerSiteId;
       machine.setValue(null);
+      site.setValue(null);
       this.hasCustomer.set(customerId !== null);
-      if (customerId !== null && this.canCreate) machine.enable();
-      else machine.disable();
+      if (customerId !== null && this.canCreate) {
+        machine.enable();
+        site.enable();
+      } else {
+        machine.disable();
+        site.disable();
+      }
+      this.loadSites(customerId);
     });
+    // The call is for where the picked machine works (when its site is known).
+    this.form.controls.machineUnitId.valueChanges
+      .pipe(takeUntilDestroyed())
+      .subscribe((id) => {
+        const m = (this.machineOptions() ?? []).find((o) => o.id === id);
+        if (m?.customerSiteId)
+          this.form.controls.customerSiteId.setValue(m.customerSiteId);
+      });
+  }
+
+  protected addSite(): void {
+    const customer = this.form.controls.customer.value;
+    if (!customer || typeof customer === 'string') return;
+    openCustomerSiteDialog(this.dialog, {
+      customerId: customer.id,
+      customerName: customer.name,
+    }).subscribe((site) => {
+      if (!site) return;
+      this.sites.update((list) => [...(list ?? []), site]);
+      this.form.controls.customerSiteId.setValue(site.id);
+    });
+  }
+
+  private loadSites(customerId: number | null): void {
+    if (customerId === null) {
+      this.sites.set([]);
+      return;
+    }
+    this.sites.set(null);
+    this.client
+      .call(listCustomerSites, { customerId })
+      .pipe(catchError(() => of([] as CustomerSiteOut[])))
+      .subscribe((rows) => {
+        const current = this.form.controls.customer.value;
+        if (current && typeof current !== 'string' && current.id === customerId)
+          this.sites.set(rows);
+      });
   }
 
   protected readonly customerText = (v: CustomerValue | null): string =>
@@ -246,6 +308,7 @@ export class CallFormPage {
     const body = {
       customerId: customer.id,
       machineUnitId: v.machineUnitId,
+      customerSiteId: v.customerSiteId,
       branchId: v.branchId as number,
       principalId: v.principalId as number,
       callTypeLookupId: v.callTypeLookupId as number,

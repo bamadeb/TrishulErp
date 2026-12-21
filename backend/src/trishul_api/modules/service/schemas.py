@@ -5,6 +5,7 @@ from pydantic import Field
 
 from trishul_api.common.schemas import ApiModel, InputModel, PageQuery, RowVersion, UtcDateTime
 from trishul_api.db.models import ServiceCallCoverageType, ServiceCallCurrentStatus, ServiceCallPriority
+from trishul_api.modules.core.customers.sites import CustomerSiteCreate, SiteLocation
 from trishul_api.modules.service.contracts.schemas import MachineAsc
 
 # Value lists come from the svc.service_call CHECK constraints, through the generated models.
@@ -68,6 +69,9 @@ class ServiceCallCreate(InputModel):
 
     customer_id: int
     machine_unit_id: int | None = None
+    customer_site_id: int | None = Field(
+        None, description="The customer's site the call is for. Defaults to the site the machine is at."
+    )
     branch_id: int | None = Field(None, description="Defaults to the selected branch.")
     principal_id: int | None = Field(None, description="Brand; defaults to the selected brand.")
     call_type_lookup_id: int = Field(description="A value of the CALL_TYPE lookup.")
@@ -110,6 +114,7 @@ class ServiceCallTriageUpdate(InputModel):
     )
     customer_id: int | None = None
     machine_unit_id: int | None = Field(None, description="Must be registered to the call's customer.")
+    customer_site_id: int | None = Field(None, description="A site of the call's customer; null takes it off.")
     visit_date: dt.date | None = Field(None, description="Plan the lead engineer's visit for this day.")
 
 
@@ -173,6 +178,8 @@ class MachineUnitOption(ApiModel):
     serial_number: str
     model_name: str | None
     customer_name: str | None
+    customer_site_id: int | None = Field(None, description="Where the machine works now: the new call's site.")
+    site_name: str | None = None
     engineer_name: str | None = Field(None, description="Engineer attached to the machine: a new call goes to them.")
     asc: MachineAsc | None = Field(None, description="The machine's ASC today; null when it has never had one.")
 
@@ -231,8 +238,12 @@ class ServiceCallDetail(ApiModel):
     sla_due_at: UtcDateTime | None
     first_response_at: UtcDateTime | None
     closed_at: UtcDateTime | None
+    customer_site_id: int | None
     site_name: str | None
+    site_type: str | None
     site_address: str | None
+    site_latitude: float | None
+    site_longitude: float | None
     needs_master_linking: bool
     asc: MachineAsc | None = Field(None, description="The machine's ASC today; null without a machine or ASC.")
     allowed_statuses: list[CallStatus] = Field(
@@ -298,3 +309,28 @@ class ServiceSettings(ApiModel):
 
 class ServiceSettingsUpdate(InputModel):
     max_pending_calls: int = Field(ge=0, le=100, description="0 blocks every new assignment; at most 100.")
+
+
+class ServiceCallSiteSet(InputModel):
+    """Set the site a call is for, from the call (an engineer at the site, or the office). Pick an existing site
+    of the call's customer or add a new one; optionally save the phone's position as the site's location."""
+
+    customer_site_id: int | None = Field(None, description="An existing site of the call's customer.")
+    new_site: CustomerSiteCreate | None = Field(None, description="Add this site to the customer and use it.")
+    location: SiteLocation | None = Field(None, description="The phone's position now, to save as the site's.")
+    replace_location: bool = Field(
+        False, description="Overwrite a location the site already has (otherwise it is kept)."
+    )
+    move_machine: bool = Field(True, description="Also place the call's machine at this site (kept in its history).")
+
+
+class ServiceCallSiteResult(ApiModel):
+    customer_site_id: int
+    site_name: str
+    site_type: str
+    site_address: str
+    site_latitude: float | None
+    site_longitude: float | None
+    location_saved: bool = Field(description="The phone's position was saved as the site's location.")
+    location_kept: bool = Field(description="A location was sent but the site already had one, so it was kept.")
+    machine_moved: bool = Field(description="The call's machine was placed at this site.")

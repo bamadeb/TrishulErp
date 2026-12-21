@@ -8,6 +8,10 @@ Serial number is unique across all machines (UX_core_machine_unit_serial_number)
 for a clear error and still catches a concurrent duplicate on commit. A deactivated machine can no longer
 be picked for a new call, but the calls already logged against it still show it.
 
+A machine can be placed at one of its owner's sites (core.customer_site); every move is kept in
+core.machine_site_history (modules/core/customers/sites.py). A change of owner takes it off the old owner's
+site unless a site of the new owner is sent with it.
+
 A machine can have a service engineer attached (svc.machine_engineer): new service calls on it are assigned
 to that engineer by default (see modules/service/machine_engineer.py).
 """
@@ -22,7 +26,9 @@ from trishul_api.auth import CurrentUser
 from trishul_api.common.concurrency import check_row_version
 from trishul_api.common.errors import AlreadyExists, ApiError, NotFound
 from trishul_api.db.models import MachineOwnership, MachineUnit
+from trishul_api.modules.core.customers.sites import CustomerSites, MachineSiteHistoryItem
 from trishul_api.modules.service.machine_engineer import set_machine_engineer
+from trishul_api.modules.service.machines.cover import MachineCover, MachineCovers, MachineFinanceIn, MachineInsuranceIn
 from trishul_api.modules.service.machines.repository import MachineRepository
 from trishul_api.modules.service.machines.schemas import MachineCreate, MachineDetail, MachineUpdate
 
@@ -56,6 +62,9 @@ class MachineService:
         self._check_unique_serial(serial, None)
         principal_id = self._check_model(data.model_id)
         self._check_customer(data.customer_id)
+        sites = CustomerSites(self._db, self._actor.id)
+        if data.customer_site_id is not None:
+            sites.site_of_customer(data.customer_site_id, data.customer_id)
 
         self._check_engineer(data.engineer_employee_id)
 
@@ -68,6 +77,9 @@ class MachineService:
             **{field: getattr(data, field) for field in _PLAIN_FIELDS},
         )
         self._repo.add(machine)
+        if data.customer_site_id is not None:
+            self._repo.flush()
+            sites.move_machine(machine, data.customer_site_id, "Office", reason="Machine added")
         new_id = self._save(machine, owner_changed=True, engineer=(True, data.engineer_employee_id))
         return self._detail(new_id)
 
@@ -95,6 +107,11 @@ class MachineService:
                 self._check_customer(data.customer_id)
                 machine.customer_id = data.customer_id
                 owner_changed = True
+        # The site: one of the (new) owner's, or none. A new owner without a site sent takes it off the old site.
+        if "customer_site_id" in changed or (owner_changed and machine.customer_site_id is not None):
+            target = data.customer_site_id if "customer_site_id" in changed else None
+            reason = data.site_move_reason or ("Owner changed" if owner_changed else None)
+            CustomerSites(self._db, self._actor.id).move_machine(machine, target, "Office", reason=reason)
         for field in _PLAIN_FIELDS:
             if field in changed:
                 if field == "status" and data.status is None:
@@ -107,6 +124,48 @@ class MachineService:
         self._touch(machine)
         self._save(machine, owner_changed=owner_changed, engineer=(engineer_changed, data.engineer_employee_id))
         return self._detail(machine_id)
+
+    def site_history(self, machine_id: int) -> list[MachineSiteHistoryItem]:
+        self._require(machine_id)
+        return CustomerSites(self._db, self._actor.id).machine_history(machine_id)
+
+    # Insurance and finance (modules/service/machines/cover.py); every change returns the machine's full cover.
+    def cover(self, machine_id: int) -> MachineCover:
+        self._require(machine_id)
+        return self._covers().cover(machine_id)
+
+    def add_insurance(self, machine_id: int, data: MachineInsuranceIn) -> MachineCover:
+        self._require(machine_id)
+        self._covers().add_insurance(machine_id, data)
+        return self._covers().cover(machine_id)
+
+    def update_insurance(self, insurance_id: int, expected: bytes, data: MachineInsuranceIn) -> MachineCover:
+        machine_id = self._covers().insurance_machine(insurance_id)
+        self._covers().update_insurance(insurance_id, expected, data)
+        return self._covers().cover(machine_id)
+
+    def remove_insurance(self, insurance_id: int) -> MachineCover:
+        machine_id = self._covers().insurance_machine(insurance_id)
+        self._covers().remove_insurance(insurance_id)
+        return self._covers().cover(machine_id)
+
+    def add_finance(self, machine_id: int, data: MachineFinanceIn) -> MachineCover:
+        self._require(machine_id)
+        self._covers().add_finance(machine_id, data)
+        return self._covers().cover(machine_id)
+
+    def update_finance(self, finance_id: int, expected: bytes, data: MachineFinanceIn) -> MachineCover:
+        machine_id = self._covers().finance_machine(finance_id)
+        self._covers().update_finance(finance_id, expected, data)
+        return self._covers().cover(machine_id)
+
+    def remove_finance(self, finance_id: int) -> MachineCover:
+        machine_id = self._covers().finance_machine(finance_id)
+        self._covers().remove_finance(finance_id)
+        return self._covers().cover(machine_id)
+
+    def _covers(self) -> MachineCovers:
+        return MachineCovers(self._db, self._actor.id)
 
     def deactivate(self, machine_id: int) -> MachineDetail:
         machine = self._require(machine_id)

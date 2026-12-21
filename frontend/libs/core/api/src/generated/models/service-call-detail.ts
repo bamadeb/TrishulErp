@@ -37,6 +37,7 @@ export interface ServiceCallDetail {
   customerId: number;
   customerName: string;
   customerPhone: (string | null);
+  customerSiteId: (number | null);
   firstResponseAt: (string | null);
   id: number;
   isAscPriority: boolean;
@@ -73,7 +74,10 @@ export interface ServiceCallDetail {
   receivedAt: string;
   rowVersion: string;
   siteAddress: (string | null);
+  siteLatitude: (number | null);
+  siteLongitude: (number | null);
   siteName: (string | null);
+  siteType: (string | null);
   slaDueAt: (string | null);
   sourceReference: (string | null);
   supportEngineers: Array<CallEngineer>;

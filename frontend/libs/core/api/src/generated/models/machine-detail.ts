@@ -8,6 +8,11 @@ export interface MachineDetail {
   customerCode: (string | null);
   customerId: (number | null);
   customerName: (string | null);
+
+  /**
+   * The customer's site where the machine works now.
+   */
+  customerSiteId: (number | null);
   engineNumber: (string | null);
 
   /**
@@ -28,6 +33,7 @@ export interface MachineDetail {
   rowVersion: string;
   saleDate: (string | null);
   serialNumber: string;
+  siteName: (string | null);
   status: 'In stock' | 'Sold' | 'Transferred' | 'Scrapped';
   warrantyEndDate: (string | null);
   warrantyStartDate: (string | null);

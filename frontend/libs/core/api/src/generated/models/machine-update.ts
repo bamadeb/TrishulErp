@@ -8,6 +8,11 @@
 export interface MachineUpdate {
   commissioningDate?: (string | null);
   customerId?: (number | null);
+
+  /**
+   * Move the machine to this site of its owner (null: at no site). The move is kept in history.
+   */
+  customerSiteId?: (number | null);
   engineNumber?: (string | null);
 
   /**
@@ -19,6 +24,11 @@ export interface MachineUpdate {
   registrationNumber?: (string | null);
   saleDate?: (string | null);
   serialNumber?: (string | null);
+
+  /**
+   * Why it moved; kept in the history.
+   */
+  siteMoveReason?: (string | null);
   status?: ('In stock' | 'Sold' | 'Transferred' | 'Scrapped' | null);
   warrantyEndDate?: (string | null);
   warrantyStartDate?: (string | null);

@@ -77,3 +77,39 @@ h2 {
     grid-template-columns: 1fr;
   }
 }
+
+.site-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.history-title {
+  margin-top: 1.25rem;
+}
+
+.history {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li + li {
+    margin-top: 0.5rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--mat-sys-outline-variant);
+  }
+
+  .site {
+    font-weight: 500;
+  }
+
+  .now {
+    margin-left: 0.25rem;
+    padding: 0 0.4rem;
+    border-radius: 1rem;
+    font: var(--mat-sys-label-small);
+    background: var(--mat-sys-primary-container);
+    color: var(--mat-sys-on-primary-container);
+  }
+}
