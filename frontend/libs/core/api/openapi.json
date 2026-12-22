@@ -104655,6 +104655,73 @@
           }
         }
       }
+    },
+    "/rpt/data-freshness": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "Data not getting updated: stale service calls, leads, deals and follow-ups with who last updated them and who is responsible, plus data feeds that have gone quiet",
+        "operationId": "get_data_freshness",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataFreshness"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-access": "Any signed-in user"
+      }
     }
   },
   "components": {
@@ -200421,6 +200488,311 @@
           "rowVersion"
         ],
         "title": "MachineInsuranceOut"
+      },
+      "DataFreshness": {
+        "properties": {
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Generatedat"
+          },
+          "service": {
+            "type": "boolean",
+            "title": "Service",
+            "description": "The Service checks were run (the user can see service calls)."
+          },
+          "presales": {
+            "type": "boolean",
+            "title": "Presales",
+            "description": "The Pre-sales checks were run (the user can see leads, deals or activities)."
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/FreshnessCheck"
+            },
+            "type": "array",
+            "title": "Checks",
+            "description": "Every check run, including those with nothing found."
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/StaleRecord"
+            },
+            "type": "array",
+            "title": "Records",
+            "description": "Longest idle first, at most 500."
+          },
+          "recordsTruncated": {
+            "type": "boolean",
+            "title": "Recordstruncated",
+            "description": "More records broke the rules than are listed."
+          },
+          "feeds": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FeedStatus"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feeds",
+            "description": "Null when the user may not see any feed."
+          }
+        },
+        "type": "object",
+        "required": [
+          "generatedAt",
+          "service",
+          "presales",
+          "checks",
+          "records",
+          "recordsTruncated",
+          "feeds"
+        ],
+        "title": "DataFreshness",
+        "description": "Sections are present only for users whose permissions cover them."
+      },
+      "FeedStatus": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "Jobs service",
+              "Biometric device",
+              "Trip GPS"
+            ],
+            "title": "Source"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "lastReceivedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastreceivedat"
+          },
+          "health": {
+            "type": "string",
+            "enum": [
+              "OK",
+              "Late",
+              "Silent",
+              "Never",
+              "Off",
+              "Unknown"
+            ],
+            "title": "Health"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "responsible": {
+            "type": "string",
+            "title": "Responsible",
+            "description": "Person, or the role that looks after this feed."
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "name",
+          "lastReceivedAt",
+          "health",
+          "detail",
+          "responsible"
+        ],
+        "title": "FeedStatus",
+        "description": "A source of data the system expects to hear from regularly."
+      },
+      "FreshnessCheck": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "module": {
+            "type": "string",
+            "enum": [
+              "Service",
+              "Pre-sales"
+            ],
+            "title": "Module"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "rule": {
+            "type": "string",
+            "title": "Rule",
+            "description": "The rule in words, with its threshold."
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "unowned": {
+            "type": "integer",
+            "title": "Unowned",
+            "description": "Of those, records with no responsible person."
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "module",
+          "label",
+          "rule",
+          "count",
+          "unowned"
+        ],
+        "title": "FreshnessCheck",
+        "description": "One rule and how many records break it now."
+      },
+      "StaleRecord": {
+        "properties": {
+          "check": {
+            "type": "string",
+            "title": "Check",
+            "description": "FreshnessCheck.code"
+          },
+          "module": {
+            "type": "string",
+            "enum": [
+              "Service",
+              "Pre-sales"
+            ],
+            "title": "Module"
+          },
+          "recordType": {
+            "type": "string",
+            "enum": [
+              "Service call",
+              "Lead",
+              "Deal",
+              "Activity"
+            ],
+            "title": "Recordtype"
+          },
+          "recordId": {
+            "type": "integer",
+            "title": "Recordid",
+            "description": "Id of the record to open (service call, lead, deal or activity)."
+          },
+          "recordNo": {
+            "type": "string",
+            "title": "Recordno"
+          },
+          "subject": {
+            "type": "string",
+            "title": "Subject",
+            "description": "Customer or prospect."
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "branchName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branchname"
+          },
+          "lastUpdatedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastupdatedat",
+            "description": "Last change to the record itself."
+          },
+          "lastUpdatedBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastupdatedby"
+          },
+          "idleSince": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Idlesince",
+            "description": "Since when nothing has happened, as the rule measures it."
+          },
+          "idleHours": {
+            "type": "integer",
+            "title": "Idlehours"
+          },
+          "responsibleEmployeeId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Responsibleemployeeid"
+          },
+          "responsibleName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Responsiblename",
+            "description": "Blank when nobody owns the record."
+          }
+        },
+        "type": "object",
+        "required": [
+          "check",
+          "module",
+          "recordType",
+          "recordId",
+          "recordNo",
+          "subject",
+          "status",
+          "branchName",
+          "lastUpdatedAt",
+          "lastUpdatedBy",
+          "idleSince",
+          "idleHours",
+          "responsibleEmployeeId",
+          "responsibleName"
+        ],
+        "title": "StaleRecord",
+        "description": "A record that breaks a freshness rule: when it last moved, who touched it last and who should act."
       }
     },
     "securitySchemes": {

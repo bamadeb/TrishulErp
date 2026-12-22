@@ -1,12 +1,20 @@
 import datetime as dt
+from typing import Annotated
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
 from trishul_api.auth import SIGNED_IN_USERS, CurrentUserDep, DbSession, ScopeDep
+from trishul_api.config import Settings, get_settings
 from trishul_api.modules.rpt.dashboard import build_dashboard
+from trishul_api.modules.rpt.freshness import build_freshness
+from trishul_api.modules.rpt.freshness_schemas import DataFreshness
 from trishul_api.modules.rpt.schemas import Dashboard
 
 router = APIRouter(prefix="/rpt", tags=["reports"])
+
+
+def _utc_now() -> dt.datetime:
+    return dt.datetime.now(dt.UTC).replace(tzinfo=None)
 
 
 @router.get(
@@ -16,4 +24,21 @@ router = APIRouter(prefix="/rpt", tags=["reports"])
     openapi_extra=SIGNED_IN_USERS,
 )
 def get_dashboard(actor: CurrentUserDep, scope: ScopeDep, db: DbSession) -> Dashboard:
-    return build_dashboard(db, actor, scope, dt.datetime.now(dt.UTC).replace(tzinfo=None))
+    return build_dashboard(db, actor, scope, _utc_now())
+
+
+@router.get(
+    "/data-freshness",
+    summary="Data not getting updated: stale service calls, leads, deals and follow-ups with who last updated them "
+    "and who is responsible, plus data feeds that have gone quiet",
+    # Like the dashboard, each section follows the user's own permissions (call, lead, deal, activity, biometric,
+    # trip and alert-rule views); someone with none of them gets empty sections.
+    openapi_extra=SIGNED_IN_USERS,
+)
+def get_data_freshness(
+    actor: CurrentUserDep,
+    scope: ScopeDep,
+    db: DbSession,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> DataFreshness:
+    return build_freshness(db, actor, scope, settings, _utc_now())

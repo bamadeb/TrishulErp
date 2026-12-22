@@ -1,0 +1,217 @@
+<trishul-page-header title="Data freshness" [subtitle]="subtitle()">
+  @if (data(); as d) {
+  <span class="muted generated">Checked {{ d.generatedAt | date: 'dd MMM, HH:mm' }}</span>
+  }
+  <button mat-button type="button" (click)="load()" [disabled]="loading()">
+    <mat-icon>refresh</mat-icon>
+    Refresh
+  </button>
+</trishul-page-header>
+
+<div class="progress">
+  @if (loading()) {
+  <mat-progress-bar mode="indeterminate" />
+  }
+</div>
+
+@if (failed()) {
+<p class="message">Data freshness could not be loaded. Try Refresh.</p>
+} @else if (empty()) {
+<p class="message">
+  Your role does not cover any of the checks on this page (service calls, leads, deals,
+  activities, biometric devices, trips or alert rules).
+</p>
+}
+
+@if (data(); as d) {
+<!-- ------------------------------------------------------------------ rule tiles -->
+@for (group of groups(); track group.title) {
+@if (group.checks.length) {
+<section class="card">
+  <h2><mat-icon>{{ group.icon }}</mat-icon>{{ group.title }}</h2>
+  <div class="tiles">
+    @for (c of group.checks; track c.code) {
+    <button
+      type="button"
+      class="tile"
+      [class.warn]="c.count > 0"
+      [class.good]="c.count === 0"
+      [class.selected]="check() === c.code"
+      [matTooltip]="c.rule"
+      (click)="toggleCheck(c.code)"
+    >
+      <span class="value">{{ c.count }}</span>
+      <span class="label">{{ c.label }}</span>
+      @if (c.unowned) {
+      <span class="unowned"><mat-icon inline>person_off</mat-icon> {{ c.unowned }} with no owner</span>
+      } @else if (c.count === 0) {
+      <span class="ok"><mat-icon inline>check_circle</mat-icon> Up to date</span>
+      }
+    </button>
+    }
+  </div>
+</section>
+}
+}
+
+<!-- ------------------------------------------------------------------ feeds -->
+@if (d.feeds; as feeds) {
+<section class="card">
+  <h2>
+    <mat-icon>sensors</mat-icon>Feed health
+    @if (feedProblems()) {
+    <span class="pill danger">{{ feedProblems() }} need attention</span>
+    } @else if (feeds.length) {
+    <span class="pill good">All reporting</span>
+    }
+  </h2>
+  @if (feeds.length) {
+  <div class="table-wrap">
+    <table class="grid">
+      <thead>
+        <tr>
+          <th>Source</th>
+          <th>Health</th>
+          <th>Last received</th>
+          <th>Detail</th>
+          <th>Responsible</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (f of feeds; track f.source + f.name) {
+        <tr [class.problem]="f.health === 'Silent' || f.health === 'Never'">
+          <td>
+            <div class="source">
+              <mat-icon>{{ feedIcon(f) }}</mat-icon>
+              <div>
+                <strong>{{ f.name }}</strong>
+                <span class="muted small">{{ f.source }}</span>
+              </div>
+            </div>
+          </td>
+          <td><trishul-status-badge [status]="f.health" [severities]="healthSeverity" /></td>
+          <td class="nowrap">
+            @if (f.lastReceivedAt) { {{ f.lastReceivedAt | date: 'dd MMM yyyy, HH:mm' }} }
+            @else { <span class="muted">Never</span> }
+          </td>
+          <td>{{ f.detail }}</td>
+          <td>{{ f.responsible }}</td>
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  } @else {
+  <p class="muted none">No feeds to watch in this branch (no biometric devices, no trips in progress).</p>
+  }
+</section>
+}
+
+<!-- ------------------------------------------------------------------ stale records -->
+@if (d.service || d.presales) {
+<section class="card">
+  <h2>
+    <mat-icon>history_toggle_off</mat-icon>Not getting updated
+    <span class="muted count">
+      {{ records().length }} of {{ d.records.length }}{{ d.recordsTruncated ? '+' : '' }}
+    </span>
+  </h2>
+
+  <div class="filters">
+    <mat-form-field subscriptSizing="dynamic">
+      <mat-label>Problem</mat-label>
+      <mat-select [value]="check()" (valueChange)="check.set($event)">
+        <mat-option value="">All problems</mat-option>
+        @for (c of d.checks; track c.code) {
+        <mat-option [value]="c.code">{{ c.module }} · {{ c.label }} ({{ c.count }})</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field subscriptSizing="dynamic">
+      <mat-label>Responsible</mat-label>
+      <mat-select [value]="responsible()" (valueChange)="responsible.set($event)">
+        <mat-option value="">Everyone</mat-option>
+        @for (p of people(); track p.name) {
+        <mat-option [value]="p.name">
+          {{ p.name === notAssigned ? 'Not assigned' : p.name }} ({{ p.count }})
+        </mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field subscriptSizing="dynamic" class="search">
+      <mat-label>Search</mat-label>
+      <input
+        matInput
+        [value]="search()"
+        (input)="search.set($any($event.target).value)"
+        placeholder="Number, customer, person"
+      />
+      <mat-icon matSuffix>search</mat-icon>
+    </mat-form-field>
+    <mat-checkbox [checked]="onlyUnowned()" (change)="onlyUnowned.set($event.checked)">
+      Only with no owner
+    </mat-checkbox>
+    @if (check() || responsible() || onlyUnowned() || search()) {
+    <button mat-button type="button" (click)="clearFilters()">Clear</button>
+    }
+  </div>
+
+  @if (d.recordsTruncated) {
+  <p class="muted small">
+    Showing the 500 longest idle. The counts on the tiles include every record; select a branch
+    to narrow the list.
+  </p>
+  }
+
+  @if (records().length) {
+  <div class="table-wrap">
+    <table class="grid">
+      <thead>
+        <tr>
+          <th>Record</th>
+          <th>Problem</th>
+          <th>Status</th>
+          <th class="num">Idle</th>
+          <th>Last updated</th>
+          <th>Responsible</th>
+          <th>Branch</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (r of records(); track r.check + r.recordType + r.recordId) {
+        <tr>
+          <td>
+            <a class="record" [routerLink]="link(r)">{{ r.recordNo }}</a>
+            <span class="muted small">{{ r.recordType }} · {{ r.subject }}</span>
+          </td>
+          <td>{{ checkLabel(r.check) }}</td>
+          <td>{{ r.status }}</td>
+          <td class="num nowrap">
+            <span class="idle" [class]="idleTone(r)" [matTooltip]="'Since ' + (r.idleSince | date: 'dd MMM yyyy, HH:mm')">
+              {{ idle(r.idleHours) }}
+            </span>
+          </td>
+          <td class="nowrap">
+            @if (r.lastUpdatedAt) {
+            {{ r.lastUpdatedAt | date: 'dd MMM yyyy' }}
+            <span class="muted small">{{ r.lastUpdatedBy ?? 'Unknown user' }}</span>
+            } @else { <span class="muted">—</span> }
+          </td>
+          <td>
+            @if (r.responsibleName) { {{ r.responsibleName }} }
+            @else { <span class="unassigned"><mat-icon inline>person_off</mat-icon> Not assigned</span> }
+          </td>
+          <td>{{ r.branchName ?? '—' }}</td>
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  } @else if (d.records.length) {
+  <p class="muted none">No records match the filters.</p>
+  } @else {
+  <p class="muted none"><mat-icon inline>check_circle</mat-icon> Everything is up to date.</p>
+  }
+</section>
+}
+}

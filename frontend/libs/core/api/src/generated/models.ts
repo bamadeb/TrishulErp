@@ -1226,3 +1226,7 @@ export type { MachineInsuranceOut } from './models/machine-insurance-out';
 export type { ServiceCallSiteResult } from './models/service-call-site-result';
 export type { ServiceCallSiteSet } from './models/service-call-site-set';
 export type { SiteLocation } from './models/site-location';
+export type { DataFreshness } from './models/data-freshness';
+export type { FeedStatus } from './models/feed-status';
+export type { FreshnessCheck } from './models/freshness-check';
+export type { StaleRecord } from './models/stale-record';

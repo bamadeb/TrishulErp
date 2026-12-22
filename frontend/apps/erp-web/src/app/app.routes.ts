@@ -17,6 +17,10 @@ import {
   LEAVE_VIEW_PERMISSIONS,
 } from '@trishul/hr-data-access';
 import { DashboardPage } from './dashboard.page';
+import {
+  DATA_FRESHNESS_PERMISSIONS,
+  DataFreshnessPage,
+} from './data-freshness.page';
 
 export const appRoutes: Route[] = [
   // ?returnUrl=/service/calls brings the user back after signing in.
@@ -65,6 +69,12 @@ export const appRoutes: Route[] = [
         title: 'My alerts',
         canActivate: [permissionGuard('core.alert.view')],
         component: AlertsPage,
+      },
+      {
+        path: 'data-freshness',
+        title: 'Data freshness',
+        canActivate: [permissionGuard(...DATA_FRESHNESS_PERMISSIONS)],
+        component: DataFreshnessPage,
       },
       {
         path: 'hr',

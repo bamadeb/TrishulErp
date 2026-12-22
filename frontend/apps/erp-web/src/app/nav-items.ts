@@ -82,6 +82,8 @@ import {
   SLA_RULES_PERMISSION,
 } from '@trishul/service-data-access';
 
+import { DATA_FRESHNESS_PERMISSIONS } from './data-freshness.page';
+
 /** Payroll menu and the payroll API accept the same codes. */
 const PAYROLL_MENU_PERMISSIONS = [
   'hr.salary_component.view',
@@ -98,6 +100,12 @@ export const navItems: NavItem[] = [
     icon: 'notifications',
     route: '/alerts',
     permissions: ['core.alert.view'],
+  },
+  {
+    label: 'Data freshness',
+    icon: 'update',
+    route: '/data-freshness',
+    permissions: [...DATA_FRESHNESS_PERMISSIONS],
   },
   {
     label: 'Complaints',
