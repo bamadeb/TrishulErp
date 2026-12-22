@@ -34,7 +34,7 @@ CALL_RECIPIENTS = ("Assigned engineer", "Call logged by")
 PRIORITIES: tuple[str, ...] = get_args(ServiceCallPriority)
 OPEN_STATUSES: tuple[str, ...] = tuple(s for s in get_args(ServiceCallCurrentStatus) if s not in FINISHED_STATUSES)
 SLA_STAGES = ("Due soon", "Breached")
-COVERAGE_KINDS = ("Warranty", "AMC")
+COVERAGE_KINDS = ("Warranty", "AMC", "Insurance", "Finance")
 
 
 @dataclass(frozen=True)
@@ -166,8 +166,11 @@ CATALOGUE: dict[str, AlertTypeDef] = {
         ),
         AlertTypeDef(
             code="MACHINE_COVERAGE_EXPIRY",
-            name="Machine warranty or AMC ending",
-            description="A machine's warranty, or a customer's AMC contract, ends within the set number of days.",
+            name="Machine warranty, AMC, insurance or loan ending",
+            description=(
+                "A machine's warranty, insurance policy or loan, or a customer's AMC contract, ends within the set "
+                "number of days. A renewed policy (a later one entered on the machine) or a closed loan does not alert."
+            ),
             module="Service",
             trigger="Scheduled",
             entity_type="core.machine_unit",

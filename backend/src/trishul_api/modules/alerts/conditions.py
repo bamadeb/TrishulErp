@@ -14,14 +14,17 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import Select, and_, exists, func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import InstrumentedAttribute, Session, aliased
 
 from trishul_api.db.models import (
     CallStatusLog,
     Customer,
     Employee,
+    Financer,
     Item,
     Lead,
+    MachineFinance,
+    MachineInsurance,
     MachineModel,
     MachineUnit,
     Opportunity,
@@ -429,6 +432,124 @@ def coverage_expiry(db: Session, scope: Scope, params: dict[str, Any], now: date
                     f"{end.strftime('%d %b %Y')} ({(end - today).days} days).",
                 )
             )
+    if "Insurance" in params["coverage"]:
+        found.extend(_insurance_ending(db, scope, today, last_day))
+    if "Finance" in params["coverage"]:
+        found.extend(_finance_ending(db, scope, today, last_day))
+    return found
+
+
+_MACHINE_COLUMNS = (
+    MachineUnit.serial_number,
+    MachineUnit.principal_id,
+    MachineUnit.sold_by_branch_id,
+    MachineModel.model_name,
+    Customer.name.label("customer_name"),
+    Customer.company_id,
+)
+
+
+def _machine_scoped[*Ts](statement: Select[*Ts], machine_id: InstrumentedAttribute[int], scope: Scope) -> Select[*Ts]:
+    """Join a machine cover row to its machine, model and customer, narrowed to the rule's company/brand/branch."""
+    statement = (
+        statement.join(MachineUnit, MachineUnit.id == machine_id)
+        .join(MachineModel, MachineModel.id == MachineUnit.model_id)
+        .join(Customer, Customer.id == MachineUnit.customer_id)
+        .where(MachineUnit.is_active, Customer.company_id == scope.company_id)
+    )
+    if scope.principal_id is not None:
+        statement = statement.where(MachineUnit.principal_id == scope.principal_id)
+    if scope.branch_id is not None:
+        statement = statement.where(MachineUnit.sold_by_branch_id == scope.branch_id)
+    return statement
+
+
+def _insurance_ending(db: Session, scope: Scope, today: date, last_day: date) -> list[Candidate]:
+    """Machine insurance policies ending in the window, unless a later-ending policy (the renewal) is entered."""
+    renewal = aliased(MachineInsurance)
+    renewed = exists().where(
+        renewal.machine_unit_id == MachineInsurance.machine_unit_id,
+        renewal.is_active,
+        renewal.end_date > MachineInsurance.end_date,
+    )
+    statement = _machine_scoped(
+        select(
+            MachineInsurance.id,
+            MachineInsurance.machine_unit_id,
+            MachineInsurance.insurer_name,
+            MachineInsurance.policy_number,
+            MachineInsurance.end_date,
+            *_MACHINE_COLUMNS,
+        )
+        .select_from(MachineInsurance)
+        .where(
+            MachineInsurance.is_active,
+            MachineInsurance.end_date >= today,
+            MachineInsurance.end_date <= last_day,
+            ~renewed,
+        ),
+        MachineInsurance.machine_unit_id,
+        scope,
+    ).order_by(MachineInsurance.id)
+    found: list[Candidate] = []
+    for row in db.execute(statement):
+        end: date = row.end_date
+        policy = f"policy {row.policy_number} " if row.policy_number else ""
+        found.append(
+            Candidate(
+                entity_type="core.machine_unit",
+                entity_id=row.machine_unit_id,
+                dedupe_key=f"core.machine_unit:{row.machine_unit_id}:insurance:{row.id}:{end.isoformat()}",
+                company_id=row.company_id,
+                principal_id=row.principal_id,
+                branch_id=row.sold_by_branch_id,
+                title=f"Insurance ending: {row.serial_number}",
+                message=f"{row.model_name} {row.serial_number} of {row.customer_name}: insurance {policy}with "
+                f"{row.insurer_name} ends on {end.strftime('%d %b %Y')} ({(end - today).days} days).",
+            )
+        )
+    return found
+
+
+def _finance_ending(db: Session, scope: Scope, today: date, last_day: date) -> list[Candidate]:
+    """Machine loans, not yet closed, whose last date falls in the window."""
+    statement = _machine_scoped(
+        select(
+            MachineFinance.id,
+            MachineFinance.machine_unit_id,
+            MachineFinance.loan_account_no,
+            MachineFinance.end_date,
+            Financer.name.label("financer_name"),
+            *_MACHINE_COLUMNS,
+        )
+        .select_from(MachineFinance)
+        .join(Financer, Financer.id == MachineFinance.financer_id)
+        .where(
+            MachineFinance.is_active,
+            MachineFinance.closed_on.is_(None),
+            MachineFinance.end_date >= today,
+            MachineFinance.end_date <= last_day,
+        ),
+        MachineFinance.machine_unit_id,
+        scope,
+    ).order_by(MachineFinance.id)
+    found: list[Candidate] = []
+    for row in db.execute(statement):
+        end: date = row.end_date
+        account = f"loan {row.loan_account_no}" if row.loan_account_no else "loan"
+        found.append(
+            Candidate(
+                entity_type="core.machine_unit",
+                entity_id=row.machine_unit_id,
+                dedupe_key=f"core.machine_unit:{row.machine_unit_id}:finance:{row.id}:{end.isoformat()}",
+                company_id=row.company_id,
+                principal_id=row.principal_id,
+                branch_id=row.sold_by_branch_id,
+                title=f"Loan ending: {row.serial_number}",
+                message=f"{row.model_name} {row.serial_number} of {row.customer_name}: {account} with "
+                f"{row.financer_name} ends on {end.strftime('%d %b %Y')} ({(end - today).days} days).",
+            )
+        )
     return found
 
 

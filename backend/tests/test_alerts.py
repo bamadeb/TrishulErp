@@ -47,6 +47,9 @@ TABLES = [
     "svc.sla_rule",
     "svc.sla_event",
     "svc.service_contract",
+    "pre.financer",
+    "core.machine_insurance",
+    "core.machine_finance",
     "core.alert_rule",
     "core.alert_rule_recipient",
     "core.alert",
@@ -413,6 +416,96 @@ def test_warranty_and_amc_ending(db: Engine) -> None:
     ]
     # Once the end date has passed, the alert is no longer relevant and is resolved.
     assert run(db, NOW + timedelta(days=40)) == (0, 2)
+
+
+def test_insurance_and_loan_ending(db: Engine) -> None:
+    add_rule(db, "MACHINE_COVERAGE_EXPIRY", {"daysBefore": 30, "coverage": ["Insurance", "Finance"]}, [TEAM_LEADS])
+    today = NOW.date()
+    for machine_id in (1, 2):
+        insert_row(
+            db,
+            "core.machine_unit",
+            id=machine_id,
+            serial_number=f"SN-{machine_id}",
+            model_id=1,
+            principal_id=HITACHI,
+            customer_id=CUSTOMER,
+            sold_by_branch_id=BBSR,
+            status="Sold",
+        )
+    insert_row(db, "pre.financer", id=1, code="SBI", name="State Bank of India", financer_type="Bank")
+    insert_row(
+        db,
+        "core.machine_insurance",
+        id=1,
+        machine_unit_id=1,
+        insurer_name="New India Assurance",
+        policy_number="P-1",
+        end_date=today + timedelta(days=12),
+    )
+    # Machine 2's policy ends soon too, but has been renewed: no alert.
+    insert_row(
+        db, "core.machine_insurance", id=2, machine_unit_id=2, insurer_name="ICICI", end_date=today + timedelta(days=5)
+    )
+    insert_row(
+        db,
+        "core.machine_insurance",
+        id=3,
+        machine_unit_id=2,
+        insurer_name="ICICI",
+        end_date=today + timedelta(days=370),
+    )
+    insert_row(
+        db,
+        "core.machine_finance",
+        id=1,
+        machine_unit_id=1,
+        financer_id=1,
+        loan_account_no="LN-9",
+        end_date=today + timedelta(days=25),
+    )
+    # A loan closed early, and one ending after the window: no alert.
+    insert_row(
+        db,
+        "core.machine_finance",
+        id=2,
+        machine_unit_id=2,
+        financer_id=1,
+        end_date=today + timedelta(days=3),
+        closed_on=today - timedelta(days=1),
+    )
+    insert_row(db, "core.machine_finance", id=3, machine_unit_id=2, financer_id=1, end_date=today + timedelta(days=60))
+
+    assert run(db) == (2, 0)
+    raised = {a.dedupe_key: a for a in alerts(db)}
+    assert set(raised) == {
+        f"core.machine_unit:1:insurance:1:{today + timedelta(days=12)}",
+        f"core.machine_unit:1:finance:1:{today + timedelta(days=25)}",
+    }
+    insurance = raised[f"core.machine_unit:1:insurance:1:{today + timedelta(days=12)}"]
+    assert insurance.title == "Insurance ending: SN-1"
+    assert "policy P-1 with New India Assurance" in insurance.message and "(12 days)" in insurance.message
+    loan = raised[f"core.machine_unit:1:finance:1:{today + timedelta(days=25)}"]
+    assert loan.title == "Loan ending: SN-1" and "loan LN-9 with State Bank of India" in loan.message
+    assert recipients_of(db, insurance.id) == {TL_BBSR}
+
+    # Renewing the policy and closing the loan resolve both alerts.
+    insert_row(
+        db,
+        "core.machine_insurance",
+        id=4,
+        machine_unit_id=1,
+        insurer_name="New India Assurance",
+        end_date=today + timedelta(days=377),
+    )
+    from trishul_api.db.models import MachineFinance
+
+    with Session(db) as session:
+        finance = session.get(MachineFinance, 1)
+        assert finance is not None
+        finance.closed_on = today
+        session.commit()
+    assert run(db) == (0, 2)
 
 
 # ------------------------------------------------------------------ API: Alert Master, events, inbox
