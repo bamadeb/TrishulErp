@@ -54,21 +54,30 @@
 
   @if (tab() === 'rates') {
     <div class="rates-panel">
-      <p class="note">Own bike and own car use these rates. Company vehicles and public transport are not paid per kilometre. The car rate must be between ₹5.00 and ₹6.00.</p>
-      @if (canManage) {
-        <form class="rates" (submit)="$event.preventDefault(); saveRates(bike.value, car.value)">
-          <mat-form-field appearance="outline" subscriptSizing="dynamic">
-            <mat-label>Bike ₹ / KM</mat-label>
-            <input #bike matInput type="number" min="0" step="0.01" [value]="rates()?.bikePerKm ?? '2.50'" />
-          </mat-form-field>
-          <mat-form-field appearance="outline" subscriptSizing="dynamic">
-            <mat-label>Car ₹ / KM</mat-label>
-            <input #car matInput type="number" min="5" max="6" step="0.01" [value]="rates()?.carPerKm ?? ''" />
-          </mat-form-field>
-          <button mat-flat-button color="primary" type="submit">Save rates</button>
-        </form>
-      } @else if (rates(); as current) {
-        <p>Bike ₹{{ current.bikePerKm }} / KM. Car {{ current.carPerKm ? '₹' + current.carPerKm + ' / KM' : 'rate is not configured' }}.</p>
+      <p class="note">Each company has its own rates; a trip is paid at the rates of the employee's company. Own bike and own car use these rates. Company vehicles and public transport are not paid per kilometre. The car rate must be between ₹5.00 and ₹6.00.</p>
+      @for (rate of rates(); track rate.companyId) {
+        <section class="company-rates">
+          <h3>{{ rate.companyName }}</h3>
+          @if (canManage) {
+            <form class="rates" (submit)="$event.preventDefault(); saveRates(rate.companyId, bike.value, car.value)">
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>Bike ₹ / KM</mat-label>
+                <input #bike matInput type="number" min="0" step="0.01" [value]="rate.bikePerKm" />
+                @if (!rate.bikeConfigured) { <mat-hint>Default; not saved yet</mat-hint> }
+              </mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>Car ₹ / KM</mat-label>
+                <input #car matInput type="number" min="5" max="6" step="0.01" [value]="rate.carPerKm ?? ''" />
+                @if (!rate.carConfigured) { <mat-hint>Not set: car trips get no TA</mat-hint> }
+              </mat-form-field>
+              <button mat-flat-button color="primary" type="submit">Save</button>
+            </form>
+          } @else {
+            <p>Bike ₹{{ rate.bikePerKm }} / KM. Car {{ rate.carPerKm ? '₹' + rate.carPerKm + ' / KM' : 'rate is not configured' }}.</p>
+          }
+        </section>
+      } @empty {
+        <p>Loading rates…</p>
       }
     </div>
   } @else {

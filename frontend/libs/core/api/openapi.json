@@ -75039,15 +75039,19 @@
         "tags": [
           "payroll"
         ],
-        "summary": "Configured bike and car TA rates",
-        "operationId": "get_tada_rates",
+        "summary": "Bike and car TA rates of each company",
+        "operationId": "list_tada_rates",
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TadaRates"
+                  "items": {
+                    "$ref": "#/components/schemas/TadaRates"
+                  },
+                  "type": "array",
+                  "title": "Response List Tada Rates"
                 }
               }
             }
@@ -75103,7 +75107,7 @@
         "tags": [
           "payroll"
         ],
-        "summary": "Save bike and car TA rates",
+        "summary": "Save one company's bike and car TA rates",
         "operationId": "create_tada_rates",
         "requestBody": {
           "content": {
@@ -190475,6 +190479,16 @@
             "type": "string",
             "title": "Totalkm"
           },
+          "bikeTaAmount": {
+            "type": "string",
+            "title": "Biketaamount",
+            "description": "Bike km at the employee's company bike rate."
+          },
+          "carTaAmount": {
+            "type": "string",
+            "title": "Cartaamount",
+            "description": "Car km at the employee's company car rate."
+          },
           "taAmount": {
             "type": "string",
             "title": "Taamount"
@@ -190531,6 +190545,8 @@
           "bikeKm",
           "carKm",
           "totalKm",
+          "bikeTaAmount",
+          "carTaAmount",
           "taAmount",
           "additionalAllowance",
           "totalPayable",
@@ -190565,9 +190581,6 @@
           },
           "summary": {
             "$ref": "#/components/schemas/TadaEmployeeSummary"
-          },
-          "rates": {
-            "$ref": "#/components/schemas/TadaRates"
           }
         },
         "type": "object",
@@ -190576,8 +190589,7 @@
           "total",
           "page",
           "pageSize",
-          "summary",
-          "rates"
+          "summary"
         ],
         "title": "TadaEmployeeReport"
       },
@@ -190638,6 +190650,15 @@
           "previousTotalPayable": {
             "type": "string",
             "title": "Previoustotalpayable"
+          },
+          "payableKm": {
+            "type": "string",
+            "title": "Payablekm",
+            "description": "Own-bike plus own-car km of payable trips."
+          },
+          "previousPayableKm": {
+            "type": "string",
+            "title": "Previouspayablekm"
           }
         },
         "type": "object",
@@ -190655,12 +190676,22 @@
           "previousTravelKm",
           "previousBikeAllowance",
           "previousCarAllowance",
-          "previousTotalPayable"
+          "previousTotalPayable",
+          "payableKm",
+          "previousPayableKm"
         ],
         "title": "TadaEmployeeSummary"
       },
       "TadaRates": {
         "properties": {
+          "companyId": {
+            "type": "integer",
+            "title": "Companyid"
+          },
+          "companyName": {
+            "type": "string",
+            "title": "Companyname"
+          },
           "bikePerKm": {
             "type": "string",
             "title": "Bikeperkm",
@@ -190689,15 +190720,23 @@
         },
         "type": "object",
         "required": [
+          "companyId",
+          "companyName",
           "bikePerKm",
           "carPerKm",
           "bikeConfigured",
           "carConfigured"
         ],
-        "title": "TadaRates"
+        "title": "TadaRates",
+        "description": "One company's TA rates; trips are paid at the rates of the employee's company."
       },
       "TadaRatesUpdate": {
         "properties": {
+          "companyId": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Companyid"
+          },
           "bikePerKm": {
             "anyOf": [
               {
@@ -190727,6 +190766,7 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
+          "companyId",
           "bikePerKm",
           "carPerKm"
         ],
@@ -190755,9 +190795,6 @@
           },
           "summary": {
             "$ref": "#/components/schemas/TadaSummary"
-          },
-          "rates": {
-            "$ref": "#/components/schemas/TadaRates"
           }
         },
         "type": "object",
@@ -190766,8 +190803,7 @@
           "total",
           "page",
           "pageSize",
-          "summary",
-          "rates"
+          "summary"
         ],
         "title": "TadaReport"
       },

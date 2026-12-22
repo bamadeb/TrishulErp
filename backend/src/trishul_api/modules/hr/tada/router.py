@@ -139,11 +139,13 @@ def get_tada_document(attachment_id: AttachmentId, tada: Tada) -> Response:
     return Response(content=raw, media_type=media_type, headers=headers)
 
 
-@router.get("/tada/rates", summary="Configured bike and car TA rates", dependencies=[CAN_VIEW])
-def get_tada_rates(tada: Tada) -> TadaRates:
+@router.get("/tada/rates", summary="Bike and car TA rates of each company", dependencies=[CAN_VIEW])
+def list_tada_rates(tada: Tada) -> list[TadaRates]:
     return tada.rates()
 
 
-@router.post("/tada/rates", summary="Save bike and car TA rates", status_code=201, dependencies=[CAN_MANAGE])
+@router.post(
+    "/tada/rates", summary="Save one company's bike and car TA rates", status_code=201, dependencies=[CAN_MANAGE]
+)
 def create_tada_rates(data: TadaRatesUpdate, actor: CurrentUserDep, tada: Tada) -> TadaRates:
     return tada.save_rates(data, actor)

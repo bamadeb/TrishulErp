@@ -2500,8 +2500,8 @@ export type { CreateTadaTripDecision$Params as CreateTadaTripDecision$Params } f
 export { createTadaTripDecision as createTadaTripDecision } from './fn/payroll/create-tada-trip-decision';
 export type { GetTadaDocument$Params as GetTadaDocument$Params } from './fn/payroll/get-tada-document';
 export { getTadaDocument as getTadaDocument } from './fn/payroll/get-tada-document';
-export type { GetTadaRates$Params as GetTadaRates$Params } from './fn/payroll/get-tada-rates';
-export { getTadaRates as getTadaRates } from './fn/payroll/get-tada-rates';
+export type { ListTadaRates$Params as ListTadaRates$Params } from './fn/payroll/list-tada-rates';
+export { listTadaRates as listTadaRates } from './fn/payroll/list-tada-rates';
 export type { CreateTadaRates$Params as CreateTadaRates$Params } from './fn/payroll/create-tada-rates';
 export { createTadaRates as createTadaRates } from './fn/payroll/create-tada-rates';
 export type { AwardDashboard$Params as AwardDashboard$Params } from './fn/rewards/award-dashboard';

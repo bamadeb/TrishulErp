@@ -6,7 +6,17 @@ export interface TadaEmployeeItem {
   approvalStatus: 'Pending' | 'Approved' | 'Rejected';
   approvedTrips: number;
   bikeKm: string;
+
+  /**
+   * Bike km at the employee's company bike rate.
+   */
+  bikeTaAmount: string;
   carKm: string;
+
+  /**
+   * Car km at the employee's company car rate.
+   */
+  carTaAmount: string;
   designation: (string | null);
   employeeCode: string;
   employeeId: number;

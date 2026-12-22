@@ -19,7 +19,7 @@ import { MatCheckbox } from '@angular/material/checkbox';
 import { DateAdapter, MAT_DATE_FORMATS, MAT_NATIVE_DATE_FORMATS, NativeDateAdapter, provideNativeDateAdapter } from '@angular/material/core';
 import { MatDatepicker, MatDatepickerInput, MatDatepickerToggle } from '@angular/material/datepicker';
 import { MatDialog } from '@angular/material/dialog';
-import { MatFormField, MatLabel, MatPrefix, MatSuffix } from '@angular/material/form-field';
+import { MatFormField, MatHint, MatLabel, MatPrefix, MatSuffix } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
 import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
@@ -249,7 +249,7 @@ function payrollMonthText(date: Date): string {
   selector: 'trishul-tada-report-page',
   imports: [
     DatePipe, MatButton, MatIconButton, MatCheckbox, MatDatepicker, MatDatepickerInput, MatDatepickerToggle, PayrollMonthField,
-    MatMenu, MatMenuItem, MatMenuTrigger, MatFormField, MatLabel, MatPrefix, MatSuffix, MatIcon, MatInput,
+    MatMenu, MatMenuItem, MatMenuTrigger, MatFormField, MatHint, MatLabel, MatPrefix, MatSuffix, MatIcon, MatInput,
     MatSelect, MatOption, MatProgressBar,
     PageHeader, StatusBadge, PayrollPagerBar,
   ],
@@ -297,7 +297,8 @@ export class TadaReportPage {
   protected readonly total = signal(0);
   protected readonly employeeSummary = signal<TadaEmployeeSummary | null>(null);
   protected readonly tripSummary = signal<TadaSummary | null>(null);
-  protected readonly rates = signal<TadaRates | null>(null);
+  /** Each company's TA rates (Rate Settings tab); trips are paid at their employee's company rates. */
+  protected readonly rates = signal<TadaRates[]>([]);
   protected readonly pendingCount = signal<number | null>(null);
   protected readonly selected = signal<number[]>([]);
   protected readonly companies = signal<CompanyOption[]>([]);
@@ -308,7 +309,7 @@ export class TadaReportPage {
   protected readonly summaryQuery = signal('');
   protected readonly sort = signal('employeeCode');
   protected readonly employeeSort = signal<{ key: EmployeeSortKey; dir: 'asc' | 'desc' } | null>(null);
-  protected readonly sortedEmployees = computed(() => sortEmployees(this.employees(), this.employeeSort(), this.rates()));
+  protected readonly sortedEmployees = computed(() => sortEmployees(this.employees(), this.employeeSort()));
   protected readonly pageIndex = signal(0);
   protected readonly pageSize = signal(5);
   protected readonly drawerEmployee = signal<TadaEmployeeItem | null>(null);
@@ -549,8 +550,8 @@ export class TadaReportPage {
   );
   protected readonly cards = computed((): KpiCard[] => {
     const summary = this.employeeSummary();
-    const payable = payableKmFromAllowances(summary, this.rates(), false);
-    const previousPayable = payableKmFromAllowances(summary, this.rates(), true);
+    const payable = summary ? Number(summary.payableKm) : null;
+    const previousPayable = summary ? Number(summary.previousPayableKm) : null;
     const pending = this.pendingCount();
     const engineers = summary?.serviceEngineers ?? 0;
     const share = pending != null && engineers > 0
@@ -640,11 +641,11 @@ export class TadaReportPage {
   }
 
   protected bikeTa(row: TadaEmployeeItem): string {
-    return this.money(lineAmount(row.bikeKm, this.rates()?.bikePerKm ?? null));
+    return this.money(row.bikeTaAmount);
   }
 
   protected carTa(row: TadaEmployeeItem): string {
-    return this.money(lineAmount(row.carKm, this.rates()?.carPerKm ?? null));
+    return this.money(row.carTaAmount);
   }
 
   protected onTab(next: Tab): void {
@@ -653,7 +654,8 @@ export class TadaReportPage {
     this.pageIndex.set(0);
     this.selected.set([]);
     this.sort.set(next === 'trips' ? '-startAt' : 'employeeCode');
-    if (next !== 'rates') this.loadTable();
+    if (next === 'rates') this.loadRates();
+    else this.loadTable();
   }
 
   protected patch(partial: Partial<Filters>): void {
@@ -920,7 +922,7 @@ export class TadaReportPage {
     });
   }
 
-  protected saveRates(bike: string, car: string): void {
+  protected saveRates(companyId: number, bike: string, car: string): void {
     const bikePerKm = Number(bike);
     const carPerKm = Number(car);
     if (!Number.isFinite(bikePerKm) || bikePerKm < 0) {
@@ -931,9 +933,10 @@ export class TadaReportPage {
       this.snackBar.open('The car rate must be between ₹5.00 and ₹6.00 per KM.', 'OK', { duration: 4000 });
       return;
     }
-    this.api.saveRates({ bikePerKm: bikePerKm.toFixed(2), carPerKm: carPerKm.toFixed(2) }).subscribe({
-      next: () => {
-        this.snackBar.open('TA rates saved', 'OK', { duration: 3000 });
+    this.api.saveRates({ companyId, bikePerKm: bikePerKm.toFixed(2), carPerKm: carPerKm.toFixed(2) }).subscribe({
+      next: (saved) => {
+        this.snackBar.open(`TA rates saved for ${saved.companyName}`, 'OK', { duration: 3000 });
+        this.rates.update((all) => all.map((rate) => (rate.companyId === saved.companyId ? saved : rate)));
         this.load();
       },
       error: () => this.snackBar.open('The TA rates could not be saved.', 'OK', { duration: 4000 }),
@@ -1659,6 +1662,13 @@ export class TadaReportPage {
     this.loadTable();
   }
 
+  private loadRates(): void {
+    this.api.rates().subscribe({
+      next: (rates) => this.rates.set(rates),
+      error: () => this.snackBar.open('The TA rates could not be loaded.', 'OK', { duration: 4000 }),
+    });
+  }
+
   private loadTable(): void {
     if (this.tab() === 'rates') {
       this.loading.set(false);
@@ -1674,7 +1684,6 @@ export class TadaReportPage {
           this.trips.set(report.items);
           this.total.set(report.total);
           this.tripSummary.set(report.summary);
-          this.rates.set(report.rates);
           this.loading.set(false);
         },
         error: (error: HttpErrorResponse) => {
@@ -1689,7 +1698,6 @@ export class TadaReportPage {
         if (request !== this.tableRequest) return;
         this.employees.set(report.items);
         this.total.set(report.total);
-        this.rates.set(report.rates);
         this.loading.set(false);
         this.refreshDrawer(report.items);
       },
@@ -1705,7 +1713,6 @@ export class TadaReportPage {
     this.api.employees(this.employeeParams(1, 1, { ignoreTab: true })).subscribe({
       next: (report) => {
         this.employeeSummary.set(report.summary);
-        this.rates.set(report.rates);
         if (approval === 'Pending') this.pendingCount.set(report.summary.serviceEngineers);
         else if (approval === 'Approved' || approval === 'Rejected') this.pendingCount.set(0);
         else this.loadPendingCount();
@@ -1957,20 +1964,17 @@ const SETTLEMENT_RANK: Record<string, number> = { Open: 0, Sent: 1, Paid: 2 };
 function sortEmployees(
   rows: readonly TadaEmployeeItem[],
   spec: { key: EmployeeSortKey; dir: 'asc' | 'desc' } | null,
-  rates: TadaRates | null,
 ): TadaEmployeeItem[] {
   if (!spec) return [...rows];
   const dir = spec.dir === 'asc' ? 1 : -1;
-  const bikeRate = rates?.bikePerKm ?? null;
-  const carRate = rates?.carPerKm ?? null;
   const value = (row: TadaEmployeeItem): number | string => {
     switch (spec.key) {
       case 'employeeName': return row.employeeName;
       case 'designation': return row.designation ?? '';
       case 'totalTrips': return row.totalTrips;
       case 'payableKm': return Number(row.bikeKm) + Number(row.carKm);
-      case 'bikeTa': return lineAmount(row.bikeKm, bikeRate);
-      case 'carTa': return lineAmount(row.carKm, carRate);
+      case 'bikeTa': return Number(row.bikeTaAmount);
+      case 'carTa': return Number(row.carTaAmount);
       case 'additionalAllowance': return Number(row.additionalAllowance);
       case 'totalPayable': return Number(row.totalPayable);
       case 'approvalStatus': return APPROVAL_RANK[row.approvalStatus] ?? 0;
@@ -2006,6 +2010,8 @@ function emptyEmployeeMonth(row: TadaEmployeeItem): TadaEmployeeItem {
     bikeKm: '0.00',
     carKm: '0.00',
     totalKm: '0.00',
+    bikeTaAmount: '0.00',
+    carTaAmount: '0.00',
     taAmount: '0.00',
     additionalAllowance: '0.00',
     totalPayable: '0.00',
@@ -2042,29 +2048,6 @@ function distanceSource(trip: TadaTripItem): 'Adjusted Distance' | 'Map Distance
   if (trip.mapDistanceKm != null) return 'Map Distance';
   if (trip.gpsDistanceKm != null) return 'GPS Distance';
   return null;
-}
-
-function lineAmount(km: string, rate: string | null): number {
-  if (!rate) return 0;
-  const amount = Number(km) * Number(rate);
-  if (!Number.isFinite(amount)) return 0;
-  return Math.round(amount * 100) / 100;
-}
-
-function payableKmFromAllowances(
-  summary: TadaEmployeeSummary | null,
-  rates: TadaRates | null,
-  previous: boolean,
-): number | null {
-  if (!summary || !rates) return null;
-  const bikeMoney = Number(previous ? summary.previousBikeAllowance : summary.bikeAllowance);
-  const carMoney = Number(previous ? summary.previousCarAllowance : summary.carAllowance);
-  const bikeRate = Number(rates.bikePerKm);
-  if (!bikeRate) return null;
-  const bikeKm = bikeMoney / bikeRate;
-  const carRate = rates.carPerKm ? Number(rates.carPerKm) : 0;
-  const carKm = carRate ? carMoney / carRate : 0;
-  return bikeKm + carKm;
 }
 
 function percentChange(current: number | null, previous: number | null): string | null {

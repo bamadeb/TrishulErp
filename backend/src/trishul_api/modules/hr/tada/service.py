@@ -9,19 +9,17 @@ from sqlalchemy.orm import Session
 
 from trishul_api.auth import CurrentUser
 from trishul_api.common.errors import ApiError, NotFound
-from trishul_api.db.models import Vehicle
+from trishul_api.db.models import TadaRate
 from trishul_api.modules.hr.tada.calculation import (
     DEFAULT_BIKE_RATE,
     applicable_distance_km,
     apply_decision,
     approval_and_settlement,
     is_payable,
-    money_for_km,
-    rate_for_vehicle,
     ta_amount,
 )
 from trishul_api.modules.core.employees.photos import read_photo
-from trishul_api.modules.hr.tada.repository import BIKE_RATE_REGISTRATION, CAR_RATE_REGISTRATION, TadaRepository
+from trishul_api.modules.hr.tada.repository import TadaRepository
 from trishul_api.modules.hr.tada.schemas import (
     TadaBulkResult,
     TadaBulkSkip,
@@ -71,11 +69,10 @@ class TadaService:
 
     def report(self, query: TadaReportQuery) -> TadaReport:
         start, end, month = _month_window(query.month)
-        rates = self.rates()
-        rows, total = self._trips.list_rows(query, start, end, bike_rate=rates.bike_per_km, car_rate=rates.car_per_km)
+        rows, total = self._trips.list_rows(query, start, end)
         if query.include_summary:
             engineers, trips, kilometres, grouped = self._trips.summary(query, start, end)
-            bike, car = _allowances(grouped, rates)
+            bike, car = _allowances(grouped)
             summary = TadaSummary(
                 service_engineers=engineers,
                 trips=trips,
@@ -98,33 +95,25 @@ class TadaService:
                 note=_NOTE,
             )
         return TadaReport(
-            items=self._items(rows, rates),
+            items=self._items(rows),
             total=total,
             page=query.page,
             page_size=query.page_size,
             summary=summary,
-            rates=rates,
         )
 
     def employees(self, query: TadaEmployeeQuery) -> TadaEmployeeReport:
         start, end, month = _month_window(query.month)
-        rates = self.rates()
-        rows, engineers, trips, bike_km, car_km, travel_km = self._trips.employee_page(query, start, end, month)
+        rows, totals = self._trips.employee_page(query, start, end, month)
         page_ids = [int(row["employee_id"]) for row in rows]
         allowances = self._trips.allowance_amounts(page_ids, start)
         counts = self._trips.review_counts(page_ids, start, end)
-        bike_pay, car_pay, ta = money_for_km(
-            bike_km, car_km, bike_rate=rates.bike_per_km, car_rate=rates.car_per_km
-        )
+        ta = (totals.bike_ta + totals.car_ta).quantize(Decimal("0.01"))
         if query.include_summary:
             previous = _shift_month(month, -1)
             previous_start, previous_end, _ = _month_window(previous)
-            _, previous_engineers, previous_trips, previous_bike, previous_car, previous_travel = (
-                self._trips.employee_page(query, previous_start, previous_end, previous)
-            )
-            previous_bike_pay, previous_car_pay, previous_ta = money_for_km(
-                previous_bike, previous_car, bike_rate=rates.bike_per_km, car_rate=rates.car_per_km
-            )
+            _, before = self._trips.employee_page(query, previous_start, previous_end, previous)
+            previous_ta = (before.bike_ta + before.car_ta).quantize(Decimal("0.01"))
             extra = _allowance_total(
                 self._trips.allowance_amounts(self._trips.filtered_employee_ids(query, start, end, month), start)
             )
@@ -136,36 +125,37 @@ class TadaService:
             )
             previous_payable = (previous_ta + previous_extra).quantize(Decimal("0.01"))
         else:
-            previous_engineers = previous_trips = 0
-            previous_travel = Decimal("0")
-            previous_bike_pay = previous_car_pay = Decimal("0.00")
+            before = None
             extra = Decimal("0.00")
             previous_payable = Decimal("0.00")
         return TadaEmployeeReport(
             items=[
-                self._employee(row, rates, allowances, counts.get(int(row["employee_id"]), (0, 0, 0, 0)))
+                self._employee(row, allowances, counts.get(int(row["employee_id"]), (0, 0, 0, 0)))
                 for row in rows
             ],
-            total=engineers,
+            total=totals.engineers,
             page=query.page,
             page_size=query.page_size,
             summary=TadaEmployeeSummary(
-                service_engineers=engineers,
-                trips=int(trips),
-                travel_km=travel_km.quantize(Decimal("0.001")),
-                bike_allowance=bike_pay,
-                car_allowance=car_pay,
+                service_engineers=totals.engineers,
+                trips=totals.trips,
+                travel_km=totals.travel_km.quantize(Decimal("0.001")),
+                bike_allowance=totals.bike_ta,
+                car_allowance=totals.car_ta,
                 total_ta_payable=(ta + extra).quantize(Decimal("0.01")),
                 month=month,
                 note=_EMPLOYEE_NOTE,
-                previous_service_engineers=previous_engineers,
-                previous_trips=int(previous_trips),
-                previous_travel_km=previous_travel.quantize(Decimal("0.001")),
-                previous_bike_allowance=previous_bike_pay,
-                previous_car_allowance=previous_car_pay,
+                previous_service_engineers=before.engineers if before else 0,
+                previous_trips=before.trips if before else 0,
+                previous_travel_km=(before.travel_km if before else Decimal("0")).quantize(Decimal("0.001")),
+                previous_bike_allowance=before.bike_ta if before else Decimal("0.00"),
+                previous_car_allowance=before.car_ta if before else Decimal("0.00"),
                 previous_total_payable=previous_payable,
+                payable_km=(totals.bike_km + totals.car_km).quantize(Decimal("0.001")),
+                previous_payable_km=(before.bike_km + before.car_km if before else Decimal("0")).quantize(
+                    Decimal("0.001")
+                ),
             ),
-            rates=rates,
         )
 
     def employee_trips(
@@ -345,7 +335,6 @@ class TadaService:
         decisions = self._trips.latest_trip_decisions([int(row["id"]) for row in rows])
         public_ids = [int(row["id"]) for row in rows if row["vehicle_type"] == "Public transport"]
         remarks = self._trips.latest_trip_remarks(public_ids) if public_ids else {}
-        rates = self.rates()
         totals = {employee_id: Decimal("0.00") for employee_id in employee_ids}
         for row in rows:
             if decisions.get(int(row["id"]), "Pending") not in {"Approved", "Sent"}:
@@ -361,12 +350,7 @@ class TadaService:
                 map_distance_km=_decimal(row["map_distance_km"]),
                 gps_distance_km=_decimal(row["gps_distance_km"]),
             )
-            rate = rate_for_vehicle(
-                str(row["vehicle_type"]) if row["vehicle_type"] is not None else None,
-                bike_rate=rates.bike_per_km,
-                car_rate=rates.car_per_km,
-            )
-            amount = ta_amount(distance, rate)
+            amount = ta_amount(distance, _decimal(row["rate_per_km"]))
             if amount is None:
                 continue
             totals[int(row["employee_id"])] = (totals.get(int(row["employee_id"]), Decimal("0.00")) + amount).quantize(
@@ -444,9 +428,8 @@ class TadaService:
         row = self._trips.get_row(trip_id)
         if row is None:
             raise NotFound("Trip not found.")
-        rates = self.rates()
         review = self._trips.latest_trip_decisions([int(row["id"])]).get(int(row["id"]), "Pending")
-        item = self._item(row, rates, _review_status(review))
+        item = self._item(row, _review_status(review))
         started = row["start_at"]
         assert isinstance(started, datetime)
         return TadaTripDetail(
@@ -462,47 +445,37 @@ class TadaService:
             documents=[TadaTripDocument.model_validate(item) for item in self._trips.trip_documents(row)],
         )
 
-    def rates(self) -> TadaRates:
-        bike = self._trips.rate_vehicle(BIKE_RATE_REGISTRATION)
-        car = self._trips.rate_vehicle(CAR_RATE_REGISTRATION)
-        bike_rate = bike.rate_per_km if bike and bike.rate_per_km is not None else None
-        car_rate = car.rate_per_km if car and car.rate_per_km is not None else None
-        return TadaRates(
-            bike_per_km=bike_rate if bike_rate is not None else DEFAULT_BIKE_RATE,
-            car_per_km=car_rate,
-            bike_configured=bike_rate is not None,
-            car_configured=car_rate is not None,
-        )
+    def rates(self) -> list[TadaRates]:
+        """TA rates of every company. A company without saved rates pays bike trips at 2.50 and car trips nothing."""
+        return [_rates(row) for row in self._trips.company_rates()]
 
     def save_rates(self, data: TadaRatesUpdate, actor: CurrentUser) -> TadaRates:
-        self._save_rate(BIKE_RATE_REGISTRATION, "Bike", data.bike_per_km, actor)
-        self._save_rate(CAR_RATE_REGISTRATION, "Car", data.car_per_km, actor)
-        self._trips.flush()
-        self._trips.commit()
-        return self.rates()
-
-    def _save_rate(self, registration: str, vehicle_type: str, rate: Decimal, actor: CurrentUser) -> None:
-        row = self._trips.rate_vehicle(registration)
+        if self._trips.company(data.company_id) is None:
+            raise ApiError("Choose a company.", errors={"companyId": ["Unknown company."]})
+        row = self._trips.rate_row(data.company_id)
         if row is None:
             self._trips.add(
-                Vehicle(
-                    registration_number=registration,
-                    vehicle_type=vehicle_type,
-                    ownership="Company",
-                    rate_per_km=rate,
-                    is_active=True,
+                TadaRate(
+                    company_id=data.company_id,
+                    bike_per_km=data.bike_per_km,
+                    car_per_km=data.car_per_km,
                     created_by_user_id=actor.id,
                 )
             )
-            return
-        row.rate_per_km = rate
-        row.updated_by_user_id = actor.id
+        else:
+            row.bike_per_km = data.bike_per_km
+            row.car_per_km = data.car_per_km
+            row.updated_at = datetime.now(UTC).replace(tzinfo=None)
+            row.updated_by_user_id = actor.id
+        self._trips.flush()
+        self._trips.commit()
+        return next(rates for rates in self.rates() if rates.company_id == data.company_id)
 
-    def _items(self, rows: list[dict[str, Any]], rates: TadaRates) -> list[TadaTripItem]:
+    def _items(self, rows: list[dict[str, Any]]) -> list[TadaTripItem]:
         decisions = self._trips.latest_trip_decisions([int(row["id"]) for row in rows])
-        return [self._item(row, rates, _review_status(decisions.get(int(row["id"]), "Pending"))) for row in rows]
+        return [self._item(row, _review_status(decisions.get(int(row["id"]), "Pending"))) for row in rows]
 
-    def _item(self, row: dict[str, Any], rates: TadaRates, review_status: TripReviewStatus = "Pending") -> TadaTripItem:
+    def _item(self, row: dict[str, Any], review_status: TripReviewStatus = "Pending") -> TadaTripItem:
         distance = applicable_distance_km(
             is_distance_adjusted=bool(row["is_distance_adjusted"]),
             adjusted_distance_km=_decimal(row["adjusted_distance_km"]),
@@ -510,11 +483,7 @@ class TadaService:
             gps_distance_km=_decimal(row["gps_distance_km"]),
         )
         vehicle = row["vehicle_type"]
-        rate = rate_for_vehicle(
-            str(vehicle) if vehicle is not None else None,
-            bike_rate=rates.bike_per_km,
-            car_rate=rates.car_per_km,
-        )
+        rate = _decimal(row["rate_per_km"])  # the employee's company rate for this vehicle
         status = str(row["status"])
         payable = is_payable(status)
         amount = ta_amount(distance, rate)
@@ -559,13 +528,14 @@ class TadaService:
     def _employee(
         self,
         row: dict[str, Any],
-        rates: TadaRates,
         allowances: dict[int, Decimal],
         counts: tuple[int, int, int, int] = (0, 0, 0, 0),
     ) -> TadaEmployeeItem:
         bike_km = _decimal(row["bike_km"]) or Decimal("0")
         car_km = _decimal(row["car_km"]) or Decimal("0")
-        _, _, ta = money_for_km(bike_km, car_km, bike_rate=rates.bike_per_km, car_rate=rates.car_per_km)
+        bike_ta = (_decimal(row["bike_ta"]) or Decimal("0")).quantize(Decimal("0.01"))
+        car_ta = (_decimal(row["car_ta"]) or Decimal("0")).quantize(Decimal("0.01"))
+        ta = (bike_ta + car_ta).quantize(Decimal("0.01"))
         extra = allowances.get(int(row["employee_id"]), Decimal("0.00")).quantize(Decimal("0.01"))
         approval, settlement = approval_and_settlement(str(row["decision"]) if row["decision"] else None)
         pending, approved, rejected, sent = counts
@@ -595,6 +565,8 @@ class TadaService:
             bike_km=bike_km.quantize(Decimal("0.001")),
             car_km=car_km.quantize(Decimal("0.001")),
             total_km=(bike_km + car_km).quantize(Decimal("0.001")),
+            bike_ta_amount=bike_ta,
+            car_ta_amount=car_ta,
             ta_amount=ta,
             additional_allowance=extra,
             total_payable=(ta + extra).quantize(Decimal("0.01")),
@@ -645,25 +617,31 @@ def _allowance_total(amounts: dict[int, Decimal]) -> Decimal:
     return sum(amounts.values(), Decimal("0.00")).quantize(Decimal("0.01"))
 
 
-def _allowances(grouped: list[tuple[object, object, object]], rates: TadaRates) -> tuple[Decimal, Decimal]:
+def _allowances(grouped: list[tuple[object, object, object, object]]) -> tuple[Decimal, Decimal]:
+    """Bike and car TA of payable trips; each group's amount is already at the employees' company rates."""
     bike = Decimal("0.00")
     car = Decimal("0.00")
-    for vehicle, status, kilometres in grouped:
+    for vehicle, status, _kilometres, amount in grouped:
         if not is_payable(str(status)):
             continue
-        amount = ta_amount(
-            Decimal(str(kilometres)),
-            rate_for_vehicle(
-                str(vehicle) if vehicle is not None else None,
-                bike_rate=rates.bike_per_km,
-                car_rate=rates.car_per_km,
-            ),
-        )
-        if vehicle == "Own bike" and amount is not None:
-            bike += amount
-        elif vehicle == "Own car" and amount is not None:
-            car += amount
+        if vehicle == "Own bike":
+            bike += Decimal(str(amount))
+        elif vehicle == "Own car":
+            car += Decimal(str(amount))
     return bike.quantize(Decimal("0.01")), car.quantize(Decimal("0.01"))
+
+
+def _rates(row: dict[str, Any]) -> TadaRates:
+    bike = _decimal(row["bike_per_km"])
+    car = _decimal(row["car_per_km"])
+    return TadaRates(
+        company_id=int(row["company_id"]),
+        company_name=str(row["company_name"]),
+        bike_per_km=bike if bike is not None else DEFAULT_BIKE_RATE,
+        car_per_km=car,
+        bike_configured=bike is not None,
+        car_configured=car is not None,
+    )
 
 
 def _person_name(first: object, last: object, username: object) -> str | None:

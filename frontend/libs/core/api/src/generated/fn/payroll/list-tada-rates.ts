@@ -9,11 +9,11 @@ import { RequestBuilder } from '../../request-builder';
 
 import { TadaRates } from '../../models/tada-rates';
 
-export interface GetTadaRates$Params {
+export interface ListTadaRates$Params {
 }
 
-export function getTadaRates(http: HttpClient, rootUrl: string, params?: GetTadaRates$Params, context?: HttpContext): Observable<StrictHttpResponse<TadaRates>> {
-  const rb = new RequestBuilder(rootUrl, getTadaRates.PATH, 'get');
+export function listTadaRates(http: HttpClient, rootUrl: string, params?: ListTadaRates$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<TadaRates>>> {
+  const rb = new RequestBuilder(rootUrl, listTadaRates.PATH, 'get');
   if (params) {
   }
 
@@ -22,9 +22,9 @@ export function getTadaRates(http: HttpClient, rootUrl: string, params?: GetTada
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<TadaRates>;
+      return r as StrictHttpResponse<Array<TadaRates>>;
     })
   );
 }
 
-getTadaRates.PATH = '/hr/tada/rates';
+listTadaRates.PATH = '/hr/tada/rates';

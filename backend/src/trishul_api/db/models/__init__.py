@@ -87,6 +87,7 @@ from trishul_api.db.models.machine_cover import MachineFinance, MachineInsurance
 from trishul_api.db.models.payroll_payment import PayrollPayment, PayrollPaymentBatch
 from trishul_api.db.models.presales import LeadFeedback, OpportunityItem
 from trishul_api.db.models.price_import import ItemPriceHistory, PriceImport, PriceImportLine
+from trishul_api.db.models.tada_rate import TadaRate
 from trishul_api.db.models.rating import (
     EntityRating,
     PerformanceRating,
@@ -199,6 +200,7 @@ __all__ = [
     "MachineFinance",
     "MachineInsurance",
     "MachineSiteHistory",
+    "TadaRate",
     "PayrollPayment",
     "PayrollPaymentBatch",
     "PriceImport",

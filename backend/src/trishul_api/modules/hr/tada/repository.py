@@ -1,10 +1,11 @@
 """Reads trk.trip with employee master data. Trip rows are not updated."""
 
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any, cast
 
-from sqlalchemy import and_, case, func, or_, select
+from sqlalchemy import Numeric, and_, case, func, literal, or_, select
 from sqlalchemy.orm import Session, aliased
 from sqlalchemy.sql import Select
 from sqlalchemy.sql.selectable import Join
@@ -25,15 +26,13 @@ from trishul_api.db.models import (
     ServiceReport,
     ServiceVisit,
     StatusHistory,
+    TadaRate,
     TrackableActivity,
     TrkTrip,
-    Vehicle,
 )
-from trishul_api.modules.hr.tada.calculation import PAYABLE_STATUSES
+from trishul_api.modules.hr.tada.calculation import DEFAULT_BIKE_RATE, MONEY, PAYABLE_STATUSES
 from trishul_api.modules.hr.tada.schemas import TadaAllowance, TadaEmployeeQuery, TadaReportQuery
 
-BIKE_RATE_REGISTRATION = "TA-RATE-BIKE"
-CAR_RATE_REGISTRATION = "TA-RATE-CAR"
 TRIP_DECISION = "tada-trip"
 
 _ALLOWANCE_CODES = frozenset({"HRA", "SPECIAL", "SPA", "OTHER", "CONV", "CONVEYANCE", "PROMOTION", "PROMO"})
@@ -49,6 +48,38 @@ def applicable_distance_sql() -> Any:
     )
 
 
+@dataclass(frozen=True)
+class EmployeeTotals:
+    """Month totals over every employee the filters match (not just the page)."""
+
+    engineers: int
+    trips: int
+    bike_km: Decimal
+    car_km: Decimal
+    travel_km: Decimal
+    bike_ta: Decimal
+    car_ta: Decimal
+
+
+def bike_rate_sql() -> Any:
+    """The employee's company own-bike rate (2.50 until HR saves one). Needs hr.tada_rate joined (see _rates_on)."""
+    return func.coalesce(TadaRate.bike_per_km, literal(DEFAULT_BIKE_RATE, Numeric(6, 2)))
+
+
+def trip_rate_sql() -> Any:
+    """Rate per km for the trip's vehicle under the employee's company rates; empty for other vehicle types."""
+    return case(
+        (TrkTrip.vehicle_type == "Own bike", bike_rate_sql()),
+        (TrkTrip.vehicle_type == "Own car", TadaRate.car_per_km),
+        else_=None,
+    )
+
+
+def _rates_on(joined: Join) -> Join:
+    """Outer-join each employee's company TA rates (core.employee must already be in the join)."""
+    return joined.outerjoin(TadaRate.__table__, TadaRate.company_id == Employee.company_id)
+
+
 class TadaRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
@@ -59,20 +90,31 @@ class TadaRepository:
     def flush(self) -> None:
         self._session.flush()
 
-    def rate_vehicle(self, registration: str) -> Vehicle | None:
-        return self._session.scalar(select(Vehicle).where(Vehicle.registration_number == registration))
+    def company_rates(self) -> list[dict[str, Any]]:
+        """Every company with its saved TA rates (empty when none saved yet)."""
+        rows = self._session.execute(
+            select(
+                Company.id.label("company_id"),
+                func.coalesce(Company.trade_name, Company.legal_name).label("company_name"),
+                TadaRate.bike_per_km,
+                TadaRate.car_per_km,
+            )
+            .select_from(Company.__table__.outerjoin(TadaRate.__table__, TadaRate.company_id == Company.id))
+            .order_by(Company.id)
+        ).mappings()
+        return [dict(row) for row in rows]
 
-    def list_rows(
-        self, query: TadaReportQuery, start: datetime, end: datetime, *, bike_rate: Decimal, car_rate: Decimal | None
-    ) -> tuple[list[dict[str, Any]], int]:
+    def company(self, company_id: int) -> Company | None:
+        return self._session.get(Company, company_id)
+
+    def rate_row(self, company_id: int) -> TadaRate | None:
+        return self._session.scalar(select(TadaRate).where(TadaRate.company_id == company_id))
+
+    def list_rows(self, query: TadaReportQuery, start: datetime, end: datetime) -> tuple[list[dict[str, Any]], int]:
         distance = applicable_distance_sql()
         statement = self._select(distance).where(*self._filters(query, start, end))
         total = self._session.scalar(select(func.count()).select_from(statement.order_by(None).subquery())) or 0
-        rate = case(
-            (TrkTrip.vehicle_type == "Own bike", bike_rate),
-            (TrkTrip.vehicle_type == "Own car", car_rate),
-            else_=None,
-        )
+        rate = trip_rate_sql()
         columns: SortColumns = {
             "startAt": TrkTrip.start_at,
             "employeeCode": Employee.employee_code,
@@ -88,10 +130,10 @@ class TadaRepository:
 
     def summary(
         self, query: TadaReportQuery, start: datetime, end: datetime
-    ) -> tuple[int, int, Decimal, list[tuple[Any, Any, Any]]]:
+    ) -> tuple[int, int, Decimal, list[tuple[Any, Any, Any, Any]]]:
         distance = applicable_distance_sql()
         filters = self._filters(query, start, end)
-        joined = TrkTrip.__table__.join(Employee.__table__, Employee.id == TrkTrip.employee_id)
+        joined = _rates_on(TrkTrip.__table__.join(Employee.__table__, Employee.id == TrkTrip.employee_id))
         engineers, trips, kilometres = self._session.execute(
             select(
                 func.count(func.distinct(TrkTrip.employee_id)),
@@ -102,7 +144,12 @@ class TadaRepository:
             .where(*filters)
         ).one()
         grouped = self._session.execute(
-            select(TrkTrip.vehicle_type, TrkTrip.status, func.coalesce(func.sum(distance), 0))
+            select(
+                TrkTrip.vehicle_type,
+                TrkTrip.status,
+                func.coalesce(func.sum(distance), 0),
+                func.coalesce(func.sum(distance * trip_rate_sql()), 0),
+            )
             .select_from(joined)
             .where(*filters)
             .group_by(TrkTrip.vehicle_type, TrkTrip.status)
@@ -114,15 +161,17 @@ class TadaRepository:
 
     def employee_page(
         self, query: TadaEmployeeQuery, start: datetime, end: datetime, month: str
-    ) -> tuple[list[dict[str, Any]], int, Decimal, Decimal, Decimal, Decimal]:
+    ) -> tuple[list[dict[str, Any]], "EmployeeTotals"]:
         filtered = self._filtered_employees(query, start, end, month)
-        engineers, trips, bike_km, car_km, travel_km = self._session.execute(
+        engineers, trips, bike_km, car_km, travel_km, bike_ta, car_ta = self._session.execute(
             select(
                 func.count(),
                 func.coalesce(func.sum(filtered.c.total_trips), 0),
                 func.coalesce(func.sum(filtered.c.bike_km), 0),
                 func.coalesce(func.sum(filtered.c.car_km), 0),
                 func.coalesce(func.sum(filtered.c.travel_km), 0),
+                func.coalesce(func.sum(filtered.c.bike_ta), 0),
+                func.coalesce(func.sum(filtered.c.car_ta), 0),
             ).select_from(filtered)
         ).one()
         columns: SortColumns = {
@@ -138,13 +187,14 @@ class TadaRepository:
         rows = self._session.execute(
             ordered.offset((query.page - 1) * query.page_size).limit(query.page_size)
         ).mappings()
-        return (
-            [dict(row) for row in rows],
-            int(engineers or 0),
-            Decimal(str(trips or 0)),
-            Decimal(str(bike_km or 0)),
-            Decimal(str(car_km or 0)),
-            Decimal(str(travel_km or 0)),
+        return [dict(row) for row in rows], EmployeeTotals(
+            engineers=int(engineers or 0),
+            trips=int(trips or 0),
+            bike_km=Decimal(str(bike_km or 0)),
+            car_km=Decimal(str(car_km or 0)),
+            travel_km=Decimal(str(travel_km or 0)),
+            bike_ta=Decimal(str(bike_ta or 0)).quantize(MONEY),
+            car_ta=Decimal(str(car_ta or 0)).quantize(MONEY),
         )
 
     def filtered_employee_ids(self, query: TadaEmployeeQuery, start: datetime, end: datetime, month: str) -> list[int]:
@@ -166,6 +216,8 @@ class TadaRepository:
             grouped.c.bike_km,
             grouped.c.car_km,
             grouped.c.travel_km,
+            grouped.c.bike_ta,
+            grouped.c.car_ta,
             decision.label("decision"),
         ).select_from(grouped.outerjoin(latest, latest.c.entity_id == grouped.c.employee_id))
         return self._decision_filters(statement, query, decision).subquery()
@@ -390,7 +442,10 @@ class TadaRepository:
                 TrkTrip.adjusted_distance_km,
                 TrkTrip.map_distance_km,
                 TrkTrip.gps_distance_km,
-            ).where(
+                trip_rate_sql().label("rate_per_km"),
+            )
+            .select_from(_rates_on(TrkTrip.__table__.join(Employee.__table__, Employee.id == TrkTrip.employee_id)))
+            .where(
                 TrkTrip.employee_id.in_(employee_ids),
                 TrkTrip.is_active == True,  # noqa: E712
                 TrkTrip.start_at >= start,
@@ -555,6 +610,13 @@ class TadaRepository:
         car = func.coalesce(
             func.sum(case((and_(payable, TrkTrip.vehicle_type == "Own car"), distance), else_=0)), 0
         )
+        bike_ta = func.coalesce(
+            func.sum(case((and_(payable, TrkTrip.vehicle_type == "Own bike"), distance * bike_rate_sql()), else_=0)), 0
+        )
+        car_ta = func.coalesce(
+            func.sum(case((and_(payable, TrkTrip.vehicle_type == "Own car"), distance * TadaRate.car_per_km), else_=0)),
+            0,
+        )
         statement = (
             select(
                 Employee.id.label("employee_id"),
@@ -566,10 +628,14 @@ class TadaRepository:
                 bike.label("bike_km"),
                 car.label("car_km"),
                 func.coalesce(func.sum(distance), 0).label("travel_km"),
+                bike_ta.label("bike_ta"),
+                car_ta.label("car_ta"),
             )
             .select_from(
-                TrkTrip.__table__.join(Employee.__table__, Employee.id == TrkTrip.employee_id).outerjoin(
-                    Designation.__table__, Designation.id == Employee.designation_id
+                _rates_on(
+                    TrkTrip.__table__.join(Employee.__table__, Employee.id == TrkTrip.employee_id).outerjoin(
+                        Designation.__table__, Designation.id == Employee.designation_id
+                    )
                 )
             )
             .where(*self._filters(query, start, end))
@@ -662,6 +728,7 @@ class TadaRepository:
             TrkTrip.adjusted_distance_km,
             TrkTrip.is_distance_adjusted,
             distance.label("applicable_distance_km"),
+            trip_rate_sql().label("rate_per_km"),
             TrkTrip.status,
             TrkTrip.start_latitude,
             TrkTrip.start_longitude,
@@ -690,7 +757,7 @@ class TadaRepository:
         site_via_visit: Any,
     ) -> Join:
         return (
-            TrkTrip.__table__.join(Employee.__table__, Employee.id == TrkTrip.employee_id)
+            _rates_on(TrkTrip.__table__.join(Employee.__table__, Employee.id == TrkTrip.employee_id))
             .join(Company.__table__, Company.id == Employee.company_id)
             .join(Branch.__table__, Branch.id == Employee.branch_id)
             .outerjoin(Designation.__table__, Designation.id == Employee.designation_id)
