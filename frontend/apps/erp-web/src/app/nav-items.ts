@@ -162,6 +162,12 @@ export const navItems: NavItem[] = [
         permissions: [...MACHINE_VIEW_PERMISSIONS],
       },
       {
+        label: 'Maintenance due',
+        icon: 'event_repeat',
+        route: '/service/maintenance-due',
+        permissions: [...MACHINE_VIEW_PERMISSIONS],
+      },
+      {
         label: 'ASC contracts',
         icon: 'verified',
         route: '/service/asc',
@@ -189,6 +195,12 @@ export const navItems: NavItem[] = [
         label: 'SLA rules',
         icon: 'timer',
         route: '/service/sla-rules',
+        permissions: [SLA_RULES_PERMISSION],
+      },
+      {
+        label: 'Service schedules',
+        icon: 'build_circle',
+        route: '/service/schedules',
         permissions: [SLA_RULES_PERMISSION],
       },
       {

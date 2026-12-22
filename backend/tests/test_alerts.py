@@ -50,6 +50,9 @@ TABLES = [
     "pre.financer",
     "core.machine_insurance",
     "core.machine_finance",
+    "svc.service_schedule_template",
+    "svc.planned_service",
+    "core.machine_meter_reading",
     "core.alert_rule",
     "core.alert_rule_recipient",
     "core.alert",
@@ -691,3 +694,46 @@ def test_permissions(settings: Settings, db: Engine) -> None:
         assert viewer.get(f"{URL}/alert-rules").status_code == 200
         assert new_rule(viewer).status_code == 403
         assert viewer.get(f"{URL}/alert-rules/form-options").status_code == 403
+
+
+def test_maintenance_due(db: Engine) -> None:
+    add_rule(db, "MACHINE_COVERAGE_EXPIRY", {"daysBefore": 10, "coverage": ["Maintenance"]}, [TEAM_LEADS])
+    today = NOW.date()
+    for machine_id, commissioned_days_ago in ((1, 40), (2, 40), (3, 5)):
+        insert_row(
+            db,
+            "core.machine_unit",
+            id=machine_id,
+            serial_number=f"SN-{machine_id}",
+            model_id=1,
+            principal_id=HITACHI,
+            customer_id=CUSTOMER,
+            sold_by_branch_id=BBSR,
+            commissioning_date=today - timedelta(days=commissioned_days_ago),
+            status="Sold",
+        )
+    insert_row(
+        db,
+        "svc.service_schedule_template",
+        id=1,
+        machine_model_id=1,
+        service_name="First service",
+        due_at_hmr=50,
+        due_after_days=30,
+    )
+    insert_row(db, "svc.service_schedule_template", id=2, machine_model_id=1, service_name="250 Hr", due_at_hmr=250)
+    # Machine 2 had its first service; machine 3 is 25 days from it, outside the rule's 10 days.
+    insert_row(db, "svc.planned_service", machine_unit_id=2, schedule_template_id=1, status="Done")
+
+    assert run(db) == (1, 0)
+    (alert,) = alerts(db)
+    assert alert.dedupe_key == "core.machine_unit:1:maintenance:1" and alert.title == "Service overdue: SN-1"
+    assert (
+        "First service is overdue (due at 50 h; no hour-meter reading yet; due on" in alert.message
+        and "Blue Earth Movers" in alert.message
+    )
+    assert recipients_of(db, alert.id) == {TL_BBSR}
+
+    # Marking it done resolves the alert; the next step has no reading yet, so it stays quiet.
+    insert_row(db, "svc.planned_service", machine_unit_id=1, schedule_template_id=1, status="Done")
+    assert run(db, NOW + timedelta(hours=1)) == (0, 1)

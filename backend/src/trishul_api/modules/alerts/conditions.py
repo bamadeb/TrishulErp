@@ -16,6 +16,7 @@ from typing import Any
 from sqlalchemy import Select, and_, exists, func, or_, select
 from sqlalchemy.orm import InstrumentedAttribute, Session, aliased
 
+from trishul_api.auth.deps import RequestScope
 from trishul_api.db.models import (
     CallStatusLog,
     Customer,
@@ -38,6 +39,7 @@ from trishul_api.db.models import (
 from trishul_api.modules.alerts.catalogue import OPEN_STATUSES
 from trishul_api.modules.service import sla
 from trishul_api.modules.service.access import FINISHED_STATUSES
+from trishul_api.modules.service.machines.maintenance import Maintenance
 
 _FINISHED = tuple(sorted(FINISHED_STATUSES))
 
@@ -436,7 +438,34 @@ def coverage_expiry(db: Session, scope: Scope, params: dict[str, Any], now: date
         found.extend(_insurance_ending(db, scope, today, last_day))
     if "Finance" in params["coverage"]:
         found.extend(_finance_ending(db, scope, today, last_day))
+    if "Maintenance" in params["coverage"]:
+        found.extend(_maintenance_due(db, scope, today, params["daysBefore"]))
     return found
+
+
+def _maintenance_due(db: Session, scope: Scope, today: date, days: int) -> list[Candidate]:
+    """One alert per machine and scheduled service while it is due or overdue (see service/machines/maintenance.py)."""
+    rule_scope = RequestScope(branch_id=scope.branch_id, principal_id=scope.principal_id)
+    due = Maintenance(db, 0, today).due(rule_scope, by_branch=True, company_id=scope.company_id, due_soon_days=days)
+    return [
+        Candidate(
+            entity_type="core.machine_unit",
+            entity_id=item.machine_id,
+            dedupe_key=f"core.machine_unit:{item.machine_id}:maintenance:{item.step_id}",
+            company_id=scope.company_id,
+            principal_id=item.principal_id,
+            branch_id=item.branch_id,
+            title=f"Service {item.status.lower()}: {item.serial_number}",
+            message=f"{item.model_name} {item.serial_number}"
+            + (f" of {item.customer_name}" if item.customer_name else "")
+            + f": {item.service_name} is {item.status.lower()} ({_lower_first(item.reason.rstrip('.'))}).",
+        )
+        for item in due
+    ]
+
+
+def _lower_first(text: str) -> str:
+    return text[:1].lower() + text[1:]
 
 
 _MACHINE_COLUMNS = (

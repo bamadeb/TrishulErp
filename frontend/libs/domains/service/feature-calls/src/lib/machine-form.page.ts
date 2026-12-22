@@ -68,6 +68,7 @@ import {
 import { PageHeader, StatusBadge, StatusSeverity } from '@trishul/shared-ui';
 import { MachineActions } from './machine-actions';
 import { MachineCoverPanel } from './machine-cover.panel';
+import { MachineMaintenancePanel } from './machine-maintenance.panel';
 
 type CustomerChoice = Pick<CustomerListItem, 'id' | 'name' | 'code'>;
 type CustomerValue = CustomerChoice | string;
@@ -115,6 +116,7 @@ function text(value: string | null): string | null {
     StatusBadge,
     DatePipe,
     MachineCoverPanel,
+    MachineMaintenancePanel,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './machine-form.page.html',
