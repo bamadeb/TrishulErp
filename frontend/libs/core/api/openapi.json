@@ -104726,6 +104726,93 @@
         ],
         "x-access": "Any signed-in user"
       }
+    },
+    "/rpt/service-manager": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "Service manager view: open-call problems and the month's finished calls, by branch and by engineer, worst first, with the problem calls",
+        "operationId": "get_service_manager",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "YYYY-MM for the finished-call figures; default this month.",
+              "title": "Month"
+            },
+            "description": "YYYY-MM for the finished-call figures; default this month."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceManagerView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -200829,6 +200916,569 @@
         ],
         "title": "StaleRecord",
         "description": "A record that breaks a freshness rule: when it last moved, who touched it last and who should act."
+      },
+      "BranchLag": {
+        "properties": {
+          "openCalls": {
+            "type": "integer",
+            "title": "Opencalls"
+          },
+          "machineDown": {
+            "type": "integer",
+            "title": "Machinedown",
+            "description": "Open calls with the machine not working."
+          },
+          "slaBreached": {
+            "type": "integer",
+            "title": "Slabreached",
+            "description": "Open calls past their SLA due time."
+          },
+          "notAssigned": {
+            "type": "integer",
+            "title": "Notassigned",
+            "description": "Open calls with no engineer some hours after logging (see the rule)."
+          },
+          "visitOverdue": {
+            "type": "integer",
+            "title": "Visitoverdue",
+            "description": "Open calls whose planned visit day has passed without the visit starting."
+          },
+          "notProgressing": {
+            "type": "integer",
+            "title": "Notprogressing",
+            "description": "Assigned open calls with no status change or edit for a while."
+          },
+          "problemCalls": {
+            "type": "integer",
+            "title": "Problemcalls",
+            "description": "Open calls with at least one problem."
+          },
+          "completed": {
+            "type": "integer",
+            "title": "Completed",
+            "description": "Calls completed or closed in the month."
+          },
+          "completedInSla": {
+            "type": "integer",
+            "title": "Completedinsla",
+            "description": "Of those with an SLA due time, finished by it."
+          },
+          "completedWithSla": {
+            "type": "integer",
+            "title": "Completedwithsla",
+            "description": "Calls finished in the month that had an SLA due time."
+          },
+          "slaMetPercent": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slametpercent",
+            "description": "completedInSla / completedWithSla, rounded; empty when none."
+          },
+          "averageCloseHours": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Averageclosehours",
+            "description": "From logging to completion, calls finished in the month."
+          },
+          "reopened": {
+            "type": "integer",
+            "title": "Reopened",
+            "description": "Calls reopened in the month."
+          },
+          "branchId": {
+            "type": "integer",
+            "title": "Branchid"
+          },
+          "branchName": {
+            "type": "string",
+            "title": "Branchname"
+          },
+          "regionName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Regionname"
+          }
+        },
+        "type": "object",
+        "required": [
+          "openCalls",
+          "machineDown",
+          "slaBreached",
+          "notAssigned",
+          "visitOverdue",
+          "notProgressing",
+          "problemCalls",
+          "completed",
+          "completedInSla",
+          "completedWithSla",
+          "slaMetPercent",
+          "averageCloseHours",
+          "reopened",
+          "branchId",
+          "branchName",
+          "regionName"
+        ],
+        "title": "BranchLag"
+      },
+      "EngineerLag": {
+        "properties": {
+          "openCalls": {
+            "type": "integer",
+            "title": "Opencalls"
+          },
+          "machineDown": {
+            "type": "integer",
+            "title": "Machinedown",
+            "description": "Open calls with the machine not working."
+          },
+          "slaBreached": {
+            "type": "integer",
+            "title": "Slabreached",
+            "description": "Open calls past their SLA due time."
+          },
+          "notAssigned": {
+            "type": "integer",
+            "title": "Notassigned",
+            "description": "Open calls with no engineer some hours after logging (see the rule)."
+          },
+          "visitOverdue": {
+            "type": "integer",
+            "title": "Visitoverdue",
+            "description": "Open calls whose planned visit day has passed without the visit starting."
+          },
+          "notProgressing": {
+            "type": "integer",
+            "title": "Notprogressing",
+            "description": "Assigned open calls with no status change or edit for a while."
+          },
+          "problemCalls": {
+            "type": "integer",
+            "title": "Problemcalls",
+            "description": "Open calls with at least one problem."
+          },
+          "completed": {
+            "type": "integer",
+            "title": "Completed",
+            "description": "Calls completed or closed in the month."
+          },
+          "completedInSla": {
+            "type": "integer",
+            "title": "Completedinsla",
+            "description": "Of those with an SLA due time, finished by it."
+          },
+          "completedWithSla": {
+            "type": "integer",
+            "title": "Completedwithsla",
+            "description": "Calls finished in the month that had an SLA due time."
+          },
+          "slaMetPercent": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slametpercent",
+            "description": "completedInSla / completedWithSla, rounded; empty when none."
+          },
+          "averageCloseHours": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Averageclosehours",
+            "description": "From logging to completion, calls finished in the month."
+          },
+          "reopened": {
+            "type": "integer",
+            "title": "Reopened",
+            "description": "Calls reopened in the month."
+          },
+          "engineerId": {
+            "type": "integer",
+            "title": "Engineerid"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "branchName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branchname"
+          },
+          "visitsToday": {
+            "type": "integer",
+            "title": "Visitstoday"
+          }
+        },
+        "type": "object",
+        "required": [
+          "openCalls",
+          "machineDown",
+          "slaBreached",
+          "notAssigned",
+          "visitOverdue",
+          "notProgressing",
+          "problemCalls",
+          "completed",
+          "completedInSla",
+          "completedWithSla",
+          "slaMetPercent",
+          "averageCloseHours",
+          "reopened",
+          "engineerId",
+          "name",
+          "branchName",
+          "visitsToday"
+        ],
+        "title": "EngineerLag",
+        "description": "Calls the engineer leads (support engineers are not counted twice)."
+      },
+      "LagFigures": {
+        "properties": {
+          "openCalls": {
+            "type": "integer",
+            "title": "Opencalls"
+          },
+          "machineDown": {
+            "type": "integer",
+            "title": "Machinedown",
+            "description": "Open calls with the machine not working."
+          },
+          "slaBreached": {
+            "type": "integer",
+            "title": "Slabreached",
+            "description": "Open calls past their SLA due time."
+          },
+          "notAssigned": {
+            "type": "integer",
+            "title": "Notassigned",
+            "description": "Open calls with no engineer some hours after logging (see the rule)."
+          },
+          "visitOverdue": {
+            "type": "integer",
+            "title": "Visitoverdue",
+            "description": "Open calls whose planned visit day has passed without the visit starting."
+          },
+          "notProgressing": {
+            "type": "integer",
+            "title": "Notprogressing",
+            "description": "Assigned open calls with no status change or edit for a while."
+          },
+          "problemCalls": {
+            "type": "integer",
+            "title": "Problemcalls",
+            "description": "Open calls with at least one problem."
+          },
+          "completed": {
+            "type": "integer",
+            "title": "Completed",
+            "description": "Calls completed or closed in the month."
+          },
+          "completedInSla": {
+            "type": "integer",
+            "title": "Completedinsla",
+            "description": "Of those with an SLA due time, finished by it."
+          },
+          "completedWithSla": {
+            "type": "integer",
+            "title": "Completedwithsla",
+            "description": "Calls finished in the month that had an SLA due time."
+          },
+          "slaMetPercent": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slametpercent",
+            "description": "completedInSla / completedWithSla, rounded; empty when none."
+          },
+          "averageCloseHours": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Averageclosehours",
+            "description": "From logging to completion, calls finished in the month."
+          },
+          "reopened": {
+            "type": "integer",
+            "title": "Reopened",
+            "description": "Calls reopened in the month."
+          }
+        },
+        "type": "object",
+        "required": [
+          "openCalls",
+          "machineDown",
+          "slaBreached",
+          "notAssigned",
+          "visitOverdue",
+          "notProgressing",
+          "problemCalls",
+          "completed",
+          "completedInSla",
+          "completedWithSla",
+          "slaMetPercent",
+          "averageCloseHours",
+          "reopened"
+        ],
+        "title": "LagFigures",
+        "description": "Open-call problems now, and how the chosen month's finished calls went. A call can have several problems."
+      },
+      "ProblemCall": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "callNo": {
+            "type": "string",
+            "title": "Callno"
+          },
+          "branchId": {
+            "type": "integer",
+            "title": "Branchid"
+          },
+          "branchName": {
+            "type": "string",
+            "title": "Branchname"
+          },
+          "engineerId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engineerid"
+          },
+          "engineerName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engineername"
+          },
+          "customerName": {
+            "type": "string",
+            "title": "Customername"
+          },
+          "currentStatus": {
+            "type": "string",
+            "enum": [
+              "Logged",
+              "Assigned",
+              "Call ID linked",
+              "Customer contacted",
+              "Trip started",
+              "Reached site",
+              "In progress",
+              "Report submitted",
+              "Awaiting parts",
+              "Quotation sent",
+              "Parts ready",
+              "Revisit scheduled",
+              "Closed",
+              "Pending OEM closure",
+              "Completed",
+              "Reopened",
+              "Cancelled"
+            ],
+            "title": "Currentstatus"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "Critical",
+              "High",
+              "Normal",
+              "Low"
+            ],
+            "title": "Priority"
+          },
+          "isMachineDown": {
+            "type": "boolean",
+            "title": "Ismachinedown"
+          },
+          "receivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Receivedat"
+          },
+          "slaDueAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sladueat"
+          },
+          "idleSince": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Idlesince",
+            "description": "Last status change or edit."
+          },
+          "plannedVisitDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plannedvisitdate",
+            "description": "Earliest overdue planned visit day, if any."
+          },
+          "problems": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "SLA breached",
+                "Not assigned",
+                "Visit overdue",
+                "Not progressing"
+              ]
+            },
+            "type": "array",
+            "title": "Problems"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "callNo",
+          "branchId",
+          "branchName",
+          "engineerId",
+          "engineerName",
+          "customerName",
+          "currentStatus",
+          "priority",
+          "isMachineDown",
+          "receivedAt",
+          "slaDueAt",
+          "idleSince",
+          "plannedVisitDate",
+          "problems"
+        ],
+        "title": "ProblemCall"
+      },
+      "ServiceManagerView": {
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "all",
+              "team"
+            ],
+            "title": "Scope"
+          },
+          "month": {
+            "type": "string",
+            "title": "Month",
+            "description": "YYYY-MM the completed / SLA met / reopened figures are for."
+          },
+          "rules": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Rules",
+            "description": "The thresholds behind the problems, in words."
+          },
+          "totals": {
+            "$ref": "#/components/schemas/LagFigures"
+          },
+          "branches": {
+            "items": {
+              "$ref": "#/components/schemas/BranchLag"
+            },
+            "type": "array",
+            "title": "Branches",
+            "description": "Most problem calls first."
+          },
+          "engineers": {
+            "items": {
+              "$ref": "#/components/schemas/EngineerLag"
+            },
+            "type": "array",
+            "title": "Engineers",
+            "description": "Most problem calls first."
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/ProblemCall"
+            },
+            "type": "array",
+            "title": "Problems",
+            "description": "Machine down and SLA breached first, then oldest (at most 300)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "scope",
+          "month",
+          "rules",
+          "totals",
+          "branches",
+          "engineers",
+          "problems"
+        ],
+        "title": "ServiceManagerView",
+        "description": "Calls the user oversees (all, or their team's plus unassigned), in the selected branch and brand."
       }
     },
     "securitySchemes": {

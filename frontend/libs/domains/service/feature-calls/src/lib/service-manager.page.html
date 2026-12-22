@@ -1,0 +1,232 @@
+<trishul-page-header
+  title="Service manager"
+  subtitle="Where service is lagging: branches and engineers with the most problem calls first"
+>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic" class="month">
+    <mat-label>Finished calls of</mat-label>
+    <mat-select [value]="month()" (valueChange)="setMonth($event)">
+      @for (m of months; track m.value) {
+      <mat-option [value]="m.value">{{ m.label }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+  <button mat-icon-button type="button" (click)="load()" matTooltip="Refresh" aria-label="Refresh">
+    <mat-icon>refresh</mat-icon>
+  </button>
+</trishul-page-header>
+
+@if (loading()) {
+<mat-progress-bar mode="indeterminate" class="progress" />
+}
+
+@if (failed()) {
+<p class="error" role="alert">
+  The figures could not be loaded.
+  <button mat-button type="button" (click)="load()">Try again</button>
+</p>
+}
+
+@if (data(); as view) {
+<section class="explain" aria-label="How problems are found">
+  <mat-icon aria-hidden="true">info</mat-icon>
+  <div>
+    {{ view.scope === 'team' ? "Your team's calls and calls not yet assigned" : 'All calls' }} in the selected branch
+    and brand. Click a figure, branch or engineer to list the calls behind it.
+    <ul>
+      @for (rule of view.rules; track rule) {
+      <li>{{ rule }}</li>
+      }
+    </ul>
+  </div>
+</section>
+
+<h2 class="section">Open calls now</h2>
+<div class="tiles">
+  @for (t of tiles(); track t.label) {
+  <button
+    type="button"
+    class="tile"
+    [class]="t.tone"
+    [class.clickable]="!!t.problem"
+    [class.picked]="!!t.problem && filter().problem === t.problem"
+    [disabled]="!t.problem"
+    [matTooltip]="t.hint"
+    (click)="pickTile(t)"
+  >
+    <span class="value">{{ t.value }}</span>
+    <span class="label">{{ t.label }}</span>
+  </button>
+  }
+</div>
+
+<h2 class="section">Finished in {{ view.month }}</h2>
+<div class="tiles">
+  @for (t of monthTiles(); track t.label) {
+  <div class="tile" [class]="t.tone" [matTooltip]="t.hint">
+    <span class="value">{{ t.value }}</span>
+    <span class="label">{{ t.label }}</span>
+  </div>
+  }
+</div>
+
+<h2 class="section">By branch</h2>
+<div class="table-card">
+  <div class="table-scroll">
+    <table class="lag">
+      <thead>
+        <tr>
+          <th>Region</th>
+          <th>Branch</th>
+          <th class="num">Open</th>
+          <th class="num">With a problem</th>
+          <th class="num">SLA breached</th>
+          <th class="num">Not assigned</th>
+          <th class="num">Visit overdue</th>
+          <th class="num">Not progressing</th>
+          <th class="num">Machine down</th>
+          <th class="num">Completed</th>
+          <th class="num">Within SLA</th>
+          <th class="num">Avg time</th>
+          <th class="num">Reopened</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (b of view.branches; track b.branchId) {
+        <tr
+          class="pick"
+          tabindex="0"
+          [class.picked]="isPicked('branch', b.branchId)"
+          (click)="pickBranch(b.branchId, b.branchName)"
+          (keydown.enter)="pickBranch(b.branchId, b.branchName)"
+        >
+          <td>{{ b.regionName || '—' }}</td>
+          <td class="name">{{ b.branchName }}</td>
+          <td class="num">{{ b.openCalls }}</td>
+          <td class="num" [class.bad]="b.problemCalls > 0">{{ b.problemCalls }}</td>
+          <td class="num" [class.bad]="b.slaBreached > 0">{{ b.slaBreached }}</td>
+          <td class="num" [class.warn]="b.notAssigned > 0">{{ b.notAssigned }}</td>
+          <td class="num" [class.warn]="b.visitOverdue > 0">{{ b.visitOverdue }}</td>
+          <td class="num" [class.warn]="b.notProgressing > 0">{{ b.notProgressing }}</td>
+          <td class="num" [class.bad]="b.machineDown > 0">{{ b.machineDown }}</td>
+          <td class="num">{{ b.completed }}</td>
+          <td class="num" [class]="'num ' + slaClass(b)">{{ slaText(b) }}</td>
+          <td class="num">{{ hours(b.averageCloseHours) }}</td>
+          <td class="num" [class.warn]="b.reopened > 0">{{ b.reopened }}</td>
+        </tr>
+        } @empty {
+        <tr><td colspan="13" class="empty">No calls.</td></tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<h2 class="section">By engineer <span class="note">(calls they lead)</span></h2>
+<div class="table-card">
+  <div class="table-scroll">
+    <table class="lag">
+      <thead>
+        <tr>
+          <th>Engineer</th>
+          <th>Branch</th>
+          <th class="num">Open</th>
+          <th class="num">With a problem</th>
+          <th class="num">SLA breached</th>
+          <th class="num">Visit overdue</th>
+          <th class="num">Not progressing</th>
+          <th class="num">Visits today</th>
+          <th class="num">Completed</th>
+          <th class="num">Within SLA</th>
+          <th class="num">Avg time</th>
+          <th class="num">Reopened</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (e of view.engineers; track e.engineerId) {
+        <tr
+          class="pick"
+          tabindex="0"
+          [class.picked]="isPicked('engineer', e.engineerId)"
+          (click)="pickEngineer(e.engineerId, e.name)"
+          (keydown.enter)="pickEngineer(e.engineerId, e.name)"
+        >
+          <td class="name">{{ e.name }}</td>
+          <td>{{ e.branchName || '—' }}</td>
+          <td class="num">{{ e.openCalls }}</td>
+          <td class="num" [class.bad]="e.problemCalls > 0">{{ e.problemCalls }}</td>
+          <td class="num" [class.bad]="e.slaBreached > 0">{{ e.slaBreached }}</td>
+          <td class="num" [class.warn]="e.visitOverdue > 0">{{ e.visitOverdue }}</td>
+          <td class="num" [class.warn]="e.notProgressing > 0">{{ e.notProgressing }}</td>
+          <td class="num">{{ e.visitsToday }}</td>
+          <td class="num">{{ e.completed }}</td>
+          <td class="num" [class]="'num ' + slaClass(e)">{{ slaText(e) }}</td>
+          <td class="num">{{ hours(e.averageCloseHours) }}</td>
+          <td class="num" [class.warn]="e.reopened > 0">{{ e.reopened }}</td>
+        </tr>
+        } @empty {
+        <tr><td colspan="12" class="empty">No engineers with calls.</td></tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<h2 class="section" id="problem-calls">
+  Problem calls
+  <span class="note">{{ problems().length }} of {{ view.problems.length }}</span>
+  @if (filter().label) {
+  <button mat-stroked-button type="button" class="filter-chip" (click)="clearFilter()">
+    {{ filter().label }}
+    <mat-icon iconPositionEnd>close</mat-icon>
+  </button>
+  }
+</h2>
+<div class="table-card">
+  <div class="table-scroll">
+    <table class="lag problems">
+      <thead>
+        <tr>
+          <th>Call</th>
+          <th>Problems</th>
+          <th>Customer</th>
+          <th>Branch</th>
+          <th>Engineer</th>
+          <th>Status</th>
+          <th>SLA due</th>
+          <th>Idle since</th>
+          <th>Planned visit</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (p of problems(); track p.id) {
+        <tr>
+          <td class="name">
+            <a [routerLink]="['/service/calls', p.id]">{{ p.callNo }}</a>
+            @if (p.isMachineDown) {
+            <mat-icon class="down" matTooltip="Machine down" aria-label="Machine down">report</mat-icon>
+            }
+          </td>
+          <td>
+            @for (problem of p.problems; track problem) {
+            <span class="pill" [class]="'pill ' + problemTone[problem]">{{ problem }}</span>
+            }
+          </td>
+          <td>{{ p.customerName }}</td>
+          <td>{{ p.branchName }}</td>
+          <td>{{ p.engineerName || 'Not assigned' }}</td>
+          <td>{{ p.currentStatus }}</td>
+          <td>{{ p.slaDueAt ? (p.slaDueAt | date: 'd MMM, h:mm a') : '—' }}</td>
+          <td>{{ p.idleSince | date: 'd MMM, h:mm a' }}</td>
+          <td>{{ p.plannedVisitDate ? (p.plannedVisitDate | date: 'd MMM') : '—' }}</td>
+        </tr>
+        } @empty {
+        <tr><td colspan="9" class="empty">No problem calls{{ filter().label ? ' for ' + filter().label : '' }}.</td></tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</div>
+@if (view.problems.length >= 300) {
+<p class="note">Showing the first 300 problem calls.</p>
+}
+}

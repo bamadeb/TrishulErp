@@ -74,6 +74,7 @@ import {
   MACHINE_VIEW_PERMISSIONS,
   MY_TRIPS_PERMISSION,
   SERVICE_CALL_ASSIGN_PERMISSION,
+  SERVICE_MANAGER_PERMISSIONS,
   SERVICE_CALL_IMPORT_LOG_PERMISSIONS,
   CHECKLIST_VIEW_PERMISSIONS,
   SERVICE_CALL_OPEN_PERMISSIONS,
@@ -130,6 +131,12 @@ export const navItems: NavItem[] = [
     label: 'Service',
     icon: 'build',
     children: [
+      {
+        label: 'Service manager',
+        icon: 'insights',
+        route: '/service/manager',
+        permissions: [...SERVICE_MANAGER_PERMISSIONS],
+      },
       {
         label: 'Service calls',
         icon: 'support_agent',

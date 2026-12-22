@@ -14,6 +14,7 @@ import {
   SERVICE_CALL_IMPORT_PERMISSION,
   SERVICE_CALL_OPEN_PERMISSIONS,
   SERVICE_CALL_VIEW_PERMISSIONS,
+  SERVICE_MANAGER_PERMISSIONS,
   SLA_RULES_PERMISSION,
   TRIP_HISTORY_VIEW_PERMISSIONS,
 } from '@trishul/service-data-access';
@@ -34,6 +35,7 @@ import { MachineListPage } from './machine-list.page';
 import { MyTripsPage } from './my-trips.page';
 import { ServiceReportPage } from './service-report.page';
 import { ServiceReportsListPage } from './service-reports-list.page';
+import { ServiceManagerPage } from './service-manager.page';
 import { SlaRulesPage } from './sla-rules.page';
 import { TripHistoryPage } from './trip-history.page';
 
@@ -57,6 +59,12 @@ export const serviceRoutes: Route[] = [
     title: 'Import service calls',
     canActivate: [permissionGuard(SERVICE_CALL_IMPORT_PERMISSION)],
     component: BydImportPage,
+  },
+  {
+    path: 'manager',
+    title: 'Service manager',
+    canActivate: [permissionGuard(...SERVICE_MANAGER_PERMISSIONS)],
+    component: ServiceManagerPage,
   },
   {
     path: 'assign',
