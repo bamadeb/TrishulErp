@@ -263,9 +263,14 @@ def test_employee_photos_are_not_documents(admin: TestClient, db: Engine) -> Non
     )
     assert admin.get(LIBRARY).json()["total"] == 0
     assert admin.get(DOCS, params={"entityType": "core.employee", "entityId": ENGINEER}).json() == []
-    assert upload(admin, "core.employee", ENGINEER, category="Photo").status_code == 400
-    assert upload(admin, "core.employee", ENGINEER, category="Document").status_code == 201
-    assert admin.get(LIBRARY).json()["total"] == 1
+    assert upload(admin, "core.employee", ENGINEER, category="Photo", name="portrait.jpg", raw=b"\xff\xd8\xff\xe0" + b"0" * 8).status_code == 201
+    assert upload(admin, "core.employee", ENGINEER, category="Aadhaar").status_code == 201
+    listed = admin.get(DOCS, params={"entityType": "core.employee", "entityId": ENGINEER}).json()
+    assert {d["category"] for d in listed} == {"Photo", "Aadhaar"}
+    assert all(d["verificationStatus"] == "Not required" for d in listed)
+    assert upload(admin, "core.employee", ENGINEER, category="Aadhaar").status_code == 400
+    assert upload(admin, "core.employee", ENGINEER, name="notes.docx", raw=b"PK\x03\x04").status_code == 400
+    assert admin.get(LIBRARY).json()["total"] == 2
     photo_id = 1
     assert admin.get(f"{DOCS}/{photo_id}/content").status_code == 404  # the photo is not reachable here
 
@@ -319,7 +324,7 @@ def test_customer_documents_follow_the_customer_permissions(
     assert [d["canDelete"] for d in listed] == [False]  # view only
     assert upload(customer_clerk, "core.customer", CUSTOMER).status_code == 403
     assert customer_clerk.delete(f"{DOCS}/{doc['id']}", headers=if_match(doc)).status_code == 403
-    assert upload(customer_manager, "core.customer", CUSTOMER).status_code == 201
+    assert upload(customer_manager, "core.customer", CUSTOMER, name="manager.pdf").status_code == 201
 
 
 def test_people_without_any_customer_permission_see_nothing(engineer: TestClient, admin: TestClient) -> None:

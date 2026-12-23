@@ -1,15 +1,19 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
+import { AuthStore } from '@trishul/core-auth';
 import {
+  FormerEmployeesApi,
   RecruitmentApprovalDetail,
   RecruitmentQueueQuery,
+  RehireRequestDetail,
+  RehireRequestRow,
   ReopeningApprovalRow,
   TeamApi,
   TeamPending,
 } from '@trishul/hr-data-access';
 
-type ApprovalTab = 'leave' | 'attendance' | 'recruitment';
+type ApprovalTab = 'leave' | 'attendance' | 'recruitment' | 'rehire';
 type RecruitmentPane = 'selection' | 'reopening';
 
 @Component({
@@ -21,6 +25,9 @@ type RecruitmentPane = 'selection' | 'reopening';
 })
 export class TeamPendingPage {
   private readonly api = inject(TeamApi);
+  private readonly rehireApi = inject(FormerEmployeesApi);
+  private readonly router = inject(Router);
+  private readonly auth = inject(AuthStore);
   protected readonly data = signal<TeamPending | null>(null);
   protected readonly error = signal('');
   protected readonly tab = signal<ApprovalTab>('leave');
@@ -41,6 +48,8 @@ export class TeamPendingPage {
   protected readonly remarks = signal('');
   protected readonly confirmApprove = signal(false);
   protected readonly saving = signal(false);
+  protected readonly rehireSearch = signal('');
+  protected readonly rehireReview = signal<RehireRequestDetail | null>(null);
 
   constructor() {
     this.load();
@@ -101,6 +110,90 @@ export class TeamPendingPage {
     return (this.data()?.regularization ?? []).filter((row) => this.matches(row, this.attendanceSearch()));
   }
 
+  protected rehireRows(): RehireRequestRow[] {
+    const needle = this.rehireSearch().trim().toLowerCase();
+    const rows = this.data()?.rehire.items ?? [];
+    if (!needle) return rows;
+    return rows.filter((row) =>
+      [row.fullName, row.employeeCode, row.previousDepartment, row.department, row.previousExitReason, row.initiatedBy, row.pendingWith]
+        .join(' ')
+        .toLowerCase()
+        .includes(needle),
+    );
+  }
+
+  protected rehirePending(): number {
+    return this.data()?.rehire.total ?? 0;
+  }
+
+  protected canHrDecide(row: RehireRequestRow): boolean {
+    const user = this.auth.user();
+    if (!user || !row.canDecide || row.stage !== 'HrApproval' || row.status !== 'Pending') return false;
+    if (row.hrApproverUserId != null) return user.id === row.hrApproverUserId;
+    return user.employeeId != null && user.employeeId === row.hrApproverEmployeeId;
+  }
+
+  protected awaitingAssignedHr(row: RehireRequestRow): boolean {
+    return row.stage === 'HrApproval' && row.status === 'Pending' && !this.canHrDecide(row);
+  }
+
+  protected rehireStage(row: RehireRequestRow): string {
+    if (row.status === 'Approved') return row.activated ? 'Activated' : 'Approved – Activation Pending';
+    if (row.status === 'Rejected') return 'Rejected';
+    if (row.stage === 'HrApproval') return 'Pending HR Approval';
+    return 'Pending HOD Approval';
+  }
+
+  protected initials(name: string): string {
+    return name
+      .split(' ')
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? '')
+      .join('');
+  }
+
+  protected openRehire(row: RehireRequestRow): void {
+    this.detail.set(null);
+    this.reopenRow.set(null);
+    this.rehireReview.set(null);
+    this.detailError.set('');
+    this.remarks.set('');
+    this.confirmApprove.set(false);
+    this.rehireApi.requestDetail(row.id).subscribe({
+      next: (detail) => this.rehireReview.set(detail),
+      error: () => this.detailError.set('This rehire request could not be loaded.'),
+    });
+  }
+
+  protected decideRehire(approve: boolean): void {
+    const row = this.rehireReview();
+    if (!row || this.saving() || !row.canDecide || row.stage !== 'HodApproval') return;
+    const note = this.remarks().trim();
+    if (!note) {
+      this.detailError.set('Enter remarks before approving or rejecting this rehire request.');
+      return;
+    }
+    this.saving.set(true);
+    this.detailError.set('');
+    const request = approve ? this.rehireApi.approve(row.id, note) : this.rehireApi.reject(row.id, note);
+    request.subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.closeReview();
+        this.load();
+      },
+      error: (err) => {
+        this.saving.set(false);
+        this.detailError.set(this.failure(err, 'The rehire decision could not be saved.'));
+      },
+    });
+  }
+
+  protected openHrFinal(row: RehireRequestRow): void {
+    void this.router.navigate(['/hr/employees/rehire-requests'], { queryParams: { search: row.employeeCode } });
+  }
+
   protected selectionPending(): number {
     const recruitment = this.data()?.recruitment;
     if (!recruitment) return 0;
@@ -118,10 +211,11 @@ export class TeamPendingPage {
   protected totalPending(): number {
     const pending = this.data();
     if (!pending) return 0;
-    return pending.leave.length + pending.regularization.length + this.recruitmentPending();
+    return pending.leave.length + pending.regularization.length + this.recruitmentPending() + this.rehirePending();
   }
 
   protected openReview(selectionId: number): void {
+    this.rehireReview.set(null);
     this.detail.set(null);
     this.detailError.set('');
     this.remarks.set('');
@@ -136,11 +230,14 @@ export class TeamPendingPage {
   protected closeReview(): void {
     this.detail.set(null);
     this.reopenRow.set(null);
+    this.rehireReview.set(null);
+    this.detailError.set('');
     this.confirmApprove.set(false);
     this.saving.set(false);
   }
 
   protected openReopen(row: ReopeningApprovalRow): void {
+    this.rehireReview.set(null);
     this.detail.set(null);
     this.reopenRow.set(row);
     this.detailError.set('');
@@ -217,6 +314,13 @@ export class TeamPendingPage {
       if (message) return message;
     }
     return fallback;
+  }
+
+  protected day(value: string | null): string {
+    if (!value) return '—';
+    const date = new Date(String(value).slice(0, 10) + 'T00:00:00');
+    if (Number.isNaN(date.getTime())) return value;
+    return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
   }
 
   protected when(value: string | null): string {

@@ -1,0 +1,71 @@
+<nav class="crumb" aria-label="Breadcrumb">
+  <a routerLink="/hr/transfers/dashboard">Employee Transfer</a>
+  <mat-icon>chevron_right</mat-icon>
+  <span>Transfer Order</span>
+</nav>
+
+<header class="head">
+  <div>
+    <h1>Transfer Order (Preview)</h1>
+    <p>The order is generated after HR approval and records the posting change.</p>
+  </div>
+  <div class="head-actions">
+    <button mat-stroked-button type="button" [disabled]="!detail()" (click)="download()">Download PDF</button>
+    <button mat-flat-button color="primary" type="button" [disabled]="!detail()" (click)="print()">Print</button>
+  </div>
+</header>
+
+@if (loading()) { <mat-progress-bar mode="indeterminate" /> }
+
+<section class="card" style="margin-bottom:0.85rem">
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>Order / Transfer</th><th>Employee</th><th>Effective Date</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+        @for (row of rows(); track row.id) {
+          <tr>
+            <td>{{ row.orderNo || row.transferNo }}</td>
+            <td>{{ row.employeeName }}</td>
+            <td>{{ row.effectiveDate | date: 'dd-MMM-yyyy' }}</td>
+            <td><span class="badge" [attr.data-tone]="row.displayStatus">{{ row.displayStatus }}</span></td>
+            <td><button mat-button type="button" (click)="open(row.id)">Preview</button></td>
+          </tr>
+        }
+      </tbody>
+    </table>
+    @if (!rows().length && !loading()) { <p class="empty">No approved transfer orders yet.</p> }
+  </div>
+</section>
+
+@if (detail(); as item) {
+  <article class="order">
+    <h2>TRISHUL HRMS</h2>
+    <h2>Transfer Order</h2>
+    <div class="order-meta">
+      <span>Order No.: {{ item.orderNo || item.transferNo }}</span>
+      <span>Date: {{ item.completedAt || item.requestedAt | date: 'dd-MMM-yyyy' }}</span>
+    </div>
+    <p>
+      This is to inform you that you are hereby transferred from
+      <strong>{{ item.fromDepartment || '—' }}</strong> Department to
+      <strong>{{ item.toDepartment || '—' }}</strong> Department at
+      <strong>{{ item.toBranch || '—' }}</strong> location, with effect from
+      <strong>{{ item.effectiveDate | date: 'dd-MMM-yyyy' }}</strong>.
+    </p>
+    <div class="compare">
+      <div>
+        <p><strong>Employee ID:</strong> {{ item.employeeCode }}</p>
+        <p><strong>Employee Name:</strong> {{ item.employeeName }}</p>
+        <p><strong>From Department:</strong> {{ item.fromDepartment || '—' }}</p>
+        <p><strong>To Department:</strong> {{ item.toDepartment || '—' }}</p>
+      </div>
+      <div>
+        <p><strong>From Location:</strong> {{ item.fromBranch || '—' }}</p>
+        <p><strong>To Location:</strong> {{ item.toBranch || '—' }}</p>
+        <p><strong>Effective Date:</strong> {{ item.effectiveDate | date: 'dd-MMM-yyyy' }}</p>
+        <p><strong>Reporting Manager:</strong> {{ item.toManager || '—' }}</p>
+      </div>
+    </div>
+    <p>You will report to {{ item.toManager || 'the assigned manager' }}.</p>
+  </article>
+}

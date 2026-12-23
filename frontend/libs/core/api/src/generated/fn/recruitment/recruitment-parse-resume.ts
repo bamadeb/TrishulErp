@@ -7,15 +7,18 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
+import { BodyRecruitmentParseResume } from '../../models/body-recruitment-parse-resume';
 
 export interface RecruitmentParseResume$Params {
+      body: BodyRecruitmentParseResume
 }
 
-export function recruitmentParseResume(http: HttpClient, rootUrl: string, params?: RecruitmentParseResume$Params, context?: HttpContext): Observable<StrictHttpResponse<{
+export function recruitmentParseResume(http: HttpClient, rootUrl: string, params: RecruitmentParseResume$Params, context?: HttpContext): Observable<StrictHttpResponse<{
 [key: string]: any;
 }>> {
   const rb = new RequestBuilder(rootUrl, recruitmentParseResume.PATH, 'post');
   if (params) {
+    rb.body(params.body, 'multipart/form-data');
   }
 
   return http.request(

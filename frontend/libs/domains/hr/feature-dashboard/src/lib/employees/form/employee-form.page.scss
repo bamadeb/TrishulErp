@@ -290,6 +290,12 @@ h1 {
 .grid-2 {
   display: grid;
   gap: 0.35rem 1rem;
+  align-items: start;
+
+  > mat-form-field {
+    align-self: start;
+    height: auto;
+  }
 }
 
 .grid-3 {
@@ -298,6 +304,10 @@ h1 {
 
 .grid-2 {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.identity {
+  align-items: start;
 }
 
 .wide {
@@ -347,6 +357,101 @@ h1 {
   input {
     display: none;
   }
+}
+
+.doc-category {
+  display: block;
+  max-width: 16rem;
+  margin-bottom: 0.75rem;
+}
+
+.doc-progress,
+.doc-empty {
+  margin: 0.5rem 0 0;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-small);
+}
+
+.doc-head {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+  margin: 1rem 0 0.5rem;
+
+  h3 {
+    margin: 0;
+    font: var(--mat-sys-title-small);
+  }
+
+  span {
+    color: var(--mat-sys-on-surface-variant);
+    font: var(--mat-sys-body-small);
+  }
+}
+
+.doc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.doc-card {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 10px;
+}
+
+.doc-kind {
+  flex: none;
+  color: var(--mat-sys-primary);
+}
+
+.doc-meta {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+
+  strong,
+  span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  span {
+    color: var(--mat-sys-on-surface-variant);
+    font: var(--mat-sys-body-small);
+  }
+}
+
+.doc-status {
+  flex: none;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  background: var(--mat-sys-surface-container);
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-label-small);
+}
+
+.doc-status[data-status='Verified'] {
+  color: var(--mat-sys-primary);
+}
+
+.doc-status[data-status='Rejected'] {
+  color: var(--mat-sys-error);
+}
+
+.doc-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
 }
 
 .files {
@@ -404,5 +509,14 @@ h1 {
 
   .head {
     flex-wrap: wrap;
+  }
+
+  .doc-card {
+    flex-wrap: wrap;
+  }
+
+  .doc-actions {
+    width: 100%;
+    justify-content: flex-end;
   }
 }

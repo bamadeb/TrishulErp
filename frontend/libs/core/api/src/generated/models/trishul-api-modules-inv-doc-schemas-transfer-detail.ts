@@ -3,7 +3,7 @@
 
 import { BatchMoved } from '../models/batch-moved';
 import { TransferLineOut } from '../models/transfer-line-out';
-export interface TransferDetail {
+export interface TrishulApiModulesInvDocSchemasTransferDetail {
 
   /**
    * GRN batches moved; each keeps its original GRN date.

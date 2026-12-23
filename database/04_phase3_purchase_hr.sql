@@ -398,8 +398,11 @@ CREATE TABLE [hr].[employee_profile] (
     [permanent_address] NVARCHAR(500) NULL,
     [emergency_contact_name] NVARCHAR(100) NULL,
     [emergency_contact_phone] NVARCHAR(15) NULL,
-    [pan] NVARCHAR(10) NULL,
+    [pan] NVARCHAR(200) NULL,
     [aadhaar_masked] NVARCHAR(14) NULL,
+    [aadhaar_number] NVARCHAR(200) NULL,
+    [aadhaar_hash] CHAR(64) NULL,
+    [pan_hash] CHAR(64) NULL,
     [uan] NVARCHAR(12) NULL,
     [esic_no] NVARCHAR(17) NULL,
     [bank_name] NVARCHAR(100) NULL,
@@ -964,6 +967,8 @@ CREATE UNIQUE NONCLUSTERED INDEX [UX_pur_debit_note_debit_note_no] ON [pur].[deb
 CREATE UNIQUE NONCLUSTERED INDEX [UX_hr_department_code] ON [hr].[department] ([code]);
 CREATE UNIQUE NONCLUSTERED INDEX [UX_hr_designation_code] ON [hr].[designation] ([code]);
 CREATE UNIQUE NONCLUSTERED INDEX [UX_hr_employee_profile_employee_id] ON [hr].[employee_profile] ([employee_id]);
+CREATE UNIQUE NONCLUSTERED INDEX [UQ_employee_profile_aadhaar_hash] ON [hr].[employee_profile] ([aadhaar_hash]) WHERE [aadhaar_hash] IS NOT NULL;
+CREATE UNIQUE NONCLUSTERED INDEX [UQ_employee_profile_pan_hash] ON [hr].[employee_profile] ([pan_hash]) WHERE [pan_hash] IS NOT NULL;
 CREATE UNIQUE NONCLUSTERED INDEX [UX_hr_shift_code] ON [hr].[shift] ([code]);
 CREATE UNIQUE NONCLUSTERED INDEX [UX_hr_attendance_k1] ON [hr].[attendance] ([employee_id], [attendance_date]);
 CREATE UNIQUE NONCLUSTERED INDEX [UX_hr_leave_type_code] ON [hr].[leave_type] ([code]);

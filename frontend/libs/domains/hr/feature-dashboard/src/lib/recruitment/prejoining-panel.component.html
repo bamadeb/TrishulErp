@@ -7,6 +7,7 @@
     <button type="button" [class.active]="tab() === 'communication'" (click)="tab.set('communication')">Communication</button>
     <button type="button" [class.active]="tab() === 'activity'" (click)="tab.set('activity')">Activity</button>
   </nav>
+  @if (saving()) { <mat-progress-bar class="page-loader" mode="indeterminate" /> }
   <div class="pj-scroll">
     @if (loading()) { <p class="pj-hint">Loading pre-joining…</p> }
     @if (error()) { <p class="pj-error">{{ error() }}</p> }
@@ -84,6 +85,17 @@
         <h3>Background verification</h3>
         <p class="pj-note standalone"><mat-icon>info</mat-icon><span>Background verification can continue after the candidate joins. It does not block pre-joining completion.</span></p>
         <p>Current status: <em [class]="statusClass(backgroundStatus())">{{ backgroundStatus() }}</em></p>
+        <p>Overall progress: {{ verificationProgress() }}% ({{ caseRow()?.['documentsVerified'] || 0 }} of {{ caseRow()?.['documentsTotal'] || 0 }})</p>
+        @for (item of verificationChecks(); track item['id']) {
+          <article class="pj-row">
+            <span>
+              <strong>{{ item['documentType'] || item['fileName'] || 'Document' }}</strong>
+              <small>{{ item['fileName'] || 'No file name' }}</small>
+            </span>
+            <em [class]="statusClass(checkLabel(item))">{{ checkLabel(item) }}</em>
+          </article>
+        } @empty { <p class="pj-hint">No verification checks are stored for this candidate.</p> }
+        @if (caseRow()?.['backgroundRemarks']) { <p class="pj-hint">Remarks: {{ caseRow()?.['backgroundRemarks'] }}</p> }
         @if (canVerify() && !completed()) {
           <form class="pj-personal" (submit)="$event.preventDefault(); saveVerification()">
             <label>Status

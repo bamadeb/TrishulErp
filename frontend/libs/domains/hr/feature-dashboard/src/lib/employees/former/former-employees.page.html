@@ -1,0 +1,381 @@
+<nav class="crumb" aria-label="Breadcrumb">
+  <a routerLink="/hr/employees">Employee Management</a>
+  <mat-icon>chevron_right</mat-icon>
+  <span>Former Employees</span>
+</nav>
+
+<header class="head">
+  <div>
+    <h1>Former Employees</h1>
+    <p>Employees who have exited the organization (Resigned / Terminated / Retired).</p>
+  </div>
+  <div class="head-actions">
+    <button mat-stroked-button type="button" (click)="exportRows()">
+      <mat-icon>download</mat-icon>
+      Export
+    </button>
+    @if (canManage) {
+      <button mat-flat-button color="primary" type="button" (click)="startRehire()">
+        <mat-icon>add</mat-icon>
+        Initiate Rehire
+      </button>
+    }
+  </div>
+</header>
+
+<section class="kpis" aria-label="Former employee totals">
+  <article class="kpi total">
+    <mat-icon>groups</mat-icon>
+    <div><span>Total Former Employees</span><strong>{{ counts().total }}</strong></div>
+  </article>
+  <article class="kpi resigned">
+    <mat-icon>logout</mat-icon>
+    <div><span>Resigned</span><strong>{{ counts().resigned }}</strong></div>
+  </article>
+  <article class="kpi terminated">
+    <mat-icon>cancel</mat-icon>
+    <div><span>Terminated</span><strong>{{ counts().terminated }}</strong></div>
+  </article>
+  <article class="kpi retired">
+    <mat-icon>event_available</mat-icon>
+    <div><span>Retired</span><strong>{{ counts().retired }}</strong></div>
+  </article>
+</section>
+
+<section class="card">
+  @if (loading()) {
+    <mat-progress-bar class="progress" mode="indeterminate" />
+  }
+  <div class="filters">
+    <mat-form-field class="search" appearance="outline" subscriptSizing="dynamic">
+      <mat-icon matPrefix>search</mat-icon>
+      <input matInput placeholder="Search by Employee ID, Name..." [ngModel]="search()" (ngModelChange)="onSearch($event)" (keyup.enter)="apply()" />
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Exit Reason</mat-label>
+      <mat-select [ngModel]="exitReason()" (ngModelChange)="exitReason.set($event)">
+        <mat-option value="">All</mat-option>
+        <mat-option value="Resigned">Resigned</mat-option>
+        <mat-option value="Terminated">Terminated</mat-option>
+        <mat-option value="Retired">Retired</mat-option>
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Department</mat-label>
+      <mat-select [ngModel]="departmentId()" (ngModelChange)="departmentId.set($event)">
+        <mat-option [value]="null">All</mat-option>
+        @for (department of departments(); track department.id) {
+          <mat-option [value]="department.id">{{ department.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Exit Year</mat-label>
+      <mat-select [ngModel]="exitYear()" (ngModelChange)="exitYear.set($event)">
+        <mat-option [value]="null">All</mat-option>
+        @for (year of exitYears(); track year) {
+          <mat-option [value]="year">{{ year }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <button mat-button type="button" class="clear" (click)="clear()">Clear Filters</button>
+    <button mat-flat-button color="primary" type="button" (click)="apply()">Apply</button>
+  </div>
+
+  @if (selectedIds().length) {
+    <div class="bulk">
+      <span>{{ selectedIds().length }} selected</span>
+      <button mat-stroked-button type="button" (click)="exportSelected()">Export Selected ({{ selectedIds().length }})</button>
+      @if (canManage) {
+        <button mat-stroked-button type="button" (click)="downloadSelected()">Download details</button>
+        <button mat-flat-button color="primary" type="button" [disabled]="!eligibleSelectedCount()" (click)="startRehire()">
+          Initiate Rehire ({{ eligibleSelectedCount() }})
+        </button>
+      }
+      <button mat-button type="button" (click)="toggleAll(false)">Clear Selection</button>
+    </div>
+  }
+
+  <div class="table-scroll">
+    <table mat-table [dataSource]="rows()" matSort (matSortChange)="onSort($event)">
+      <ng-container matColumnDef="select">
+        <th mat-header-cell *matHeaderCellDef class="check">
+          <mat-checkbox
+            [checked]="allSelected()"
+            [indeterminate]="someSelected()"
+            (change)="toggleAll($event.checked)"
+            aria-label="Select all former employees on this page"
+          />
+        </th>
+        <td mat-cell *matCellDef="let row" class="check">
+          <mat-checkbox
+            [checked]="selectedIds().includes(row.id)"
+            (change)="toggleRow(row.id, $event.checked)"
+            [attr.aria-label]="'Select ' + row.fullName"
+          />
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="fullName">
+        <th mat-header-cell *matHeaderCellDef mat-sort-header>Employee Details</th>
+        <td mat-cell *matCellDef="let row">
+          <span class="person">
+            <span class="avatar">{{ initials(row.fullName) }}</span>
+            <span class="identity">
+              <strong>{{ row.fullName }}</strong>
+              <small>{{ row.employeeCode }}</small>
+            </span>
+          </span>
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="department">
+        <th mat-header-cell *matHeaderCellDef mat-sort-header>Department</th>
+        <td mat-cell *matCellDef="let row">{{ row.department || '—' }}</td>
+      </ng-container>
+      <ng-container matColumnDef="designation">
+        <th mat-header-cell *matHeaderCellDef mat-sort-header>Designation</th>
+        <td mat-cell *matCellDef="let row">{{ row.designation || '—' }}</td>
+      </ng-container>
+      <ng-container matColumnDef="dateOfJoining">
+        <th mat-header-cell *matHeaderCellDef mat-sort-header>Date of Joining</th>
+        <td mat-cell *matCellDef="let row">{{ row.dateOfJoining ? (row.dateOfJoining | date: 'dd MMM yyyy') : '—' }}</td>
+      </ng-container>
+      <ng-container matColumnDef="lastWorkingDate">
+        <th mat-header-cell *matHeaderCellDef mat-sort-header>Last Working Date</th>
+        <td mat-cell *matCellDef="let row">{{ row.lastWorkingDate ? (row.lastWorkingDate | date: 'dd MMM yyyy') : '—' }}</td>
+      </ng-container>
+      <ng-container matColumnDef="exitReason">
+        <th mat-header-cell *matHeaderCellDef mat-sort-header>Exit Reason</th>
+        <td mat-cell *matCellDef="let row">
+          <span class="badge" [attr.data-tone]="row.exitReason">{{ row.exitReason || '—' }}</span>
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="rehireEligible">
+        <th mat-header-cell *matHeaderCellDef>Rehire Eligibility</th>
+        <td mat-cell *matCellDef="let row">
+          <span class="badge" [attr.data-tone]="row.rehireEligible ? 'Yes' : 'No'">{{ row.rehireEligible ? 'Yes' : 'No' }}</span>
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="status">
+        <th mat-header-cell *matHeaderCellDef>Rehire Status</th>
+        <td mat-cell *matCellDef="let row"><span class="badge" [attr.data-tone]="row.rehireStatus">{{ row.rehireStatus }}</span></td>
+      </ng-container>
+      <ng-container matColumnDef="actions">
+        <th mat-header-cell *matHeaderCellDef>Actions</th>
+        <td mat-cell *matCellDef="let row" class="actions">
+          <button mat-icon-button type="button" aria-label="View" (click)="view(row)"><mat-icon>visibility</mat-icon></button>
+          @if (row.rehireRequestId) {
+            <button mat-icon-button type="button" aria-label="View Rehire Request" (click)="viewRehireRequest(row)"><mat-icon>assignment</mat-icon></button>
+          } @else if (canManage && row.rehireEligible) {
+            <button mat-icon-button type="button" aria-label="Rehire" (click)="startRehire(row)"><mat-icon>replay</mat-icon></button>
+          }
+          <button mat-icon-button type="button" [matMenuTriggerFor]="more" aria-label="More"><mat-icon>more_vert</mat-icon></button>
+          <mat-menu #more="matMenu">
+            <button mat-menu-item type="button" (click)="showHistory(row)">View exit history</button>
+            @if (row.rehireRequestId) {
+              <button mat-menu-item type="button" (click)="viewRehireRequest(row)">View Rehire Request</button>
+            }
+            <button mat-menu-item type="button" (click)="view(row)">View documents</button>
+            <button mat-menu-item type="button" (click)="download(row)">Download employee details</button>
+            <button mat-menu-item type="button" (click)="openProfile(row)">Open employee profile</button>
+          </mat-menu>
+        </td>
+      </ng-container>
+      <tr mat-header-row *matHeaderRowDef="columns"></tr>
+      <tr mat-row *matRowDef="let row; columns: columns"></tr>
+    </table>
+    @if (!loading() && rows().length === 0) {
+      <p class="empty">No former employees match these filters.</p>
+    }
+  </div>
+  <mat-paginator
+    [length]="total()"
+    [pageIndex]="page() - 1"
+    [pageSize]="pageSize()"
+    [pageSizeOptions]="[10, 20, 50]"
+    (page)="onPage($event)"
+  />
+</section>
+
+@if (detail(); as employee) {
+  <button type="button" class="backdrop" aria-label="Close" (click)="closePanel()"></button>
+  <aside class="drawer" role="dialog" aria-label="Former employee details">
+    <header>
+      <div>
+        <p>{{ employee.employeeCode }}</p>
+        <h2>{{ employee.fullName }}</h2>
+      </div>
+      <button mat-icon-button type="button" aria-label="Close" (click)="closePanel()"><mat-icon>close</mat-icon></button>
+    </header>
+    @if (!historyOnly()) {
+      <dl>
+        <div><dt>Department</dt><dd>{{ employee.department || '—' }}</dd></div>
+        <div><dt>Designation</dt><dd>{{ employee.designation || '—' }}</dd></div>
+        <div><dt>Date of Joining</dt><dd>{{ employee.dateOfJoining ? (employee.dateOfJoining | date: 'dd MMM yyyy') : '—' }}</dd></div>
+        <div><dt>Last Working Date</dt><dd>{{ employee.lastWorkingDate ? (employee.lastWorkingDate | date: 'dd MMM yyyy') : '—' }}</dd></div>
+        <div><dt>Exit Reason</dt><dd>{{ employee.exitReason || '—' }}</dd></div>
+        <div><dt>Rehire Eligibility</dt><dd>{{ employee.rehireEligible ? 'Yes' : 'No' }}</dd></div>
+        <div><dt>Rehire Status</dt><dd>{{ employee.rehireStatus }}</dd></div>
+        <div><dt>Remarks</dt><dd>{{ employee.remarks || '—' }}</dd></div>
+      </dl>
+      <button mat-stroked-button type="button" (click)="openProfile(employee)">Open employee profile</button>
+      <h3>Documents</h3>
+      @if (employee.documents.length === 0) {
+        <p class="empty">No documents uploaded.</p>
+      } @else {
+        <ul>
+          @for (document of employee.documents; track document.id) {
+            <li>{{ document.fileName }}</li>
+          }
+        </ul>
+      }
+    }
+    <h3>Employment history</h3>
+    <ul>
+      @for (event of employee.history; track event.id) {
+        <li>{{ event.effectiveDate | date: 'dd MMM yyyy' }} · {{ event.eventType }}@if (event.remarks) { — {{ event.remarks }} }</li>
+      }
+    </ul>
+  </aside>
+}
+
+@if (bulkRehire().length) {
+  <button type="button" class="backdrop" aria-label="Close" (click)="closePanel()"></button>
+  <aside class="drawer" role="dialog" aria-label="Initiate Rehire">
+    <header>
+      <div>
+        <p>Initiate Rehire</p>
+        <h2>{{ bulkRehire().length }} eligible employees</h2>
+      </div>
+      <button mat-icon-button type="button" aria-label="Close" (click)="closePanel()"><mat-icon>close</mat-icon></button>
+    </header>
+    <ul>
+      @for (employee of bulkRehire(); track employee.id) {
+        <li>{{ employee.employeeCode }} · {{ employee.fullName }} · {{ employee.exitReason }}</li>
+      }
+    </ul>
+    <p class="hint">Each request keeps the employee’s current department and designation.</p>
+    <label>New joining date <input type="date" [(ngModel)]="joiningDate" /></label>
+    <label>Reporting manager
+      <select [(ngModel)]="managerId">
+        <option [ngValue]="null">None</option>
+        @for (manager of managers(); track manager.id) {
+          <option [ngValue]="manager.id">{{ manager.fullName }} ({{ manager.employeeCode }})</option>
+        }
+      </select>
+    </label>
+    <label>Annual CTC <input type="number" min="1" [(ngModel)]="annualCtc" /></label>
+    <label>Monthly gross <input type="number" min="1" [(ngModel)]="monthlyGross" /></label>
+    <button mat-flat-button color="primary" type="button" [disabled]="saving()" (click)="submitRehire()">
+      {{ saving() ? 'Submitting…' : 'Submit for approval' }}
+    </button>
+  </aside>
+}
+
+@if (rehireFor(); as employee) {
+  <button type="button" class="backdrop" aria-label="Close" (click)="closePanel()"></button>
+  <aside class="rehire-dialog" role="dialog" aria-label="Initiate Rehire">
+    <header>
+      <h2>Initiate Rehire</h2>
+      <button mat-icon-button type="button" class="close" aria-label="Close" (click)="closePanel()"><mat-icon>close</mat-icon></button>
+    </header>
+    @if (saving()) {
+      <mat-progress-bar class="page-loader" mode="indeterminate" />
+    }
+    <section class="person">
+      <span class="avatar">{{ initials(employee.fullName) }}</span>
+      <div>
+        <strong>{{ employee.fullName }}</strong>
+        <p>
+          <span>{{ employee.employeeCode }}</span>
+          <span class="chip">Former Employee</span>
+        </p>
+      </div>
+      @if (employee.exitReason) {
+        <span class="badge" [attr.data-tone]="employee.exitReason">{{ employee.exitReason }}</span>
+      }
+    </section>
+    <section class="tenure">
+      <div>
+        <mat-icon>calendar_today</mat-icon>
+        <span>
+          <small>Previous Tenure</small>
+          <b>{{ tenure(employee) }}</b>
+        </span>
+      </div>
+      <div>
+        <mat-icon>apartment</mat-icon>
+        <span>
+          <small>Department</small>
+          <b>{{ employee.department || '—' }}</b>
+        </span>
+      </div>
+      <div>
+        <mat-icon>work_outline</mat-icon>
+        <span>
+          <small>Last Designation</small>
+          <b>{{ employee.designation || '—' }}</b>
+        </span>
+      </div>
+    </section>
+    <h3>Rehire Details</h3>
+    <div class="grid">
+      <label>
+        <span>Rejoining Date <em>*</em></span>
+        <input type="date" [(ngModel)]="joiningDate" />
+      </label>
+      <label>
+        <span>Department <em>*</em></span>
+        <select [ngModel]="rehireDepartmentId" (ngModelChange)="onRehireDepartment($event)">
+          @for (department of allDepartments(); track department.id) {
+            <option [ngValue]="department.id">{{ department.name }}</option>
+          }
+        </select>
+      </label>
+      <label>
+        <span>Designation <em>*</em></span>
+        <select [(ngModel)]="rehireDesignationId">
+          @for (designation of designationsForDepartment(); track designation.id) {
+            <option [ngValue]="designation.id">{{ designation.name }}</option>
+          }
+        </select>
+      </label>
+      <label>
+        <span>Reporting Manager <em>*</em></span>
+        <select [(ngModel)]="managerId">
+          <option [ngValue]="null">Select manager</option>
+          @for (manager of managers(); track manager.id) {
+            <option [ngValue]="manager.id">{{ manager.fullName }}</option>
+          }
+        </select>
+      </label>
+      <label>
+        <span>Annual CTC <em>*</em></span>
+        <input type="number" min="1" [(ngModel)]="annualCtc" />
+      </label>
+      <label>
+        <span>Monthly Gross <em>*</em></span>
+        <input type="number" min="1" [(ngModel)]="monthlyGross" />
+      </label>
+    </div>
+    <p class="hint">
+      Department HOD:
+      {{ departmentHod()?.hodName || 'No HOD assigned for this department' }}
+      @if (departmentHod()?.hodEmployeeCode) {
+        ({{ departmentHod()?.hodEmployeeCode }})
+      }
+    </p>
+    <h3>Approval Workflow</h3>
+    <ol class="flow">
+      <li class="current"><span><mat-icon>groups</mat-icon></span>HR Initiation</li>
+      <li><span><mat-icon>apartment</mat-icon></span>Department HOD</li>
+      <li><span><mat-icon>how_to_reg</mat-icon></span>HR Final Approval</li>
+      <li><span><mat-icon>check_circle</mat-icon></span>Employee Active</li>
+    </ol>
+    <footer>
+      <button mat-stroked-button type="button" [disabled]="saving()" (click)="closePanel()">Cancel</button>
+      <button mat-flat-button color="primary" type="button" [disabled]="saving() || !departmentHod()?.hodEmployeeId" (click)="submitRehire()">
+        {{ saving() ? 'Submitting…' : 'Submit for HOD Approval' }}
+      </button>
+    </footer>
+  </aside>
+}

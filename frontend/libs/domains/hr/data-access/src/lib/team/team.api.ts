@@ -2,6 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ApiConfiguration } from '@trishul/core-api';
+import { RehireRequestRow } from '../employees/former-employees.api';
 
 export interface TeamOption {
   id: number;
@@ -193,11 +194,17 @@ export interface RecruitmentApprovalDetail {
   history: RecruitmentHistoryItem[];
 }
 
+export interface RehireTeamPage {
+  total: number;
+  items: RehireRequestRow[];
+}
+
 export interface TeamPending {
   leave: TeamPendingItem[];
   regularization: TeamPendingItem[];
   recruitment: RecruitmentApprovalPage;
   reopening: ReopeningApprovalPage;
+  rehire: RehireTeamPage;
   asOf: string;
 }
 

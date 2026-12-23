@@ -99,7 +99,7 @@ async def upload_document(
     category: Annotated[DocumentCategory, Form()] = "Document",
 ) -> DocumentOut:
     # Read one byte past the limit so an oversized upload is refused without loading all of it.
-    raw = await file.read(storage.MAX_BYTES + 1)
+    raw = await file.read(storage.max_bytes() + 1)
     if file.filename is None:
         raise ApiError("The file needs a name.")
     return service.upload(user, entity_type, entity_id, category, file.filename, raw)

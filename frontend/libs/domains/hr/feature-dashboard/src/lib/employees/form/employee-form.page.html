@@ -136,11 +136,11 @@
             <mat-form-field appearance="outline" subscriptSizing="dynamic">
               <mat-label>Gender</mat-label>
               <mat-select formControlName="gender">
-                <mat-option value="">Select</mat-option>
                 @for (g of genders; track g) {
                   <mat-option [value]="g">{{ g }}</mat-option>
                 }
               </mat-select>
+              <mat-error>Gender is required.</mat-error>
             </mat-form-field>
             <mat-form-field appearance="outline" subscriptSizing="dynamic">
               <mat-label>Date of Birth</mat-label>
@@ -152,6 +152,7 @@
               />
               <mat-datepicker-toggle matIconSuffix [for]="dobPicker" />
               <mat-datepicker #dobPicker startView="multi-year" />
+              <mat-error>Date of birth is required.</mat-error>
             </mat-form-field>
             <mat-form-field appearance="outline" subscriptSizing="dynamic">
               <mat-label>Blood Group</mat-label>
@@ -165,12 +166,24 @@
             <mat-form-field appearance="outline" subscriptSizing="dynamic">
               <mat-label>Mobile Number</mat-label>
               <input matInput formControlName="mobile" inputmode="tel" placeholder="+91" />
-              <mat-error>Enter a 10-digit Indian mobile number.</mat-error>
+              @if (form.controls.mobile.hasError('required')) {
+                <mat-error>Mobile number is required.</mat-error>
+              } @else if (form.controls.mobile.hasError('duplicate')) {
+                <mat-error>This mobile number is already registered with another employee.</mat-error>
+              } @else {
+                <mat-error>Enter a 10-digit Indian mobile number.</mat-error>
+              }
             </mat-form-field>
             <mat-form-field appearance="outline" subscriptSizing="dynamic">
               <mat-label>Work Email</mat-label>
               <input matInput type="email" formControlName="email" />
-              <mat-error>Enter a valid email address.</mat-error>
+              @if (form.controls.email.hasError('required')) {
+                <mat-error>Work email is required.</mat-error>
+              } @else if (form.controls.email.hasError('duplicate')) {
+                <mat-error>This work email is already registered with another employee.</mat-error>
+              } @else {
+                <mat-error>Enter a valid email address.</mat-error>
+              }
             </mat-form-field>
             <mat-form-field appearance="outline" subscriptSizing="dynamic">
               <mat-label>Personal Email</mat-label>
@@ -178,6 +191,50 @@
               <mat-error>Enter a valid email address.</mat-error>
             </mat-form-field>
           </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <span class="panel-icon"><mat-icon>badge</mat-icon></span>
+          <div>
+            <h2>Identity &amp; Statutory Information</h2>
+            <p>Mandatory identification details for statutory and payroll compliance.</p>
+          </div>
+        </div>
+        <div class="grid-2 identity">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Aadhaar Number</mat-label>
+            <input
+              matInput
+              formControlName="aadhaarNumber"
+              inputmode="numeric"
+              autocomplete="off"
+              placeholder="Enter 12-digit Aadhaar number"
+              (input)="onAadhaar($event)"
+            />
+            @if (form.controls.aadhaarNumber.hasError('duplicate')) {
+              <mat-error>This Aadhaar number is already registered with another employee.</mat-error>
+            } @else {
+              <mat-error>Enter a valid 12-digit Aadhaar number.</mat-error>
+            }
+          </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>PAN Number</mat-label>
+            <input
+              matInput
+              formControlName="panNumber"
+              maxlength="10"
+              autocomplete="off"
+              placeholder="Enter 10-character PAN (e.g., ABCDE1234F)"
+              (input)="onPan($event)"
+            />
+            @if (form.controls.panNumber.hasError('duplicate')) {
+              <mat-error>This PAN number is already registered with another employee.</mat-error>
+            } @else {
+              <mat-error>Enter a valid 10-character PAN (e.g., ABCDE1234F).</mat-error>
+            }
+          </mat-form-field>
         </div>
       </section>
 
@@ -261,11 +318,11 @@
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>Designation</mat-label>
             <mat-select formControlName="designationId">
-              <mat-option [value]="NONE">None</mat-option>
               @for (d of designations(); track d.id) {
                 <mat-option [value]="d.id">{{ d.name }}@if (d.grade) { · {{ d.grade }} }</mat-option>
               }
             </mat-select>
+            <mat-error>Choose a designation.</mat-error>
           </mat-form-field>
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>Grade</mat-label>
@@ -322,6 +379,7 @@
                 <mat-option [value]="t">{{ t }}</mat-option>
               }
             </mat-select>
+            <mat-error>Choose a type.</mat-error>
           </mat-form-field>
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>Status</mat-label>
@@ -330,12 +388,14 @@
                 <mat-option [value]="s">{{ s }}</mat-option>
               }
             </mat-select>
+            <mat-error>Choose a status.</mat-error>
           </mat-form-field>
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>Date of joining</mat-label>
             <input matInput [matDatepicker]="joiningPicker" formControlName="dateOfJoining" />
             <mat-datepicker-toggle matIconSuffix [for]="joiningPicker" />
             <mat-datepicker #joiningPicker />
+            <mat-error>Date of joining is required.</mat-error>
           </mat-form-field>
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>Date of exit</mat-label>
@@ -346,10 +406,10 @@
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>Mobile app platform</mat-label>
             <mat-select formControlName="mobilePlatform">
-              <mat-option [value]="''">None</mat-option>
               <mat-option value="Android">Android</mat-option>
               <mat-option value="iOS">iOS</mat-option>
             </mat-select>
+            <mat-error>Choose a mobile app platform.</mat-error>
           </mat-form-field>
         </div>
         @if (!isNew() && canManage) {
@@ -401,26 +461,112 @@
           <span class="panel-icon"><mat-icon>description</mat-icon></span>
           <div>
             <h2>Documents &amp; Onboarding</h2>
-            <p>Choose files to review with this employee. They are not uploaded.</p>
+            <p>Upload PDF, JPG, JPEG or PNG files for this employee.</p>
           </div>
         </div>
         @if (canManage) {
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="doc-category">
+            <mat-label>Document category</mat-label>
+            <mat-select [value]="documentCategory()" (valueChange)="documentCategory.set($event)">
+              @for (category of documentCategories; track category) {
+                <mat-option [value]="category">{{ category }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
           <label class="drop">
             <mat-icon>upload_file</mat-icon>
             <strong>Upload documents</strong>
-            <span>PDF, JPG, PNG</span>
-            <input type="file" multiple accept=".pdf,image/jpeg,image/png" (change)="onDocuments($event)" />
+            <span>PDF, JPG, JPEG, PNG · {{ documentSizeHint }}</span>
+            <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,image/jpeg,image/png" (change)="onDocuments($event)" />
           </label>
         }
-        @if (documents().length) {
-          <ul class="files">
-            @for (file of documents(); track file.name + $index) {
-              <li>
-                <mat-icon>attach_file</mat-icon>
-                <span>{{ file.name }}</span>
-                <button mat-icon-button type="button" aria-label="Remove file" (click)="removeDocument($index)">
-                  <mat-icon>close</mat-icon>
-                </button>
+        @if (uploadProgress() !== null) {
+          <mat-progress-bar mode="determinate" [value]="uploadProgress() ?? 0" />
+          <p class="doc-progress">Uploading {{ uploadProgress() }}%</p>
+        }
+        <div class="doc-head">
+          <h3>Uploaded Documents</h3>
+          <span>{{ documentCount() }}</span>
+        </div>
+        @if (documentsLoading()) {
+          <mat-progress-bar mode="indeterminate" />
+        }
+        @if (documentsFailed()) {
+          <p class="doc-empty" role="alert">
+            Could not load the documents.
+            <button mat-button type="button" (click)="loadDocuments()">Retry</button>
+          </p>
+        } @else if (!documentsLoading() && documentCount() === 0) {
+          <p class="doc-empty">No documents uploaded yet.</p>
+        }
+        @if (documentCount()) {
+          <ul class="doc-list">
+            @for (doc of savedDocuments(); track doc.id) {
+              <li class="doc-card">
+                <mat-icon class="doc-kind" aria-hidden="true">{{ documentIcon(doc.contentType) }}</mat-icon>
+                <div class="doc-meta">
+                  <strong>{{ doc.fileName }}</strong>
+                  <span>
+                    {{ fileKind(doc.fileName, doc.contentType) }}
+                    · {{ doc.category }}
+                    · {{ fileSize(doc.fileSizeBytes) }}
+                    · {{ doc.uploadedAt | date: 'dd MMM yyyy' }}
+                  </span>
+                </div>
+                <span class="doc-status" [attr.data-status]="documentStatus(doc.verificationStatus)">
+                  {{ documentStatus(doc.verificationStatus) }}
+                </span>
+                <div class="doc-actions">
+                  <button mat-icon-button type="button" aria-label="View document" (click)="viewSaved(doc)">
+                    <mat-icon>visibility</mat-icon>
+                  </button>
+                  <button mat-icon-button type="button" aria-label="Download document" (click)="downloadSaved(doc)">
+                    <mat-icon>download</mat-icon>
+                  </button>
+                  @if (canManage && doc.canDelete) {
+                    @if (confirmDeleteKey() === 'saved-' + doc.id) {
+                      <button mat-button type="button" class="danger" (click)="deleteSaved(doc)">Delete?</button>
+                      <button mat-button type="button" (click)="cancelDelete()">Keep</button>
+                    } @else {
+                      <button mat-icon-button type="button" aria-label="Delete document" (click)="askDelete('saved-' + doc.id)">
+                        <mat-icon>delete</mat-icon>
+                      </button>
+                    }
+                  }
+                </div>
+              </li>
+            }
+            @for (doc of pendingDocuments(); track doc.key) {
+              <li class="doc-card">
+                <mat-icon class="doc-kind" aria-hidden="true">{{ documentIcon(doc.file.type) }}</mat-icon>
+                <div class="doc-meta">
+                  <strong>{{ doc.file.name }}</strong>
+                  <span>
+                    {{ fileKind(doc.file.name, doc.file.type) }}
+                    · {{ doc.category }}
+                    · {{ fileSize(doc.file.size) }}
+                    · {{ today | date: 'dd MMM yyyy' }}
+                  </span>
+                </div>
+                <span class="doc-status" data-status="Uploaded">Uploaded</span>
+                <div class="doc-actions">
+                  <button mat-icon-button type="button" aria-label="View document" (click)="viewPending(doc)">
+                    <mat-icon>visibility</mat-icon>
+                  </button>
+                  <button mat-icon-button type="button" aria-label="Download document" (click)="downloadPending(doc)">
+                    <mat-icon>download</mat-icon>
+                  </button>
+                  @if (canManage) {
+                    @if (confirmDeleteKey() === doc.key) {
+                      <button mat-button type="button" class="danger" (click)="deletePending(doc.key)">Delete?</button>
+                      <button mat-button type="button" (click)="cancelDelete()">Keep</button>
+                    } @else {
+                      <button mat-icon-button type="button" aria-label="Delete document" (click)="askDelete(doc.key)">
+                        <mat-icon>delete</mat-icon>
+                      </button>
+                    }
+                  }
+                </div>
               </li>
             }
           </ul>

@@ -9,9 +9,9 @@ export interface CompanyUpdate {
   address?: (string | null);
   cin?: (string | null);
   code?: (string | null);
+  employeeCodePrefix?: (string | null);
   fiscalYearStartMonth?: (number | null);
   isActive?: (boolean | null);
-  employeeCodePrefix?: (string | null);
   legalName?: (string | null);
   logoUrl?: (string | null);
   pan?: (string | null);

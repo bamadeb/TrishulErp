@@ -6,13 +6,13 @@ export interface CompanyDetail {
   cin: (string | null);
   code: string;
   createdAt: string;
+  employeeCodePrefix: (string | null);
   employeeCount: number;
   fiscalYearStartMonth: number;
   id: number;
   isActive: boolean;
   legalName: string;
   logoUrl: (string | null);
-  employeeCodePrefix?: (string | null);
   pan: (string | null);
   rowVersion: string;
   stateId: (number | null);

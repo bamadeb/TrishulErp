@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from fastapi import HTTPException
 
 from trishul_api.auth import CurrentUser
-from trishul_api.common.errors import ApiError
+from trishul_api.common.errors import ApiError, Forbidden
 from trishul_api.modules.hr.attendance import cache as attendance_cache
 from trishul_api.db.models import (
     Attendance,
@@ -158,15 +158,46 @@ _STATUSES: list[AttendanceDisplayStatus] = [
 ]
 
 
+# Team attendance reads. Organization-wide lists stay on core.employee.manage.
+_TEAM_ATTENDANCE_VIEW = (
+    "hr.attendance.view.team",
+    "hr.team.attendance.view",
+    "hr.team.regularization.view",
+)
+
+
 class AttendanceService:
     def __init__(self, db: Session) -> None:
         self._repo = AttendanceRepository(db)
+
+    def visible_employee_ids(self, actor: CurrentUser | None) -> set[int] | None:
+        """None means the whole organization. A set is the only employees this caller may see.
+
+        ``actor is None`` is reserved for internal HR jobs (finalization), which stay organization-wide.
+        """
+        if actor is None or actor.can("core.employee.manage"):
+            return None
+        if not actor.can(*_TEAM_ATTENDANCE_VIEW):
+            raise Forbidden("You can view only your own attendance.")
+        if actor.employee_id is None:
+            return set()
+        ids = self._repo.direct_report_ids(actor.employee_id)
+        ids.add(actor.employee_id)
+        return ids
+
+    def _restrict_employees(self, employees: list[Any], actor: CurrentUser | None) -> list[Any]:
+        allowed = self.visible_employee_ids(actor)
+        if allowed is None:
+            return employees
+        return [employee for employee in employees if employee.id in allowed]
         # Per request (the service is built per request): shift assignments by date, and punches
         # loaded up front for a list, so building many rows doesn't query once per row.
         self._shift_days: dict[date, dict[int, Any]] = {}
         self._punch_preload: dict[int, list[PunchSource]] | None = None
 
-    def list_daily(self, query: DailyAttendanceQuery) -> DailyAttendancePageOut:
+    def list_daily(
+        self, query: DailyAttendanceQuery, actor: CurrentUser | None = None
+    ) -> DailyAttendancePageOut:
         import logging
         import time
 
@@ -174,7 +205,7 @@ class AttendanceService:
         day = query.attendance_date
         self._prime_approved(day, day)
         self._prime_resolved(day, day)
-        employees = self._cached_employees()
+        employees = self._restrict_employees(self._cached_employees(), actor)
         shifts = self._cached_shifts()
         assignments = self._repo.employee_shifts_for_date(day)
         holidays = self._repo.holidays_on(day)
@@ -300,10 +331,9 @@ class AttendanceService:
         days: int = 7,
         actor: CurrentUser | None = None,
     ) -> list[AttendanceHistoryOut]:
-        if actor is not None and not actor.can("core.employee.manage"):
-            manager_id = self._repo.reporting_manager_id(employee_id)
-            if actor.employee_id is None or manager_id != actor.employee_id:
-                raise HTTPException(status_code=404, detail="Employee not found.")
+        allowed = self.visible_employee_ids(actor)
+        if allowed is not None and employee_id not in allowed:
+            raise HTTPException(status_code=404, detail="Employee not found.")
         employees = {e.id: e for e in self._cached_employees()}
         employee = employees.get(employee_id)
         if employee is None:
@@ -317,7 +347,9 @@ class AttendanceService:
         )
         return history.get(employee_id, [])
 
-    def list_muster(self, query: MonthlyMusterQuery) -> MonthlyMusterPageOut:
+    def list_muster(
+        self, query: MonthlyMusterQuery, actor: CurrentUser | None = None
+    ) -> MonthlyMusterPageOut:
         """Build the monthly attendance matrix from the same day-evaluation rules as Daily Attendance."""
         start = date(query.year, query.month, 1)
         if query.month == 12:
@@ -329,7 +361,9 @@ class AttendanceService:
         self._prime_approved(start, end)
         self._prime_resolved(start, end)
 
-        employees = self._repo.list_employees(employment_status=query.employment_status)
+        employees = self._restrict_employees(
+            self._repo.list_employees(employment_status=query.employment_status), actor
+        )
         shifts = self._cached_shifts()
         overlapping = self._repo.employee_shifts_overlapping(start, end)
         holidays_by_day = self._repo.holidays_between(start, end)
@@ -459,7 +493,9 @@ class AttendanceService:
             page_size=query.page_size,
         )
 
-    def list_exceptions(self, query: AttendanceExceptionsQuery) -> AttendanceExceptionsPageOut:
+    def list_exceptions(
+        self, query: AttendanceExceptionsQuery, actor: CurrentUser | None = None
+    ) -> AttendanceExceptionsPageOut:
         """Detect attendance exceptions over a date range from punches, leave, holidays and shifts."""
         start = query.date_from
         end = query.date_to
@@ -480,6 +516,10 @@ class AttendanceService:
             lambda: self._collect_exception_rows(start, end, employees, shifts),
             ttl_seconds=30.0,
         )
+        # Cache holds the organization scan. Filter after the cache so one manager cannot shrink it for HR.
+        allowed = self.visible_employee_ids(actor)
+        if allowed is not None:
+            rows = [row for row in rows if row.employee_id in allowed]
 
         filter_options = ExceptionFilterOptionsOut(
             departments=sorted({r.department for r in rows if r.department and r.department != "—"}),
@@ -615,7 +655,8 @@ class AttendanceService:
                 page=1,
                 page_size=200,
                 status_tab="all",
-            )
+            ),
+            actor,
         )
         current = next((row for row in page_before.items if row.id == exception_id), None)
         exception_type = current.exception_type if current else "Absent"
@@ -681,7 +722,8 @@ class AttendanceService:
                 page=1,
                 page_size=200,
                 status_tab="all",
-            )
+            ),
+            actor,
         )
         match = next((row for row in page.items if row.id == exception_id), None)
         employees = {e.id: e for e in self._cached_employees()}
@@ -2576,8 +2618,9 @@ class AttendanceService:
         *,
         department: str | None = None,
         location: str | None = None,
+        actor: CurrentUser | None = None,
     ) -> AttendanceDashboardOut:
-        all_rows = self._all_daily_rows(day)
+        all_rows = self._all_daily_rows(day, actor)
         department_options = sorted({r.department for r in all_rows if r.department and r.department != "—"})
         location_options = sorted({r.location for r in all_rows if r.location and r.location != "—"})
         daily_rows = [
@@ -2599,7 +2642,8 @@ class AttendanceService:
                 status_tab="pending",
                 department=department,
                 location=location,
-            )
+            ),
+            actor,
         )
         early = exceptions.summary.early_exit
         short = exceptions.summary.short_hours
@@ -2674,7 +2718,7 @@ class AttendanceService:
             if department or location:
                 rows = [
                     row
-                    for row in self._all_daily_rows(trend_day)
+                    for row in self._all_daily_rows(trend_day, actor)
                     if (not department or row.department == department)
                     and (not location or row.location == location)
                 ]
@@ -2687,7 +2731,8 @@ class AttendanceService:
                     status_tab="all",
                     include_history=False,
                     include_punches=False,
-                )
+                ),
+                actor,
             )
             return page.summary
 
@@ -2797,10 +2842,16 @@ class AttendanceService:
     ) -> MineAttendancePageOut:
         target_id = actor.employee_id
         if employee_id is not None and employee_id != actor.employee_id:
-            if not actor.can("core.employee.manage"):
+            allowed = self.visible_employee_ids(actor) if actor.can("core.employee.manage", *_TEAM_ATTENDANCE_VIEW) else set()
+            if allowed is not None and employee_id not in allowed:
                 raise HTTPException(
                     status_code=403,
-                    detail="You can open attendance regularization only for your own punches.",
+                    detail="You can open attendance only for yourself or your assigned team.",
+                )
+            if allowed is None and not actor.can("core.employee.manage"):
+                raise HTTPException(
+                    status_code=403,
+                    detail="You can open attendance only for yourself or your assigned team.",
                 )
             target_id = employee_id
         if target_id is None:
@@ -2987,7 +3038,9 @@ class AttendanceService:
                 chosen[key] = (reg.status, text)
         return {key: text for key, (_status, text) in chosen.items()}
 
-    def _all_daily_rows(self, day: date) -> list[DailyAttendanceRowOut]:
+    def _all_daily_rows(
+        self, day: date, actor: CurrentUser | None = None
+    ) -> list[DailyAttendanceRowOut]:
         """Load every daily row for a date (page_size capped at 200 by schema)."""
         items: list[DailyAttendanceRowOut] = []
         page = 1
@@ -3000,7 +3053,8 @@ class AttendanceService:
                     status_tab="all",
                     include_history=False,
                     include_punches=False,
-                )
+                ),
+                actor,
             )
             items.extend(result.items)
             if len(items) >= result.total or not result.items:
@@ -3010,18 +3064,23 @@ class AttendanceService:
                 break
         return items
 
-    def reports_summary(self, year: int, month: int) -> AttendanceReportsSummaryOut:
+    def reports_summary(
+        self, year: int, month: int, actor: CurrentUser | None = None
+    ) -> AttendanceReportsSummaryOut:
         # page_size max is 200; muster.summary is computed from the full filtered roster.
         muster = self.list_muster(
-            MonthlyMusterQuery(year=year, month=month, page=1, page_size=200, employment_status="Active")
+            MonthlyMusterQuery(year=year, month=month, page=1, page_size=200, employment_status="Active"),
+            actor,
         )
         start = date(year, month, 1)
         end = date(year, 12, 31) if month == 12 else date(year, month + 1, 1) - timedelta(days=1)
         exceptions = self.list_exceptions(
-            AttendanceExceptionsQuery(date_from=start, date_to=end, page=1, page_size=1, status_tab="pending")
+            AttendanceExceptionsQuery(date_from=start, date_to=end, page=1, page_size=1, status_tab="pending"),
+            actor,
         )
         regs = self.list_regularizations(
-            RegularizationQuery(date_from=start, date_to=end, page=1, page_size=1, status_tab="pending")
+            RegularizationQuery(date_from=start, date_to=end, page=1, page_size=1, status_tab="pending"),
+            actor,
         )
         from trishul_api.modules.hr.attendance.finalization_ops import load_finalization_lock
 

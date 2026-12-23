@@ -16,6 +16,7 @@
   <button type="button" class="kpi kpi-bad" (click)="setQueue('Overdue')"><mat-icon>warning</mat-icon><span><small>Overdue</small><strong>{{ count('overdueCount') }}</strong></span></button>
 </section>
 
+@if (loading()) { <mat-progress-bar class="page-loader" mode="indeterminate" /> }
 <nav class="queues">
   <button type="button" [class.active]="queue() === 'all'" (click)="setQueue('all')">All ({{ count('allCount') }})</button>
   <button type="button" [class.active]="queue() === 'Scheduled'" (click)="setQueue('Scheduled')">Scheduled ({{ count('scheduledCount') }})</button>
@@ -65,7 +66,7 @@
           <td><button type="button" class="icon-btn" aria-label="Open induction" (mousedown)="$event.stopPropagation()" (click)="$event.stopPropagation(); open(row)"><mat-icon>visibility</mat-icon></button></td>
         </tr>
       } @empty {
-        @if (!loading()) { <tr><td class="empty" colspan="11">No induction records yet. Complete onboarding, then start induction from the onboarding record.</td></tr> }
+        <tr><td class="empty" colspan="11">{{ loading() ? 'Loading induction records…' : 'No induction records yet. Complete onboarding, then start induction from the onboarding record.' }}</td></tr>
       }
     </tbody>
   </table>
@@ -90,6 +91,7 @@
     </header>
     @if (detail()['backgroundStatus'] === 'Failed') { <p class="error">Background verification failed. HR review is required.</p> }
     @else if (detail()['backgroundStatus']) { <p class="hint">Background verification: {{ detail()['backgroundStatus'] }}</p> }
+    @if (detailLoading()) { <mat-progress-bar mode="indeterminate" /> }
     <nav class="drawer-tabs">
       <button type="button" [class.active]="pane() === 'overview'" (click)="pane.set('overview')">Overview</button>
       <button type="button" [class.active]="pane() === 'sessions'" (click)="pane.set('sessions')">Training Sessions</button>
@@ -99,7 +101,6 @@
       <button type="button" [class.active]="pane() === 'history'" (click)="pane.set('history')">Activity History</button>
     </nav>
     <div class="drawer-body">
-    @if (detailLoading()) { <p class="hint">Loading induction details…</p> }
     @if (error()) { <p class="error">{{ error() }}</p> }
     @if (pane() === 'overview') {
       <div class="summary-mini">
@@ -115,7 +116,7 @@
       </div>
       <div class="session-list">
         @for (session of sessions(); track session['id']) {
-          <button type="button" class="session-card" (click)="pane.set('sessions'); chooseSession(session)">
+          <button type="button" class="session-card" (click)="showSession(session)">
             <span class="session-top">
               <strong>{{ session['name'] }}</strong>
               <em [class]="statusClass(session['sessionStatus'])">{{ session['sessionStatus'] }}</em>
@@ -133,48 +134,56 @@
     } @else if (pane() === 'sessions' || pane() === 'attendance' || pane() === 'feedback') {
       <div class="session-list">
         @for (session of sessions(); track session['id']) {
-          <div class="session-item" [class.open]="sessionDraft['id'] === session['id']">
-            <button type="button" class="session-card" [class.on]="sessionDraft['id'] === session['id']" (click)="chooseSession(session, $event)">
+          <div class="session-item" [class.open]="expanded(session['id'])">
+            <button type="button" class="session-card" [class.on]="expanded(session['id'])" [attr.aria-expanded]="expanded(session['id'])" (click)="toggleSession(session, $event)">
               <span class="session-top">
                 <strong>{{ session['name'] }}</strong>
-                <em [class]="statusClass(session['sessionStatus'])">{{ session['sessionStatus'] }}</em>
+                <span class="session-status">
+                  <em [class]="statusClass(session['sessionStatus'])">{{ session['sessionStatus'] }}</em>
+                  <mat-icon class="chevron">{{ expanded(session['id']) ? 'expand_less' : 'expand_more' }}</mat-icon>
+                </span>
               </span>
               <span class="session-trainer">{{ sessionTrainer(session) }}</span>
               <span class="session-meta">
-                <span>Due {{ day(session['dueDate'] || session['dueOn']) }}</span>
+                <span>{{ day(session['scheduledDate'] || session['dueDate'] || session['dueOn']) }}</span>
+                <span>{{ session['startsAt'] || '09:00' }}</span>
                 <span class="bar" aria-hidden="true"><span [style.width.%]="sessionProgress(session)"></span></span>
                 <span>{{ sessionProgress(session) }}%</span>
               </span>
             </button>
-            @if (sessionDraft['id'] === session['id']) {
-              <section class="task-form">
-          <div class="form-grid">
-            <label class="wide">Task<strong>{{ sessionDraft['name'] }}</strong></label>
-            <label class="wide">Description<textarea [ngModel]="sessionDraft['description']" (ngModelChange)="sessionDraft['description'] = $event" name="sessionDescription" rows="2" [disabled]="!canManage"></textarea></label>
-            <label class="wide">Assigned trainer
-              @if (canManage) {
-                <select [ngModel]="sessionDraft['trainerId']" (ngModelChange)="sessionDraft['trainerId'] = $event" name="sessionTrainer">
-                  <option [ngValue]="null">Select trainer</option>
-                  @for (item of employees(); track item.id) { <option [ngValue]="item.id">{{ trainerLabel(item) }}</option> }
-                </select>
-              } @else {
-                <strong>{{ sessionTrainer(sessionDraft) }}</strong>
-              }
-            </label>
-            <label>Scheduled date<input type="date" [ngModel]="sessionDraft['scheduledDate']" (ngModelChange)="sessionDraft['scheduledDate'] = $event" name="scheduledDate" [disabled]="!canManage" /></label>
-            <label>Due date<input type="date" [ngModel]="sessionDraft['sessionDate']" (ngModelChange)="sessionDraft['sessionDate'] = $event" name="sessionDate" [disabled]="!canManage" /></label>
-            <label>Status<select [ngModel]="sessionDraft['status']" (ngModelChange)="sessionDraft['status'] = $event" name="sessionStatus"><option>Pending</option><option>In Progress</option><option>Completed</option>@if (canManage) { <option>Cancelled</option> }</select></label>
-            <label>Progress %<input type="number" min="0" max="100" [ngModel]="sessionDraft['progress']" (ngModelChange)="sessionDraft['progress'] = $event" name="sessionProgress" /></label>
-            <label>Time<input [ngModel]="sessionDraft['startsAt']" (ngModelChange)="sessionDraft['startsAt'] = $event" name="sessionTime" [disabled]="!canManage" /></label>
-            <label>Duration (minutes)<input type="number" [ngModel]="sessionDraft['duration']" (ngModelChange)="sessionDraft['duration'] = $event" name="sessionDuration" [disabled]="!canManage" /></label>
-          </div>
-          <label class="note-field">Remarks<textarea [ngModel]="sessionDraft['remarks']" (ngModelChange)="sessionDraft['remarks'] = $event" name="sessionRemarks" rows="2"></textarea></label>
-          <label class="note-field">Attendance<textarea [ngModel]="sessionDraft['attendance']" (ngModelChange)="sessionDraft['attendance'] = $event" name="attendance" rows="2"></textarea></label>
-          <label class="note-field">Feedback<textarea [ngModel]="sessionDraft['feedback']" (ngModelChange)="sessionDraft['feedback'] = $event" name="feedback" rows="2"></textarea></label>
-          @if (previousTrainers(sessionDraft)) { <p class="hint">Earlier trainers: {{ previousTrainers(sessionDraft) }}</p> }
-          <div class="task-actions"><button type="button" [disabled]="saving()" (click)="saveSession()">Save task</button></div>
-              </section>
-            }
+            <div class="session-details">
+              <div class="session-details-inner">
+                @if (draft(session); as form) {
+                  <section class="task-form">
+                    <div class="form-grid">
+                      <label class="wide">Task<strong>{{ form['name'] }}</strong></label>
+                      <label class="wide">Description<textarea [ngModel]="form['description']" (ngModelChange)="form['description'] = $event" [name]="'sessionDescription' + session['id']" rows="2" [disabled]="!canManage"></textarea></label>
+                      <label class="wide">Assigned trainer
+                        @if (canManage) {
+                          <select [ngModel]="form['trainerId']" (ngModelChange)="form['trainerId'] = $event" [name]="'sessionTrainer' + session['id']">
+                            <option [ngValue]="null">Select trainer</option>
+                            @for (item of employees(); track item.id) { <option [ngValue]="item.id">{{ trainerLabel(item) }}</option> }
+                          </select>
+                        } @else {
+                          <strong>{{ sessionTrainer(form) }}</strong>
+                        }
+                      </label>
+                      <label>Scheduled date<input type="date" [ngModel]="form['scheduledDate']" (ngModelChange)="form['scheduledDate'] = $event" [name]="'scheduledDate' + session['id']" [disabled]="!canManage" /></label>
+                      <label>Due date<input type="date" [ngModel]="form['sessionDate']" (ngModelChange)="form['sessionDate'] = $event" [name]="'sessionDate' + session['id']" [disabled]="!canManage" /></label>
+                      <label>Status<select [ngModel]="form['status']" (ngModelChange)="form['status'] = $event" [name]="'sessionStatus' + session['id']"><option>Pending</option><option>In Progress</option><option>Completed</option>@if (canManage) { <option>Cancelled</option> }</select></label>
+                      <label>Progress %<input type="number" min="0" max="100" [ngModel]="form['progress']" (ngModelChange)="form['progress'] = $event" [name]="'sessionProgress' + session['id']" /></label>
+                      <label>Time<input [ngModel]="form['startsAt']" (ngModelChange)="form['startsAt'] = $event" [name]="'sessionTime' + session['id']" [disabled]="!canManage" /></label>
+                      <label>Duration (minutes)<input type="number" [ngModel]="form['duration']" (ngModelChange)="form['duration'] = $event" [name]="'sessionDuration' + session['id']" [disabled]="!canManage" /></label>
+                    </div>
+                    <label class="note-field">Remarks<textarea [ngModel]="form['remarks']" (ngModelChange)="form['remarks'] = $event" [name]="'sessionRemarks' + session['id']" rows="2"></textarea></label>
+                    <label class="note-field">Attendance<textarea [ngModel]="form['attendance']" (ngModelChange)="form['attendance'] = $event" [name]="'attendance' + session['id']" rows="2"></textarea></label>
+                    <label class="note-field">Feedback<textarea [ngModel]="form['feedback']" (ngModelChange)="form['feedback'] = $event" [name]="'feedback' + session['id']" rows="2"></textarea></label>
+                    @if (previousTrainers(form)) { <p class="hint">Earlier trainers: {{ previousTrainers(form) }}</p> }
+                    <div class="task-actions"><button type="button" [disabled]="saving()" (click)="saveSession(form)">Save task</button></div>
+                  </section>
+                }
+              </div>
+            </div>
           </div>
         }
       </div>

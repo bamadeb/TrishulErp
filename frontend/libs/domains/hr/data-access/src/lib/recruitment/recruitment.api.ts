@@ -1,4 +1,4 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpEvent, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ApiConfiguration, withoutErrorToast } from '@trishul/core-api';
@@ -126,6 +126,16 @@ export class RecruitmentApi {
 
   post(path: string, body: Record<string, unknown> = {}, quiet = false): Observable<Record<string, unknown>> {
     return this.http.post<Record<string, unknown>>(this.url(path), body, quiet ? { context: withoutErrorToast() } : undefined);
+  }
+
+  parseResume(file: File): Observable<HttpEvent<Record<string, unknown>>> {
+    const body = new FormData();
+    body.append('file', file);
+    return this.http.post<Record<string, unknown>>(this.url('/parse-resume'), body, {
+      reportProgress: true,
+      observe: 'events',
+      context: withoutErrorToast(),
+    });
   }
 
   uploadDocument(candidateId: number, file: File, documentTypeId?: number): Observable<Record<string, unknown>> {

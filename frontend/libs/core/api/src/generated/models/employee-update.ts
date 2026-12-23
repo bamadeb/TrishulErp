@@ -6,6 +6,7 @@
  * Only the fields sent are changed.
  */
 export interface EmployeeUpdate {
+  aadhaarNumber?: (string | null);
   branchId?: (number | null);
   companyId?: (number | null);
   currentAddress?: (string | null);
@@ -24,6 +25,7 @@ export interface EmployeeUpdate {
   lastName?: (string | null);
   mobile?: (string | null);
   mobilePlatform?: ('Android' | 'iOS' | null);
+  panNumber?: (string | null);
   permanentAddress?: (string | null);
   personalEmail?: (string | null);
 

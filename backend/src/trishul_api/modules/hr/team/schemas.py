@@ -3,6 +3,7 @@
 from datetime import date
 
 from trishul_api.common.schemas import ApiModel, UtcDateTime
+from trishul_api.modules.hr.former_employees.schemas import RehireRequestRow
 
 class TeamOption(ApiModel):
     id: int
@@ -242,9 +243,15 @@ class ReopeningDecisionOut(ApiModel):
     stage: str | None = None
 
 
+class RehireTeamPage(ApiModel):
+    total: int
+    items: list[RehireRequestRow]
+
+
 class TeamPending(ApiModel):
     leave: list[TeamPendingItem]
     regularization: list[TeamPendingItem]
     recruitment: RecruitmentApprovalPage
     reopening: ReopeningApprovalPage
+    rehire: RehireTeamPage
     as_of: date

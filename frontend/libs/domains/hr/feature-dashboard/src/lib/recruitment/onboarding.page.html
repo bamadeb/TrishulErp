@@ -110,6 +110,7 @@
 }
 
 @if (embedCandidateId() && drawer() !== 'detail') {
+  @if (loading()) { <mat-progress-bar class="page-loader" mode="indeterminate" /> }
   <p class="hint">{{ error() || (loading() ? 'Loading onboarding…' : 'Onboarding opens after pre-joining is confirmed.') }}</p>
 }
 
@@ -145,6 +146,7 @@
       <button type="button" [class.active]="pane() === 'documents'" (click)="pane.set('documents')">Documents</button>
       <button type="button" [class.active]="pane() === 'history'" (click)="pane.set('history')">Activity</button>
     </nav>
+    @if (saving()) { <mat-progress-bar class="page-loader" mode="indeterminate" /> }
     <div class="drawer-body">
       @if (error()) { <p class="error">{{ error() }}</p> }
       @if (pane() === 'checklist') {

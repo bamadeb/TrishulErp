@@ -30,6 +30,7 @@ import { MatOption, MatSelect } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTooltip } from '@angular/material/tooltip';
 import { ActivatedRoute } from '@angular/router';
+import { AuthStore } from '@trishul/core-auth';
 import {
   AttendanceApi,
   AttendanceExceptionRow as ApiExceptionRow,
@@ -138,6 +139,9 @@ const EMPTY_KPI: ExceptionKpi = {
 export class AttendanceExceptionsPage implements OnInit {
   private readonly api = inject(AttendanceApi);
   private readonly rangePicker = viewChild(MatDateRangePicker);
+  private readonly auth = inject(AuthStore);
+  /** Resolve and regularize-for-others stay with HR. Managers review their team only. */
+  protected readonly canManageAttendance = this.auth.hasPermission('core.employee.manage');
   private readonly snackBar = inject(MatSnackBar);
   private readonly dialog = inject(MatDialog);
   private readonly destroyRef = inject(DestroyRef);

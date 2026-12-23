@@ -1,6 +1,7 @@
 {
   "apiBaseUrl": "/api/v1",
   "useMockApi": false,
+  "documentMaxBytes": 10485760,
   "auth": {
     "mode": "cognito",
     "userPoolId": "us-east-1_GNryikCqr",

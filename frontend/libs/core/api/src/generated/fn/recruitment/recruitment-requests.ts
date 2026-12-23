@@ -9,6 +9,8 @@ import { RequestBuilder } from '../../request-builder';
 
 
 export interface RecruitmentRequests$Params {
+  period?: (string | null);
+  mine?: number;
   search?: (string | null);
   status?: (string | null);
   departmentId?: (number | null);
@@ -16,6 +18,9 @@ export interface RecruitmentRequests$Params {
   recruiterId?: (number | null);
   financialYear?: (string | null);
   joiningMonth?: (string | null);
+  requisitionId?: (number | null);
+  candidateId?: (number | null);
+  designationId?: (number | null);
   page?: number;
   pageSize?: number;
 }
@@ -25,6 +30,8 @@ export function recruitmentRequests(http: HttpClient, rootUrl: string, params?: 
 }>> {
   const rb = new RequestBuilder(rootUrl, recruitmentRequests.PATH, 'get');
   if (params) {
+    rb.query('period', params.period, {});
+    rb.query('mine', params.mine, {});
     rb.query('search', params.search, {});
     rb.query('status', params.status, {});
     rb.query('departmentId', params.departmentId, {});
@@ -32,6 +39,9 @@ export function recruitmentRequests(http: HttpClient, rootUrl: string, params?: 
     rb.query('recruiterId', params.recruiterId, {});
     rb.query('financialYear', params.financialYear, {});
     rb.query('joiningMonth', params.joiningMonth, {});
+    rb.query('requisitionId', params.requisitionId, {});
+    rb.query('candidateId', params.candidateId, {});
+    rb.query('designationId', params.designationId, {});
     rb.query('page', params.page, {});
     rb.query('pageSize', params.pageSize, {});
   }
