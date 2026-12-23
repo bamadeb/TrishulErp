@@ -35,6 +35,7 @@ import { MachineListPage } from './machine-list.page';
 import { MyTripsPage } from './my-trips.page';
 import { ServiceReportPage } from './service-report.page';
 import { ServiceReportsListPage } from './service-reports-list.page';
+import { MachineModelsPage } from './machine-models.page';
 import { MaintenanceDuePage } from './maintenance-due.page';
 import { ServiceManagerPage } from './service-manager.page';
 import { ServiceSchedulesPage } from './service-schedules.page';
@@ -103,6 +104,12 @@ export const serviceRoutes: Route[] = [
     title: 'Service schedules',
     canActivate: [permissionGuard(...MACHINE_VIEW_PERMISSIONS)],
     component: ServiceSchedulesPage,
+  },
+  {
+    path: 'machine-models',
+    title: 'Machine models',
+    canActivate: [permissionGuard(...MACHINE_VIEW_PERMISSIONS)],
+    component: MachineModelsPage,
   },
   {
     path: 'machines/new',

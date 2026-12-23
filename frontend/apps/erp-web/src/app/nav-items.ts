@@ -204,6 +204,12 @@ export const navItems: NavItem[] = [
         permissions: [SLA_RULES_PERMISSION],
       },
       {
+        label: 'Machine models',
+        icon: 'category',
+        route: '/service/machine-models',
+        permissions: [SLA_RULES_PERMISSION],
+      },
+      {
         label: 'Import calls',
         icon: 'upload_file',
         route: '/service/calls/import',

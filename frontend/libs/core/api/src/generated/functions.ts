@@ -487,6 +487,18 @@ export type { RejectPartRequest$Params as RejectPartRequest$Params } from './fn/
 export { rejectPartRequest as rejectPartRequest } from './fn/service-parts/reject-part-request';
 export type { CreatePartRequestQuotation$Params as CreatePartRequestQuotation$Params } from './fn/service-parts/create-part-request-quotation';
 export { createPartRequestQuotation as createPartRequestQuotation } from './fn/service-parts/create-part-request-quotation';
+export type { ListMachineModels$Params as ListMachineModels$Params } from './fn/machines/list-machine-models';
+export { listMachineModels as listMachineModels } from './fn/machines/list-machine-models';
+export type { CreateMachineModel$Params as CreateMachineModel$Params } from './fn/machines/create-machine-model';
+export { createMachineModel as createMachineModel } from './fn/machines/create-machine-model';
+export type { GetMachineModelFormOptions$Params as GetMachineModelFormOptions$Params } from './fn/machines/get-machine-model-form-options';
+export { getMachineModelFormOptions as getMachineModelFormOptions } from './fn/machines/get-machine-model-form-options';
+export type { UpdateMachineModel$Params as UpdateMachineModel$Params } from './fn/machines/update-machine-model';
+export { updateMachineModel as updateMachineModel } from './fn/machines/update-machine-model';
+export type { DeactivateMachineModel$Params as DeactivateMachineModel$Params } from './fn/machines/deactivate-machine-model';
+export { deactivateMachineModel as deactivateMachineModel } from './fn/machines/deactivate-machine-model';
+export type { ActivateMachineModel$Params as ActivateMachineModel$Params } from './fn/machines/activate-machine-model';
+export { activateMachineModel as activateMachineModel } from './fn/machines/activate-machine-model';
 export type { ListMachines$Params as ListMachines$Params } from './fn/machines/list-machines';
 export { listMachines as listMachines } from './fn/machines/list-machines';
 export type { CreateMachine$Params as CreateMachine$Params } from './fn/machines/create-machine';

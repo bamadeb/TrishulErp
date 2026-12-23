@@ -18,6 +18,13 @@ from trishul_api.modules.service.machines.maintenance import (
     ScheduleStepOut,
     StepDecisionIn,
 )
+from trishul_api.modules.service.machines.models import (
+    MachineModelFormOptions,
+    MachineModelIn,
+    MachineModelItem,
+    MachineModelQuery,
+    MachineModels,
+)
 from trishul_api.modules.service.machines.repository import MachineRepository
 from trishul_api.modules.service.machines.schemas import (
     MachineCreate,
@@ -48,6 +55,62 @@ def get_machine_repository(db: DbSession) -> MachineRepository:
 
 
 MachineRepo = Annotated[MachineRepository, Depends(get_machine_repository)]
+
+
+@router.get("/machine-models", summary="Machine models of the selected brand", dependencies=[CAN_VIEW])
+def list_machine_models(
+    query: Annotated[MachineModelQuery, Query()], actor: CurrentUserDep, scope: ScopeDep, db: DbSession
+) -> list[MachineModelItem]:
+    return MachineModels(db, actor).search(scope, query)
+
+
+# Declared before /machine-models/{modelId} paths so "form-options" is not parsed as a model id.
+@router.get(
+    "/machine-models/form-options", summary="Brands and product lines for the model form", dependencies=[CAN_CONFIGURE]
+)
+def get_machine_model_form_options(actor: CurrentUserDep, db: DbSession) -> MachineModelFormOptions:
+    return MachineModels(db, actor).form_options()
+
+
+@router.post("/machine-models", summary="Add a machine model", status_code=201, dependencies=[CAN_CONFIGURE])
+def create_machine_model(data: MachineModelIn, actor: CurrentUserDep, db: DbSession) -> MachineModelItem:
+    return MachineModels(db, actor).create(data)
+
+
+@router.put(
+    "/machine-models/{modelId}",
+    summary="Change a machine model (its brand only while no machine uses it)",
+    dependencies=[CAN_CONFIGURE],
+    responses={**NOT_FOUND_RESPONSE, **CONCURRENCY_RESPONSES},
+)
+def update_machine_model(
+    model_id: ModelId,
+    data: MachineModelIn,
+    actor: CurrentUserDep,
+    db: DbSession,
+    row_version: Annotated[bytes, Depends(if_match_row_version)],
+) -> MachineModelItem:
+    return MachineModels(db, actor).update(model_id, row_version, data)
+
+
+@router.post(
+    "/machine-models/{modelId}/deactivate",
+    summary="Retire a machine model (machines of it keep it)",
+    dependencies=[CAN_CONFIGURE],
+    responses=NOT_FOUND_RESPONSE,
+)
+def deactivate_machine_model(model_id: ModelId, actor: CurrentUserDep, db: DbSession) -> MachineModelItem:
+    return MachineModels(db, actor).set_active(model_id, False)
+
+
+@router.post(
+    "/machine-models/{modelId}/activate",
+    summary="Use a retired machine model again",
+    dependencies=[CAN_CONFIGURE],
+    responses=NOT_FOUND_RESPONSE,
+)
+def activate_machine_model(model_id: ModelId, actor: CurrentUserDep, db: DbSession) -> MachineModelItem:
+    return MachineModels(db, actor).set_active(model_id, True)
 
 
 @router.get("/machines", summary="Machines of the selected brand, filtered and paged", dependencies=[CAN_VIEW])
