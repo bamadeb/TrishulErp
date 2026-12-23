@@ -811,7 +811,7 @@ CREATE TABLE [core].[attachment] (
     [updated_by_user_id] BIGINT NULL,
     [is_active] BIT NOT NULL CONSTRAINT [DF_core_attachment_is_active] DEFAULT (1),
     [row_version] ROWVERSION NOT NULL,
-    CONSTRAINT [CK_core_attachment_category] CHECK ([category] IN (N'Photo', N'Signature', N'Report PDF', N'Document', N'Invoice', N'Other'))
+    CONSTRAINT [CK_core_attachment_category] CHECK ([category] IN (N'Photo', N'Signature', N'Report PDF', N'Document', N'Invoice', N'Other', N'Aadhaar', N'PAN', N'Educational', N'Experience'))
 );
 GO
 -- Field-level change history for sensitive tables.
@@ -1136,7 +1136,8 @@ CREATE UNIQUE NONCLUSTERED INDEX [UX_core_item_item_code] ON [core].[item] ([ite
 CREATE UNIQUE NONCLUSTERED INDEX [UX_core_machine_model_model_code] ON [core].[machine_model] ([model_code]);
 CREATE UNIQUE NONCLUSTERED INDEX [UX_core_machine_unit_serial_number] ON [core].[machine_unit] ([serial_number]);
 CREATE UNIQUE NONCLUSTERED INDEX [UX_core_employee_employee_code] ON [core].[employee] ([employee_code]);
-CREATE UNIQUE NONCLUSTERED INDEX [UX_core_employee_mobile] ON [core].[employee] ([mobile]);
+CREATE UNIQUE NONCLUSTERED INDEX [UX_core_employee_mobile] ON [core].[employee] ([mobile]) WHERE [mobile] IS NOT NULL;
+CREATE UNIQUE NONCLUSTERED INDEX [UX_core_employee_email] ON [core].[employee] ([email]) WHERE [email] IS NOT NULL AND [email] <> N'';
 CREATE UNIQUE NONCLUSTERED INDEX [UX_core_employee_principal_k1] ON [core].[employee_principal] ([employee_id], [principal_id], [role_type]);
 CREATE UNIQUE NONCLUSTERED INDEX [UX_core_app_user_employee_id] ON [core].[app_user] ([employee_id]) WHERE [employee_id] IS NOT NULL;
 CREATE UNIQUE NONCLUSTERED INDEX [UX_core_app_user_cognito_sub] ON [core].[app_user] ([cognito_sub]);
@@ -3275,8 +3276,11 @@ CREATE TABLE [hr].[employee_profile] (
     [permanent_address] NVARCHAR(500) NULL,
     [emergency_contact_name] NVARCHAR(100) NULL,
     [emergency_contact_phone] NVARCHAR(15) NULL,
-    [pan] NVARCHAR(10) NULL,
+    [pan] NVARCHAR(200) NULL,
     [aadhaar_masked] NVARCHAR(14) NULL,
+    [aadhaar_number] NVARCHAR(200) NULL,
+    [aadhaar_hash] CHAR(64) NULL,
+    [pan_hash] CHAR(64) NULL,
     [uan] NVARCHAR(12) NULL,
     [esic_no] NVARCHAR(17) NULL,
     [bank_name] NVARCHAR(100) NULL,
@@ -3841,6 +3845,8 @@ CREATE UNIQUE NONCLUSTERED INDEX [UX_pur_debit_note_debit_note_no] ON [pur].[deb
 CREATE UNIQUE NONCLUSTERED INDEX [UX_hr_department_code] ON [hr].[department] ([code]);
 CREATE UNIQUE NONCLUSTERED INDEX [UX_hr_designation_code] ON [hr].[designation] ([code]);
 CREATE UNIQUE NONCLUSTERED INDEX [UX_hr_employee_profile_employee_id] ON [hr].[employee_profile] ([employee_id]);
+CREATE UNIQUE NONCLUSTERED INDEX [UQ_employee_profile_aadhaar_hash] ON [hr].[employee_profile] ([aadhaar_hash]) WHERE [aadhaar_hash] IS NOT NULL;
+CREATE UNIQUE NONCLUSTERED INDEX [UQ_employee_profile_pan_hash] ON [hr].[employee_profile] ([pan_hash]) WHERE [pan_hash] IS NOT NULL;
 CREATE UNIQUE NONCLUSTERED INDEX [UX_hr_shift_code] ON [hr].[shift] ([code]);
 CREATE UNIQUE NONCLUSTERED INDEX [UX_hr_attendance_k1] ON [hr].[attendance] ([employee_id], [attendance_date]);
 CREATE UNIQUE NONCLUSTERED INDEX [UX_hr_leave_type_code] ON [hr].[leave_type] ([code]);
@@ -7174,6 +7180,9 @@ EXEC sys.sp_addextendedproperty N'MS_Description', N'Emergency contact', N'SCHEM
 EXEC sys.sp_addextendedproperty N'MS_Description', N'Emergency phone', N'SCHEMA', N'hr', N'TABLE', N'employee_profile', N'COLUMN', N'emergency_contact_phone';
 EXEC sys.sp_addextendedproperty N'MS_Description', N'PAN (encrypted)', N'SCHEMA', N'hr', N'TABLE', N'employee_profile', N'COLUMN', N'pan';
 EXEC sys.sp_addextendedproperty N'MS_Description', N'Last 4 digits only', N'SCHEMA', N'hr', N'TABLE', N'employee_profile', N'COLUMN', N'aadhaar_masked';
+EXEC sys.sp_addextendedproperty N'MS_Description', N'Aadhaar (encrypted)', N'SCHEMA', N'hr', N'TABLE', N'employee_profile', N'COLUMN', N'aadhaar_number';
+EXEC sys.sp_addextendedproperty N'MS_Description', N'HMAC of Aadhaar for duplicate checks', N'SCHEMA', N'hr', N'TABLE', N'employee_profile', N'COLUMN', N'aadhaar_hash';
+EXEC sys.sp_addextendedproperty N'MS_Description', N'HMAC of PAN for duplicate checks', N'SCHEMA', N'hr', N'TABLE', N'employee_profile', N'COLUMN', N'pan_hash';
 EXEC sys.sp_addextendedproperty N'MS_Description', N'PF UAN', N'SCHEMA', N'hr', N'TABLE', N'employee_profile', N'COLUMN', N'uan';
 EXEC sys.sp_addextendedproperty N'MS_Description', N'ESIC number', N'SCHEMA', N'hr', N'TABLE', N'employee_profile', N'COLUMN', N'esic_no';
 EXEC sys.sp_addextendedproperty N'MS_Description', N'Salary bank', N'SCHEMA', N'hr', N'TABLE', N'employee_profile', N'COLUMN', N'bank_name';

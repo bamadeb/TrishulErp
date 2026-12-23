@@ -76,18 +76,30 @@ class DocumentService:
         # Rows of other kinds (signatures, payslip PDFs, employee photos ...) share the table but have their
         # own screens; they are not documents.
         target = target_for(row.entity_type) if row is not None else None
-        if row is None or not row.is_active or target is None or row.category in target.exclude_categories:
+        if row is None or not row.is_active or target is None or self._hidden(target, row):
             raise NotFound("Document not found.")
         return row
 
     @staticmethod
+    def _hidden(target: DocumentTarget, row: Attachment) -> bool:
+        if row.category in target.exclude_categories:
+            return True
+        return any(row.s3_key.startswith(prefix) for prefix in target.hidden_key_prefixes)
+
+    @staticmethod
     def _not_documents() -> list:
         """SQL conditions that leave out attachment rows that are not documents of their record type."""
-        return [
+        conditions = [
             not_(and_(Attachment.entity_type == t.entity_type, Attachment.category.in_(t.exclude_categories)))
             for t in registered_targets()
             if t.exclude_categories
         ]
+        for target in registered_targets():
+            for prefix in target.hidden_key_prefixes:
+                conditions.append(
+                    not_(and_(Attachment.entity_type == target.entity_type, Attachment.s3_key.startswith(prefix)))
+                )
+        return conditions
 
     # ------------------------------------------------------------------ reads
 
@@ -204,7 +216,18 @@ class DocumentService:
         if category in target.exclude_categories:
             raise ApiError(f"'{category}' files cannot be added here; they are managed on the record's own screen.")
         name = storage.clean_file_name(file_name)
-        content_type = storage.validate_file(name, raw)
+        content_type = storage.validate_file(name, raw, employee=entity_type == "core.employee")
+        duplicate = self._db.scalar(
+            select(Attachment.id).where(
+                Attachment.entity_type == entity_type,
+                Attachment.entity_id == entity_id,
+                Attachment.is_active,
+                func.lower(Attachment.file_name) == name.lower(),
+                Attachment.file_size_bytes == len(raw),
+            )
+        )
+        if duplicate is not None:
+            raise ApiError("This file is already uploaded.")
         count = self._db.scalar(
             select(func.count())
             .select_from(Attachment)
@@ -221,6 +244,7 @@ class DocumentService:
             file_size_bytes=len(raw),
             s3_key=storage.store(entity_type, entity_id, name, raw),
             created_by_user_id=user.id,
+            verification_status="Not required",
         )
         self._db.add(row)
         self._db.commit()
@@ -278,5 +302,6 @@ class DocumentService:
             uploaded_by_user_id=row.created_by_user_id,
             uploaded_by_name=names.get(row.created_by_user_id) if row.created_by_user_id else None,
             can_delete=can_edit,
+            verification_status=row.verification_status or "Not required",
             row_version=row.row_version,
         )

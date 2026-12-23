@@ -36,7 +36,18 @@ EmployeeStatus = Literal["Active", "Notice", "Exited"]
 EmployeeMobilePlatform = Literal["Android", "iOS"]
 EmployeePrincipalRoleType = Literal["Service", "Sales", "Parts"]
 UserDevicePlatform = Literal["Android", "iOS", "Web"]
-AttachmentCategory = Literal["Photo", "Signature", "Report PDF", "Document", "Invoice", "Other"]
+AttachmentCategory = Literal[
+    "Photo",
+    "Signature",
+    "Report PDF",
+    "Document",
+    "Invoice",
+    "Other",
+    "Aadhaar",
+    "PAN",
+    "Educational",
+    "Experience",
+]
 AttachmentVerificationStatus = Literal["Not required", "Pending", "Verified", "Rejected"]
 AuditLogAction = Literal["Insert", "Update", "Delete"]
 AuditLogSource = Literal["Web", "Android", "iOS", "API", "Sync", "System"]

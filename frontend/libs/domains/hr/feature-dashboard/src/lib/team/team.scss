@@ -28,7 +28,7 @@
 .team-pager { display: flex; gap: 0.6rem; align-items: center; margin-top: 0.6rem; }
 .team-drawer { margin-top: 0.75rem; padding: 0.85rem 1rem; }
 .team-drawer button, .team-pager button, .linkish { border: 0; background: transparent; color: #2563eb; cursor: pointer; padding: 0; }
-.approval-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.7rem; margin: 1rem 0; }
+.approval-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.7rem; margin: 1rem 0; }
 .approval-kpis article { display: grid; gap: 0.15rem; padding: 0.75rem 0.85rem; border-radius: 14px; background: #fff; border: 1px solid #e6edf5; }
 .approval-kpis small { color: #64748b; }
 .approval-kpis strong { font-size: 1.35rem; }
@@ -36,11 +36,15 @@
 .kpi-green { box-shadow: inset 3px 0 #16a34a; }
 .kpi-amber { box-shadow: inset 3px 0 #d97706; }
 .kpi-violet { box-shadow: inset 3px 0 #7c3aed; }
+.kpi-teal { box-shadow: inset 3px 0 #0f766e; }
+.person { display: inline-flex; align-items: center; gap: 0.5rem; }
+.avatar { width: 28px; height: 28px; flex: 0 0 28px; border-radius: 50%; display: grid; place-items: center; background: #eaf2ff; color: #0754b8; font-size: 0.68rem; font-weight: 700; }
+.chip-hr { background: #dbeafe; color: #1d4ed8; }
 .approval-tabs { display: flex; gap: 1rem; border-bottom: 1px solid #e6edf5; margin-bottom: 0.75rem; }
 .approval-tabs button { border: 0; background: transparent; padding: 0.55rem 0.1rem; cursor: pointer; color: #64748b; }
 .approval-tabs button.active { color: #2563eb; border-bottom: 2px solid #2563eb; font-weight: 700; }
 .approval-subtabs { margin: 0.2rem 0 0.8rem; }
-.filter-btn, .review-btn { border: 0; border-radius: 8px; background: #2563eb; color: #fff; padding: 0.35rem 0.7rem; cursor: pointer; text-decoration: none; display: inline-block; }
+.filter-btn, .review-btn { border: 0; border-radius: 8px; background: #2563eb; color: #fff; padding: 0.35rem 0.7rem; cursor: pointer; text-decoration: none; display: inline-block; white-space: nowrap; }
 .icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; border: 0; border-radius: 8px; background: transparent; color: #2563eb; cursor: pointer; }
 .icon-btn mat-icon { font-size: 20px; width: 20px; height: 20px; }
 .section-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; }
@@ -53,7 +57,7 @@
 .chip-pending { background: #fef3c7; color: #b45309; }
 .chip-hold { background: #ffedd5; color: #c2410c; }
 .drawer-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.35); z-index: 30; }
-.approval-drawer { position: fixed; top: 0; right: 0; z-index: 31; width: min(34rem, 100vw); height: 100vh; background: #fff; display: flex; flex-direction: column; box-shadow: -8px 0 24px rgba(15, 23, 42, 0.12); }
+.approval-drawer { position: fixed; top: 4.25rem; right: 0; z-index: 31; width: min(34rem, 100vw); height: calc(100vh - 4.25rem); background: #fff; display: flex; flex-direction: column; box-shadow: -8px 0 24px rgba(15, 23, 42, 0.12); }
 .approval-drawer header, .approval-drawer footer { display: flex; align-items: center; gap: 0.45rem; padding: 0.75rem 1rem; border-bottom: 1px solid #e6edf5; }
 .approval-drawer footer { border-bottom: 0; border-top: 1px solid #e6edf5; flex-wrap: wrap; }
 .approval-drawer header h2 { flex: 1; margin: 0; font-size: 1.05rem; }

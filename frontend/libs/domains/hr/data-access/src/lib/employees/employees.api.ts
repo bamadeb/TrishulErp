@@ -88,6 +88,27 @@ export class EmployeesApi {
     return this.api.call(listCompanies);
   }
 
+  /** Live duplicate check. Does not return the other employee's identity. */
+  checkUniqueness(body: {
+    mobile?: string | null;
+    email?: string | null;
+    aadhaarNumber?: string | null;
+    panNumber?: string | null;
+    employeeId?: number | null;
+  }): Observable<{
+    mobileTaken: boolean;
+    emailTaken: boolean;
+    aadhaarTaken: boolean;
+    panTaken: boolean;
+  }> {
+    return this.http.post<{
+      mobileTaken: boolean;
+      emailTaken: boolean;
+      aadhaarTaken: boolean;
+      panTaken: boolean;
+    }>(`${this.config.rootUrl}/core/employees/uniqueness`, body);
+  }
+
   /** Next code for the company. Does not reserve the number. */
   previewEmployeeCode(companyId: number): Observable<{ companyId: number; employeeCode: string }> {
     return this.http.get<{ companyId: number; employeeCode: string }>(

@@ -204,10 +204,12 @@
       >
         <mat-icon>download</mat-icon>
       </button>
-      <button mat-flat-button color="primary" type="button" (click)="regularize()">
-        <mat-icon>add</mat-icon>
-        Regularize
-      </button>
+      @if (canManageAttendance) {
+        <button mat-flat-button color="primary" type="button" (click)="regularize()">
+          <mat-icon>add</mat-icon>
+          Regularize
+        </button>
+      }
     </div>
   </div>
 
@@ -389,16 +391,18 @@
     <mat-icon>visibility</mat-icon>
     View details
   </button>
-  @if (menuRow()?.status === 'Pending') {
+  @if (canManageAttendance && menuRow()?.status === 'Pending') {
     <button mat-menu-item type="button" (click)="resolve()">
       <mat-icon>check_circle</mat-icon>
       Resolve
     </button>
   }
-  <button mat-menu-item type="button" (click)="regularize(menuRow())">
-    <mat-icon>edit_calendar</mat-icon>
-    Regularize
-  </button>
+  @if (canManageAttendance) {
+    <button mat-menu-item type="button" (click)="regularize(menuRow())">
+      <mat-icon>edit_calendar</mat-icon>
+      Regularize
+    </button>
+  }
 </mat-menu>
 
 @for (key of regDrawerKeys(); track key) {

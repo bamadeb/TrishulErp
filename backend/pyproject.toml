@@ -17,6 +17,7 @@ dependencies = [
     "pydantic[email]>=2.14.1",
     "pyjwt[crypto]>=2.15.1",
     "pyodbc>=5.3.0",
+    "pypdf>=5",
     "python-multipart>=0.0.20",
     "reportlab>=5.1.0",
     "sqlalchemy>=2.0",

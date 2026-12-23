@@ -1,4 +1,15 @@
 :host { display: block; }
+:host .page-loader,
+.status-drawer > .page-loader {
+  display: block;
+  height: 4px;
+  margin: 0;
+  flex: 0 0 auto;
+  --mdc-linear-progress-active-indicator-color: #2563eb;
+  --mat-progress-bar-active-indicator-color: #2563eb;
+  --mdc-linear-progress-track-color: #dbeafe;
+}
+:host > .page-loader { margin: 0 0 0.75rem; }
 .plan-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1rem; }
 .plan-head h1 { margin: 0.15rem 0; font-size: 1.45rem; }
 .plan-head p, .crumb { margin: 0; color: #64748b; }

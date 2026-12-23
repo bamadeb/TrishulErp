@@ -10,6 +10,7 @@ import { RequestBuilder } from '../../request-builder';
 
 export interface RecruitmentOnboardingDetail$Params {
   onboarding_id: number;
+  scope?: (string | null);
 }
 
 export function recruitmentOnboardingDetail(http: HttpClient, rootUrl: string, params: RecruitmentOnboardingDetail$Params, context?: HttpContext): Observable<StrictHttpResponse<{
@@ -18,6 +19,7 @@ export function recruitmentOnboardingDetail(http: HttpClient, rootUrl: string, p
   const rb = new RequestBuilder(rootUrl, recruitmentOnboardingDetail.PATH, 'get');
   if (params) {
     rb.path('onboarding_id', params.onboarding_id, {});
+    rb.query('scope', params.scope, {});
   }
 
   return http.request(

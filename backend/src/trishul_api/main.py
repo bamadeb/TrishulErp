@@ -39,6 +39,8 @@ from trishul_api.modules.hr.payroll.router import router as salary_component_rou
 from trishul_api.modules.hr.performance.router import router as performance_router
 from trishul_api.modules.hr.rewards.router import router as rewards_router
 from trishul_api.modules.hr.recruitment.router import router as recruitment_router
+from trishul_api.modules.hr.former_employees.router import router as former_employees_router
+from trishul_api.modules.hr.transfer.router import router as employee_transfer_router
 from trishul_api.modules.hr.separation.router import router as separation_router
 from trishul_api.modules.hr.reporting.router import router as reporting_router
 from trishul_api.modules.hr.tada.router import router as tada_router
@@ -101,6 +103,8 @@ V1_ROUTERS: list[APIRouter] = [
     rewards_router,
     recruitment_router,
     separation_router,
+    former_employees_router,
+    employee_transfer_router,
     tada_router,
     team_router,
     trk_router,
@@ -188,6 +192,9 @@ def create_app(
         api.state.token_verifier = token_verifier or create_token_verifier(resolved)
         api.state.user_directory = UserDirectory(database_user_loader(db_engine), resolved.user_cache_seconds)
         api.state.identity_provider = identity_provider or create_identity_provider(resolved)
+        from trishul_api.modules.core.employees.identity import configure_identity
+
+        configure_identity(resolved, secrets)
 
         # Warm the slow first-request costs in the background so they don't land on a user's first click:
         # the initial DB connection (TLS handshake + login + secret fetch) and the Cognito JWKS fetch.

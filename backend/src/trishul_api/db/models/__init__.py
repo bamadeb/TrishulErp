@@ -66,6 +66,8 @@ from trishul_api.db.models.face_attendance import (
 from trishul_api.db.models.employee_code import EmployeeCodeSequence
 from trishul_api.db.models.generated import *  # noqa: F403
 from trishul_api.db.models.generated import __all__ as _generated
+from trishul_api.db.models.employee_transfer import EmployeeTransfer, EmployeeTransferApproval
+from trishul_api.db.models.former_employees import ExitReason, RehireApproval, RehireRequest
 from trishul_api.db.models.item_import import ItemImport, ItemImportLine
 from trishul_api.db.models.leave import (
     CompOffAuthorization,
@@ -243,5 +245,10 @@ __all__ = [
     "RatingHistory",
     "TaskCategory",
     "TaskType",
+    "EmployeeTransfer",
+    "EmployeeTransferApproval",
+    "ExitReason",
+    "RehireRequest",
+    "RehireApproval",
     *_generated,
 ]

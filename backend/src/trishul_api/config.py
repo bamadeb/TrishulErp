@@ -95,6 +95,11 @@ class Settings(BaseSettings):
     # face_models_dir (default backend/var/face_models; scripts/download_face_models.py).
     face_data_key_secret_id: str | None = None
     face_data_key: SecretStr | None = None
+    # Employee Aadhaar and PAN. Same 32-byte AES key rules as face data. Never commit the key.
+    identity_data_key_secret_id: str | None = None
+    identity_data_key: SecretStr | None = None
+    # Largest document upload accepted by /core/documents. Env: TRISHUL_DOCUMENT_MAX_BYTES.
+    document_max_bytes: int = 10 * 1024 * 1024
     face_models_dir: str | None = None
     # Face attendance, against fake punches. Google Play Integrity is checked when the Android package and a
     # Google Cloud service account's JSON key are set: the key from this Secrets Manager secret, or (local

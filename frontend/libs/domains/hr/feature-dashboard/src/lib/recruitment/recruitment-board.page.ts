@@ -1,4 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
+import { HttpErrorResponse, HttpEventType } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -130,7 +131,7 @@ function sectionFor(key: string): BoardSection {
     },
     candidates: {
       title: 'Candidates',
-      note: 'Resume parsing is not configured. Duplicate email or mobile is blocked unless you confirm it.',
+      note: 'Resume upload is optional. Duplicate email or mobile is blocked unless you confirm it.',
       path: '/candidates',
       actions: [{ label: 'Open profile', kind: 'profile' }],
       fields: [
@@ -271,7 +272,9 @@ export class RecruitmentBoardPage {
   protected readonly reports = REPORTS;
   protected readonly key = signal(this.route.snapshot.data['section'] as string || 'plans');
   protected readonly section = signal(sectionFor(this.key()));
-  protected readonly loading = signal(false);
+  protected readonly loading = signal(['requisitions', 'requests'].includes(String(this.route.snapshot.data['section'] || '')));
+  protected readonly lookupsLoading = signal(true);
+  protected readonly saving = signal(false);
   protected readonly error = signal('');
   protected readonly search = signal('');
   protected readonly status = signal(this.key() === 'reports' ? REPORTS[0] : '');
@@ -306,6 +309,7 @@ export class RecruitmentBoardPage {
   protected readonly showHoldForm = signal(false);
   protected readonly holdReasons = ['Candidate requested more time', 'Awaiting documents', 'Position on hold', 'Hiring freeze', 'Other'];
   protected readonly screeningBusy = signal(false);
+  protected readonly candidateSaving = signal(false);
   protected readonly resumeOpen = signal(false);
   protected readonly resumeBusy = signal(false);
   protected readonly resumeRemarks = signal('');
@@ -335,9 +339,12 @@ export class RecruitmentBoardPage {
     experience: 'review', skills: 'review', education: 'review', location: 'review', notice: 'review',
   });
   protected readonly scheduleOpen = signal(false);
+  protected readonly interviewSaving = signal(false);
   protected readonly cancelOpen = signal(false);
   protected readonly cancelReason = signal('');
   protected readonly selectedInterviewId = signal<number | null>(null);
+  protected readonly selectedRoundId = signal<number | null>(null);
+  private interviewScroll = 0;
   protected readonly interviewForm = signal<Record<string, unknown>>({});
   protected readonly feedbackForm = signal<Record<string, unknown>>({ recommendation: 'Next Round' });
   protected readonly formNote = signal('');
@@ -370,6 +377,10 @@ export class RecruitmentBoardPage {
   protected readonly candidateStep = signal(0);
   protected candidateFile: File | null = null;
   protected candidatePhoto: File | null = null;
+  protected readonly resumeParsing = signal(false);
+  protected readonly resumeProgress = signal(0);
+  protected readonly resumeNote = signal('');
+  protected readonly resumeMarks = signal<Record<string, boolean>>({});
   protected readonly candidateSteps = ['Personal Details', 'Education', 'Experience', 'Additional Info', 'Documents', 'Review & Save'];
   protected readonly qualificationOptions = ['10th', '12th', 'ITI', 'Diploma', 'Graduation', 'Post Graduation', 'B.Tech / B.E.', 'M.Tech / M.E.', 'MBA', 'MCA', 'PhD'];
   protected readonly requestPage = signal(1);
@@ -379,7 +390,7 @@ export class RecruitmentBoardPage {
   protected readonly requestStatuses = ['Draft', 'Pending Approval', 'Approved', 'Rejected', 'Sent Back', 'On Hold'];
   protected joiningDate: Date | null = null;
   protected readonly counts = signal<Record<string, unknown>>({});
-  protected readonly lookups = signal<Record<string, { id: number; name: string }[]>>({});
+  protected readonly lookups = signal<Record<string, { id: number; name: string; status?: string }[]>>({});
   protected readonly requestAccess = signal<{ managerLocked: boolean }>({ managerLocked: false });
 
   constructor() {
@@ -422,9 +433,13 @@ export class RecruitmentBoardPage {
             : { managerLocked: false },
         );
         this.lookups.set(mapped);
+        this.lookupsLoading.set(false);
         if (this.key() === 'configuration') this.rows.set(mapped['approvalRules'] || []);
       },
-      error: () => this.error.set('Recruitment lookups could not be loaded.'),
+      error: () => {
+        this.lookupsLoading.set(false);
+        this.error.set('Recruitment lookups could not be loaded.');
+      },
     });
   }
 
@@ -506,6 +521,7 @@ export class RecruitmentBoardPage {
       this.candidateStep.set(0);
       this.candidateFile = null;
       this.candidatePhoto = null;
+      this.clearResumeState();
     }
     if (this.key() === 'postings') {
       preset['status'] = 'Draft';
@@ -616,7 +632,7 @@ export class RecruitmentBoardPage {
     return value == null ? '' : String(value);
   }
 
-  protected options(field: Field): { id: number; name: string }[] {
+  protected options(field: Field): { id: number; name: string; status?: string }[] {
     return field.source ? this.lookups()[field.source] || [] : [];
   }
 
@@ -803,6 +819,8 @@ export class RecruitmentBoardPage {
       this.cancelOpen.set(false);
       this.cancelReason.set('');
       this.selectedInterviewId.set(null);
+      this.selectedRoundId.set(null);
+      this.interviewScroll = 0;
       this.feedbackForm.set({ recommendation: 'Next Round' });
       this.formNote.set('');
       this.showSelectionNote('');
@@ -814,6 +832,7 @@ export class RecruitmentBoardPage {
       this.interviewForm.set({ mode: 'In person' });
     }
     this.error.set('');
+    if (!fresh) this.rememberInterviewScroll();
     const request = ++this.candidateRequest;
     this.candidateDetailLoading.set(true);
     this.api.get(`/candidates/${row['id']}`).subscribe({
@@ -822,9 +841,8 @@ export class RecruitmentBoardPage {
         this.candidateProfile.set(profile);
         this.candidateDetailLoading.set(false);
         const cards = Array.isArray(profile['roundCards']) ? profile['roundCards'] as Record<string, unknown>[] : [];
-        const pending = cards.find((card) => card['workflowStatus'] === 'Pending Feedback' && card['interviewId']);
-        const chosen = pending || cards.find((card) => card['interviewId']);
-        if (chosen) this.applyEvaluation(chosen);
+        this.restoreInterviewSelection(cards);
+        if (!fresh) this.restoreInterviewScroll();
         const screening = profile['screening'] as Record<string, unknown> | null;
         const application = Array.isArray(profile['applications']) ? profile['applications'][0] as Record<string, unknown> : null;
         const applicationStatus = String(application?.['status'] || '').toLowerCase();
@@ -927,6 +945,7 @@ export class RecruitmentBoardPage {
         });
         this.candidateFile = null;
         this.candidatePhoto = null;
+        this.clearResumeState();
         this.candidateStep.set(0);
         this.error.set('');
         this.formOpen.set(true);
@@ -1212,9 +1231,40 @@ export class RecruitmentBoardPage {
   }
 
   protected activeInterview(): Record<string, unknown> | null {
-    const rows = this.profileList('interviews');
     const id = this.selectedInterviewId();
-    return rows.find((row) => Number(row['id']) === id) || rows[0] || null;
+    if (!id) return null;
+    return this.profileList('interviews').find((row) => Number(row['id']) === id) || null;
+  }
+
+  private rememberInterviewScroll(): void {
+    const body = document.querySelector('.candidate-profile-drawer .drawer-body');
+    if (body instanceof HTMLElement) this.interviewScroll = body.scrollTop;
+  }
+
+  private restoreInterviewScroll(): void {
+    const top = this.interviewScroll;
+    setTimeout(() => {
+      const body = document.querySelector('.candidate-profile-drawer .drawer-body');
+      if (body instanceof HTMLElement) body.scrollTop = top;
+    });
+  }
+
+  private restoreInterviewSelection(cards: Record<string, unknown>[]): void {
+    const id = this.selectedInterviewId();
+    if (id) {
+      const same = cards.find((card) => Number(card['interviewId']) === id);
+      if (same) {
+        this.applyEvaluation(same);
+        return;
+      }
+      const roundId = this.selectedRoundId();
+      const round = cards.find((card) => roundId != null && String(card['roundId']) === String(roundId));
+      if (round?.['interviewId']) this.applyEvaluation(round);
+      return;
+    }
+    const pending = cards.find((card) => card['workflowStatus'] === 'Pending Feedback' && card['interviewId']);
+    const chosen = pending || cards.find((card) => card['interviewId']);
+    if (chosen) this.applyEvaluation(chosen);
   }
 
   protected readonly reopenOpen = signal(false);
@@ -2141,7 +2191,10 @@ export class RecruitmentBoardPage {
   }
 
   protected evaluationSelected(card: Record<string, unknown>): boolean {
-    return Number(card['interviewId']) === this.selectedInterviewId();
+    const id = this.selectedInterviewId();
+    if (id && Number(card['interviewId']) === id) return true;
+    const roundId = this.selectedRoundId();
+    return roundId != null && String(card['roundId']) === String(roundId) && (!card['interviewId'] || !id);
   }
 
   protected feedbackLocked(): boolean {
@@ -2158,6 +2211,7 @@ export class RecruitmentBoardPage {
     const id = Number(card['interviewId']);
     if (!id) return;
     this.selectedInterviewId.set(id);
+    this.selectedRoundId.set(Number(card['roundId']) || null);
     this.formNote.set('');
     const interview = this.profileList('interviews').find((item) => Number(item['id']) === id);
     const feedback = interview ? this.parseList(interview['feedback'])[0] : undefined;
@@ -2463,7 +2517,10 @@ export class RecruitmentBoardPage {
   }
 
   protected saveInterview(): void {
+    if (this.interviewSaving()) return;
+    this.interviewSaving.set(true);
     if (this.candidateRejected() || this.screeningStopped()) {
+      this.interviewSaving.set(false);
       this.error.set('Interview scheduling is not available for this candidate.');
       this.scheduleOpen.set(false);
       return;
@@ -2472,10 +2529,12 @@ export class RecruitmentBoardPage {
     const form = this.interviewForm();
     const interviewers = form['interviewerIds'];
     if (!application) {
+      this.interviewSaving.set(false);
       this.error.set('This candidate is not linked to a job opening.');
       return;
     }
     if (!form['interviewDate'] || !form['startTime'] || !form['endTime'] || !Array.isArray(interviewers) || interviewers.length === 0) {
+      this.interviewSaving.set(false);
       this.error.set('Date, start, end and at least one interviewer are required.');
       return;
     }
@@ -2494,12 +2553,16 @@ export class RecruitmentBoardPage {
     const request = id ? this.api.save('/interviews', body, id) : this.api.post('/interviews', body);
     request.subscribe({
       next: () => {
+        this.interviewSaving.set(false);
         this.scheduleOpen.set(false);
         const row = this.viewedCandidate();
         this.reload();
         if (row) this.openCandidate(row);
       },
-      error: (err) => this.error.set(err?.error?.detail || 'The interview could not be saved.'),
+      error: (err) => {
+        this.interviewSaving.set(false);
+        this.error.set(err?.error?.detail || 'The interview could not be saved.');
+      },
     });
   }
 
@@ -2704,6 +2767,7 @@ export class RecruitmentBoardPage {
   }
 
   protected patch(key: string, value: unknown): void {
+    if (this.resumeMarks()[key]) this.resumeMarks.update((marks) => ({ ...marks, [key]: false }));
     this.form.update((form) => {
       const next = { ...form, [key]: value };
       if (key === 'requestType' && value !== 'Replacement') next['replacementEmployeeId'] = null;
@@ -2842,6 +2906,108 @@ export class RecruitmentBoardPage {
     return row ? String(row['name']) : '—';
   }
 
+  protected resumeFilled(key: string): boolean {
+    return !!this.resumeMarks()[key];
+  }
+
+  protected resumeSize(): string {
+    const size = this.candidateFile?.size || 0;
+    if (size >= 1024 * 1024) return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+    return `${Math.max(1, Math.round(size / 1024))} KB`;
+  }
+
+  protected dropResume(event: DragEvent): void {
+    event.preventDefault();
+    const file = event.dataTransfer?.files?.[0];
+    if (file) this.readResume(file);
+  }
+
+  protected chooseResume(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (file) this.readResume(file);
+    input.value = '';
+  }
+
+  protected removeResume(): void {
+    this.candidateFile = null;
+    this.clearResumeState();
+  }
+
+  protected previewResume(): void {
+    if (!this.candidateFile) return;
+    const url = URL.createObjectURL(this.candidateFile);
+    window.open(url, '_blank');
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
+
+  private clearResumeState(): void {
+    this.resumeParsing.set(false);
+    this.resumeProgress.set(0);
+    this.resumeNote.set('');
+    this.resumeMarks.set({});
+  }
+
+  private readResume(file: File): void {
+    const extension = file.name.split('.').pop()?.toLowerCase() || '';
+    if (!['pdf', 'doc', 'docx'].includes(extension)) {
+      this.error.set('Upload a PDF, DOC, or DOCX resume.');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      this.error.set('The resume must be 5 MB or smaller.');
+      return;
+    }
+    this.candidateFile = file;
+    this.error.set('');
+    this.resumeNote.set('');
+    this.resumeParsing.set(true);
+    this.resumeProgress.set(0);
+    this.api.parseResume(file).subscribe({
+      next: (event) => {
+        if (event.type === HttpEventType.UploadProgress && event.total) {
+          this.resumeProgress.set(Math.round((100 * event.loaded) / event.total));
+        }
+        if (event.type === HttpEventType.Response) {
+          this.resumeParsing.set(false);
+          this.resumeProgress.set(100);
+          const body = event.body || {};
+          const fields = (body['fields'] as Record<string, string>) || {};
+          this.applyResume(fields);
+          this.resumeNote.set(Object.keys(fields).length
+            ? 'Resume parsed successfully! Your details have been automatically filled. Please review and update if needed.'
+            : String(body['message'] || 'Resume uploaded successfully.'));
+        }
+      },
+      error: (err: HttpErrorResponse) => {
+        this.resumeParsing.set(false);
+        this.resumeProgress.set(0);
+        this.error.set(err?.error?.detail || 'The resume could not be read. You can still enter the details.');
+      },
+    });
+  }
+
+  private applyResume(fields: Record<string, string>): void {
+    const current = this.form();
+    const occupied = Object.keys(fields).filter((key) => String(current[key] || '').trim());
+    const replace = occupied.length > 0
+      && window.confirm('Some details are already entered. Replace those fields with the resume?');
+    const marks: Record<string, boolean> = { ...this.resumeMarks() };
+    const next = { ...current };
+    for (const [key, value] of Object.entries(fields)) {
+      if (!value) continue;
+      if (String(current[key] || '').trim() && !replace) continue;
+      if (key === 'qualification' || key === 'institution') {
+        Object.assign(next, this.educationFields(key, value));
+      } else {
+        next[key] = value;
+      }
+      marks[key] = true;
+    }
+    this.form.set(next);
+    this.resumeMarks.set(marks);
+  }
+
   protected setCandidateFile(event: Event): void {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0] ?? null;
@@ -2871,6 +3037,7 @@ export class RecruitmentBoardPage {
   }
 
   protected setEducationChoice(kind: 'qualification' | 'institution', value: string): void {
+    if (this.resumeMarks()[kind]) this.resumeMarks.update((marks) => ({ ...marks, [kind]: false }));
     const choiceKey = kind === 'qualification' ? 'qualificationChoice' : 'institutionChoice';
     const otherKey = kind === 'qualification' ? 'qualificationOther' : 'institutionOther';
     const other = value === 'Other' ? String(this.form()[otherKey] || '') : '';
@@ -2894,7 +3061,12 @@ export class RecruitmentBoardPage {
     this.candidateStep.update((step) => Math.min(step + 1, 5));
   }
 
+  protected candidateFormSaving(): boolean {
+    return this.screeningBusy() || this.interviewSaving() || this.selectionBusy() || this.offerBusy() || this.candidateSaving();
+  }
+
   protected saveCandidate(draft: boolean): void {
+    if (this.candidateSaving()) return;
     if (!this.candidatePersonalReady()) {
       this.candidateStep.set(0);
       return;
@@ -2930,11 +3102,13 @@ export class RecruitmentBoardPage {
       status: draft ? 'Draft' : 'Applied',
     };
     this.error.set('');
+    this.candidateSaving.set(true);
     const existingId = Number(form['id'] || 0) || undefined;
     this.api.save(this.section().path, body, existingId).subscribe({
       next: (saved) => {
         const id = Number(saved['id']);
         const finish = () => {
+          this.candidateSaving.set(false);
           this.candidateFile = null;
           this.candidatePhoto = null;
           this.form.set({});
@@ -2958,7 +3132,10 @@ export class RecruitmentBoardPage {
         const afterFiles = () => uploadThen(this.candidatePhoto, () => uploadThen(this.candidateFile, finish));
         afterFiles();
       },
-      error: (err) => this.error.set(err?.error?.detail || 'The candidate could not be saved.'),
+      error: (err) => {
+        this.candidateSaving.set(false);
+        this.error.set(err?.error?.detail || 'The candidate could not be saved.');
+      },
     });
   }
 
@@ -3123,13 +3300,18 @@ export class RecruitmentBoardPage {
     delete body['action'];
     delete body['comments'];
     const id = typeof body['id'] === 'number' ? body['id'] : undefined;
+    if (key === 'requisitions' || key === 'requests') this.saving.set(true);
     this.api.save(this.section().path, body, id).subscribe({
       next: () => {
+        this.saving.set(false);
         this.form.set({});
         this.formOpen.set(false);
         this.reload();
       },
-      error: (err) => this.error.set(err?.error?.detail || 'The record could not be saved.'),
+      error: (err) => {
+        this.saving.set(false);
+        this.error.set(err?.error?.detail || 'The record could not be saved.');
+      },
     });
   }
 

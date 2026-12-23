@@ -16,6 +16,17 @@ _ROOT = Path(__file__).resolve().parents[5] / "var" / "attachments"
 
 MAX_BYTES = 10 * 1024 * 1024
 
+EMPLOYEE_EXTENSIONS = {".pdf", ".jpg", ".jpeg", ".png"}
+EMPLOYEE_ALLOWED_MESSAGE = "Only PDF, JPG, JPEG and PNG files can be uploaded."
+
+
+def max_bytes() -> int:
+    """Configured document size limit. Falls back to MAX_BYTES when settings are unavailable."""
+    from trishul_api.config import get_settings
+
+    value = get_settings().document_max_bytes
+    return value if value > 0 else MAX_BYTES
+
 _OLE = (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1",)  # legacy Word / Excel (.doc, .xls)
 _ZIP = (b"PK\x03\x04",)  # Office Open XML (.docx, .xlsx)
 
@@ -51,17 +62,23 @@ def clean_file_name(name: str | None) -> str:
     return (stem[: 199 - len(ext)] + dot + ext) if dot and len(base) > 200 else base[:200]
 
 
-def validate_file(file_name: str, raw: bytes) -> str:
-    """Content type of an acceptable file: PDF, Word, Excel or an image, up to 10 MB. The bytes must match
-    the extension (and an Office file must really be one, without macros), so a renamed program or a
+def validate_file(file_name: str, raw: bytes, *, employee: bool = False) -> str:
+    """Content type of an acceptable file: PDF, Word, Excel or an image, up to the configured size.
+    Employee documents are limited to PDF, JPG, JPEG and PNG. The bytes must match the extension
+    (and an Office file must really be one, without macros), so a renamed program or a
     macro-enabled workbook is refused."""
     extension = Path(file_name).suffix.lower()
+    if employee and extension not in EMPLOYEE_EXTENSIONS:
+        raise ApiError(EMPLOYEE_ALLOWED_MESSAGE)
     if extension not in ALLOWED:
         raise ApiError(ALLOWED_MESSAGE)
     if not raw:
         raise ApiError("The file is empty.")
-    if len(raw) > MAX_BYTES:
-        raise ApiError("The file must be 10 MB or smaller.")
+    limit = max_bytes()
+    if len(raw) > limit:
+        megabytes = limit / (1024 * 1024)
+        shown = f"{megabytes:.0f}" if megabytes == int(megabytes) else f"{megabytes:.1f}"
+        raise ApiError(f"The file must be {shown} MB or smaller.")
     content_type, signatures, label = ALLOWED[extension]
     invalid = ApiError(f"The file content is not a valid {label}.")
     if not raw.startswith(signatures):

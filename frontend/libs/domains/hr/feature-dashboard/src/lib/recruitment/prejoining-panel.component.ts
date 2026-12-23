@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, ou
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
+import { MatProgressBar } from '@angular/material/progress-bar';
 import { AuthStore } from '@trishul/core-auth';
 import { RecruitmentApi } from '@trishul/hr-data-access';
 
@@ -9,7 +10,7 @@ type JoinTab = 'prejoining' | 'documents' | 'verification' | 'checklist' | 'comm
 
 @Component({
   selector: 'trishul-prejoining-panel',
-  imports: [FormsModule, MatButtonModule, MatIconModule],
+  imports: [FormsModule, MatButtonModule, MatIconModule, MatProgressBar],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './prejoining-panel.component.html',
   styleUrl: './prejoining-panel.component.scss',
@@ -59,6 +60,7 @@ export class PrejoiningPanel {
         this.api.get(`/prejoining/${match['id']}`).subscribe({
           next: (record) => {
             this.detail.set(record);
+            this.bgvStatus.set(this.backgroundStatus());
             this.loading.set(false);
             const joining = String(this.caseRow()?.['expectedJoining'] || '').slice(0, 10);
             if (!this.dateOpen()) this.joiningDate.set(joining);
@@ -109,6 +111,21 @@ export class PrejoiningPanel {
 
   protected backgroundStatus(): string {
     return String(this.caseRow()?.['backgroundStatus'] || 'Pending');
+  }
+
+  protected verificationChecks(): Record<string, unknown>[] {
+    const rows = this.detail()?.['checks'];
+    return Array.isArray(rows) ? rows as Record<string, unknown>[] : [];
+  }
+
+  protected verificationProgress(): number {
+    const total = Number(this.caseRow()?.['documentsTotal'] || 0);
+    if (!total) return 0;
+    return Math.round((Number(this.caseRow()?.['documentsVerified'] || 0) / total) * 100);
+  }
+
+  protected checkLabel(item: Record<string, unknown>): string {
+    return item['verificationStatus'] === 'Rejected' ? 'Failed' : String(item['verificationStatus'] || 'Pending');
   }
 
   protected progress(): number {

@@ -26,6 +26,7 @@ import { MatProgressBar } from '@angular/material/progress-bar';
 import { MatOption, MatSelect } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTooltip } from '@angular/material/tooltip';
+import { AuthStore } from '@trishul/core-auth';
 import {
   AttendanceApi,
   AttendanceSummary,
@@ -142,6 +143,9 @@ const DAY_PAGE_SIZE = 1000;
   styleUrl: './attendance-daily.page.scss',
 })
 export class AttendanceDailyPage implements OnInit {
+  private readonly auth = inject(AuthStore);
+  /** HR can regularize for others. Managers only view their assigned team. */
+  protected readonly canManageAttendance = this.auth.hasPermission('core.employee.manage');
   private readonly api = inject(AttendanceApi);
   private readonly router = inject(Router);
   private readonly faces = inject(FaceAttendanceApi);

@@ -67,7 +67,7 @@ def test_server_generated_columns_are_left_out_of_inserts() -> None:
 
 def test_model_options_are_applied() -> None:
     assert issubclass(ServiceCall, Audited)
-    assert EmployeeProfile.__audit_masked__ == frozenset({"pan", "bank_account_no"})
+    assert EmployeeProfile.__audit_masked__ == frozenset({"aadhaar_number", "pan", "bank_account_no"})
     assert Supplier.__audit_masked__ == frozenset({"bank_account_no"})
 
 

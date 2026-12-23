@@ -28,6 +28,7 @@ import {
   PERFORMANCE_ACCESS,
   RECRUITMENT_ACCESS,
   RECRUITMENT_CONFIGURE,
+  TRANSFER_ACCESS,
 } from '@trishul/hr-data-access';
 import {
   INV_ADJUSTMENT_VIEW_PERMISSIONS,
@@ -823,6 +824,53 @@ export const navItems: NavItem[] = [
         icon: 'badge',
         route: '/hr/employees',
         permissions: [...EMPLOYEE_VIEW_PERMISSIONS],
+        children: [
+          {
+            label: 'Active Employees',
+            icon: 'badge',
+            route: '/hr/employees/active',
+            permissions: [...EMPLOYEE_VIEW_PERMISSIONS],
+          },
+          {
+            label: 'Employee Directory',
+            icon: 'groups',
+            route: '/hr/employees/directory',
+            permissions: [...EMPLOYEE_VIEW_PERMISSIONS],
+          },
+          {
+            label: 'Probation',
+            icon: 'hourglass_top',
+            route: '/hr/employees/probation',
+            permissions: [...EMPLOYEE_VIEW_PERMISSIONS],
+          },
+          {
+            label: 'Former Employees',
+            icon: 'person_off',
+            route: '/hr/employees/former',
+            permissions: [...EMPLOYEE_VIEW_PERMISSIONS],
+          },
+          {
+            label: 'Rehire Requests',
+            icon: 'replay',
+            route: '/hr/employees/rehire-requests',
+            permissions: [...EMPLOYEE_VIEW_PERMISSIONS],
+          },
+        ],
+      },
+      {
+        label: 'Employee Transfer',
+        icon: 'swap_horiz',
+        route: '/hr/transfers/dashboard',
+        permissions: [...TRANSFER_ACCESS],
+        children: [
+          { label: 'Transfer Dashboard', icon: 'insights', route: '/hr/transfers/dashboard', permissions: [...TRANSFER_ACCESS] },
+          { label: 'Initiate Transfer', icon: 'add_circle', route: '/hr/transfers/initiate', permissions: [...TRANSFER_ACCESS] },
+          { label: 'Transfer Requests', icon: 'list_alt', route: '/hr/transfers/requests', permissions: [...TRANSFER_ACCESS] },
+          { label: 'Transfer Approvals', icon: 'fact_check', route: '/hr/transfers/approval', permissions: [...TRANSFER_ACCESS] },
+          { label: 'Transfer History', icon: 'history', route: '/hr/transfers/history', permissions: [...TRANSFER_ACCESS] },
+          { label: 'Transfer Orders', icon: 'description', route: '/hr/transfers/orders', permissions: [...TRANSFER_ACCESS] },
+          { label: 'Transfer Reports', icon: 'assessment', route: '/hr/transfers/reports', permissions: [...TRANSFER_ACCESS] },
+        ],
       },
       {
         label: 'Organization Management',
@@ -1281,6 +1329,24 @@ export const navItems: NavItem[] = [
         icon: 'task_alt',
         route: '/hr/team/pending',
         permissions: ['hr.team.approvals.view', 'hr.team.leave.view'],
+      },
+      {
+        label: 'Team Daily Attendance',
+        icon: 'today',
+        route: '/hr/attendance/daily',
+        permissions: ['hr.team.attendance.view', 'hr.attendance.view.team', 'hr.team.regularization.view'],
+      },
+      {
+        label: 'Team Monthly Muster',
+        icon: 'calendar_month',
+        route: '/hr/attendance/monthly-muster',
+        permissions: ['hr.team.attendance.view', 'hr.attendance.view.team', 'hr.team.regularization.view'],
+      },
+      {
+        label: 'Team Attendance Exceptions',
+        icon: 'report_problem',
+        route: '/hr/attendance/exceptions',
+        permissions: ['hr.team.attendance.view', 'hr.attendance.view.team', 'hr.team.regularization.view'],
       },
       {
         label: 'Attendance Regularization',

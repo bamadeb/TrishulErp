@@ -5,7 +5,16 @@ from pydantic import Field
 
 from trishul_api.common.schemas import ApiModel, InputModel, PageQuery, RowVersion, UtcDateTime
 
-DocumentCategory = Literal["Document", "Invoice", "Photo", "Other"]
+DocumentCategory = Literal[
+    "Document",
+    "Invoice",
+    "Photo",
+    "Other",
+    "Aadhaar",
+    "PAN",
+    "Educational",
+    "Experience",
+]
 
 
 class DocumentOut(ApiModel):
@@ -22,6 +31,9 @@ class DocumentOut(ApiModel):
     uploaded_by_user_id: int | None
     uploaded_by_name: str | None
     can_delete: bool = Field(description="The signed-in user may remove or rename this document.")
+    verification_status: str = Field(
+        description="Not required, Pending, Verified or Rejected. Employee screens show Not required as Uploaded."
+    )
     row_version: RowVersion
 
 

@@ -72,7 +72,7 @@ def team_employee(employee_id: Annotated[int, Path(alias="employeeId")], actor: 
     return _service(db).employee(actor, employee_id)
 
 
-@router.get("/pending", summary="Pending leave, regularization and selection approvals in the signed-in scope", dependencies=CAN_PENDING)
+@router.get("/pending", summary="Pending leave, regularization, selection and rehire approvals in the signed-in scope", dependencies=CAN_PENDING)
 def team_pending(
     actor: CurrentUserDep,
     db: DbSession,

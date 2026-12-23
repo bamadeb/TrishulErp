@@ -3,7 +3,8 @@
 
 
 /**
- * A Team Lead closes a trip the engineer left running. No arrival is recorded: the visit goes back to planned. The trip ends at its last GPS point.
+ * A Team Lead closes a trip the engineer left running. No arrival is recorded: the visit goes back to
+ * planned. The trip ends at its last GPS point.
  */
 export interface ForceStopTripInput {
   reason: string;

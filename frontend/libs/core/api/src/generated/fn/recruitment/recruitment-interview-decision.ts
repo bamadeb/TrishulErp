@@ -8,19 +8,19 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 
-export interface RecruitmentRequestException$Params {
-  request_id: number;
+export interface RecruitmentInterviewDecision$Params {
+  interview_id: number;
       body: {
 [key: string]: any;
 }
 }
 
-export function recruitmentRequestException(http: HttpClient, rootUrl: string, params: RecruitmentRequestException$Params, context?: HttpContext): Observable<StrictHttpResponse<{
+export function recruitmentInterviewDecision(http: HttpClient, rootUrl: string, params: RecruitmentInterviewDecision$Params, context?: HttpContext): Observable<StrictHttpResponse<{
 [key: string]: any;
 }>> {
-  const rb = new RequestBuilder(rootUrl, recruitmentRequestException.PATH, 'post');
+  const rb = new RequestBuilder(rootUrl, recruitmentInterviewDecision.PATH, 'post');
   if (params) {
-    rb.path('request_id', params.request_id, {});
+    rb.path('interview_id', params.interview_id, {});
     rb.body(params.body, 'application/json');
   }
 
@@ -36,4 +36,4 @@ export function recruitmentRequestException(http: HttpClient, rootUrl: string, p
   );
 }
 
-recruitmentRequestException.PATH = '/hr/recruitment/requests/{request_id}/exception';
+recruitmentInterviewDecision.PATH = '/hr/recruitment/interviews/{interview_id}/decision';
