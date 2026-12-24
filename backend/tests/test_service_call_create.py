@@ -1284,17 +1284,25 @@ def test_a_return_trip_changes_neither_the_visit_nor_the_call(
 # --- trips left running -----------------------------------------------------------------------------------
 
 
-def running_trip(db: Engine, call_id: int, started: datetime) -> int:
+def running_trip(
+    db: Engine,
+    call_id: int,
+    started: datetime,
+    site: tuple[str, str] | None = None,
+    last_point: tuple[str, str] = ("20.35", "85.85"),
+    **point: Any,
+) -> int:
     visit = insert_row(db, "svc.service_visit", service_call_id=call_id, visit_no=1, visit_purpose="Inspection",
                        engineer_employee_id=ENGINEER_ID, status="On the way")
+    target = {"target_latitude": Decimal(site[0]), "target_longitude": Decimal(site[1])} if site else {}
     activity = insert_row(db, "trk.trackable_activity", module_code="SVC", activity_kind="Service visit",
                           source_schema="svc", source_table="service_visit", source_id=visit,
-                          employee_id=ENGINEER_ID)
+                          employee_id=ENGINEER_ID, **target)
     trip = insert_row(db, "trk.trip", trackable_activity_id=activity, employee_id=ENGINEER_ID, trip_type="To site",
                       start_at=started, start_latitude=Decimal("20.30"), start_longitude=Decimal("85.80"),
                       status="In progress", is_active=True)
     insert_row(db, "trk.trip_gps_point", trip_id=trip, recorded_at=started + timedelta(minutes=30),
-               latitude=Decimal("20.35"), longitude=Decimal("85.85"))
+               latitude=Decimal(last_point[0]), longitude=Decimal(last_point[1]), **point)
     return trip
 
 
@@ -1315,3 +1323,40 @@ def test_trips_left_running_are_auto_closed_without_an_arrival(client: TestClien
         assert [v.status for v in session.scalars(select(ServiceVisit))] == ["Planned"]
     with Session(db) as session:  # a recent trip is left alone
         assert TripService(session).auto_close_stale(ACTOR_ID, 24) == []
+
+
+def test_a_trip_closed_at_the_site_counts_as_arrived(client: TestClient, db: Engine) -> None:
+    """End Trip never reached the server, but the last GPS point is at the site (about 150 m away): the
+    visit is on site, as after a normal stop, so the engineer can write the service report."""
+    call = assigned_call(client)
+    started = datetime.now(UTC).replace(tzinfo=None) - timedelta(hours=20)
+    trip_id = running_trip(db, call["id"], started, site=("20.3500", "85.8514"), accuracy_m=Decimal("20"))
+    with Session(db) as session:
+        TripService(session).auto_close_stale(ACTOR_ID, 12)
+    with Session(db) as session:
+        trip = session.get(TrkTrip, trip_id)
+        assert trip is not None and "reached the site by GPS" in (trip.remarks or "")
+        visit = session.scalars(select(ServiceVisit)).one()
+        assert (visit.status, visit.service_started_at) == ("On site", started + timedelta(minutes=30))
+    visits = client.get(f"{URL}/{call['id']}/visits").json()
+    assert [(v["status"], v["canStartReport"]) for v in visits] == [("On site", True)]
+
+
+@pytest.mark.parametrize(
+    ("last_point", "point"),
+    [
+        (("20.3600", "85.8500"), {}),  # about 1.1 km from the site
+        (("20.3500", "85.8505"), {"is_mock_location": True}),  # at the site, but a fake-location app
+        (("20.3500", "85.8505"), {"accuracy_m": Decimal("400")}),  # at the site, but GPS too rough to tell
+    ],
+)
+def test_a_trip_closed_away_from_the_site_is_not_an_arrival(
+    client: TestClient, db: Engine, last_point: tuple[str, str], point: dict[str, Any]
+) -> None:
+    call = assigned_call(client)
+    started = datetime.now(UTC).replace(tzinfo=None) - timedelta(hours=20)
+    running_trip(db, call["id"], started, site=("20.3500", "85.8500"), last_point=last_point, **point)
+    with Session(db) as session:
+        TripService(session).auto_close_stale(ACTOR_ID, 12)
+    with Session(db) as session:
+        assert [v.status for v in session.scalars(select(ServiceVisit))] == ["Planned"]
