@@ -12,6 +12,7 @@ export interface CustomerUpdate {
   code?: (string | null);
   companyId?: (number | null);
   customerType?: ('Individual' | 'Contractor' | 'Company' | 'Government' | 'Rental' | 'Dealer' | null);
+  dateOfBirth?: (string | null);
   email?: (string | null);
   gstRegistrationType?: ('Regular' | 'Composition' | 'Unregistered' | 'SEZ' | null);
   gstin?: (string | null);
@@ -20,4 +21,5 @@ export interface CustomerUpdate {
   pan?: (string | null);
   primaryPhone?: (string | null);
   priorityTier?: ('Key' | 'Normal' | 'Low' | null);
+  salesmanEmployeeId?: (number | null);
 }

@@ -57,6 +57,8 @@ export function alertLink(
       return ['/service/machines', String(alert.entityId)];
     case 'core.complaint':
       return ['/complaints', String(alert.entityId)];
+    case 'core.customer':
+      return ['/admin/customers', String(alert.entityId)];
     default:
       return null;
   }

@@ -20,6 +20,7 @@ from trishul_api.auth.deps import RequestScope
 from trishul_api.db.models import (
     CallStatusLog,
     Customer,
+    CustomerPrincipal,
     Employee,
     Financer,
     Item,
@@ -802,6 +803,169 @@ def quote_expiring(db: Session, scope: Scope, params: dict[str, Any], now: datet
     return out
 
 
+def _salesperson() -> Any:
+    """The machine's salesperson: the customer's owner for the machine's brand, else the customer's salesperson."""
+    brand_owner = (
+        select(CustomerPrincipal.account_owner_employee_id)
+        .where(
+            CustomerPrincipal.customer_id == MachineUnit.customer_id,
+            CustomerPrincipal.principal_id == MachineUnit.principal_id,
+        )
+        .limit(1)
+        .scalar_subquery()
+    )
+    return func.coalesce(brand_owner, Customer.salesman_employee_id).label("salesperson_id")
+
+
+def sales_loan_ending(db: Session, scope: Scope, params: dict[str, Any], now: datetime) -> list[Candidate]:
+    """Machine loans, not yet closed, ending in the window: a chance to sell the customer a new machine."""
+    today: date = now.date()
+    last_day = today + timedelta(days=int(params["daysBefore"]))
+    statement = _machine_scoped(
+        select(
+            MachineFinance.id,
+            MachineFinance.machine_unit_id,
+            MachineFinance.end_date,
+            Financer.name.label("financer_name"),
+            _salesperson(),
+            *_MACHINE_COLUMNS,
+        )
+        .select_from(MachineFinance)
+        .join(Financer, Financer.id == MachineFinance.financer_id)
+        .where(
+            MachineFinance.is_active,
+            MachineFinance.closed_on.is_(None),
+            MachineFinance.end_date >= today,
+            MachineFinance.end_date <= last_day,
+        ),
+        MachineFinance.machine_unit_id,
+        scope,
+    ).order_by(MachineFinance.id)
+    found: list[Candidate] = []
+    for row in db.execute(statement):
+        end: date = row.end_date
+        found.append(
+            Candidate(
+                entity_type="core.machine_unit",
+                entity_id=row.machine_unit_id,
+                dedupe_key=f"core.machine_unit:{row.machine_unit_id}:sales-loan:{row.id}:{end.isoformat()}",
+                company_id=row.company_id,
+                principal_id=row.principal_id,
+                branch_id=row.sold_by_branch_id,
+                title=f"Loan ending, sales chance: {row.customer_name}",
+                message=f"{row.customer_name}'s loan with {row.financer_name} on {row.model_name} "
+                f"{row.serial_number} ends on {end:%d %b %Y} ({(end - today).days} days). A good time to offer a "
+                "new or upgraded machine.",
+                assigned_engineer_id=row.salesperson_id,
+            )
+        )
+    return found
+
+
+def _next_yearly(day: date, today: date) -> date:
+    """The next time (today or later) the month and day of ``day`` come round; 29 Feb falls on 28 Feb."""
+    for year in (today.year, today.year + 1):
+        try:
+            when = day.replace(year=year)
+        except ValueError:
+            when = date(year, 2, 28)
+        if when >= today:
+            return when
+    raise AssertionError("unreachable")
+
+
+def _in_days(when: date, today: date) -> str:
+    days = (when - today).days
+    return "today" if days == 0 else "tomorrow" if days == 1 else f"in {days} days"
+
+
+def customer_occasion(db: Session, scope: Scope, params: dict[str, Any], now: datetime) -> list[Candidate]:
+    """Customer birthdays and machine purchase anniversaries (sale date, else commissioning) coming up."""
+    today: date = now.date()
+    last_day = today + timedelta(days=int(params["daysBefore"]))
+    occasions = params.get("occasions") or []
+    found: list[Candidate] = []
+    if "Birthday" in occasions and scope.principal_id is None:
+        statement = (
+            select(
+                Customer.id,
+                Customer.name,
+                Customer.company_id,
+                Customer.date_of_birth,
+                Customer.salesman_employee_id,
+                Employee.branch_id,
+            )
+            .outerjoin(Employee, Employee.id == Customer.salesman_employee_id)
+            .where(
+                Customer.is_active,
+                Customer.date_of_birth.is_not(None),
+                Customer.company_id == scope.company_id,
+            )
+            .order_by(Customer.id)
+        )
+        if scope.branch_id is not None:
+            statement = statement.where(Employee.branch_id == scope.branch_id)
+        for row in db.execute(statement):
+            when = _next_yearly(row.date_of_birth, today)
+            if when > last_day:
+                continue
+            found.append(
+                Candidate(
+                    entity_type="core.customer",
+                    entity_id=row.id,
+                    dedupe_key=f"core.customer:{row.id}:birthday:{when.year}",
+                    company_id=row.company_id,
+                    principal_id=None,
+                    branch_id=row.branch_id,
+                    title=f"Birthday {_in_days(when, today)}: {row.name}",
+                    message=f"{row.name}'s birthday is on {when:%d %b} ({_in_days(when, today)}). "
+                    "A good day to call and wish them.",
+                    assigned_engineer_id=row.salesman_employee_id,
+                )
+            )
+    if "Purchase anniversary" in occasions:
+        bought = func.coalesce(MachineUnit.sale_date, MachineUnit.commissioning_date)
+        statement = (
+            select(
+                MachineUnit.id,
+                MachineUnit.customer_id,
+                bought.label("bought_on"),
+                _salesperson(),
+                *_MACHINE_COLUMNS,
+            )
+            .join(MachineModel, MachineModel.id == MachineUnit.model_id)
+            .join(Customer, Customer.id == MachineUnit.customer_id)
+            .where(MachineUnit.is_active, Customer.company_id == scope.company_id, bought.is_not(None), bought < today)
+            .order_by(MachineUnit.id)
+        )
+        if scope.principal_id is not None:
+            statement = statement.where(MachineUnit.principal_id == scope.principal_id)
+        if scope.branch_id is not None:
+            statement = statement.where(MachineUnit.sold_by_branch_id == scope.branch_id)
+        for row in db.execute(statement):
+            bought_on: date = row.bought_on
+            when = _next_yearly(bought_on, today)
+            years = when.year - bought_on.year
+            if when > last_day or years < 1:
+                continue
+            found.append(
+                Candidate(
+                    entity_type="core.customer",
+                    entity_id=row.customer_id,
+                    dedupe_key=f"core.customer:{row.customer_id}:anniversary:{row.id}:{when.year}",
+                    company_id=row.company_id,
+                    principal_id=row.principal_id,
+                    branch_id=row.sold_by_branch_id,
+                    title=f"Purchase anniversary {_in_days(when, today)}: {row.customer_name}",
+                    message=f"{row.customer_name} bought {row.model_name} {row.serial_number} on "
+                    f"{bought_on:%d %b %Y}; {years} year{'s' if years > 1 else ''} on {when:%d %b} "
+                    f"({_in_days(when, today)}).",
+                    assigned_engineer_id=row.salesperson_id,
+                )
+            )
+    return found
+
+
 # ------------------------------------------------------------------ dispatch
 
 _SCHEDULED = {
@@ -814,6 +978,8 @@ _SCHEDULED = {
     "PRE_FOLLOW_UP_OVERDUE": follow_up_overdue,
     "PRE_DEAL_LATE": deal_late,
     "PRE_QUOTE_EXPIRING": quote_expiring,
+    "SAL_LOAN_ENDING": sales_loan_ending,
+    "CUSTOMER_OCCASION": customer_occasion,
 }
 
 

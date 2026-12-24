@@ -16314,7 +16314,9 @@
                     "INV_REORDER",
                     "PRE_FOLLOW_UP_OVERDUE",
                     "PRE_DEAL_LATE",
-                    "PRE_QUOTE_EXPIRING"
+                    "PRE_QUOTE_EXPIRING",
+                    "SAL_LOAN_ENDING",
+                    "CUSTOMER_OCCASION"
                   ],
                   "type": "string"
                 },
@@ -119373,7 +119375,9 @@
               "INV_REORDER",
               "PRE_FOLLOW_UP_OVERDUE",
               "PRE_DEAL_LATE",
-              "PRE_QUOTE_EXPIRING"
+              "PRE_QUOTE_EXPIRING",
+              "SAL_LOAN_ENDING",
+              "CUSTOMER_OCCASION"
             ],
             "title": "Alerttype"
           },
@@ -119484,7 +119488,9 @@
               "INV_REORDER",
               "PRE_FOLLOW_UP_OVERDUE",
               "PRE_DEAL_LATE",
-              "PRE_QUOTE_EXPIRING"
+              "PRE_QUOTE_EXPIRING",
+              "SAL_LOAN_ENDING",
+              "CUSTOMER_OCCASION"
             ],
             "title": "Alerttype"
           },
@@ -119720,7 +119726,9 @@
               "INV_REORDER",
               "PRE_FOLLOW_UP_OVERDUE",
               "PRE_DEAL_LATE",
-              "PRE_QUOTE_EXPIRING"
+              "PRE_QUOTE_EXPIRING",
+              "SAL_LOAN_ENDING",
+              "CUSTOMER_OCCASION"
             ],
             "title": "Alerttype"
           },
@@ -119822,7 +119830,8 @@
               "core.item",
               "pre.sales_activity",
               "pre.opportunity",
-              "sal.quotation"
+              "sal.quotation",
+              "core.customer"
             ],
             "title": "Entitytype"
           },
@@ -120047,7 +120056,9 @@
               "INV_REORDER",
               "PRE_FOLLOW_UP_OVERDUE",
               "PRE_DEAL_LATE",
-              "PRE_QUOTE_EXPIRING"
+              "PRE_QUOTE_EXPIRING",
+              "SAL_LOAN_ENDING",
+              "CUSTOMER_OCCASION"
             ],
             "title": "Code"
           },
@@ -120081,7 +120092,8 @@
               "core.item",
               "pre.sales_activity",
               "pre.opportunity",
-              "sal.quotation"
+              "sal.quotation",
+              "core.customer"
             ],
             "title": "Entitytype"
           },
@@ -140027,6 +140039,32 @@
             "type": "boolean",
             "title": "Isasccustomer",
             "default": false
+          },
+          "salesmanEmployeeId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salesmanemployeeid",
+            "description": "Salesperson (a sales team member)."
+          },
+          "dateOfBirth": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dateofbirth",
+            "description": "Birthday of the customer (owner / individual)."
           }
         },
         "additionalProperties": false,
@@ -140734,6 +140772,42 @@
             ],
             "title": "Billingaddress"
           },
+          "salesmanEmployeeId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salesmanemployeeid",
+            "description": "The customer's salesperson (account owner)."
+          },
+          "salesmanName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salesmanname"
+          },
+          "dateOfBirth": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dateofbirth",
+            "description": "Birthday of the customer (owner / individual)."
+          },
           "rowVersion": {
             "type": "string",
             "title": "Rowversion"
@@ -140761,6 +140835,9 @@
           "pan",
           "gstRegistrationType",
           "billingAddress",
+          "salesmanEmployeeId",
+          "salesmanName",
+          "dateOfBirth",
           "rowVersion"
         ],
         "title": "CustomerDetail"
@@ -140780,12 +140857,21 @@
             },
             "type": "array",
             "title": "States"
+          },
+          "salespeople": {
+            "items": {
+              "$ref": "#/components/schemas/SalespersonOption"
+            },
+            "type": "array",
+            "title": "Salespeople",
+            "description": "The sales team: Salesperson or Sales manager users."
           }
         },
         "type": "object",
         "required": [
           "companies",
-          "states"
+          "states",
+          "salespeople"
         ],
         "title": "CustomerFormOptions",
         "description": "Everything the add/edit customer form needs, in one request."
@@ -141690,6 +141776,30 @@
               }
             ],
             "title": "Isasccustomer"
+          },
+          "salesmanEmployeeId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salesmanemployeeid"
+          },
+          "dateOfBirth": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dateofbirth"
           }
         },
         "additionalProperties": false,
@@ -171440,7 +171550,9 @@
               "INV_REORDER",
               "PRE_FOLLOW_UP_OVERDUE",
               "PRE_DEAL_LATE",
-              "PRE_QUOTE_EXPIRING"
+              "PRE_QUOTE_EXPIRING",
+              "SAL_LOAN_ENDING",
+              "CUSTOMER_OCCASION"
             ],
             "title": "Alerttype"
           },
@@ -171475,7 +171587,8 @@
               "core.item",
               "pre.sales_activity",
               "pre.opportunity",
-              "sal.quotation"
+              "sal.quotation",
+              "core.customer"
             ],
             "title": "Entitytype"
           },
@@ -198503,6 +198616,29 @@
         "additionalProperties": false,
         "type": "object",
         "title": "SalesPriceUpdate"
+      },
+      "SalespersonOption": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "employeeCode": {
+            "type": "string",
+            "title": "Employeecode"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "employeeCode"
+        ],
+        "title": "SalespersonOption"
       },
       "ScanMatch": {
         "properties": {

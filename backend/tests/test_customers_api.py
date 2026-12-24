@@ -20,7 +20,12 @@ from .sqlite_db import insert_row, sqlite_engine
 TABLES = [
     "core.customer",
     "core.company",
+    "core.branch",
     "core.state",
+    "core.employee",
+    "core.app_user",
+    "core.role",
+    "core.user_role",
     "core.machine_model",
     "core.machine_unit",
     "svc.machine_engineer",
@@ -30,6 +35,7 @@ COMPANY = 1
 ODISHA, MAHARASHTRA = 1, 2
 BLUE = 10  # an existing active customer
 ACTOR_ID = 1
+SALES_EMP, SERVICE_EMP = 50, 51
 URL = "/api/v1/core/customers"
 
 
@@ -54,6 +60,29 @@ def db() -> Engine:
         priority_tier="Normal",
         is_asc_customer=False,
     )
+    insert_row(engine, "core.branch", id=1, company_id=COMPANY, code="BBSR", name="Bhubaneswar")
+    insert_row(engine, "core.role", id=1, code="SALESPERSON", name="Salesperson")
+    insert_row(engine, "core.role", id=2, code="SERVICE_ENGINEER", name="Service Engineer")
+    for employee_id, code, first, role_id in ((SALES_EMP, "E050", "Ravi", 1), (SERVICE_EMP, "E051", "Sunil", 2)):
+        insert_row(
+            engine,
+            "core.employee",
+            id=employee_id,
+            company_id=COMPANY,
+            branch_id=1,
+            employee_code=code,
+            first_name=first,
+            last_name="Das",
+        )
+        insert_row(
+            engine,
+            "core.app_user",
+            id=employee_id,
+            username=first.lower(),
+            cognito_sub=f"s-{first}",
+            employee_id=employee_id,
+        )
+        insert_row(engine, "core.user_role", app_user_id=employee_id, role_id=role_id)
     return engine
 
 
@@ -205,3 +234,26 @@ def test_form_options(client: TestClient) -> None:
     options = client.get(f"{URL}/form-options").json()
     assert [c["name"] for c in options["companies"]] == ["Trishul"]
     assert {s["name"] for s in options["states"]} == {"Odisha", "Maharashtra"}
+    assert options["salespeople"] == [{"id": SALES_EMP, "name": "Ravi Das", "employeeCode": "E050"}]
+
+
+def test_salesperson_and_birthday(client: TestClient) -> None:
+    created = create(client, salesmanEmployeeId=SALES_EMP, dateOfBirth="1980-11-03")
+    assert created.status_code == 201, created.text
+    body = created.json()
+    assert (body["salesmanEmployeeId"], body["salesmanName"], body["dateOfBirth"]) == (
+        SALES_EMP,
+        "Ravi Das",
+        "1980-11-03",
+    )
+
+    url = f"{URL}/{body['id']}"
+    wrong = client.patch(
+        url, json={"salesmanEmployeeId": SERVICE_EMP, "dateOfBirth": "2999-01-01"}, headers=if_match(body)
+    )
+    assert wrong.status_code == 400
+    assert set(wrong.json()["errors"]) == {"salesmanEmployeeId", "dateOfBirth"}
+
+    cleared = client.patch(url, json={"salesmanEmployeeId": None, "dateOfBirth": None}, headers=if_match(body))
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["salesmanName"] is None and cleared.json()["dateOfBirth"] is None

@@ -26,6 +26,7 @@ EntityType = Literal[
     "pre.sales_activity",
     "pre.opportunity",
     "sal.quotation",
+    "core.customer",
 ]
 
 # Recipients that come from the record itself rather than from the rule.
@@ -35,6 +36,7 @@ PRIORITIES: tuple[str, ...] = get_args(ServiceCallPriority)
 OPEN_STATUSES: tuple[str, ...] = tuple(s for s in get_args(ServiceCallCurrentStatus) if s not in FINISHED_STATUSES)
 SLA_STAGES = ("Due soon", "Breached")
 COVERAGE_KINDS = ("Warranty", "AMC", "Insurance", "Finance", "Maintenance")
+OCCASIONS = ("Birthday", "Purchase anniversary")
 
 
 @dataclass(frozen=True)
@@ -254,6 +256,37 @@ CATALOGUE: dict[str, AlertTypeDef] = {
             trigger="Scheduled",
             entity_type="sal.quotation",
             params=(ParamDef("withinDays", "Expiring within", "integer", True, 3, 0, 60, "days"),),
+            dynamic_recipients=("Assigned engineer",),
+        ),
+        AlertTypeDef(
+            code="SAL_LOAN_ENDING",
+            name="Machine loan ending (sales opportunity)",
+            description=(
+                "A customer's machine loan ends within the set number of days: a good time to offer a new or "
+                "upgraded machine. A closed loan does not alert. 'Assigned engineer' means the customer's "
+                "salesperson."
+            ),
+            module="Pre-sales",
+            trigger="Scheduled",
+            entity_type="core.machine_unit",
+            params=(ParamDef("daysBefore", "Ends within", "integer", True, 60, 1, 365, "days"),),
+            dynamic_recipients=("Assigned engineer",),
+        ),
+        AlertTypeDef(
+            code="CUSTOMER_OCCASION",
+            name="Customer birthday or machine purchase anniversary",
+            description=(
+                "A customer's birthday, or the yearly anniversary of a machine's purchase (its sale date, else "
+                "its commissioning date), is within the set number of days. Raised once a year for each. "
+                "'Assigned engineer' means the customer's salesperson."
+            ),
+            module="Pre-sales",
+            trigger="Scheduled",
+            entity_type="core.customer",
+            params=(
+                ParamDef("daysBefore", "Days ahead", "integer", True, 1, 0, 30, "days", help="0 = on the day."),
+                ParamDef("occasions", "Occasions", "multiselect", True, list(OCCASIONS), options=OCCASIONS),
+            ),
             dynamic_recipients=("Assigned engineer",),
         ),
     )

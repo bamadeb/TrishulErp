@@ -58,13 +58,13 @@ NotificationTemplateLanguage = Literal["English", "Odia", "Hindi"]
 NotificationChannel = Literal["Push", "WhatsApp", "Email", "SMS"]
 NotificationStatus = Literal["Queued", "Sent", "Delivered", "Read", "Failed"]
 SystemSettingDataType = Literal["Text", "Number", "Boolean", "JSON"]
-AlertRuleAlertType = Literal["SVC_CALL_UNASSIGNED", "SVC_SLA_DUE", "SVC_STATUS_STALE", "SVC_AWAITING_PARTS", "SVC_CALL_REOPENED", "MACHINE_COVERAGE_EXPIRY", "SVC_PART_REQUEST", "CMP_COMPLAINT_RAISED", "CMP_COMPLAINT_UPDATED", "INV_REORDER", "PRE_FOLLOW_UP_OVERDUE", "PRE_DEAL_LATE", "PRE_QUOTE_EXPIRING"]
+AlertRuleAlertType = Literal["SVC_CALL_UNASSIGNED", "SVC_SLA_DUE", "SVC_STATUS_STALE", "SVC_AWAITING_PARTS", "SVC_CALL_REOPENED", "MACHINE_COVERAGE_EXPIRY", "SVC_PART_REQUEST", "CMP_COMPLAINT_RAISED", "CMP_COMPLAINT_UPDATED", "INV_REORDER", "PRE_FOLLOW_UP_OVERDUE", "PRE_DEAL_LATE", "PRE_QUOTE_EXPIRING", "SAL_LOAN_ENDING", "CUSTOMER_OCCASION"]
 AlertRuleSeverity = Literal["Info", "Warning", "Critical"]
 AlertRuleReraisePolicy = Literal["Never", "After resolution"]
 AlertRuleRecipientRecipientType = Literal["Role", "User", "Assigned engineer", "Call logged by"]
 AlertRuleRecipientChannel = Literal["In-app"]
-AlertAlertType = Literal["SVC_CALL_UNASSIGNED", "SVC_SLA_DUE", "SVC_STATUS_STALE", "SVC_AWAITING_PARTS", "SVC_CALL_REOPENED", "MACHINE_COVERAGE_EXPIRY", "SVC_PART_REQUEST", "CMP_COMPLAINT_RAISED", "CMP_COMPLAINT_UPDATED", "INV_REORDER", "PRE_FOLLOW_UP_OVERDUE", "PRE_DEAL_LATE", "PRE_QUOTE_EXPIRING"]
-AlertEntityType = Literal["svc.service_call", "core.machine_unit", "svc.service_contract", "core.complaint", "core.item", "pre.sales_activity", "pre.opportunity", "sal.quotation"]
+AlertAlertType = Literal["SVC_CALL_UNASSIGNED", "SVC_SLA_DUE", "SVC_STATUS_STALE", "SVC_AWAITING_PARTS", "SVC_CALL_REOPENED", "MACHINE_COVERAGE_EXPIRY", "SVC_PART_REQUEST", "CMP_COMPLAINT_RAISED", "CMP_COMPLAINT_UPDATED", "INV_REORDER", "PRE_FOLLOW_UP_OVERDUE", "PRE_DEAL_LATE", "PRE_QUOTE_EXPIRING", "SAL_LOAN_ENDING", "CUSTOMER_OCCASION"]
+AlertEntityType = Literal["svc.service_call", "core.machine_unit", "svc.service_contract", "core.complaint", "core.item", "pre.sales_activity", "pre.opportunity", "sal.quotation", "core.customer"]
 AlertSeverity = Literal["Info", "Warning", "Critical"]
 AlertStatus = Literal["Open", "Acknowledged", "Resolved"]
 
@@ -435,6 +435,7 @@ class Customer(Audited, Base):
     email: Mapped[str | None] = mapped_column(sa.NVARCHAR(120), doc="Email")
     area_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.area.id"), doc="Sales area")
     salesman_employee_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.employee.id"), doc="Account owner")
+    date_of_birth: Mapped[dt.date | None] = mapped_column(sa.Date(), doc="Birthday (owner / individual)")
     payment_terms_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.payment_terms.id"), doc="Default terms")
     credit_limit: Mapped[Decimal | None] = mapped_column(sa.Numeric(18, 2), doc="Credit limit (INR)")
     credit_status_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("sal.credit_status.id"), doc="Credit status (Phase 4)")

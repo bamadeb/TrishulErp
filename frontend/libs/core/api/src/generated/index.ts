@@ -1067,6 +1067,7 @@ export type { SalesOption } from './models/sales-option';
 export type { SalesPerformanceDashboard } from './models/sales-performance-dashboard';
 export type { SalesPerformanceOption } from './models/sales-performance-option';
 export type { SalesPerformanceOptions } from './models/sales-performance-options';
+export type { SalespersonOption } from './models/salesperson-option';
 export type { SalesPriceCreate } from './models/sales-price-create';
 export type { SalesPriceOut } from './models/sales-price-out';
 export type { SalesPriceUpdate } from './models/sales-price-update';

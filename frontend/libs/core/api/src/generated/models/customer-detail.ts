@@ -11,6 +11,11 @@ export interface CustomerDetail {
   companyName: (string | null);
   createdAt: string;
   customerType: 'Individual' | 'Contractor' | 'Company' | 'Government' | 'Rental' | 'Dealer';
+
+  /**
+   * Birthday of the customer (owner / individual).
+   */
+  dateOfBirth: (string | null);
   email: (string | null);
   gstRegistrationType: 'Regular' | 'Composition' | 'Unregistered' | 'SEZ';
   gstin: (string | null);
@@ -27,4 +32,10 @@ export interface CustomerDetail {
   primaryPhone: string;
   priorityTier: ('Key' | 'Normal' | 'Low' | null);
   rowVersion: string;
+
+  /**
+   * The customer's salesperson (account owner).
+   */
+  salesmanEmployeeId: (number | null);
+  salesmanName: (string | null);
 }

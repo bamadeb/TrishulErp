@@ -5,7 +5,7 @@ clear error and still catches a concurrent duplicate on commit. core.customer is
 every write is recorded in core.audit_log through the session's audit context.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -32,6 +32,8 @@ _PLAIN_FIELDS = (
     "billing_state_id",
     "priority_tier",
     "is_asc_customer",
+    "salesman_employee_id",
+    "date_of_birth",
 )
 
 
@@ -135,6 +137,14 @@ class CustomerService:
             and self._repo.missing(State, [data.billing_state_id], active=False)
         ):
             errors["billingStateId"] = [f"Unknown state {data.billing_state_id}"]
+        if (
+            "salesman_employee_id" in changed
+            and data.salesman_employee_id is not None
+            and not self._repo.is_salesperson(data.salesman_employee_id)
+        ):
+            errors["salesmanEmployeeId"] = ["Choose someone from the sales team (Salesperson or Sales manager)."]
+        if "date_of_birth" in changed and data.date_of_birth is not None and data.date_of_birth >= date.today():
+            errors["dateOfBirth"] = ["The birthday must be in the past."]
         if errors:
             raise ApiError("Some of the selected references don't exist.", errors=errors)
 

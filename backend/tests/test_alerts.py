@@ -26,6 +26,7 @@ TABLES = [
     "core.branch",
     "core.principal",
     "core.customer",
+    "core.customer_principal",
     "core.customer_site",
     "core.employee",
     "core.app_user",
@@ -511,6 +512,111 @@ def test_insurance_and_loan_ending(db: Engine) -> None:
     assert run(db) == (0, 2)
 
 
+def add_machine(db: Engine, machine_id: int, **values: Any) -> None:
+    row = {
+        "id": machine_id,
+        "serial_number": f"SN-{machine_id}",
+        "model_id": 1,
+        "principal_id": HITACHI,
+        "customer_id": CUSTOMER,
+        "sold_by_branch_id": BBSR,
+        "status": "Sold",
+    } | values
+    insert_row(db, "core.machine_unit", **row)
+
+
+def set_customer(db: Engine, **values: Any) -> None:
+    from trishul_api.db.models import Customer
+
+    with Session(db) as session:
+        customer = session.get(Customer, CUSTOMER)
+        assert customer is not None
+        for key, value in values.items():
+            setattr(customer, key, value)
+        session.commit()
+
+
+def test_loan_ending_tells_the_customers_salesperson(db: Engine) -> None:
+    add_rule(db, "SAL_LOAN_ENDING", {"daysBefore": 60}, [ASSIGNED_ENGINEER, TEAM_LEADS])
+    set_customer(db, salesman_employee_id=ENGINEER_EMPLOYEE)
+    today = NOW.date()
+    add_machine(db, 1)
+    add_machine(db, 2)
+    insert_row(db, "pre.financer", id=1, code="SBI", name="State Bank of India", financer_type="Bank")
+    insert_row(db, "core.machine_finance", id=1, machine_unit_id=1, financer_id=1, end_date=today + timedelta(days=45))
+    # Closed early, and ending after the window: no alert.
+    insert_row(
+        db,
+        "core.machine_finance",
+        id=2,
+        machine_unit_id=2,
+        financer_id=1,
+        end_date=today + timedelta(days=10),
+        closed_on=today,
+    )
+    insert_row(db, "core.machine_finance", id=3, machine_unit_id=2, financer_id=1, end_date=today + timedelta(days=90))
+
+    assert run(db) == (1, 0)
+    (alert,) = alerts(db)
+    assert alert.dedupe_key == f"core.machine_unit:1:sales-loan:1:{today + timedelta(days=45)}"
+    assert alert.title == "Loan ending, sales chance: Blue Earth Movers"
+    assert "State Bank of India" in alert.message and "(45 days)" in alert.message
+    assert recipients_of(db, alert.id) == {ENGINEER_USER, TL_BBSR}
+
+
+def test_loan_ending_prefers_the_brand_account_owner(db: Engine) -> None:
+    add_rule(db, "SAL_LOAN_ENDING", {"daysBefore": 60}, [ASSIGNED_ENGINEER])
+    insert_row(db, "core.customer_principal", customer_id=CUSTOMER, principal_id=HITACHI, account_owner_employee_id=300)
+    add_machine(db, 1)
+    insert_row(db, "pre.financer", id=1, code="SBI", name="SBI", financer_type="Bank")
+    insert_row(
+        db, "core.machine_finance", id=1, machine_unit_id=1, financer_id=1, end_date=NOW.date() + timedelta(days=5)
+    )
+    assert run(db) == (1, 0)
+    assert recipients_of(db, alerts(db)[0].id) == {ENGINEER_USER}
+
+
+def test_birthday_and_purchase_anniversary(db: Engine) -> None:
+    add_rule(
+        db,
+        "CUSTOMER_OCCASION",
+        {"daysBefore": 1, "occasions": ["Birthday", "Purchase anniversary"]},
+        [ASSIGNED_ENGINEER],
+    )
+    today = NOW.date()  # 2 Nov 2026
+    set_customer(db, salesman_employee_id=ENGINEER_EMPLOYEE, date_of_birth=date(1980, 11, 3))
+    add_machine(db, 1, sale_date=date(2023, 11, 2))  # 3 years today
+    add_machine(db, 2, commissioning_date=date(2024, 11, 3))  # no sale date: commissioning, 2 years tomorrow
+    add_machine(db, 3, sale_date=date(2024, 11, 10))  # too far ahead
+    add_machine(db, 4, sale_date=today)  # bought today: no anniversary yet
+
+    assert run(db) == (3, 0)
+    raised = {a.dedupe_key: a for a in alerts(db)}
+    assert set(raised) == {
+        "core.customer:100:birthday:2026",
+        "core.customer:100:anniversary:1:2026",
+        "core.customer:100:anniversary:2:2026",
+    }
+    birthday = raised["core.customer:100:birthday:2026"]
+    assert birthday.title == "Birthday tomorrow: Blue Earth Movers" and birthday.entity_type == "core.customer"
+    first = raised["core.customer:100:anniversary:1:2026"]
+    assert first.title == "Purchase anniversary today: Blue Earth Movers"
+    assert "3 years on 02 Nov" in first.message
+    assert recipients_of(db, birthday.id) == {ENGINEER_USER}
+
+    # Once the day has passed the alerts resolve, and next year's is a new alert.
+    assert run(db, NOW + timedelta(days=2)) == (0, 3)
+    assert run(db, datetime(2027, 11, 2, 12, 0)) == (4, 0)  # machine 4 now has its first anniversary too
+
+
+def test_occasion_filter_and_leap_day(db: Engine) -> None:
+    add_rule(db, "CUSTOMER_OCCASION", {"daysBefore": 0, "occasions": ["Birthday"]}, [ASSIGNED_ENGINEER])
+    set_customer(db, salesman_employee_id=ENGINEER_EMPLOYEE, date_of_birth=date(1988, 2, 29))
+    add_machine(db, 1, sale_date=date(2020, 2, 28))  # anniversaries not chosen
+    assert run(db, datetime(2027, 2, 28, 9, 0)) == (1, 0)
+    assert alerts(db)[0].dedupe_key == "core.customer:100:birthday:2027"
+
+
 # ------------------------------------------------------------------ API: Alert Master, events, inbox
 
 
@@ -573,7 +679,10 @@ def test_alert_types_catalogue(admin: TestClient) -> None:
         "PRE_FOLLOW_UP_OVERDUE",
         "PRE_DEAL_LATE",
         "PRE_QUOTE_EXPIRING",
+        "SAL_LOAN_ENDING",
+        "CUSTOMER_OCCASION",
     }
+    assert "Assigned engineer" in types["CUSTOMER_OCCASION"]["recipientTypes"]
     assert types["SVC_CALL_REOPENED"]["trigger"] == "Event"
     assert types["SVC_PART_REQUEST"]["trigger"] == "Event"
     assert "Assigned engineer" not in types["MACHINE_COVERAGE_EXPIRY"]["recipientTypes"]
