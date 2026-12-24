@@ -9,13 +9,17 @@ the phone; and a photo nearly identical to one from an earlier punch is caught b
 
 Decision, in order:
   Rejected  fake GPS, no face / several faces, score below the review line, challenge failed,
-            nonce missing / expired / reused (online), a photo byte-for-byte from an earlier punch
+            nonce missing / expired / reused (online), a photo byte-for-byte from an earlier punch,
+            the steps not done as asked (the person punches again)
   Pending   score between the review and match lines, phone and server scores far apart, GPS weaker than
             the policy allows or missing, outside the office geofence, challenge not done when required,
             offline punch the policy doesn't auto-accept, offline punch older than allowed, phone clock ahead,
-            step photos not matching the steps asked, Play Integrity failed, a photo nearly identical to one
-            from an earlier punch; with require_new_app, step photos or the integrity token missing
+            step photos not sent, Play Integrity failed, a photo nearly identical to one from an earlier
+            punch; with require_new_app, step photos or the integrity token missing
   Present   everything passed
+
+Steps done wrongly (wrong move, too slow / too quick, no clear face in a step photo) are Rejected, not sent to HR:
+the person punches again with new steps, so HR only sees punches that need a person's judgement.
 """
 
 from __future__ import annotations
@@ -123,9 +127,13 @@ class Facts:
     offline_too_old: bool = False
     clock_ahead: bool = False
     step_problem: str | None = None
+    step_retry: bool = False  # the steps were done wrongly: punch again rather than send to HR
     integrity_problem: str | None = None
     near_duplicate: bool = False
     reasons: list[str] = field(default_factory=list)
+
+
+RETRY_STEPS = "Please punch again and do each step as shown."
 
 
 def decide(facts: Facts, limits: Thresholds) -> tuple[str, list[str]]:
@@ -152,7 +160,9 @@ def decide(facts: Facts, limits: Thresholds) -> tuple[str, list[str]]:
     elif facts.challenge_required and facts.challenge_result != "Passed":
         pending.append("The blink / head-turn check was not completed.")
 
-    if facts.step_problem:
+    if facts.step_problem and facts.step_retry:
+        rejected.append(f"{facts.step_problem} {RETRY_STEPS}")
+    elif facts.step_problem:
         pending.append(facts.step_problem)
     if facts.integrity_problem:
         pending.append(facts.integrity_problem)
@@ -322,6 +332,7 @@ class PunchService:
             else:
                 checked = check_steps(asked, evidence.frame_steps, analyses, registered, evidence.step_millis)
                 step_check, step_detail, facts.step_problem = checked.result, checked.detail, checked.problem
+                facts.step_retry = checked.problem is not None
         elif self._require_new_app and not offline and facts.challenge_required:
             facts.step_problem = "This app version does not send the step photos. Update the app."
 
