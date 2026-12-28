@@ -79,7 +79,6 @@ import {
   SERVICE_CALL_IMPORT_LOG_PERMISSIONS,
   CHECKLIST_VIEW_PERMISSIONS,
   SERVICE_CALL_OPEN_PERMISSIONS,
-  SERVICE_CALL_IMPORT_PERMISSION,
   SERVICE_CALL_VIEW_PERMISSIONS,
   SLA_RULES_PERMISSION,
 } from '@trishul/service-data-access';
@@ -209,12 +208,6 @@ export const navItems: NavItem[] = [
         icon: 'category',
         route: '/service/machine-models',
         permissions: [SLA_RULES_PERMISSION],
-      },
-      {
-        label: 'Import calls',
-        icon: 'upload_file',
-        route: '/service/calls/import',
-        permissions: [SERVICE_CALL_IMPORT_PERMISSION],
       },
       {
         label: 'Import log',

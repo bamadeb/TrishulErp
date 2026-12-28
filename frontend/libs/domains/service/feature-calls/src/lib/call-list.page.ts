@@ -55,6 +55,7 @@ import {
   CallStatus,
   EngineerOption,
   SERVICE_CALL_ASSIGN_PERMISSION,
+  SERVICE_CALL_IMPORT_PERMISSION,
   ServiceCallApi,
   ServiceCallListItem,
   ServiceCallListStore,
@@ -157,6 +158,7 @@ export class CallListPage {
     SERVICE_CALL_ASSIGN_PERMISSION,
   );
   /** The call currently being saved, so its controls disable while in flight. */
+  protected readonly importPermission = SERVICE_CALL_IMPORT_PERMISSION;
   protected readonly busyId = signal<number | null>(null);
 
   protected readonly columns = [

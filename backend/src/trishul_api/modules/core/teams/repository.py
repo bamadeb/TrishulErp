@@ -183,16 +183,17 @@ class TeamRepository:
             return {}
         today = date.today()
         names: dict[int, list[str]] = {}
+        # Fetch each result in full: SQL Server (no MARS) refuses a second query while the first is still open.
         memberships = self._session.execute(
             select(TeamMember.employee_id, Team.name)
             .join(Team, Team.id == TeamMember.team_id)
             .where(TeamMember.employee_id.in_(employee_ids), Team.is_active, current_member(today))
-        )
+        ).all()
         leads = self._session.execute(
             select(Team.team_lead_employee_id, Team.name).where(
                 Team.team_lead_employee_id.in_(employee_ids), Team.is_active
             )
-        )
+        ).all()
         for employee_id, team_name in (*memberships, *leads):
             bucket = names.setdefault(employee_id, [])
             if team_name not in bucket:
