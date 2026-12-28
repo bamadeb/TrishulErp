@@ -3,7 +3,7 @@
 
 export interface AlertRecipientItem {
   appUserId: (number | null);
-  recipientType: 'Role' | 'User' | 'Assigned engineer' | 'Call logged by';
+  recipientType: ('Role' | 'User' | 'Assigned engineer' | 'Call logged by' | 'Responsible person');
   roleId: (number | null);
   roleName: (string | null);
   userName: (string | null);

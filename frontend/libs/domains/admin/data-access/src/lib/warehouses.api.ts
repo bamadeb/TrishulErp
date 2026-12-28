@@ -2,6 +2,8 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
   ApiClient,
+  BranchPremises,
+  BranchPremisesUpdate,
   RegionBranch,
   RegionOut,
   WarehouseBranch,
@@ -15,6 +17,7 @@ import {
   getWarehouseMap,
   listRegionBranches,
   listRegions,
+  updateBranchPremises,
   updateBranchWarehouse,
   updateWarehouse,
   withRowVersion,
@@ -62,6 +65,18 @@ export class WarehouseApi {
       updateBranchWarehouse,
       { branchId: branch.id, body: { warehouseId } },
       withRowVersion(branch.rowVersion),
+    );
+  }
+
+  /** Owned, rented, leased or shared premises of a warehouse or branch, and its lease. */
+  updatePremises(
+    site: WarehouseBranch | WarehouseOut,
+    body: BranchPremisesUpdate,
+  ): Observable<BranchPremises> {
+    return this.api.call(
+      updateBranchPremises,
+      { branchId: site.id, body },
+      withRowVersion(site.rowVersion),
     );
   }
 

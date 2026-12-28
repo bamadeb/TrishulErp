@@ -477,7 +477,14 @@ def test_alert_types_catalogue(admin: TestClient) -> None:
         "PRE_FOLLOW_UP_OVERDUE",
         "PRE_DEAL_LATE",
         "PRE_QUOTE_EXPIRING",
+        "DOC_EXPIRY",
+        "DOC_MISSING",
+        "ASSET_WARRANTY_EXPIRY",
+        "ASSET_AMC_EXPIRY",
+        "ASSET_SERVICE_DUE",
+        "ASSET_REPLACEMENT_DUE",
     }
+    assert types["DOC_MISSING"]["recipientTypes"] == ["Role", "User", "Responsible person"]
     assert types["SVC_CALL_REOPENED"]["trigger"] == "Event"
     assert types["SVC_PART_REQUEST"]["trigger"] == "Event"
     assert "Assigned engineer" not in types["MACHINE_COVERAGE_EXPIRY"]["recipientTypes"]

@@ -32,6 +32,14 @@ from trishul_api.db.models.accounting import (
     VoucherVoucherType,
 )
 from trishul_api.db.models.asc import ContractVisitDay
+from trishul_api.db.models.asset import (
+    AssetAmc,
+    AssetCategory,
+    AssetMaintenance,
+    AssetMovement,
+    AssetVerification,
+    AssetVerificationLine,
+)
 from trishul_api.db.models.awards import (
     AwardCategory,
     AwardCommittee,
@@ -51,7 +59,15 @@ from trishul_api.db.models.biometric import (
     BiometricPunchLog,
     BiometricSyncLog,
 )
+from trishul_api.db.models.company_document import (
+    CompanyDocument,
+    DocumentExemption,
+    DocumentRequirement,
+    DocumentType,
+)
 from trishul_api.db.models.complaint import Complaint, ComplaintHistory, ComplaintIssueType
+from trishul_api.db.models.customer_site import MachineSiteHistory
+from trishul_api.db.models.employee_code import EmployeeCodeSequence
 from trishul_api.db.models.face_attendance import (
     AttendanceAudit,
     AttendanceChallenge,
@@ -63,7 +79,6 @@ from trishul_api.db.models.face_attendance import (
     FaceModel,
     WorkLocation,
 )
-from trishul_api.db.models.employee_code import EmployeeCodeSequence
 from trishul_api.db.models.generated import *  # noqa: F403
 from trishul_api.db.models.generated import __all__ as _generated
 from trishul_api.db.models.item_import import ItemImport, ItemImportLine
@@ -81,7 +96,6 @@ from trishul_api.db.models.leave import (
     LeaveWeeklyRestGrant,
 )
 from trishul_api.db.models.loan import LoanApplication
-from trishul_api.db.models.customer_site import MachineSiteHistory
 from trishul_api.db.models.machine import MachineEngineer
 from trishul_api.db.models.machine_cover import MachineFinance, MachineInsurance
 from trishul_api.db.models.payroll_payment import PayrollPayment, PayrollPaymentBatch
@@ -191,6 +205,16 @@ __all__ = [
     "AwardNotice",
     "AwardNomination",
     "AwardPolicy",
+    "AssetAmc",
+    "AssetCategory",
+    "AssetMaintenance",
+    "AssetMovement",
+    "AssetVerification",
+    "AssetVerificationLine",
+    "CompanyDocument",
+    "DocumentExemption",
+    "DocumentRequirement",
+    "DocumentType",
     "LoanApplication",
     "ItemImport",
     "ItemImportLine",

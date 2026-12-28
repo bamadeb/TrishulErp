@@ -1,0 +1,198 @@
+<trishul-page-header
+  title="Asset register"
+  subtitle="Company assets: where they are, who holds them, their cost, age, warranty and replacement."
+>
+  <button mat-stroked-button type="button" [disabled]="!store.items().length" (click)="printLabels()">
+    <mat-icon>qr_code_2</mat-icon>
+    Print QR labels
+  </button>
+  <a mat-stroked-button routerLink="/compliance/asset-reports">
+    <mat-icon>analytics</mat-icon>
+    Reports
+  </a>
+  <a mat-stroked-button routerLink="/compliance/asset-import" *trishulHasPermission="managePermission">
+    <mat-icon>upload_file</mat-icon>
+    Load asset list
+  </a>
+  <button mat-flat-button type="button" *trishulHasPermission="managePermission" [disabled]="!store.options()" (click)="add()">
+    <mat-icon>add</mat-icon>
+    Add asset
+  </button>
+</trishul-page-header>
+
+<div class="filters">
+  <mat-form-field class="search" appearance="outline" subscriptSizing="dynamic">
+    <mat-icon matPrefix>search</mat-icon>
+    <input
+      matInput
+      type="search"
+      placeholder="Tag, description, serial, make or model"
+      aria-label="Search assets"
+      (input)="onSearch($any($event.target).value)"
+    />
+  </mat-form-field>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Category</mat-label>
+    <mat-select [value]="store.query().assetCategoryId ?? null" (valueChange)="store.updateQuery({ assetCategoryId: $event ?? undefined })">
+      <mat-option [value]="null">All</mat-option>
+      @for (c of store.options()?.categories ?? []; track c.id) {
+      <mat-option [value]="c.id">{{ c.name }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Branch</mat-label>
+    <mat-select [value]="store.query().branchId ?? null" (valueChange)="store.updateQuery({ branchId: $event ?? undefined })">
+      <mat-option [value]="null">All branches</mat-option>
+      @for (b of store.options()?.branches ?? []; track b.id) {
+      <mat-option [value]="b.id">{{ b.name }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Department</mat-label>
+    <mat-select [value]="store.query().departmentId ?? null" (valueChange)="store.updateQuery({ departmentId: $event ?? undefined })">
+      <mat-option [value]="null">All</mat-option>
+      @for (d of store.options()?.departments ?? []; track d.id) {
+      <mat-option [value]="d.id">{{ d.name }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Held by</mat-label>
+    <mat-select [value]="store.query().holderEmployeeId ?? null" (valueChange)="store.updateQuery({ holderEmployeeId: $event ?? undefined })">
+      <mat-option [value]="null">Anyone</mat-option>
+      @for (e of store.options()?.employees ?? []; track e.id) {
+      <mat-option [value]="e.id">{{ e.name }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Status</mat-label>
+    <mat-select [value]="store.query().status ?? null" (valueChange)="store.updateQuery({ status: $event ?? undefined })">
+      <mat-option [value]="null">In use</mat-option>
+      @for (s of statuses; track s) {
+      <mat-option [value]="s">{{ s }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Warranty ends within</mat-label>
+    <mat-select [value]="store.query().warrantyWithinDays ?? null" (valueChange)="store.updateQuery({ warrantyWithinDays: $event ?? undefined })">
+      <mat-option [value]="null">Any time</mat-option>
+      @for (d of [30, 90, 180]; track d) {
+      <mat-option [value]="d">{{ d }} days</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Replacement</mat-label>
+    <mat-select [value]="store.query().replacement ?? null" (valueChange)="store.updateQuery({ replacement: $event ?? undefined })">
+      <mat-option [value]="null">Any</mat-option>
+      <mat-option value="Due">Due now</mat-option>
+      <mat-option value="Due soon">Due within 90 days</mat-option>
+    </mat-select>
+  </mat-form-field>
+  <mat-checkbox class="toggle" [checked]="!!store.query().includeDisposed" (change)="store.updateQuery({ includeDisposed: $event.checked || undefined })">
+    Show retired, lost and disposed
+  </mat-checkbox>
+</div>
+
+<div class="table-card">
+  <div class="progress">
+    @if (store.loading()) {
+    <mat-progress-bar mode="indeterminate" />
+    }
+  </div>
+  <div class="table-scroll">
+    <table mat-table matSort matSortActive="assetTag" matSortDirection="asc" matSortDisableClear [dataSource]="store.items()" (matSortChange)="onSort($event)">
+      <ng-container matColumnDef="assetTag">
+        <th mat-header-cell *matHeaderCellDef mat-sort-header>Tag</th>
+        <td mat-cell *matCellDef="let a">
+          <a class="name" [routerLink]="['/compliance/assets', a.id]">{{ a.assetTag }}</a>
+          <div class="muted">{{ a.serialNo ?? '' }}</div>
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="description">
+        <th mat-header-cell *matHeaderCellDef mat-sort-header>Asset</th>
+        <td mat-cell *matCellDef="let a">
+          <div>{{ a.description }}</div>
+          <div class="muted">{{ makeModel(a) }}</div>
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="category">
+        <th mat-header-cell *matHeaderCellDef mat-sort-header>Category</th>
+        <td mat-cell *matCellDef="let a">{{ a.categoryName ?? '—' }}</td>
+      </ng-container>
+      <ng-container matColumnDef="branch">
+        <th mat-header-cell *matHeaderCellDef mat-sort-header>Where</th>
+        <td mat-cell *matCellDef="let a">
+          <div>{{ a.branchName ?? '—' }}</div>
+          <div class="muted">{{ place(a) }}</div>
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="holder">
+        <th mat-header-cell *matHeaderCellDef>Held by</th>
+        <td mat-cell *matCellDef="let a">{{ a.holderName ?? '—' }}</td>
+      </ng-container>
+      <ng-container matColumnDef="status">
+        <th mat-header-cell *matHeaderCellDef mat-sort-header>Status</th>
+        <td mat-cell *matCellDef="let a">
+          <trishul-status-badge [status]="statusOf(a)" [severities]="statusSeverity" />
+          @if (a.condition && a.condition !== 'Good') {
+          <div class="muted">{{ a.condition }}</div>
+          } @if (a.serviceStatus) {
+          <div class="missing">Service {{ a.serviceStatus.toLowerCase() }}</div>
+          }
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="purchaseDate">
+        <th mat-header-cell *matHeaderCellDef mat-sort-header>Bought</th>
+        <td mat-cell *matCellDef="let a">
+          <div>{{ a.purchaseDate ? (a.purchaseDate | date: 'dd MMM yyyy') : '—' }}</div>
+          <div class="muted">
+            @if (a.purchaseValue) { ₹{{ a.purchaseValue | number: '1.0-0' }} · } {{ age(a.ageMonths) }}
+          </div>
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="warrantyEndDate">
+        <th mat-header-cell *matHeaderCellDef mat-sort-header>Warranty</th>
+        <td mat-cell *matCellDef="let a">
+          @if (a.warrantyStatus) {
+          <trishul-status-badge [status]="a.warrantyStatus" [severities]="warrantySeverity" />
+          <div class="muted">{{ a.warrantyEndDate | date: 'dd MMM yyyy' }}</div>
+          } @else if (!a.amcStatus) { — } @if (a.amcStatus) {
+          <div class="muted" [class.missing]="a.amcStatus === 'Ending soon' || a.amcStatus === 'Ended'">
+            AMC {{ a.amcStatus === 'Ended' ? 'ended' : 'to' }} {{ a.amcEndDate | date: 'dd MMM yyyy' }}
+          </div>
+          }
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="replacement">
+        <th mat-header-cell *matHeaderCellDef>Replace by</th>
+        <td mat-cell *matCellDef="let a">
+          {{ a.replacementDueDate ? (a.replacementDueDate | date: 'MMM yyyy') : '—' }}
+          @if (a.replacementStatus) {
+          <div class="missing">{{ a.replacementStatus }}</div>
+          }
+        </td>
+      </ng-container>
+      <tr mat-header-row *matHeaderRowDef="columns; sticky: true"></tr>
+      <tr mat-row *matRowDef="let row; columns: columns"></tr>
+      <tr class="mat-mdc-row" *matNoDataRow>
+        <td class="empty" [attr.colspan]="columns.length">
+          @if (store.loading()) { Loading… } @else if (store.failed()) { Could not load the assets. Try again. } @else {
+          No assets match these filters. }
+        </td>
+      </tr>
+    </table>
+  </div>
+  <mat-paginator
+    [length]="store.total()"
+    [pageIndex]="store.query().page - 1"
+    [pageSize]="store.query().pageSize"
+    [pageSizeOptions]="[50, 100, 200]"
+    aria-label="Pages of assets"
+    (page)="onPage($event)"
+  />
+</div>

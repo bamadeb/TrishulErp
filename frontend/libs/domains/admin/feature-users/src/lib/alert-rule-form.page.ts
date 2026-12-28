@@ -80,6 +80,7 @@ const RECIPIENT_LABELS: Record<RecipientType, string> = {
   User: 'A named user',
   'Assigned engineer': "The call's assigned engineer",
   'Call logged by': 'Whoever logged the call',
+  'Responsible person': 'The person responsible for the document or rule',
 };
 
 /** Add an alert rule (/admin/alert-rules/new) or view and edit one (/admin/alert-rules/:alertRuleId). */

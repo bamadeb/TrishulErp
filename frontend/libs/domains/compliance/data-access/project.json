@@ -1,0 +1,10 @@
+{
+  "name": "compliance-data-access",
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/domains/compliance/data-access/src",
+  "prefix": "trishul",
+  "projectType": "library",
+  "tags": ["scope:compliance", "type:data-access"],
+  "// targets": "to see all targets run: nx show project compliance-data-access --web",
+  "targets": {}
+}

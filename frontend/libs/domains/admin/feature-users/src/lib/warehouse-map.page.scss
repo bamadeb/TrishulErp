@@ -100,3 +100,28 @@
     padding-left: 1rem;
   }
 }
+
+// Owned / rented premises: a small chip that opens the premises dialog.
+.premises {
+  flex: none;
+  padding: 0.125rem 0.625rem;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 999px;
+  background: var(--mat-sys-surface-container-low);
+  color: var(--mat-sys-on-surface);
+  font: var(--mat-sys-label-medium);
+  cursor: pointer;
+
+  &.unknown {
+    color: var(--mat-sys-on-surface-variant);
+    border-style: dashed;
+  }
+
+  &:disabled {
+    cursor: default;
+  }
+
+  &:not(:disabled):hover {
+    background: var(--mat-sys-surface-container-high);
+  }
+}

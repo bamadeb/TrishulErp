@@ -1,0 +1,54 @@
+"""Company documents and branch premises: migration 0092_company_documents, applied directly.
+
+alembic_version is not in step with this repo, so this runs the migration's own upgrade() and leaves alembic_version
+alone, like the other apply_* scripts. Idempotent. Refuses every database except TrishulDev.
+
+    uv run --no-sync python -m scripts.apply_company_documents
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import sys
+from pathlib import Path
+
+from alembic.operations import Operations
+from alembic.runtime.migration import MigrationContext
+from sqlalchemy import text
+
+BACKEND = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(BACKEND / "src"))
+
+from scripts.apply_reporting_assignment_close import _engine  # noqa: E402
+
+MIGRATION = BACKEND / "migrations" / "versions" / "20261224_0092_company_documents.py"
+
+
+def main() -> None:
+    spec = importlib.util.spec_from_file_location("migration_0092", MIGRATION)
+    assert spec is not None and spec.loader is not None
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+
+    engine = _engine()
+    with engine.begin() as connection:
+        name = connection.execute(text("SELECT DB_NAME()")).scalar()
+        print(f"database {name}", flush=True)
+        if name != "TrishulDev":
+            raise SystemExit("Refusing to change the schema because this is not TrishulDev.")
+        with Operations.context(MigrationContext.configure(connection)):
+            migration.upgrade()
+        for label, query in (
+            ("document types", "SELECT COUNT(*) FROM core.document_type"),
+            ("company documents", "SELECT COUNT(*) FROM core.company_document"),
+            ("branch premises column", "SELECT COL_LENGTH(N'core.branch', N'premises_tenure')"),
+            (
+                "permissions",
+                "SELECT COUNT(*) FROM core.permission WHERE code LIKE N'core.company_document.%'",
+            ),
+        ):
+            print(label, connection.execute(text(query)).scalar())
+
+
+if __name__ == "__main__":
+    main()

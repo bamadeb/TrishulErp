@@ -1,0 +1,265 @@
+<trishul-page-header
+  title="Missing documents"
+  subtitle="Documents the rules require that are not held, held only expired, or not yet valid."
+>
+  <a mat-stroked-button routerLink="/compliance/rules">
+    <mat-icon>rule</mat-icon>
+    Document rules
+  </a>
+</trishul-page-header>
+
+<mat-tab-group
+  [selectedIndex]="selectedTab()"
+  (selectedIndexChange)="selectedTab.set($event)"
+  animationDuration="0ms"
+>
+  <mat-tab [label]="'Missing (' + gapTotal() + ')'">
+    <div class="filters tab-body">
+      <mat-form-field class="search" appearance="outline" subscriptSizing="dynamic">
+        <mat-icon matPrefix>search</mat-icon>
+        <input
+          matInput
+          type="search"
+          placeholder="Document type or branch"
+          aria-label="Search missing documents"
+          (input)="onSearch($any($event.target).value)"
+        />
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>State</mat-label>
+        <mat-select [value]="gapQuery().state ?? null" (valueChange)="updateGaps({ state: $event ?? undefined })">
+          <mat-option [value]="null">All</mat-option>
+          @for (s of gapStates; track s) {
+          <mat-option [value]="s">{{ s }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Rule</mat-label>
+        <mat-select
+          [value]="gapQuery().documentRequirementId ?? null"
+          (valueChange)="updateGaps({ documentRequirementId: $event ?? undefined })"
+        >
+          <mat-option [value]="null">All rules</mat-option>
+          @for (r of rules(); track r.id) { @if (r.isActive) {
+          <mat-option [value]="r.id">{{ r.documentTypeName }} · {{ r.scopeText }}</mat-option>
+          } }
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Branch</mat-label>
+        <mat-select
+          [value]="gapQuery().branchId ?? null"
+          (valueChange)="updateGaps({ branchId: $event ?? undefined })"
+        >
+          <mat-option [value]="null">All branches</mat-option>
+          @for (b of options()?.branches ?? []; track b.id) {
+          <mat-option [value]="b.id">{{ b.name }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+      <mat-checkbox
+        class="toggle"
+        [checked]="!!gapQuery().mine"
+        (change)="updateGaps({ mine: $event.checked || undefined })"
+      >
+        Mine only
+      </mat-checkbox>
+    </div>
+
+    <div class="table-card">
+      <div class="progress">
+        @if (gapsLoading()) {
+        <mat-progress-bar mode="indeterminate" />
+        }
+      </div>
+      <div class="table-scroll">
+        <table mat-table [dataSource]="gaps()">
+          <ng-container matColumnDef="document">
+            <th mat-header-cell *matHeaderCellDef>Document</th>
+            <td mat-cell *matCellDef="let g">
+              <div>{{ g.documentTypeName }}</div>
+              <div class="muted">{{ g.documentGroup }}</div>
+            </td>
+          </ng-container>
+          <ng-container matColumnDef="target">
+            <th mat-header-cell *matHeaderCellDef>Needed by</th>
+            <td mat-cell *matCellDef="let g">
+              <div>{{ g.targetLabel }}</div>
+              @if (g.companyName && g.targetKind !== 'Company') {
+              <div class="muted">{{ g.companyName }}</div>
+              }
+            </td>
+          </ng-container>
+          <ng-container matColumnDef="state">
+            <th mat-header-cell *matHeaderCellDef>State</th>
+            <td mat-cell *matCellDef="let g">
+              <trishul-status-badge [status]="g.state" [severities]="gapSeverity" />
+              @if (g.documentId) {
+              <div class="muted">
+                <a [routerLink]="['/compliance/documents', g.documentId]">
+                  @if (stateOf(g) === 'Expired') { Expired {{ g.documentExpiry | date: 'dd MMM yyyy' }} } @else { View the
+                  document }
+                </a>
+              </div>
+              } @if (g.exemptionId) {
+              <div class="muted">Exemption asked for</div>
+              }
+            </td>
+          </ng-container>
+          <ng-container matColumnDef="responsible">
+            <th mat-header-cell *matHeaderCellDef>Responsible</th>
+            <td mat-cell *matCellDef="let g">{{ g.responsibleName ?? '—' }}</td>
+          </ng-container>
+          <ng-container matColumnDef="actions">
+            <th mat-header-cell *matHeaderCellDef><span class="sr-only">Actions</span></th>
+            <td mat-cell *matCellDef="let g" class="actions">
+              @if (g.canUpload) {
+              <button
+                mat-icon-button
+                type="button"
+                matTooltip="Add the document"
+                [attr.aria-label]="'Add ' + g.documentTypeName + ' for ' + g.targetLabel"
+                [disabled]="!options()"
+                (click)="addDocument(g)"
+              >
+                <mat-icon>note_add</mat-icon>
+              </button>
+              @if (!g.exemptionId) {
+              <button
+                mat-icon-button
+                type="button"
+                matTooltip="Not applicable: ask for an exemption"
+                [attr.aria-label]="'Ask for an exemption for ' + g.targetLabel"
+                (click)="askExemption(g)"
+              >
+                <mat-icon>do_not_disturb_on</mat-icon>
+              </button>
+              } }
+            </td>
+          </ng-container>
+          <tr mat-header-row *matHeaderRowDef="gapColumns; sticky: true"></tr>
+          <tr mat-row *matRowDef="let row; columns: gapColumns"></tr>
+          <tr class="mat-mdc-row" *matNoDataRow>
+            <td class="empty" [attr.colspan]="gapColumns.length">
+              @if (gapsLoading()) { Loading… } @else if (gapsFailed()) { Could not load the missing documents. } @else
+              { Nothing missing for these filters. }
+            </td>
+          </tr>
+        </table>
+      </div>
+      <mat-paginator
+        [length]="gapTotal()"
+        [pageIndex]="gapQuery().page - 1"
+        [pageSize]="gapQuery().pageSize"
+        [pageSizeOptions]="[50, 100, 200]"
+        aria-label="Pages of missing documents"
+        (page)="onGapPage($event)"
+      />
+    </div>
+  </mat-tab>
+
+  <mat-tab label="Exemptions">
+    <div class="filters tab-body">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Status</mat-label>
+        <mat-select
+          [value]="exemptionQuery().status ?? null"
+          (valueChange)="updateExemptions({ status: $event ?? undefined })"
+        >
+          <mat-option [value]="null">All</mat-option>
+          @for (s of exemptionStatuses; track s) {
+          <mat-option [value]="s">{{ s }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    </div>
+    <div class="table-card">
+      <div class="progress">
+        @if (exemptionsLoading()) {
+        <mat-progress-bar mode="indeterminate" />
+        }
+      </div>
+      <div class="table-scroll">
+        <table mat-table [dataSource]="exemptions()">
+          <ng-container matColumnDef="document">
+            <th mat-header-cell *matHeaderCellDef>Document</th>
+            <td mat-cell *matCellDef="let e">{{ e.documentTypeName }}</td>
+          </ng-container>
+          <ng-container matColumnDef="target">
+            <th mat-header-cell *matHeaderCellDef>For</th>
+            <td mat-cell *matCellDef="let e">{{ e.targetLabel }}</td>
+          </ng-container>
+          <ng-container matColumnDef="reason">
+            <th mat-header-cell *matHeaderCellDef>Reason</th>
+            <td mat-cell *matCellDef="let e">
+              {{ e.reason }} @if (e.validUntil) {
+              <div class="muted">Until {{ e.validUntil | date: 'dd MMM yyyy' }}</div>
+              }
+            </td>
+          </ng-container>
+          <ng-container matColumnDef="status">
+            <th mat-header-cell *matHeaderCellDef>Status</th>
+            <td mat-cell *matCellDef="let e">
+              <trishul-status-badge [status]="statusOf(e)" [severities]="exemptionSeverity" />
+            </td>
+          </ng-container>
+          <ng-container matColumnDef="requested">
+            <th mat-header-cell *matHeaderCellDef>Asked by</th>
+            <td mat-cell *matCellDef="let e">
+              {{ e.requestedByName ?? '—' }}
+              <div class="muted">{{ e.requestedAt | date: 'dd MMM yyyy' }}</div>
+            </td>
+          </ng-container>
+          <ng-container matColumnDef="decision">
+            <th mat-header-cell *matHeaderCellDef>Decision</th>
+            <td mat-cell *matCellDef="let e">
+              @if (e.decidedByName) {
+              {{ e.decidedByName }}
+              <div class="muted">{{ e.decisionNote ?? '' }}</div>
+              } @else { — }
+            </td>
+          </ng-container>
+          <ng-container matColumnDef="actions">
+            <th mat-header-cell *matHeaderCellDef><span class="sr-only">Actions</span></th>
+            <td mat-cell *matCellDef="let e" class="actions">
+              @if (e.canDecide) {
+              <button mat-icon-button type="button" matTooltip="Approve" aria-label="Approve" (click)="decide(e, true)">
+                <mat-icon>check_circle</mat-icon>
+              </button>
+              <button mat-icon-button type="button" matTooltip="Reject" aria-label="Reject" (click)="decide(e, false)">
+                <mat-icon>cancel</mat-icon>
+              </button>
+              } @if (e.canWithdraw) {
+              <button
+                mat-icon-button
+                type="button"
+                [matTooltip]="e.status === 'Approved' ? 'End exemption' : 'Withdraw'"
+                [attr.aria-label]="e.status === 'Approved' ? 'End exemption' : 'Withdraw'"
+                (click)="withdraw(e)"
+              >
+                <mat-icon>undo</mat-icon>
+              </button>
+              }
+            </td>
+          </ng-container>
+          <tr mat-header-row *matHeaderRowDef="exemptionColumns; sticky: true"></tr>
+          <tr mat-row *matRowDef="let row; columns: exemptionColumns"></tr>
+          <tr class="mat-mdc-row" *matNoDataRow>
+            <td class="empty" [attr.colspan]="exemptionColumns.length">
+              @if (exemptionsLoading()) { Loading… } @else { No exemptions with this status. }
+            </td>
+          </tr>
+        </table>
+      </div>
+      <mat-paginator
+        [length]="exemptionTotal()"
+        [pageIndex]="exemptionQuery().page - 1"
+        [pageSize]="exemptionQuery().pageSize"
+        [pageSizeOptions]="[50, 100, 200]"
+        aria-label="Pages of exemptions"
+        (page)="onExemptionPage($event)"
+      />
+    </div>
+  </mat-tab>
+</mat-tab-group>

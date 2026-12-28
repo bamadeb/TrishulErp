@@ -23,6 +23,7 @@ import {
 import { AuthStore, HasPermission } from '@trishul/core-auth';
 import { PageHeader, confirmAction } from '@trishul/shared-ui';
 import { BranchAddData, BranchAddDialog } from './branch-add.dialog';
+import { BranchPremisesData, BranchPremisesDialog } from './branch-premises.dialog';
 import {
   WarehouseEditData,
   WarehouseEditDialog,
@@ -165,6 +166,29 @@ export class WarehouseMapPage {
     })
       .pipe(filter(Boolean))
       .subscribe(done);
+  }
+
+  /** Owned / rented / leased premises and the lease: what the document compliance checks ask about. */
+  protected premises(site: WarehouseBranch | WarehouseOut): void {
+    if (!this.canManage) return;
+    const data: BranchPremisesData = { site };
+    this.dialog
+      .open(BranchPremisesDialog, { data, width: '28rem', autoFocus: 'dialog' })
+      .afterClosed()
+      .subscribe((saved) => {
+        if (saved) {
+          this.snackBar.open(`Premises of ${site.name} saved`, 'OK', { duration: 4000 });
+          this.reload();
+        }
+      });
+  }
+
+  protected premisesLabel(site: WarehouseBranch | WarehouseOut): string {
+    const p = site.premises;
+    if (!p.tenure) return 'Premises?';
+    return p.leaseEnd && (p.tenure === 'Rented' || p.tenure === 'Leased')
+      ? `${p.tenure} to ${p.leaseEnd.split('-').reverse().join('/')}`
+      : p.tenure;
   }
 
   private edit(data: WarehouseEditData): void {

@@ -20,6 +20,8 @@ from trishul_api.db import create_db_engine
 from trishul_api.modules.acc.router import router as acc_router
 from trishul_api.modules.alerts.router import router as alerts_router
 from trishul_api.modules.core.brands.router import router as brands_router
+from trishul_api.modules.core.company_documents.router import router as company_documents_router
+from trishul_api.modules.core.compliance.router import router as compliance_router
 from trishul_api.modules.core.complaints.router import router as complaints_router
 from trishul_api.modules.core.customers.router import router as customers_router
 from trishul_api.modules.core.devices.router import router as devices_router
@@ -30,6 +32,7 @@ from trishul_api.modules.core.router import router as core_router
 from trishul_api.modules.core.teams.router import router as teams_router
 from trishul_api.modules.core.users.router import router as users_router
 from trishul_api.modules.core.warehouses.router import router as warehouses_router
+from trishul_api.modules.hr.assets.router import router as assets_router
 from trishul_api.modules.hr.attendance.router import router as attendance_router
 from trishul_api.modules.hr.biometric.router import router as biometric_router
 from trishul_api.modules.hr.face_attendance.router import router as face_attendance_router
@@ -78,6 +81,9 @@ V1_ROUTERS: list[APIRouter] = [
     employees_router,
     customers_router,
     brands_router,
+    company_documents_router,
+    compliance_router,
+    assets_router,
     alerts_router,
     devices_router,
     documents_router,

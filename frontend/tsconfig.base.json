@@ -76,6 +76,12 @@
       "@trishul/inventory-data-access": [
         "./libs/domains/inventory/data-access/src/index.ts"
       ],
+      "@trishul/compliance-data-access": [
+        "./libs/domains/compliance/data-access/src/index.ts"
+      ],
+      "@trishul/compliance-feature": [
+        "./libs/domains/compliance/feature-compliance/src/index.ts"
+      ],
       "@trishul/purchases-data-access": [
         "./libs/domains/purchases/data-access/src/index.ts"
       ],

@@ -2,7 +2,8 @@
 
 A role or a named user receives the alert only if they could open the record: the same brand / branch test as
 row-level security (rls.fn_can_see). People taken from the record itself (the call's engineers, lead and
-support, and the user who logged it) always receive it. The background job's own 'system' account never does.
+support, the user who logged it, a company document's responsible person) always receive it. The background
+job's own 'system' account never does.
 """
 
 from collections.abc import Iterable
@@ -56,6 +57,8 @@ class RecipientResolver:
                     users.update(self._engineer(engineer))
             elif spec.recipient_type == "Call logged by" and candidate.logged_by_user_id is not None:
                 users.update(self._usable([candidate.logged_by_user_id]))
+            elif spec.recipient_type == "Responsible person" and candidate.responsible_employee_id is not None:
+                users.update(self._engineer(candidate.responsible_employee_id))
         users.update(u for u in checked if self._can_see(u, candidate.principal_id, candidate.branch_id))
         return users
 

@@ -13,6 +13,12 @@ import {
   TRACKING_CONFIG_PERMISSION,
   WAREHOUSE_VIEW_PERMISSIONS,
 } from '@trishul/admin-data-access';
+import {
+  ASSET_VERIFY_VIEW_PERMISSIONS,
+  ASSET_VIEW_PERMISSIONS,
+  COMPANY_DOCUMENT_VIEW_PERMISSIONS,
+  COMPLIANCE_VIEW_PERMISSIONS,
+} from '@trishul/compliance-data-access';
 import { NavItem } from '@trishul/core-layout';
 import {
   EMPLOYEE_MANAGE_PERMISSION,
@@ -683,6 +689,66 @@ export const navItems: NavItem[] = [
         icon: 'account_balance',
         route: '/accounts/setup/opening-balances',
         permissions: [...ACC_USER_PERMISSIONS],
+      },
+    ],
+  },
+  {
+    label: 'Assets & Compliance',
+    icon: 'verified_user',
+    children: [
+      {
+        label: 'Dashboard',
+        icon: 'space_dashboard',
+        route: '/compliance/dashboard',
+        permissions: [...COMPLIANCE_VIEW_PERMISSIONS],
+      },
+      {
+        label: 'Missing documents',
+        icon: 'rule_folder',
+        route: '/compliance/missing',
+        permissions: [...COMPLIANCE_VIEW_PERMISSIONS],
+      },
+      {
+        label: 'Company documents',
+        icon: 'folder_shared',
+        route: '/compliance/documents',
+        permissions: [...COMPANY_DOCUMENT_VIEW_PERMISSIONS],
+      },
+      {
+        label: 'Document types',
+        icon: 'category',
+        route: '/compliance/document-types',
+        permissions: [...COMPANY_DOCUMENT_VIEW_PERMISSIONS],
+      },
+      {
+        label: 'Document rules',
+        icon: 'rule',
+        route: '/compliance/rules',
+        permissions: [...COMPLIANCE_VIEW_PERMISSIONS],
+      },
+      {
+        label: 'Asset register',
+        icon: 'inventory',
+        route: '/compliance/assets',
+        permissions: [...ASSET_VIEW_PERMISSIONS],
+      },
+      {
+        label: 'Asset verification',
+        icon: 'qr_code_scanner',
+        route: '/compliance/asset-verification',
+        permissions: [...ASSET_VERIFY_VIEW_PERMISSIONS],
+      },
+      {
+        label: 'Asset reports',
+        icon: 'analytics',
+        route: '/compliance/asset-reports',
+        permissions: [...ASSET_VIEW_PERMISSIONS],
+      },
+      {
+        label: 'Asset categories',
+        icon: 'category',
+        route: '/compliance/asset-categories',
+        permissions: [...ASSET_VIEW_PERMISSIONS],
       },
     ],
   },
