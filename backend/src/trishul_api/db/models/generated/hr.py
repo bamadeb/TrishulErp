@@ -81,6 +81,7 @@ class Designation(Base):
     name: Mapped[str] = mapped_column(sa.NVARCHAR(80), doc="Name")
     grade: Mapped[str | None] = mapped_column(sa.NVARCHAR(10), doc="Grade")
     hierarchy_rank: Mapped[int | None] = mapped_column(sa.Integer(), doc="1 is the most senior. Equal ranks may report to each other.")
+    can_take_service_calls: Mapped[bool] = mapped_column(sa.Boolean(), server_default=sa.FetchedValue(), doc="Offered as the engineer of service calls, machines and contracts")
     department_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("hr.department.id"), doc="Department")
     created_at: Mapped[dt.datetime] = mapped_column(mssql.DATETIME2(0), server_default=sa.FetchedValue())
     created_by_user_id: Mapped[int | None] = mapped_column(sa.BigInteger())

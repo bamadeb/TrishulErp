@@ -34,7 +34,7 @@ import { PageHeader, StatusBadge, StatusSeverity } from '@trishul/shared-ui';
 import { EMPTY, catchError, finalize } from 'rxjs';
 
 /**
- * Who may open Data freshness: the same codes the server uses to decide which sections to run
+ * Who may open Pending follow-up: the same codes the server uses to decide which sections to run
  * (GET /rpt/data-freshness). Anyone else would only see empty sections.
  */
 export const DATA_FRESHNESS_PERMISSIONS = [
@@ -67,7 +67,7 @@ const HEALTH_SEVERITY: Record<string, StatusSeverity> = {
 const NOT_ASSIGNED = '__none__';
 
 /**
- * Data freshness: which data is not getting updated, since when, who touched it last and who is
+ * Pending follow-up (/data-freshness): which data is not getting updated, since when, who touched it last and who is
  * responsible. Stale service calls, leads, deals and follow-ups (the rules are listed on the
  * tiles), and data feeds that have gone quiet. Sections follow the user's permissions and the
  * selected branch and brand.
@@ -113,9 +113,9 @@ export class DataFreshnessPage {
 
   protected readonly subtitle = computed(() => {
     const branch = this.auth.currentBranch()?.name;
-    return branch
-      ? `Records not moving and feeds gone quiet · ${branch}`
-      : 'Records not moving and feeds gone quiet';
+    const about =
+      'Work nobody has updated for too long, and who should act on it';
+    return branch ? `${about} · ${branch}` : about;
   });
 
   protected readonly empty = computed(() => {

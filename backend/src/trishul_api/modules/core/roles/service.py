@@ -18,9 +18,15 @@ from trishul_api.auth import CurrentUser
 from trishul_api.auth.users import UserDirectory
 from trishul_api.common.concurrency import check_row_version
 from trishul_api.common.errors import AlreadyExists, ApiError, NotFound
-from trishul_api.db.models import Role, RolePermission
+from trishul_api.db.models import DesignationAccess, Role, RolePermission
 from trishul_api.modules.core.roles.repository import RoleRepository
-from trishul_api.modules.core.roles.schemas import RoleCreate, RoleDetail, RoleUpdate
+from trishul_api.modules.core.roles.schemas import (
+    JobTitleAccess,
+    JobTitleAccessUpdate,
+    RoleCreate,
+    RoleDetail,
+    RoleUpdate,
+)
 
 ADMIN_ROLE = "ADMIN"
 # Permissions the ADMIN role never loses.
@@ -107,6 +113,47 @@ class RoleService:
             self._db.commit()
             self._directory.clear()
         return self._detail(role_id)
+
+    def set_job_title_access(
+        self, actor: CurrentUser, designation_id: int, data: JobTitleAccessUpdate
+    ) -> JobTitleAccess:
+        """Change what the user form suggests for a job title. Nobody's access changes."""
+        if self._repo.job_title(designation_id) is None:
+            raise NotFound("Job title not found.")
+        role_id = data.role_id if data.access == "Role" else None
+        if data.access == "Role":
+            role = self._repo.get(role_id) if role_id is not None else None
+            if role is None or not role.is_active:
+                raise ApiError("Choose an active role.", errors={"roleId": ["Choose an active role."]})
+            if role.code == ADMIN_ROLE:
+                raise ApiError(
+                    "The Administrator role can't be suggested for a job title.",
+                    errors={"roleId": ["Give Administrator to a person on their own user page."]},
+                )
+        row = self._repo.designation_access(designation_id)
+        if data.access == "Manual":
+            if row is not None:
+                self._repo.delete(row)
+        elif row is None:
+            self._repo.add(
+                DesignationAccess(
+                    designation_id=designation_id, access=data.access, role_id=role_id, created_by_user_id=actor.id
+                )
+            )
+        else:
+            row.access = data.access
+            row.role_id = role_id
+            row.updated_at = _now()
+            row.updated_by_user_id = actor.id
+        try:
+            self._db.commit()
+        except IntegrityError as error:  # someone else set the same title at the same moment
+            self._db.rollback()
+            raise AlreadyExists("This job title was just changed by someone else. Reload and try again.") from error
+        saved = self._repo.job_title(designation_id)
+        if saved is None:
+            raise NotFound("Job title not found.")
+        return saved
 
     # ------------------------------------------------------------------ helpers
 

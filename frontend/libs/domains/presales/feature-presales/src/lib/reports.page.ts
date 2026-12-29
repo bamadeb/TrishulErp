@@ -195,7 +195,7 @@ const iso = (d: Date): string => d.toISOString().slice(0, 10);
             (valueChange)="employeeId.set($event)"
           >
             <mat-option [value]="null">Everyone</mat-option>
-            @for (e of options().owners; track e.id) {
+            @for (e of options().employees; track e.id) {
               <mat-option [value]="e.id">{{ e.name }}</mat-option>
             }
           </mat-select>

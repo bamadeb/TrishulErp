@@ -140,3 +140,15 @@ mat-chip-set {
   --mat-chip-container-height: 24px;
   --mat-chip-label-text-size: 12px;
 }
+
+.reminder {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0 0 1rem;
+  padding: 0.25rem 0.75rem;
+  color: var(--mat-sys-on-secondary-container);
+  background: var(--mat-sys-secondary-container);
+  border-radius: var(--mat-sys-corner-small);
+}

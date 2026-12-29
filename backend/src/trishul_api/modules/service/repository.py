@@ -54,9 +54,6 @@ from trishul_api.modules.trk.constants import IN_PROGRESS as TRIP_IN_PROGRESS
 _CLOSED_STATUSES = ("Closed", "Cancelled")
 
 
-# A call is assigned to a Service Engineer, so the assign picker lists only employees with that
-# designation (hr.designation code), not every employee of the branch.
-_SERVICE_ENGINEER_DESIGNATION = "SERVICE_ENG"
 _ENGINEER_NAME = func.concat_ws(" ", Employee.first_name, Employee.last_name)
 
 
@@ -340,12 +337,12 @@ class ServiceCallRepository:
 
     @staticmethod
     def engineers_statement(scope: RequestScope, visibility: CallVisibility) -> Select[*tuple[Any, ...]]:
-        """Engineers a team lead can assign a call to: active Service Engineers of the selected branch,
-        and only their own team's when they see just their team's calls."""
+        """Engineers a team lead can assign a call to: active employees of the selected branch
+        whose job title can take service calls, and only their own team's when they see just their team's calls."""
         statement = (
             select(Employee.id, _ENGINEER_NAME.label("name"), Employee.employee_code)
             .join(Designation, Designation.id == Employee.designation_id)
-            .where(Employee.is_active, Designation.code == _SERVICE_ENGINEER_DESIGNATION)
+            .where(Employee.is_active, Designation.can_take_service_calls)
         )
         if not visibility.everything:
             statement = statement.where(Employee.id.in_(visibility.engineer_ids or [0]))

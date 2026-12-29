@@ -210,6 +210,8 @@ export class EmployeeFormPage {
   protected readonly canManage = this.auth.hasPermission(
     EMPLOYEE_MANAGE_PERMISSION,
   );
+  /** Same code as the user form's route (USER_MANAGE_PERMISSION in admin-data-access). */
+  protected readonly canAddLogin = this.auth.hasPermission('core.user.manage');
   protected readonly employee = signal<EmployeeDetail | null>(null);
   protected readonly loading = signal(false);
   protected readonly saving = signal(false);
@@ -759,12 +761,36 @@ export class EmployeeFormPage {
         }),
       )
       .subscribe((saved) => {
-        this.actions.notify(
-          current ? 'Changes saved' : `${saved.fullName} added`,
-        );
+        if (!current || !this.remindAccess(current, saved)) {
+          this.actions.notify(
+            current ? 'Changes saved' : `${saved.fullName} added`,
+          );
+        }
         if (current) this.show(saved);
         else void this.router.navigate(['/hr/employees', saved.id]);
       });
+  }
+
+  /** After a new job title or branch, asks to check the person's login; false when there is nothing to ask. */
+  private remindAccess(before: EmployeeDetail, saved: EmployeeDetail): boolean {
+    const title = before.designationId !== saved.designationId;
+    const branch = before.branchId !== saved.branchId;
+    if (!(title || branch) || !saved.hasLogin || !saved.userId) return false;
+    const what =
+      title && branch ? 'Job title and branch' : title ? 'Job title' : 'Branch';
+    if (!this.canAddLogin) {
+      this.actions.notify(
+        `Changes saved. ${what} changed: ask an administrator to review this person's system access.`,
+      );
+      return true;
+    }
+    this.snackBar
+      .open(`Changes saved. ${what} changed. Review system access?`, 'Review', {
+        duration: 15000,
+      })
+      .onAction()
+      .subscribe(() => void this.router.navigate(['/admin/users', saved.userId]));
+    return true;
   }
 
   protected deactivate(): void {

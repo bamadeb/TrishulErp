@@ -54,7 +54,7 @@ import {
   listCustomerSites,
   listMachineSiteHistory,
 } from '@trishul/core-api';
-import { AuthStore } from '@trishul/core-auth';
+import { AuthStore, SERVICE_TEAM_LEAD_ROLE } from '@trishul/core-auth';
 import { mapsUrl, openCustomerSiteDialog } from '@trishul/shared-data-access';
 import {
   CustomerListItem,
@@ -135,8 +135,11 @@ export class MachineFormPage {
   readonly machineId = input<string>();
 
   protected readonly isNew = computed(() => !this.machineId());
-  protected readonly canManage = this.auth.hasPermission(
-    MACHINE_MANAGE_PERMISSION,
+  /** Service Team Leads may add a machine (while booking a call) but only view an existing one. */
+  protected readonly canManage = computed(
+    () =>
+      this.auth.hasPermission(MACHINE_MANAGE_PERMISSION) &&
+      (this.isNew() || !this.auth.hasOnlyRole(SERVICE_TEAM_LEAD_ROLE)),
   );
   protected readonly machine = signal<MachineDetail | null>(null);
   protected readonly loading = signal(false);
@@ -235,7 +238,7 @@ export class MachineFormPage {
   );
 
   constructor() {
-    if (!this.canManage) this.form.disable();
+    if (!this.canManage()) this.form.disable();
     // A new owner: load their sites, and the machine is at none of them until one is picked.
     this.form.controls.customer.valueChanges
       .pipe(takeUntilDestroyed())
@@ -424,7 +427,7 @@ export class MachineFormPage {
     });
     this.siteValue.set(machine.customerSiteId ?? null);
     this.loadHistory(machine.id);
-    if (!this.canManage) this.form.disable();
+    if (!this.canManage()) this.form.disable();
     this.form.markAsPristine();
   }
 }

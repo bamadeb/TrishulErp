@@ -29,6 +29,8 @@ class PrincipalRef(ApiModel):
     name: str
     company_name: str | None = None
     """The company behind the brand, shown beside the brand name in the dropdowns."""
+    inspection_report_required: bool = True
+    """Configuration > Inspection report. When off, the apps leave out service reports and inspection checklists."""
 
 
 class Me(ApiModel):

@@ -72,7 +72,7 @@ export const appRoutes: Route[] = [
       },
       {
         path: 'data-freshness',
-        title: 'Data freshness',
+        title: 'Pending follow-up',
         canActivate: [permissionGuard(...DATA_FRESHNESS_PERMISSIONS)],
         component: DataFreshnessPage,
       },

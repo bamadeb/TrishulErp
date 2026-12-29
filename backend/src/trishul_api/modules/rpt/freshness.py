@@ -1,4 +1,4 @@
-"""Data freshness (Admin > Data freshness): which data is not getting updated, since when, who touched it last and who
+"""Data freshness (menu: Pending follow-up): which data is not getting updated, since when, who touched it last and who
 is responsible for it.
 
 Two parts, each present only for users whose permissions cover it (as on the home dashboard):
@@ -82,6 +82,9 @@ _ROW_LIMIT = 5000  # per query: enough for a branch's open work, and a bound on 
 
 OPEN_LEAD_STATUSES = ("New", "Contacted", "Qualified")
 FEED_VIEW_JOBS = ("core.alert.rule.view", "core.alert.rule.manage")
+# Role codes that hold an alert-rule permission but cannot act on a stopped jobs service. As with their hidden
+# Alert rules menu, someone who also holds another role still sees these feeds.
+JOBS_FEED_HIDDEN_ROLES = frozenset({"TEAM_LEAD"})
 FEED_VIEW_BIOMETRIC = ("hr.biometric.view", "hr.biometric.manage")
 # trk.trip.manage is every field user's own-trip permission, so it does not open other people's GPS.
 FEED_VIEW_TRIPS = ("trk.trip.view.team", "trk.trip.adjust")
@@ -581,7 +584,8 @@ class _Freshness:
         actor = self._actor
         feeds: list[FeedStatus] = []
         shown = False
-        if actor.can(*FEED_VIEW_JOBS):
+        only_hidden_roles = bool(actor.roles) and actor.roles <= JOBS_FEED_HIDDEN_ROLES
+        if actor.can(*FEED_VIEW_JOBS) and not only_hidden_roles:
             shown = True
             feeds.extend(self._jobs())
         if actor.can(*FEED_VIEW_BIOMETRIC):

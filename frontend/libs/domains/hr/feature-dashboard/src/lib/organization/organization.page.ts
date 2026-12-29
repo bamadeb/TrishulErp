@@ -55,11 +55,11 @@ const TABS: readonly OrgTab[] = [
   },
   {
     id: 'designations',
-    label: 'Designations',
+    label: 'Job titles (Designations)',
     icon: 'badge',
     noun: 'Designations',
-    addLabel: 'Add Designation',
-    search: 'Search by designation name or code',
+    addLabel: 'Add Job Title',
+    search: 'Search by job title or code',
   },
   {
     id: 'grades',
@@ -137,7 +137,7 @@ export class OrganizationPage {
     const counts = this.store.counts();
     return [
       { id: 'departments', label: 'Total Departments', icon: 'domain', tone: 'violet', count: counts.departments },
-      { id: 'designations', label: 'Total Designations', icon: 'groups', tone: 'green', count: counts.designations },
+      { id: 'designations', label: 'Total Job Titles', icon: 'groups', tone: 'green', count: counts.designations },
       { id: 'grades', label: 'Total Grades', icon: 'layers', tone: 'orange', count: counts.grades },
       { id: 'locations', label: 'Total Locations', icon: 'location_on', tone: 'blue', count: counts.locations },
     ];

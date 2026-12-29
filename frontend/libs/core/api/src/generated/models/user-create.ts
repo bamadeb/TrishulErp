@@ -22,8 +22,8 @@ export interface UserCreate {
   mobile?: (string | null);
 
   /**
-   * Brands the user may see.
+   * Brands the user may see; at least one.
    */
-  principalIds?: Array<number>;
+  principalIds: Array<number>;
   roles: Array<RoleGrantInput>;
 }

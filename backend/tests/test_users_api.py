@@ -24,7 +24,7 @@ from trishul_api.auth.identity import (
 from trishul_api.common.errors import ApiError
 from trishul_api.config import Settings
 from trishul_api.db import set_audit_context
-from trishul_api.db.models import AppUser, AuditLog, Employee
+from trishul_api.db.models import AppUser, AuditLog, Employee, Role
 from trishul_api.main import create_app
 from trishul_api.modules.core.users.repository import UserRepository
 
@@ -43,6 +43,8 @@ TABLES = [
     "core.employee",
     "hr.department",
     "hr.designation",
+    "core.designation_access",
+    "core.access_review",
     "core.audit_log",
 ]
 ADMIN, TEAM_LEAD = 1, 2
@@ -257,6 +259,7 @@ def test_invalid_input_is_rejected(client: TestClient) -> None:
     assert create(client, email="not-an-email").status_code == 422
     assert create(client, mobile="12345").status_code == 422
     assert create(client, roles=[]).status_code == 422
+    assert create(client, principalIds=[]).status_code == 422
     assert create(client, isActive=False).status_code == 422  # unknown fields are refused
 
 
@@ -290,6 +293,13 @@ def test_list_search_and_status_filter(client: TestClient) -> None:
     by_role = client.get(URL, params={"roleId": TEAM_LEAD}).json()["items"]
     assert [u["username"] for u in by_role] == ["rahul.patil@trishul.co"]
     assert client.get(URL, params={"status": "inactive"}).json()["total"] == 0
+
+
+def test_a_user_keeps_at_least_one_brand(client: TestClient) -> None:
+    user = create(client).json()
+    url = f"{URL}/{user['id']}"
+    assert client.patch(url, json={"principalIds": []}, headers=if_match(user)).status_code == 422
+    assert client.get(url).json()["principalIds"] == [ATLAS]
 
 
 def test_update_replaces_roles_and_brands_with_a_row_version_check(client: TestClient) -> None:
@@ -414,6 +424,26 @@ def test_employee_picker_searches_active_employees_and_shows_links(client: TestC
     assert found[0]["branchName"] == "Pune"
 
 
+def test_employee_picker_suggests_the_role_of_the_job_title(client: TestClient, db: Engine) -> None:
+    url = "/api/v1/core/users/employee-options"
+
+    def suggestion(employee_id: int) -> tuple[str, int | None, bool]:
+        (option,) = client.get(url, params={"employeeId": employee_id}).json()
+        return option["suggestedAccess"], option["suggestedRoleId"], option["isDepartmentHead"]
+
+    assert suggestion(RAHUL) == ("Manual", None, False)
+    insert_row(db, "core.designation_access", id=1, designation_id=1, access="Role", role_id=TEAM_LEAD)
+    insert_row(db, "hr.department", id=2, code="PARTS", name="Parts", head_employee_id=RAHUL)
+    assert suggestion(RAHUL) == ("Role", TEAM_LEAD, True)
+    assert suggestion(SNEHA) == ("Manual", None, False)  # no job title
+    assert client.get(url, params={"employeeId": LEFT}).json() == []
+
+    with Session(db) as session:  # a role deactivated later is no longer suggested
+        session.get_one(Role, TEAM_LEAD).is_active = False
+        session.commit()
+    assert suggestion(RAHUL) == ("Manual", None, True)
+
+
 def test_existence_checks_are_valid_sql_server_syntax() -> None:
     # The tests run on SQLite, which accepts `SELECT EXISTS(...)`; SQL Server does not. The repository's
     # existence checks must compile to the `SELECT TOP 1 ... WHERE ...` form, with no EXISTS in the SELECT.
@@ -431,3 +461,83 @@ def test_existence_checks_are_valid_sql_server_syntax() -> None:
 def test_roles_for_the_form(client: TestClient) -> None:
     roles = client.get("/api/v1/core/roles").json()
     assert [r["code"] for r in roles] == ["ADMIN", "TEAM_LEAD"]  # sorted by name
+
+
+REVIEWS = "/api/v1/core/access-reviews"
+
+
+def _reviews(client: TestClient, status: str = "open") -> list[dict[str, Any]]:
+    response = client.get(REVIEWS, params={"status": status})
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def _keep(client: TestClient, item: dict[str, Any]) -> httpx.Response:
+    return client.post(f"{REVIEWS}/{item['userId']}/keep", json={"reviewKey": item["reviewKey"]})
+
+
+def _move(db: Engine, **position: int) -> None:
+    """Change the employee directly, as a transfer or rehire does."""
+    with Session(db) as session:
+        employee = session.get_one(Employee, RAHUL)
+        for field, value in position.items():
+            setattr(employee, field, value)
+        session.commit()
+
+
+def test_a_changed_job_title_or_branch_asks_for_a_review(client: TestClient, db: Engine) -> None:
+    insert_row(db, "hr.designation", id=50, code="LEAD", name="New lead")
+    user = create(client, employeeId=RAHUL, roles=[{"roleId": TEAM_LEAD, "branchId": PUNE}]).json()
+    assert _reviews(client) == []
+
+    _move(db, designation_id=50, branch_id=MUMBAI)
+    (item,) = _reviews(client)
+    assert item["reasons"] == ["JobTitleChanged", "BranchChanged"]
+    assert (item["designation"], item["branchName"], item["previousBranchName"]) == ("New lead", "Mumbai", "Pune")
+
+    # Saving something else re-sends the same roles: still to be reviewed.
+    same = {"mobile": "9822000099", "roles": [{"roleId": TEAM_LEAD, "branchId": PUNE}]}
+    user = client.patch(f"{URL}/{user['id']}", json=same, headers=if_match(user)).json()
+    assert len(_reviews(client)) == 1
+    changed = {"roles": [{"roleId": TEAM_LEAD, "branchId": MUMBAI}]}
+    assert client.patch(f"{URL}/{user['id']}", json=changed, headers=if_match(user)).status_code == 200
+    assert _reviews(client) == []
+
+    _move(db, branch_id=PUNE)
+    (item,) = _reviews(client)
+    assert _keep(client, item).status_code == 204
+    assert _reviews(client) == [] and _reviews(client, "kept") == []  # nothing differs any more
+    assert _keep(client, item).status_code == 404
+
+
+def test_a_role_that_differs_can_be_marked_as_intended(client: TestClient, db: Engine) -> None:
+    insert_row(db, "core.designation_access", id=1, designation_id=1, access="Role", role_id=TEAM_LEAD)
+    user = create(client, employeeId=RAHUL, roles=[{"roleId": ADMIN}]).json()
+    (item,) = _reviews(client)
+    assert (item["reasons"], item["suggestedRoleId"], item["kept"]) == (["RoleDiffers"], TEAM_LEAD, False)
+    assert _keep(client, item).status_code == 204
+    assert _reviews(client) == []
+    (kept,) = _reviews(client, "kept")
+    assert kept["kept"] and kept["reviewedBy"] and kept["reviewedAt"]
+    assert client.get(f"{URL}/{user['id']}").json()["roles"] == user["roles"]  # access did not move
+
+    # Other roles are a new difference, and an old screen can't approve them unseen.
+    both = {"roles": [{"roleId": ADMIN}, {"roleId": TEAM_LEAD}]}
+    assert client.patch(f"{URL}/{user['id']}", json=both, headers=if_match(user)).status_code == 200
+    assert [r["reasons"] for r in _reviews(client)] == [["RoleDiffers"]]
+    assert _keep(client, item).status_code == 409
+
+
+def test_matching_unsuggested_and_no_login_titles(client: TestClient, db: Engine) -> None:
+    user = create(client, employeeId=RAHUL, roles=[{"roleId": TEAM_LEAD}]).json()
+    assert _reviews(client) == []  # no suggestion for the title
+    insert_row(db, "core.designation_access", id=1, designation_id=1, access="NoLogin", role_id=None)
+    assert [r["reasons"] for r in _reviews(client)] == [["NoLoginNeeded"]]
+    assert client.post(f"{URL}/{user['id']}/deactivate").status_code == 200
+    assert _reviews(client) == []
+
+
+def test_nobody_reviews_their_own_access(client: TestClient) -> None:
+    response = client.post(f"{REVIEWS}/{ACTOR_ID}/keep", json={"reviewKey": "x"})
+    assert response.status_code == 400
+    assert "your own access" in response.json()["detail"]

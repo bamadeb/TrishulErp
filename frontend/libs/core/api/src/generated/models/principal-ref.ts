@@ -5,5 +5,6 @@ export interface PrincipalRef {
   code: string;
   companyName: (string | null);
   id: number;
+  inspectionReportRequired: boolean;
   name: string;
 }

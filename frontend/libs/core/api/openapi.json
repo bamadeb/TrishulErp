@@ -11073,6 +11073,25 @@
               "default": 20,
               "title": "Limit"
             }
+          },
+          {
+            "name": "employeeId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this employee.",
+              "title": "Employeeid"
+            },
+            "description": "Only this employee."
           }
         ],
         "responses": {
@@ -11552,6 +11571,203 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/core/access-reviews": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Logins whose job title or branch changed, or whose role differs from the suggestion",
+        "operationId": "list_access_reviews",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "open",
+                "kept"
+              ],
+              "type": "string",
+              "description": "open: needs a review; kept: marked as intended.",
+              "default": "open",
+              "title": "Status"
+            },
+            "description": "open: needs a review; kept: marked as intended."
+          },
+          {
+            "name": "userId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this user.",
+              "title": "Userid"
+            },
+            "description": "Only this user."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AccessReviewItem"
+                  },
+                  "title": "Response List Access Reviews"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/core/access-reviews/{userId}/keep": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Mark a login's present access as intended (no access changes)",
+        "operationId": "keep_access",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Userid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessReviewKeep"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
           "401": {
             "description": "Not signed in, or the session has expired.",
@@ -12232,6 +12448,174 @@
         }
       }
     },
+    "/core/job-title-access": {
+      "get": {
+        "tags": [
+          "roles"
+        ],
+        "summary": "Active job titles with the role suggested for each",
+        "operationId": "list_job_title_access",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/JobTitleAccess"
+                  },
+                  "type": "array",
+                  "title": "Response List Job Title Access"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/core/job-title-access/{designationId}": {
+      "put": {
+        "tags": [
+          "roles"
+        ],
+        "summary": "Change the role suggested for a job title (no user's access changes)",
+        "operationId": "set_job_title_access",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "designationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Designationid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobTitleAccessUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobTitleAccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/core/teams": {
       "get": {
         "tags": [
@@ -12468,6 +12852,25 @@
               "exclusiveMinimum": 0,
               "title": "Branchid"
             }
+          },
+          {
+            "name": "departmentId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only employees of this department.",
+              "title": "Departmentid"
+            },
+            "description": "Only employees of this department."
           },
           {
             "name": "search",
@@ -122539,6 +122942,199 @@
         "title": "AccCompany",
         "description": "A company the user may do accounting for."
       },
+      "AccessReviewItem": {
+        "properties": {
+          "userId": {
+            "type": "integer",
+            "title": "Userid"
+          },
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "displayName": {
+            "type": "string",
+            "title": "Displayname"
+          },
+          "employeeId": {
+            "type": "integer",
+            "title": "Employeeid"
+          },
+          "employeeCode": {
+            "type": "string",
+            "title": "Employeecode"
+          },
+          "designation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Designation"
+          },
+          "previousDesignation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previousdesignation",
+            "description": "Set when the job title changed since the last review."
+          },
+          "branchName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branchname"
+          },
+          "previousBranchName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previousbranchname",
+            "description": "Set when the branch changed since the last review."
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/RoleGrant"
+            },
+            "type": "array",
+            "title": "Roles"
+          },
+          "suggestedAccess": {
+            "type": "string",
+            "enum": [
+              "Role",
+              "NoLogin",
+              "Manual"
+            ],
+            "title": "Suggestedaccess"
+          },
+          "suggestedRoleId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggestedroleid"
+          },
+          "suggestedRoleName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggestedrolename"
+          },
+          "reasons": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "JobTitleChanged",
+                "BranchChanged",
+                "RoleDiffers",
+                "NoLoginNeeded"
+              ]
+            },
+            "type": "array",
+            "title": "Reasons"
+          },
+          "kept": {
+            "type": "boolean",
+            "title": "Kept",
+            "description": "Someone marked the difference as intended."
+          },
+          "reviewedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewedat"
+          },
+          "reviewedBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewedby"
+          },
+          "reviewKey": {
+            "type": "string",
+            "title": "Reviewkey",
+            "description": "Send back when keeping the access: it fails if anything changed since."
+          }
+        },
+        "type": "object",
+        "required": [
+          "userId",
+          "username",
+          "displayName",
+          "employeeId",
+          "employeeCode",
+          "designation",
+          "previousDesignation",
+          "branchName",
+          "previousBranchName",
+          "roles",
+          "suggestedAccess",
+          "suggestedRoleId",
+          "suggestedRoleName",
+          "reasons",
+          "kept",
+          "reviewedAt",
+          "reviewedBy",
+          "reviewKey"
+        ],
+        "title": "AccessReviewItem",
+        "description": "A login whose access should be checked against the employee's job title or branch."
+      },
+      "AccessReviewKeep": {
+        "properties": {
+          "reviewKey": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Reviewkey"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reviewKey"
+        ],
+        "title": "AccessReviewKeep"
+      },
       "AccountGroupCreate": {
         "properties": {
           "companyId": {
@@ -150994,6 +151590,11 @@
             ],
             "title": "Hierarchyrank"
           },
+          "canTakeServiceCalls": {
+            "type": "boolean",
+            "title": "Cantakeservicecalls",
+            "default": false
+          },
           "departmentId": {
             "anyOf": [
               {
@@ -151050,6 +151651,12 @@
             ],
             "title": "Hierarchyrank",
             "description": "1 is the most senior. Equal ranks may report to each other. Empty means seniority is not checked."
+          },
+          "canTakeServiceCalls": {
+            "type": "boolean",
+            "title": "Cantakeservicecalls",
+            "description": "Its employees are offered as the engineer of service calls, machines and contracts.",
+            "default": false
           },
           "departmentId": {
             "anyOf": [
@@ -151110,6 +151717,7 @@
           "name",
           "grade",
           "hierarchyRank",
+          "canTakeServiceCalls",
           "departmentId",
           "departmentName",
           "employeeCount",
@@ -151157,6 +151765,12 @@
             "title": "Hierarchyrank",
             "description": "1 is the most senior. Equal ranks may report to each other. Empty means seniority is not checked."
           },
+          "canTakeServiceCalls": {
+            "type": "boolean",
+            "title": "Cantakeservicecalls",
+            "description": "Its employees are offered as the engineer of service calls, machines and contracts.",
+            "default": false
+          },
           "departmentId": {
             "anyOf": [
               {
@@ -151200,6 +151814,7 @@
           "name",
           "grade",
           "hierarchyRank",
+          "canTakeServiceCalls",
           "departmentId",
           "departmentName",
           "employeeCount",
@@ -151308,6 +151923,17 @@
               }
             ],
             "title": "Hierarchyrank"
+          },
+          "canTakeServiceCalls": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cantakeservicecalls"
           },
           "departmentId": {
             "anyOf": [
@@ -153568,6 +154194,44 @@
             ],
             "title": "Linkeduserid",
             "description": "The user already linked to this employee, if any."
+          },
+          "branchId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branchid"
+          },
+          "suggestedAccess": {
+            "type": "string",
+            "enum": [
+              "Role",
+              "NoLogin",
+              "Manual"
+            ],
+            "title": "Suggestedaccess",
+            "description": "What their job title suggests; grants nothing.",
+            "default": "Manual"
+          },
+          "suggestedRoleId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggestedroleid"
+          },
+          "isDepartmentHead": {
+            "type": "boolean",
+            "title": "Isdepartmenthead",
+            "default": false
           }
         },
         "type": "object",
@@ -153581,7 +154245,11 @@
           "designation",
           "department",
           "branchName",
-          "linkedUserId"
+          "linkedUserId",
+          "branchId",
+          "suggestedAccess",
+          "suggestedRoleId",
+          "isDepartmentHead"
         ],
         "title": "EmployeeOption",
         "description": "An employee to link a user to."
@@ -191530,6 +192198,11 @@
               }
             ],
             "title": "Companyname"
+          },
+          "inspectionReportRequired": {
+            "type": "boolean",
+            "title": "Inspectionreportrequired",
+            "default": true
           }
         },
         "type": "object",
@@ -191537,7 +192210,8 @@
           "id",
           "code",
           "name",
-          "companyName"
+          "companyName",
+          "inspectionReportRequired"
         ],
         "title": "PrincipalRef"
       },
@@ -215952,6 +216626,12 @@
             ],
             "title": "Designationcode"
           },
+          "canTakeServiceCalls": {
+            "type": "boolean",
+            "title": "Cantakeservicecalls",
+            "description": "From the job title; the form lists these people first.",
+            "default": false
+          },
           "assignedTeams": {
             "items": {
               "type": "string"
@@ -215968,6 +216648,7 @@
           "name",
           "designation",
           "designationCode",
+          "canTakeServiceCalls",
           "assignedTeams"
         ],
         "title": "TeamEmployeeOption"
@@ -219778,8 +220459,9 @@
               "type": "integer"
             },
             "type": "array",
+            "minItems": 1,
             "title": "Principalids",
-            "description": "Brands the user may see."
+            "description": "Brands the user may see; at least one."
           },
           "delivery": {
             "type": "string",
@@ -219796,7 +220478,8 @@
         "type": "object",
         "required": [
           "email",
-          "roles"
+          "roles",
+          "principalIds"
         ],
         "title": "UserCreate"
       },
@@ -220543,7 +221226,8 @@
                 "items": {
                   "type": "integer"
                 },
-                "type": "array"
+                "type": "array",
+                "minItems": 1
               },
               {
                 "type": "null"
@@ -230798,6 +231482,109 @@
         ],
         "title": "ExemptionRequest",
         "description": "Say that a required document does not apply to one target, and why."
+      },
+      "JobTitleAccess": {
+        "properties": {
+          "designationId": {
+            "type": "integer",
+            "title": "Designationid"
+          },
+          "designation": {
+            "type": "string",
+            "title": "Designation"
+          },
+          "grade": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grade"
+          },
+          "employeeCount": {
+            "type": "integer",
+            "title": "Employeecount",
+            "description": "Active employees with this job title."
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "Role",
+              "NoLogin",
+              "Manual"
+            ],
+            "title": "Access"
+          },
+          "roleId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roleid",
+            "description": "Set when access is Role."
+          },
+          "roleName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rolename"
+          }
+        },
+        "type": "object",
+        "required": [
+          "designationId",
+          "designation",
+          "grade",
+          "employeeCount",
+          "access",
+          "roleId",
+          "roleName"
+        ],
+        "title": "JobTitleAccess",
+        "description": "A job title (hr.designation) and the access suggested for it. A suggestion grants nothing."
+      },
+      "JobTitleAccessUpdate": {
+        "properties": {
+          "access": {
+            "type": "string",
+            "enum": [
+              "Role",
+              "NoLogin",
+              "Manual"
+            ],
+            "title": "Access"
+          },
+          "roleId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roleid",
+            "description": "Required when access is Role."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "access"
+        ],
+        "title": "JobTitleAccessUpdate"
       },
       "Page_AssetListItem_": {
         "properties": {

@@ -123,8 +123,16 @@ $good: #15803d;
     font: var(--mat-sys-body-medium);
   }
 
+  .rule {
+    margin-bottom: 0.25rem;
+    font: var(--mat-sys-body-small);
+    color: var(--mat-sys-on-surface-variant);
+  }
+
   .unowned,
   .ok {
+    // Same line on every tile in a row, however long the rule text is.
+    margin-top: auto;
     display: inline-flex;
     align-items: center;
     gap: 0.25rem;

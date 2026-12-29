@@ -145,7 +145,15 @@ def test_me_returns_the_angular_auth_contract(api: FastAPI, client: TestClient, 
                 "regionName": None,
             }
         ],
-        "principals": [{"id": 10, "code": "ATLAS_COPCO", "name": "Atlas Copco", "companyName": "Atlas Copco India"}],
+        "principals": [
+            {
+                "id": 10,
+                "code": "ATLAS_COPCO",
+                "name": "Atlas Copco",
+                "companyName": "Atlas Copco India",
+                "inspectionReportRequired": True,
+            }
+        ],
     }
 
 

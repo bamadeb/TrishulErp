@@ -46,7 +46,6 @@ ASC = "ASC"
 EXPIRING_DAYS = 30
 COUNTABLE_STATUSES = ("Completed", "Closed")
 """A service call can be counted as ASC visits once the work is finished."""
-_SERVICE_ENGINEER_DESIGNATION = "SERVICE_ENG"  # as in the service-call engineer picker
 
 _SORT_COLUMNS: SortColumns = {
     "contractNo": ServiceContract.contract_no,
@@ -405,7 +404,7 @@ class ContractRepository:
         statement = (
             select(Employee.id, name.label("name"), Employee.employee_code)
             .join(Designation, Designation.id == Employee.designation_id)
-            .where(Employee.is_active, Designation.code == _SERVICE_ENGINEER_DESIGNATION)
+            .where(Employee.is_active, Designation.can_take_service_calls)
         )
         if branch_id is not None:
             statement = statement.where(Employee.branch_id == branch_id)

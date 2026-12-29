@@ -76,7 +76,7 @@ def db() -> Engine:
         customer_id=CUSTOMER_ID,
         status="Sold",
     )
-    insert_row(engine, "hr.designation", id=1, code="SERVICE_ENG", name="Service Engineer")
+    insert_row(engine, "hr.designation", id=1, code="SERVICE_ENG", name="Service Engineer", can_take_service_calls=True)
     insert_row(
         engine,
         "core.employee",

@@ -19,7 +19,7 @@ import {
   CustomerListStore,
   CustomerRow,
 } from '@trishul/admin-data-access';
-import { AuthStore, HasPermission } from '@trishul/core-auth';
+import { AuthStore, HasPermission, SERVICE_TEAM_LEAD_ROLE } from '@trishul/core-auth';
 import { PageHeader, StatusBadge, StatusSeverity } from '@trishul/shared-ui';
 import { CustomerActions } from './customer-actions';
 
@@ -73,6 +73,9 @@ export class CustomerListPage {
     CUSTOMER_MANAGE_PERMISSION,
   );
 
+  /** Service Team Leads see active customers only (the list's starting filter), with no status to choose. */
+  protected readonly activeOnly = this.auth.hasOnlyRole(SERVICE_TEAM_LEAD_ROLE);
+
   protected readonly columns = [
     'code',
     'name',
@@ -81,8 +84,8 @@ export class CustomerListPage {
     'gstin',
     'priority',
     'machines',
-    'status',
-    'actions',
+    ...(this.activeOnly ? [] : ['status']),
+    ...(this.canManage ? ['actions'] : []),
   ];
   /** The machine count links to the customer's machines for users who may open that screen. */
   protected readonly canSeeMachines = this.auth.hasAnyPermission([

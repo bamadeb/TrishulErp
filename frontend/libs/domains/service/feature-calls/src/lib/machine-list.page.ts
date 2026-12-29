@@ -21,7 +21,7 @@ import { MatSort, MatSortHeader, Sort } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subject, debounceTime, distinctUntilChanged } from 'rxjs';
-import { AuthStore, HasPermission } from '@trishul/core-auth';
+import { AuthStore, SERVICE_TEAM_LEAD_ROLE } from '@trishul/core-auth';
 import {
   MACHINE_MANAGE_PERMISSION,
   MACHINE_STATUS_FILTERS,
@@ -61,7 +61,6 @@ const ACTIVE_SEVERITY: Record<string, StatusSeverity> = {
     MatMenu,
     MatMenuItem,
     MatMenuTrigger,
-    HasPermission,
     PageHeader,
     StatusBadge,
   ],
@@ -76,9 +75,10 @@ export class MachineListPage {
   private readonly auth = inject(AuthStore);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
-  protected readonly canManage = this.auth.hasPermission(
-    MACHINE_MANAGE_PERMISSION,
-  );
+  /** Service Team Leads only view machines here; their permission is for adding one while booking a call. */
+  protected readonly canManage =
+    this.auth.hasPermission(MACHINE_MANAGE_PERMISSION) &&
+    !this.auth.hasOnlyRole(SERVICE_TEAM_LEAD_ROLE);
 
   protected readonly columns = [
     'serialNumber',
@@ -88,7 +88,7 @@ export class MachineListPage {
     'warrantyEndDate',
     'hmr',
     'status',
-    'actions',
+    ...(this.canManage ? ['actions'] : []),
   ];
   protected readonly statusFilters = MACHINE_STATUS_FILTERS;
   protected readonly statusLabels = STATUS_LABELS;

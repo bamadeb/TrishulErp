@@ -26,7 +26,7 @@ export const EMPLOYEE_COLUMNS: readonly EmployeeColumnDef[] = [
   { id: 'company', header: 'Company', label: 'Company', defaultVisible: false },
   { id: 'branch', header: 'Branch', label: 'Branch', sort: 'branch', defaultVisible: true },
   { id: 'department', header: 'Department', label: 'Department', sort: 'department', defaultVisible: true },
-  { id: 'designation', header: 'Designation', label: 'Designation', sort: 'designation', defaultVisible: true },
+  { id: 'designation', header: 'Job title', label: 'Job title', sort: 'designation', defaultVisible: true },
   { id: 'grade', header: 'Grade', label: 'Grade', sort: 'grade', defaultVisible: true },
   { id: 'dateOfJoining', header: 'Date of joining', label: 'Date of Joining', sort: 'dateOfJoining', defaultVisible: false },
   { id: 'confirmationDate', header: 'Confirmation', label: 'Confirmation Date', defaultVisible: false },

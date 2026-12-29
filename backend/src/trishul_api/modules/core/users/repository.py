@@ -2,7 +2,7 @@ from collections import defaultdict
 from collections.abc import Collection
 from typing import Any
 
-from sqlalchemy import ColumnElement, Select, exists, func, or_, select
+from sqlalchemy import ColumnElement, Select, and_, case, exists, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from trishul_api.common.paging import SortColumns, order_by_sort, paginate
@@ -12,12 +12,14 @@ from trishul_api.db.models import (
     Branch,
     Department,
     Designation,
+    DesignationAccess,
     Employee,
     Principal,
     Role,
     UserPrincipalAccess,
     UserRole,
 )
+from trishul_api.modules.core.roles.repository import suggested_access
 from trishul_api.modules.core.users.schemas import (
     EmployeeOption,
     EmployeeOptionQuery,
@@ -27,14 +29,14 @@ from trishul_api.modules.core.users.schemas import (
 )
 
 # Employee name when linked, else the sign-in name.
-_DISPLAY_NAME: ColumnElement[str] = func.coalesce(
+DISPLAY_NAME: ColumnElement[str] = func.coalesce(
     func.nullif(func.concat_ws(" ", Employee.first_name, Employee.last_name), ""), AppUser.username
 )
 _PHONE: ColumnElement[str | None] = func.coalesce(AppUser.mobile, Employee.mobile)
 
 _SORT_COLUMNS: SortColumns = {
     "username": AppUser.username,
-    "displayName": _DISPLAY_NAME,
+    "displayName": DISPLAY_NAME,
     "employeeCode": Employee.employee_code,
     "firstName": Employee.first_name,
     "lastName": Employee.last_name,
@@ -51,7 +53,7 @@ def _user_select() -> Select[*tuple[Any, ...]]:
             AppUser.email,
             AppUser.mobile,
             _PHONE.label("phone"),
-            _DISPLAY_NAME.label("display_name"),
+            DISPLAY_NAME.label("display_name"),
             AppUser.employee_id,
             Employee.employee_code,
             Employee.first_name,
@@ -97,7 +99,7 @@ class UserRepository:
                     AppUser.username.contains(term, autoescape=True),
                     AppUser.email.contains(term, autoescape=True),
                     _PHONE.contains(term, autoescape=True),
-                    _DISPLAY_NAME.contains(term, autoescape=True),
+                    DISPLAY_NAME.contains(term, autoescape=True),
                     Employee.employee_code.contains(term, autoescape=True),
                 )
             )
@@ -114,6 +116,7 @@ class UserRepository:
     def employee_options(self, query: EmployeeOptionQuery) -> list[EmployeeOption]:
         """Active employees for the user form's picker, matching the search, with the user each is linked to."""
         linked = aliased(AppUser)
+        headed = aliased(Department)
         statement = (
             select(
                 Employee.id,
@@ -126,13 +129,23 @@ class UserRepository:
                 Department.name.label("department"),
                 Branch.name.label("branch_name"),
                 linked.id.label("linked_user_id"),
+                Employee.branch_id,
+                suggested_access().label("suggested_access"),
+                Role.id.label("suggested_role_id"),
+                case(
+                    (exists().where(headed.head_employee_id == Employee.id, headed.is_active), True), else_=False
+                ).label("is_department_head"),
             )
             .outerjoin(Designation, Designation.id == Employee.designation_id)
             .outerjoin(Department, Department.id == Employee.department_id)
             .outerjoin(Branch, Branch.id == Employee.branch_id)
             .outerjoin(linked, linked.employee_id == Employee.id)
+            .outerjoin(DesignationAccess, DesignationAccess.designation_id == Employee.designation_id)
+            .outerjoin(Role, and_(Role.id == DesignationAccess.role_id, Role.is_active))
             .where(Employee.is_active)
         )
+        if query.employee_id is not None:
+            statement = statement.where(Employee.id == query.employee_id)
         if query.search:
             term = query.search.strip()
             statement = statement.where(

@@ -16,6 +16,11 @@ export interface ListEmployeeOptions$Params {
  */
   search?: (string | null);
   limit?: number;
+
+/**
+ * Only this employee.
+ */
+  employeeId?: (number | null);
 }
 
 export function listEmployeeOptions(http: HttpClient, rootUrl: string, params?: ListEmployeeOptions$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<EmployeeOption>>> {
@@ -23,6 +28,7 @@ export function listEmployeeOptions(http: HttpClient, rootUrl: string, params?: 
   if (params) {
     rb.query('search', params.search, {});
     rb.query('limit', params.limit, {});
+    rb.query('employeeId', params.employeeId, {});
   }
 
   return http.request(

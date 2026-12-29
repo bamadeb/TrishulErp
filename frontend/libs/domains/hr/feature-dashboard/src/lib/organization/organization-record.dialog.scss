@@ -45,3 +45,9 @@ ul {
 li + li {
   margin-top: 0.35rem;
 }
+
+.help {
+  margin: 0 0 0 2.75rem;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-small);
+}

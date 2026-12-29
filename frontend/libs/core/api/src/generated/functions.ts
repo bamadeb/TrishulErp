@@ -237,6 +237,10 @@ export type { ActivateUser$Params as ActivateUser$Params } from './fn/users/acti
 export { activateUser as activateUser } from './fn/users/activate-user';
 export type { ResetUserPassword$Params as ResetUserPassword$Params } from './fn/users/reset-user-password';
 export { resetUserPassword as resetUserPassword } from './fn/users/reset-user-password';
+export type { ListAccessReviews$Params as ListAccessReviews$Params } from './fn/users/list-access-reviews';
+export { listAccessReviews as listAccessReviews } from './fn/users/list-access-reviews';
+export type { KeepAccess$Params as KeepAccess$Params } from './fn/users/keep-access';
+export { keepAccess as keepAccess } from './fn/users/keep-access';
 export type { ListRoles$Params as ListRoles$Params } from './fn/roles/list-roles';
 export { listRoles as listRoles } from './fn/roles/list-roles';
 export type { CreateRole$Params as CreateRole$Params } from './fn/roles/create-role';
@@ -251,6 +255,10 @@ export type { DeactivateRole$Params as DeactivateRole$Params } from './fn/roles/
 export { deactivateRole as deactivateRole } from './fn/roles/deactivate-role';
 export type { ActivateRole$Params as ActivateRole$Params } from './fn/roles/activate-role';
 export { activateRole as activateRole } from './fn/roles/activate-role';
+export type { ListJobTitleAccess$Params as ListJobTitleAccess$Params } from './fn/roles/list-job-title-access';
+export { listJobTitleAccess as listJobTitleAccess } from './fn/roles/list-job-title-access';
+export type { SetJobTitleAccess$Params as SetJobTitleAccess$Params } from './fn/roles/set-job-title-access';
+export { setJobTitleAccess as setJobTitleAccess } from './fn/roles/set-job-title-access';
 export type { ListTeams$Params as ListTeams$Params } from './fn/teams/list-teams';
 export { listTeams as listTeams } from './fn/teams/list-teams';
 export type { CreateTeam$Params as CreateTeam$Params } from './fn/teams/create-team';

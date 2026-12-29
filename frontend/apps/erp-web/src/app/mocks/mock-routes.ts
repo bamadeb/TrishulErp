@@ -3,7 +3,10 @@ import { CurrentUser } from '@trishul/core-auth';
 import { MockRoute } from '@trishul/core-http';
 import { mockCustomerRoutes } from './mock-customers';
 import { mockEmployeeRoutes } from './mock-employees';
+import { mockDataFreshnessRoutes } from './mock-data-freshness';
+import { mockOrganizationRoutes } from './mock-organization';
 import { mockServiceImportRoutes } from './mock-service-import';
+import { mockTeamRoutes } from './mock-teams';
 import { mockUserRoutes } from './mock-users';
 import {
   PageServiceCallListItem,
@@ -97,8 +100,8 @@ const currentUser: CurrentUser = {
     { id: 3, code: 'NGP', name: 'Nagpur', branchType: 'Branch', warehouseId: null, warehouseName: null, regionId: null, regionName: null },
   ],
   principals: [
-    { id: 1, code: 'ATLAS_COPCO', name: 'Atlas Copco', companyName: null },
-    { id: 2, code: 'TATA_HITACHI', name: 'Tata Hitachi', companyName: null },
+    { id: 1, code: 'ATLAS_COPCO', name: 'Atlas Copco', companyName: null, inspectionReportRequired: true },
+    { id: 2, code: 'TATA_HITACHI', name: 'Tata Hitachi', companyName: null, inspectionReportRequired: false },
   ],
 };
 
@@ -222,6 +225,7 @@ function listCalls(
 
 export const mockRoutes: MockRoute[] = [
   { method: 'GET', path: '/me', handle: () => currentUser },
+  ...mockDataFreshnessRoutes,
   {
     method: 'GET',
     path: '/rpt/dashboard',
@@ -586,5 +590,7 @@ export const mockRoutes: MockRoute[] = [
   ...mockServiceImportRoutes,
   ...mockUserRoutes,
   ...mockEmployeeRoutes,
+  ...mockOrganizationRoutes,
+  ...mockTeamRoutes,
   ...mockCustomerRoutes,
 ];

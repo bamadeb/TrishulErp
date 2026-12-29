@@ -19,6 +19,7 @@ import {
   COMPANY_DOCUMENT_VIEW_PERMISSIONS,
   COMPLIANCE_VIEW_PERMISSIONS,
 } from '@trishul/compliance-data-access';
+import { SERVICE_TEAM_LEAD_ROLE } from '@trishul/core-auth';
 import { NavItem } from '@trishul/core-layout';
 import {
   EMPLOYEE_MANAGE_PERMISSION,
@@ -85,7 +86,6 @@ import {
   SERVICE_CALL_IMPORT_LOG_PERMISSIONS,
   CHECKLIST_VIEW_PERMISSIONS,
   SERVICE_CALL_OPEN_PERMISSIONS,
-  SERVICE_CALL_IMPORT_PERMISSION,
   SERVICE_CALL_VIEW_PERMISSIONS,
   SLA_RULES_PERMISSION,
 } from '@trishul/service-data-access';
@@ -110,7 +110,7 @@ export const navItems: NavItem[] = [
     permissions: ['core.alert.view'],
   },
   {
-    label: 'Data freshness',
+    label: 'Pending follow-up',
     icon: 'update',
     route: '/data-freshness',
     permissions: [...DATA_FRESHNESS_PERMISSIONS],
@@ -188,12 +188,14 @@ export const navItems: NavItem[] = [
       },
       {
         label: 'Service reports',
+        needsInspectionReport: true,
         icon: 'assignment',
         route: '/service/reports',
         permissions: [...SERVICE_CALL_OPEN_PERMISSIONS],
       },
       {
         label: 'Inspection checklists',
+        needsInspectionReport: true,
         icon: 'checklist',
         route: '/service/checklists',
         permissions: [...CHECKLIST_VIEW_PERMISSIONS],
@@ -217,12 +219,6 @@ export const navItems: NavItem[] = [
         permissions: [SLA_RULES_PERMISSION],
       },
       {
-        label: 'Import calls',
-        icon: 'upload_file',
-        route: '/service/calls/import',
-        permissions: [SERVICE_CALL_IMPORT_PERMISSION],
-      },
-      {
         label: 'Import log',
         icon: 'history',
         route: '/service/imports',
@@ -232,6 +228,7 @@ export const navItems: NavItem[] = [
   },
   {
     label: 'Warehouse Management',
+    hiddenForRoles: [SERVICE_TEAM_LEAD_ROLE],
     icon: 'warehouse',
     children: [
       {
@@ -286,6 +283,7 @@ export const navItems: NavItem[] = [
   },
   {
     label: 'Inventory',
+    hiddenForRoles: [SERVICE_TEAM_LEAD_ROLE],
     icon: 'inventory_2',
     children: [
       {
@@ -546,6 +544,7 @@ export const navItems: NavItem[] = [
   },
   {
     label: 'Sales',
+    hiddenForRoles: [SERVICE_TEAM_LEAD_ROLE],
     icon: 'storefront',
     children: [
       {
@@ -719,66 +718,6 @@ export const navItems: NavItem[] = [
     ],
   },
   {
-    label: 'Assets & Compliance',
-    icon: 'verified_user',
-    children: [
-      {
-        label: 'Dashboard',
-        icon: 'space_dashboard',
-        route: '/compliance/dashboard',
-        permissions: [...COMPLIANCE_VIEW_PERMISSIONS],
-      },
-      {
-        label: 'Missing documents',
-        icon: 'rule_folder',
-        route: '/compliance/missing',
-        permissions: [...COMPLIANCE_VIEW_PERMISSIONS],
-      },
-      {
-        label: 'Company documents',
-        icon: 'folder_shared',
-        route: '/compliance/documents',
-        permissions: [...COMPANY_DOCUMENT_VIEW_PERMISSIONS],
-      },
-      {
-        label: 'Document types',
-        icon: 'category',
-        route: '/compliance/document-types',
-        permissions: [...COMPANY_DOCUMENT_VIEW_PERMISSIONS],
-      },
-      {
-        label: 'Document rules',
-        icon: 'rule',
-        route: '/compliance/rules',
-        permissions: [...COMPLIANCE_VIEW_PERMISSIONS],
-      },
-      {
-        label: 'Asset register',
-        icon: 'inventory',
-        route: '/compliance/assets',
-        permissions: [...ASSET_VIEW_PERMISSIONS],
-      },
-      {
-        label: 'Asset verification',
-        icon: 'qr_code_scanner',
-        route: '/compliance/asset-verification',
-        permissions: [...ASSET_VERIFY_VIEW_PERMISSIONS],
-      },
-      {
-        label: 'Asset reports',
-        icon: 'analytics',
-        route: '/compliance/asset-reports',
-        permissions: [...ASSET_VIEW_PERMISSIONS],
-      },
-      {
-        label: 'Asset categories',
-        icon: 'category',
-        route: '/compliance/asset-categories',
-        permissions: [...ASSET_VIEW_PERMISSIONS],
-      },
-    ],
-  },
-  {
     label: 'Administration',
     icon: 'admin_panel_settings',
     children: [
@@ -795,10 +734,22 @@ export const navItems: NavItem[] = [
         permissions: [...USER_VIEW_PERMISSIONS],
       },
       {
-        label: 'Roles & permissions',
+        label: 'System access (Roles)',
         icon: 'admin_panel_settings',
         route: '/admin/roles',
         permissions: [...ROLE_VIEW_PERMISSIONS],
+      },
+      {
+        label: 'Suggested access by job title',
+        icon: 'badge',
+        route: '/admin/job-title-access',
+        permissions: [...ROLE_VIEW_PERMISSIONS],
+      },
+      {
+        label: 'Access review',
+        icon: 'fact_check',
+        route: '/admin/access-review',
+        permissions: [...USER_VIEW_PERMISSIONS],
       },
       {
         label: 'Companies & brands',
@@ -825,6 +776,7 @@ export const navItems: NavItem[] = [
       },
       {
         label: 'Alert rules',
+        hiddenForRoles: [SERVICE_TEAM_LEAD_ROLE],
         icon: 'rule',
         route: '/admin/alert-rules',
         permissions: [...ALERT_RULE_VIEW_PERMISSIONS],
@@ -838,61 +790,22 @@ export const navItems: NavItem[] = [
     ],
   },
   {
-    label: 'Recruitment Management',
-    icon: 'work',
-    route: '/hr/recruitment/dashboard',
-    permissions: [...RECRUITMENT_ACCESS],
-    children: [
-      { label: 'Recruitment Dashboard', icon: 'insights', route: '/hr/recruitment/dashboard', permissions: ['hr.recruitment.dashboard.view'] },
-      { label: 'Manpower Planning', icon: 'event_note', route: '/hr/recruitment/plans', permissions: ['hr.manpower.view', 'hr.manpower.manage'] },
-      { label: 'Manpower Requests', icon: 'assignment', route: '/hr/recruitment/requests', permissions: ['hr.manpower.request.view', 'hr.manpower.request.manage'] },
-      { label: 'Job Requisitions', icon: 'work_outline', route: '/hr/recruitment/requisitions', permissions: ['hr.job_requisition.view', 'hr.job_requisition.manage'] },
-      { label: 'Job Postings', icon: 'campaign', route: '/hr/recruitment/postings', permissions: ['hr.job_posting.view', 'hr.job_posting.manage'] },
-      { label: 'Candidates', icon: 'people', route: '/hr/recruitment/candidates', permissions: ['hr.candidate.view', 'hr.candidate.manage'] },
-      { label: 'Offer Management', icon: 'description', route: '/hr/recruitment/offers', permissions: ['hr.offer.view', 'hr.offer.manage', 'hr.recruitment.approve'] },
-      { label: 'Background Verification', icon: 'verified_user', route: '/hr/recruitment/background', permissions: ['hr.background.view', 'hr.background.manage'] },
-      { label: 'Pre-Joining', icon: 'event_available', route: '/hr/recruitment/prejoining', permissions: ['hr.prejoining.view', 'hr.prejoining.manage'] },
-      { label: 'Onboarding', icon: 'how_to_reg', route: '/hr/recruitment/onboarding', permissions: ['hr.onboarding.view', 'hr.onboarding.manage'] },
-      { label: 'Induction', icon: 'school', route: '/hr/recruitment/induction', permissions: ['hr.induction.view', 'hr.induction.manage', 'hr.onboarding.view', 'hr.onboarding.manage'] },
-      { label: 'Recruitment Reports', icon: 'assessment', route: '/hr/recruitment/reports', permissions: ['hr.recruitment.report.view'] },
-      { label: 'Recruitment Configuration', icon: 'tune', route: '/hr/recruitment/configuration', permissions: [RECRUITMENT_CONFIGURE] },
-    ],
-  },
-  {
-    label: 'Performance Management',
-    icon: 'leaderboard',
-    route: '/hr/performance/dashboard',
-    permissions: [...PERFORMANCE_ACCESS],
-    children: [
-      { label: 'Performance Dashboard', icon: 'insights', route: '/hr/performance/dashboard', permissions: [...PERFORMANCE_ACCESS] },
-      { label: 'Appraisal Cycles', icon: 'event_repeat', route: '/hr/performance/cycles', permissions: [...PERFORMANCE_ACCESS] },
-      { label: 'Goals & KPIs', icon: 'flag', route: '/hr/performance/goals', permissions: [...PERFORMANCE_ACCESS] },
-      { label: 'Employee Performance', icon: 'groups', route: '/hr/performance/employees', permissions: [...PERFORMANCE_ACCESS] },
-      { label: 'My Self Assessment', icon: 'fact_check', route: '/hr/performance/self', permissions: [...PERFORMANCE_ACCESS] },
-      { label: 'Manager Reviews', icon: 'rate_review', route: '/hr/performance/manager', permissions: [...PERFORMANCE_ACCESS] },
-      { label: 'HOD Reviews', icon: 'apartment', route: '/hr/performance/hod', permissions: [...PERFORMANCE_ACCESS] },
-      { label: 'Rating Calibration', icon: 'tune', route: '/hr/performance/calibration', permissions: [...PERFORMANCE_ACCESS] },
-      { label: 'Final Approval', icon: 'verified', route: '/hr/performance/approval', permissions: [...PERFORMANCE_ACCESS] },
-      { label: 'Appraisal Letters', icon: 'description', route: '/hr/performance/letters', permissions: [...PERFORMANCE_ACCESS] },
-      { label: 'Training & Development', icon: 'school', route: '/hr/performance/development', permissions: [...PERFORMANCE_ACCESS] },
-      { label: 'Performance Reports', icon: 'assessment', route: '/hr/performance/reports', permissions: [...PERFORMANCE_ACCESS] },
-      { label: 'Performance Settings', icon: 'settings', route: '/hr/performance/settings', permissions: [...PERFORMANCE_ACCESS] },
-    ],
-  },
-  {
     label: 'HR Management',
     icon: 'diversity_3',
-    // Explicit parent grant. An attendance, leave or payroll code does not open this heading.
-    permissions: [HR_MANAGEMENT_VIEW],
+    // Shown when any section below is. The HR sections each require the explicit HR grant, so an
+    // attendance, leave or payroll code alone does not open them. Performance, Recruitment,
+    // Assets & Compliance and Team Management keep their own codes: self assessment, for one, is open to every employee.
     children: [
       {
         label: 'HR Dashboard',
+        requires: HR_MANAGEMENT_VIEW,
         icon: 'insights',
         route: '/hr/dashboard',
         permissions: [...EMPLOYEE_VIEW_PERMISSIONS, 'hr.dashboard.view'],
       },
       {
         label: 'Employee Management',
+        requires: HR_MANAGEMENT_VIEW,
         icon: 'badge',
         route: '/hr/employees',
         permissions: [...EMPLOYEE_VIEW_PERMISSIONS],
@@ -931,6 +844,7 @@ export const navItems: NavItem[] = [
       },
       {
         label: 'Employee Transfer',
+        requires: HR_MANAGEMENT_VIEW,
         icon: 'swap_horiz',
         route: '/hr/transfers/dashboard',
         permissions: [...TRANSFER_ACCESS],
@@ -946,6 +860,7 @@ export const navItems: NavItem[] = [
       },
       {
         label: 'Organization Management',
+        requires: HR_MANAGEMENT_VIEW,
         icon: 'account_tree',
         route: '/hr/organization',
         permissions: [...ORGANIZATION_VIEW_PERMISSIONS],
@@ -966,6 +881,7 @@ export const navItems: NavItem[] = [
       },
       {
         label: 'Face Attendance',
+        requires: HR_MANAGEMENT_VIEW,
         icon: 'face',
         route: '/hr/face-attendance/employees',
         permissions: [...FACE_ATTENDANCE_VIEW_PERMISSIONS],
@@ -1004,6 +920,7 @@ export const navItems: NavItem[] = [
       },
       {
         label: 'Attendance Management',
+        requires: HR_MANAGEMENT_VIEW,
         icon: 'schedule',
         route: '/hr/attendance',
         permissions: [EMPLOYEE_MANAGE_PERMISSION],
@@ -1060,6 +977,7 @@ export const navItems: NavItem[] = [
       },
       {
         label: 'Leave Management',
+        requires: HR_MANAGEMENT_VIEW,
         icon: 'event_available',
         route: '/hr/leave/dashboard',
         permissions: [...LEAVE_VIEW_PERMISSIONS, ...EMPLOYEE_VIEW_PERMISSIONS],
@@ -1123,6 +1041,7 @@ export const navItems: NavItem[] = [
       },
       {
         label: 'Payroll Management',
+        requires: HR_MANAGEMENT_VIEW,
         icon: 'payments',
         permissions: [...PAYROLL_MENU_PERMISSIONS],
         children: [
@@ -1256,6 +1175,7 @@ export const navItems: NavItem[] = [
       },
       {
         label: 'Separation Management',
+        requires: HR_MANAGEMENT_VIEW,
         icon: 'logout',
         route: '/hr/separation',
         permissions: [HR_MANAGEMENT_VIEW],
@@ -1283,6 +1203,202 @@ export const navItems: NavItem[] = [
             icon: 'assessment',
             route: '/hr/separation/reports',
             permissions: [HR_MANAGEMENT_VIEW],
+          },
+        ],
+      },
+      {
+        label: 'Performance Management',
+        hiddenForRoles: [SERVICE_TEAM_LEAD_ROLE],
+        icon: 'leaderboard',
+        route: '/hr/performance/dashboard',
+        permissions: [...PERFORMANCE_ACCESS],
+        children: [
+          { label: 'Performance Dashboard', icon: 'insights', route: '/hr/performance/dashboard', permissions: [...PERFORMANCE_ACCESS] },
+          { label: 'Appraisal Cycles', icon: 'event_repeat', route: '/hr/performance/cycles', permissions: [...PERFORMANCE_ACCESS] },
+          { label: 'Goals & KPIs', icon: 'flag', route: '/hr/performance/goals', permissions: [...PERFORMANCE_ACCESS] },
+          { label: 'Employee Performance', icon: 'groups', route: '/hr/performance/employees', permissions: [...PERFORMANCE_ACCESS] },
+          { label: 'My Self Assessment', icon: 'fact_check', route: '/hr/performance/self', permissions: [...PERFORMANCE_ACCESS] },
+          { label: 'Manager Reviews', icon: 'rate_review', route: '/hr/performance/manager', permissions: [...PERFORMANCE_ACCESS] },
+          { label: 'HOD Reviews', icon: 'apartment', route: '/hr/performance/hod', permissions: [...PERFORMANCE_ACCESS] },
+          { label: 'Rating Calibration', icon: 'tune', route: '/hr/performance/calibration', permissions: [...PERFORMANCE_ACCESS] },
+          { label: 'Final Approval', icon: 'verified', route: '/hr/performance/approval', permissions: [...PERFORMANCE_ACCESS] },
+          { label: 'Appraisal Letters', icon: 'description', route: '/hr/performance/letters', permissions: [...PERFORMANCE_ACCESS] },
+          { label: 'Training & Development', icon: 'school', route: '/hr/performance/development', permissions: [...PERFORMANCE_ACCESS] },
+          { label: 'Performance Reports', icon: 'assessment', route: '/hr/performance/reports', permissions: [...PERFORMANCE_ACCESS] },
+          { label: 'Performance Settings', icon: 'settings', route: '/hr/performance/settings', permissions: [...PERFORMANCE_ACCESS] },
+        ],
+      },
+      {
+        label: 'Recruitment Management',
+        icon: 'work',
+        route: '/hr/recruitment/dashboard',
+        permissions: [...RECRUITMENT_ACCESS],
+        children: [
+          { label: 'Recruitment Dashboard', icon: 'insights', route: '/hr/recruitment/dashboard', permissions: ['hr.recruitment.dashboard.view'] },
+          { label: 'Manpower Planning', icon: 'event_note', route: '/hr/recruitment/plans', permissions: ['hr.manpower.view', 'hr.manpower.manage'] },
+          { label: 'Manpower Requests', icon: 'assignment', route: '/hr/recruitment/requests', permissions: ['hr.manpower.request.view', 'hr.manpower.request.manage'] },
+          { label: 'Job Requisitions', icon: 'work_outline', route: '/hr/recruitment/requisitions', permissions: ['hr.job_requisition.view', 'hr.job_requisition.manage'] },
+          { label: 'Job Postings', icon: 'campaign', route: '/hr/recruitment/postings', permissions: ['hr.job_posting.view', 'hr.job_posting.manage'] },
+          { label: 'Candidates', icon: 'people', route: '/hr/recruitment/candidates', permissions: ['hr.candidate.view', 'hr.candidate.manage'] },
+          { label: 'Offer Management', icon: 'description', route: '/hr/recruitment/offers', permissions: ['hr.offer.view', 'hr.offer.manage', 'hr.recruitment.approve'] },
+          { label: 'Background Verification', icon: 'verified_user', route: '/hr/recruitment/background', permissions: ['hr.background.view', 'hr.background.manage'] },
+          { label: 'Pre-Joining', icon: 'event_available', route: '/hr/recruitment/prejoining', permissions: ['hr.prejoining.view', 'hr.prejoining.manage'] },
+          { label: 'Onboarding', icon: 'how_to_reg', route: '/hr/recruitment/onboarding', permissions: ['hr.onboarding.view', 'hr.onboarding.manage'] },
+          { label: 'Induction', icon: 'school', route: '/hr/recruitment/induction', permissions: ['hr.induction.view', 'hr.induction.manage', 'hr.onboarding.view', 'hr.onboarding.manage'] },
+          { label: 'Recruitment Reports', icon: 'assessment', route: '/hr/recruitment/reports', permissions: ['hr.recruitment.report.view'] },
+          { label: 'Recruitment Configuration', icon: 'tune', route: '/hr/recruitment/configuration', permissions: [RECRUITMENT_CONFIGURE] },
+        ],
+      },
+      {
+        label: 'Assets & Compliance',
+        icon: 'verified_user',
+        children: [
+          {
+            label: 'Dashboard',
+            icon: 'space_dashboard',
+            route: '/compliance/dashboard',
+            permissions: [...COMPLIANCE_VIEW_PERMISSIONS],
+          },
+          {
+            label: 'Missing documents',
+            icon: 'rule_folder',
+            route: '/compliance/missing',
+            permissions: [...COMPLIANCE_VIEW_PERMISSIONS],
+          },
+          {
+            label: 'Company documents',
+            icon: 'folder_shared',
+            route: '/compliance/documents',
+            permissions: [...COMPANY_DOCUMENT_VIEW_PERMISSIONS],
+          },
+          {
+            label: 'Document types',
+            icon: 'category',
+            route: '/compliance/document-types',
+            permissions: [...COMPANY_DOCUMENT_VIEW_PERMISSIONS],
+          },
+          {
+            label: 'Document rules',
+            icon: 'rule',
+            route: '/compliance/rules',
+            permissions: [...COMPLIANCE_VIEW_PERMISSIONS],
+          },
+          {
+            label: 'Asset register',
+            icon: 'inventory',
+            route: '/compliance/assets',
+            permissions: [...ASSET_VIEW_PERMISSIONS],
+          },
+          {
+            label: 'Asset verification',
+            icon: 'qr_code_scanner',
+            route: '/compliance/asset-verification',
+            permissions: [...ASSET_VERIFY_VIEW_PERMISSIONS],
+          },
+          {
+            label: 'Asset reports',
+            icon: 'analytics',
+            route: '/compliance/asset-reports',
+            permissions: [...ASSET_VIEW_PERMISSIONS],
+          },
+          {
+            label: 'Asset categories',
+            icon: 'category',
+            route: '/compliance/asset-categories',
+            permissions: [...ASSET_VIEW_PERMISSIONS],
+          },
+        ],
+      },
+      {
+        label: 'Team Management',
+        hiddenForRoles: [SERVICE_TEAM_LEAD_ROLE],
+        icon: 'groups',
+        permissions: [
+          'hr.team.dashboard.view',
+          'hr.team.directory.view',
+          'hr.team.hierarchy.view',
+          'hr.team.attendance.view',
+          'hr.team.employee.view',
+          'hr.team.leave.view',
+          'hr.team.regularization.view',
+          'hr.team.comp_off.view',
+          'hr.team.comp_off.approve',
+          'hr.team.tada.view',
+          'hr.team.recruitment.view',
+          'hr.team.approvals.view',
+        ],
+        children: [
+          {
+            label: 'Team Dashboard',
+            icon: 'insights',
+            route: '/hr/team/dashboard',
+            permissions: ['hr.team.dashboard.view'],
+          },
+          {
+            label: 'Team Directory',
+            icon: 'badge',
+            route: '/hr/team/directory',
+            permissions: ['hr.team.directory.view', 'hr.team.hierarchy.view', 'hr.team.attendance.view', 'hr.team.employee.view'],
+          },
+          {
+            label: 'Pending Approvals',
+            icon: 'task_alt',
+            route: '/hr/team/pending',
+            permissions: ['hr.team.approvals.view', 'hr.team.leave.view'],
+          },
+          {
+            label: 'Team Daily Attendance',
+            icon: 'today',
+            route: '/hr/attendance/daily',
+            permissions: ['hr.team.attendance.view', 'hr.attendance.view.team', 'hr.team.regularization.view'],
+          },
+          {
+            label: 'Team Monthly Muster',
+            icon: 'calendar_month',
+            route: '/hr/attendance/monthly-muster',
+            permissions: ['hr.team.attendance.view', 'hr.attendance.view.team', 'hr.team.regularization.view'],
+          },
+          {
+            label: 'Team Attendance Exceptions',
+            icon: 'report_problem',
+            route: '/hr/attendance/exceptions',
+            permissions: ['hr.team.attendance.view', 'hr.attendance.view.team', 'hr.team.regularization.view'],
+          },
+          {
+            label: 'Attendance Regularization',
+            icon: 'edit_note',
+            route: '/hr/attendance/regularization',
+            permissions: ['hr.team.regularization.view'],
+          },
+          {
+            label: 'Team Comp Off',
+            icon: 'event_available',
+            route: '/hr/attendance/holiday-work',
+            permissions: ['hr.team.comp_off.view', 'hr.team.comp_off.approve'],
+          },
+          {
+            label: 'Team Reimbursements',
+            icon: 'request_quote',
+            route: '/hr/reimbursements/team',
+            permissions: ['hr.team.tada.view'],
+          },
+          {
+            label: 'Loan & Salary Advances',
+            icon: 'account_balance_wallet',
+            route: '/hr/loans/team',
+            permissions: ['hr.team.approvals.view'],
+          },
+          {
+            label: 'Separation Approvals',
+            icon: 'logout',
+            route: '/hr/separation',
+            permissions: ['hr.team.approvals.view'],
+          },
+          {
+            label: 'Team Recruitment',
+            icon: 'work',
+            route: '/hr/recruitment/dashboard',
+            permissions: ['hr.team.recruitment.view'],
           },
         ],
       },
@@ -1363,98 +1479,6 @@ export const navItems: NavItem[] = [
             permissions: ['ess.profile.view'],
           },
         ],
-      },
-    ],
-  },
-  {
-    label: 'Team Management',
-    icon: 'groups',
-    permissions: [
-      'hr.team.dashboard.view',
-      'hr.team.directory.view',
-      'hr.team.hierarchy.view',
-      'hr.team.attendance.view',
-      'hr.team.employee.view',
-      'hr.team.leave.view',
-      'hr.team.regularization.view',
-      'hr.team.comp_off.view',
-      'hr.team.comp_off.approve',
-      'hr.team.tada.view',
-      'hr.team.recruitment.view',
-      'hr.team.approvals.view',
-    ],
-    children: [
-      {
-        label: 'Team Dashboard',
-        icon: 'insights',
-        route: '/hr/team/dashboard',
-        permissions: ['hr.team.dashboard.view'],
-      },
-      {
-        label: 'Team Directory',
-        icon: 'badge',
-        route: '/hr/team/directory',
-        permissions: ['hr.team.directory.view', 'hr.team.hierarchy.view', 'hr.team.attendance.view', 'hr.team.employee.view'],
-      },
-      {
-        label: 'Pending Approvals',
-        icon: 'task_alt',
-        route: '/hr/team/pending',
-        permissions: ['hr.team.approvals.view', 'hr.team.leave.view'],
-      },
-      {
-        label: 'Team Daily Attendance',
-        icon: 'today',
-        route: '/hr/attendance/daily',
-        permissions: ['hr.team.attendance.view', 'hr.attendance.view.team', 'hr.team.regularization.view'],
-      },
-      {
-        label: 'Team Monthly Muster',
-        icon: 'calendar_month',
-        route: '/hr/attendance/monthly-muster',
-        permissions: ['hr.team.attendance.view', 'hr.attendance.view.team', 'hr.team.regularization.view'],
-      },
-      {
-        label: 'Team Attendance Exceptions',
-        icon: 'report_problem',
-        route: '/hr/attendance/exceptions',
-        permissions: ['hr.team.attendance.view', 'hr.attendance.view.team', 'hr.team.regularization.view'],
-      },
-      {
-        label: 'Attendance Regularization',
-        icon: 'edit_note',
-        route: '/hr/attendance/regularization',
-        permissions: ['hr.team.regularization.view'],
-      },
-      {
-        label: 'Team Comp Off',
-        icon: 'event_available',
-        route: '/hr/attendance/holiday-work',
-        permissions: ['hr.team.comp_off.view', 'hr.team.comp_off.approve'],
-      },
-      {
-        label: 'Team Reimbursements',
-        icon: 'request_quote',
-        route: '/hr/reimbursements/team',
-        permissions: ['hr.team.tada.view'],
-      },
-      {
-        label: 'Loan & Salary Advances',
-        icon: 'account_balance_wallet',
-        route: '/hr/loans/team',
-        permissions: ['hr.team.approvals.view'],
-      },
-      {
-        label: 'Separation Approvals',
-        icon: 'logout',
-        route: '/hr/separation',
-        permissions: ['hr.team.approvals.view'],
-      },
-      {
-        label: 'Team Recruitment',
-        icon: 'work',
-        route: '/hr/recruitment/dashboard',
-        permissions: ['hr.team.recruitment.view'],
       },
     ],
   },

@@ -65,8 +65,11 @@ export class TeamsApi {
     return this.api.call(listTeamDepartmentOptions);
   }
 
-  /** Active employees of the branch, to pick the lead and members. */
-  employeeOptions(branchId: number): Observable<TeamEmployeeOption[]> {
-    return this.api.call(listTeamEmployeeOptions, { branchId });
+  /** Active employees of the branch and department, to pick the lead and members. */
+  employeeOptions(
+    branchId: number,
+    departmentId: number,
+  ): Observable<TeamEmployeeOption[]> {
+    return this.api.call(listTeamEmployeeOptions, { branchId, departmentId });
   }
 }

@@ -42,9 +42,6 @@ import { PageHeader, StatusBadge } from '@trishul/shared-ui';
 import { ACTIVE_SEVERITY } from './alert-rule-list.page';
 import { TeamActions } from './team-actions';
 
-/** Designation code of the people a service team is made of; they are listed first. */
-const SERVICE_ENGINEER = 'SERVICE_ENG';
-
 /** Add a team (/admin/teams/new) or view and edit one, its lead and members (/admin/teams/:teamId). */
 @Component({
   selector: 'trishul-team-form-page',
@@ -118,6 +115,10 @@ export class TeamFormPage {
     this.form.controls.branchId.valueChanges,
     { initialValue: null },
   );
+  private readonly departmentId = toSignal(
+    this.form.controls.departmentId.valueChanges,
+    { initialValue: null },
+  );
   private readonly leadId = toSignal(
     this.form.controls.teamLeadEmployeeId.valueChanges,
     { initialValue: null },
@@ -128,26 +129,64 @@ export class TeamFormPage {
   );
   protected readonly selected = computed(() => new Set(this.memberIds()));
 
-  /** Active employees of the chosen branch (the API checks the same); Service Engineers first. */
-  protected readonly employees = toSignal(
-    toObservable(this.branchId).pipe(
-      switchMap((branchId) =>
-        this.canManage && branchId
-          ? this.api.employeeOptions(branchId).pipe(
-              catchError(() => of([] as TeamEmployeeOption[])),
-              startWith([] as TeamEmployeeOption[]),
-            )
-          : of([] as TeamEmployeeOption[]),
-      ),
-    ),
-    { initialValue: [] as TeamEmployeeOption[] },
+  private readonly place = computed(
+    () => ({ branchId: this.branchId(), departmentId: this.departmentId() }),
+    {
+      equal: (a, b) =>
+        a.branchId === b.branchId && a.departmentId === b.departmentId,
+    },
   );
 
-  /** Member candidates: everyone but the lead, narrowed by the filter box. */
+  /** Active employees of the chosen department and branch; null until they are loaded. */
+  protected readonly employees = toSignal(
+    toObservable(this.place).pipe(
+      switchMap(({ branchId, departmentId }) =>
+        this.canManage && branchId && departmentId
+          ? this.api.employeeOptions(branchId, departmentId).pipe(
+              catchError(() => of(null)), // the error toast has been shown
+              startWith(null),
+            )
+          : of(null),
+      ),
+    ),
+    { initialValue: null as TeamEmployeeOption[] | null },
+  );
+
+  /** The team's present lead when the list doesn't offer them (another department, or not loaded). */
+  protected readonly unlistedLead = computed(() => {
+    const team = this.team();
+    return team &&
+      this.leadId() === team.teamLeadEmployeeId &&
+      !this.employees()?.some((e) => e.id === team.teamLeadEmployeeId)
+      ? { id: team.teamLeadEmployeeId, name: team.teamLeadName }
+      : null;
+  });
+
+  /** Members of an existing team who aren't in its department: shown so they can be removed. */
+  protected readonly otherMembers = computed(() => {
+    const listed = this.employees();
+    const team = this.team();
+    if (!listed || !team || this.departmentId() !== team.departmentId)
+      return [];
+    return team.members.filter(
+      (m) => !listed.some((e) => e.id === m.employeeId),
+    );
+  });
+
+  protected readonly emptyText = computed(() => {
+    if (this.departmentId() === null)
+      return 'Choose a department to see its employees.';
+    if (this.employees() === null) return 'Loading employees…';
+    return this.filter()
+      ? `No employees match "${this.filter()}".`
+      : 'No other active employees of this department in this branch.';
+  });
+
+  /** Member candidates: everyone but the lead, narrowed by the filter box; people who take service calls first. */
   protected readonly candidates = computed(() => {
     const term = this.filter().trim().toLowerCase();
     const lead = this.leadId();
-    return this.employees()
+    return (this.employees() ?? [])
       .filter((e) => e.id !== lead)
       .filter(
         (e) =>
@@ -157,9 +196,7 @@ export class TeamFormPage {
           ),
       )
       .sort(
-        (a, b) =>
-          Number(b.designationCode === SERVICE_ENGINEER) -
-          Number(a.designationCode === SERVICE_ENGINEER),
+        (a, b) => Number(b.canTakeServiceCalls) - Number(a.canTakeServiceCalls),
       );
   });
 
@@ -192,8 +229,8 @@ export class TeamFormPage {
     return this.departments().some((d) => d.id === id);
   }
 
-  protected branchChanged(): void {
-    // Lead and members are employees of one branch.
+  protected placeChanged(): void {
+    // Lead and members are employees of one department and branch.
     this.form.patchValue({ teamLeadEmployeeId: null, memberEmployeeIds: [] });
   }
 

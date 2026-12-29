@@ -1,11 +1,20 @@
 from collections.abc import Collection
 from typing import Any
 
-from sqlalchemy import ColumnElement, Select, func, or_, select
+from sqlalchemy import ColumnElement, Select, and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
-from trishul_api.db.models import AppUser, Permission, Role, RolePermission, UserRole
-from trishul_api.modules.core.roles.schemas import PermissionItem, RoleListItem, RoleQuery
+from trishul_api.db.models import (
+    AppUser,
+    Designation,
+    DesignationAccess,
+    Employee,
+    Permission,
+    Role,
+    RolePermission,
+    UserRole,
+)
+from trishul_api.modules.core.roles.schemas import JobTitleAccess, PermissionItem, RoleListItem, RoleQuery
 
 
 def _user_count() -> ColumnElement[int]:
@@ -40,6 +49,40 @@ def _list_select() -> Select[*tuple[Any, ...]]:
         Role.is_active,
         _user_count().label("user_count"),
         _permission_count().label("permission_count"),
+    )
+
+
+def suggested_access() -> ColumnElement[str]:
+    """Role, NoLogin or Manual. Needs DesignationAccess and its active Role outer-joined; a suggested role
+    that was deactivated later counts as Manual."""
+    return case(
+        (DesignationAccess.access == "NoLogin", "NoLogin"),
+        (Role.id.is_not(None), "Role"),
+        else_="Manual",
+    )
+
+
+def _job_title_select() -> Select[*tuple[Any, ...]]:
+    """Columns of JobTitleAccess, for active job titles."""
+    employees = (
+        select(func.count(Employee.id))
+        .where(Employee.designation_id == Designation.id, Employee.is_active)
+        .correlate(Designation)
+        .scalar_subquery()
+    )
+    return (
+        select(
+            Designation.id.label("designation_id"),
+            Designation.name.label("designation"),
+            Designation.grade,
+            employees.label("employee_count"),
+            suggested_access().label("access"),
+            Role.id.label("role_id"),
+            Role.name.label("role_name"),
+        )
+        .outerjoin(DesignationAccess, DesignationAccess.designation_id == Designation.id)
+        .outerjoin(Role, and_(Role.id == DesignationAccess.role_id, Role.is_active))
+        .where(Designation.is_active)
     )
 
 
@@ -109,7 +152,25 @@ class RoleRepository:
         """The id of the role holding this code, or None."""
         return self._session.scalar(select(Role.id).where(Role.code == code).limit(1))
 
+    # ------------------------------------------------------------------ job titles
+
+    def job_titles(self) -> list[JobTitleAccess]:
+        rows = self._session.execute(_job_title_select().order_by(Designation.name, Designation.id)).mappings()
+        return [JobTitleAccess.model_validate(row) for row in rows]
+
+    def job_title(self, designation_id: int) -> JobTitleAccess | None:
+        row = self._session.execute(_job_title_select().where(Designation.id == designation_id)).mappings().first()
+        return None if row is None else JobTitleAccess.model_validate(row)
+
+    def designation_access(self, designation_id: int) -> DesignationAccess | None:
+        return self._session.scalar(
+            select(DesignationAccess).where(DesignationAccess.designation_id == designation_id)
+        )
+
     # ------------------------------------------------------------------ writes (committed by the service)
+
+    def delete(self, row: object) -> None:
+        self._session.delete(row)
 
     def add(self, row: object) -> None:
         self._session.add(row)

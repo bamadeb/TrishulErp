@@ -6,12 +6,16 @@ import {
   createRole,
   deactivateRole,
   getRole,
+  listJobTitleAccess,
   listPermissions,
   listRoles,
+  setJobTitleAccess,
   updateRole,
   withRowVersion,
 } from '@trishul/core-api';
 import {
+  JobTitleAccess,
+  JobTitleAccessUpdate,
   PermissionItem,
   RoleCreate,
   RoleDetail,
@@ -61,5 +65,18 @@ export class RolesApi {
   /** Every active permission, by module then code. */
   permissions(): Observable<PermissionItem[]> {
     return this.api.call(listPermissions);
+  }
+
+  /** Active job titles with the role suggested for each. */
+  jobTitles(): Observable<JobTitleAccess[]> {
+    return this.api.call(listJobTitleAccess);
+  }
+
+  /** Changes the suggestion only; nobody's access changes. */
+  setJobTitle(
+    designationId: number,
+    body: JobTitleAccessUpdate,
+  ): Observable<JobTitleAccess> {
+    return this.api.call(setJobTitleAccess, { designationId, body });
   }
 }

@@ -1,0 +1,86 @@
+<trishul-page-header
+  title="Suggested access by job title"
+  subtitle="The role suggested when a login is added for an employee. Changing it does not change any existing user."
+>
+  <a mat-button routerLink="/admin/roles">
+    <mat-icon>admin_panel_settings</mat-icon>
+    System access (Roles)
+  </a>
+</trishul-page-header>
+
+<div class="filters">
+  <mat-form-field class="search" appearance="outline" subscriptSizing="dynamic">
+    <mat-icon matPrefix>search</mat-icon>
+    <input
+      matInput
+      type="search"
+      placeholder="Job title"
+      aria-label="Search job titles"
+      (input)="search.set($any($event.target).value)"
+    />
+  </mat-form-field>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Show</mat-label>
+    <mat-select [value]="onlyManual()" (valueChange)="onlyManual.set($event)">
+      <mat-option [value]="false">All job titles</mat-option>
+      <mat-option [value]="true">No suggestion yet</mat-option>
+    </mat-select>
+  </mat-form-field>
+</div>
+
+<div class="table-card">
+  <div class="progress">
+    @if (loading()) {
+    <mat-progress-bar mode="indeterminate" />
+    }
+  </div>
+  <div class="table-scroll">
+    <table mat-table [dataSource]="rows()">
+      <ng-container matColumnDef="title">
+        <th mat-header-cell *matHeaderCellDef>Job title (Designation)</th>
+        <td mat-cell *matCellDef="let row">
+          {{ row.designation }}@if (row.grade) {
+          <span class="muted"> · {{ row.grade }}</span>
+          }
+        </td>
+      </ng-container>
+
+      <ng-container matColumnDef="employees">
+        <th mat-header-cell *matHeaderCellDef>Employees</th>
+        <td mat-cell *matCellDef="let row" [class.muted]="!row.employeeCount">
+          {{ row.employeeCount }}
+        </td>
+      </ng-container>
+
+      <ng-container matColumnDef="access">
+        <th mat-header-cell *matHeaderCellDef>Suggested access (Role)</th>
+        <td mat-cell *matCellDef="let row">
+          @if (canManage) {
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-select
+              [aria-label]="'Suggested access for ' + row.designation"
+              [value]="choiceOf(row)"
+              [disabled]="saving().has(row.designationId)"
+              (selectionChange)="change(row, $event)"
+            >
+              <mat-option value="Manual">Choose manually</mat-option>
+              <mat-option value="NoLogin">No login needed</mat-option>
+              @for (role of roles(); track role.id) {
+              <mat-option [value]="role.id">{{ role.name }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+          } @else { {{ accessText(row) }} }
+        </td>
+      </ng-container>
+
+      <tr mat-header-row *matHeaderRowDef="columns; sticky: true"></tr>
+      <tr mat-row *matRowDef="let row; columns: columns"></tr>
+      <tr class="mat-mdc-row" *matNoDataRow>
+        <td class="empty" [attr.colspan]="columns.length">
+          @if (loading()) { Loading… } @else { No job titles match. }
+        </td>
+      </tr>
+    </table>
+  </div>
+</div>

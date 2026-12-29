@@ -23,6 +23,7 @@
       (input)="onSearch($any($event.target).value)"
     />
   </mat-form-field>
+  @if (!activeOnly) {
   <mat-form-field appearance="outline" subscriptSizing="dynamic">
     <mat-label>Status</mat-label>
     <mat-select
@@ -34,6 +35,7 @@
       }
     </mat-select>
   </mat-form-field>
+  }
   <mat-form-field appearance="outline" subscriptSizing="dynamic">
     <mat-label>Type</mat-label>
     <mat-select

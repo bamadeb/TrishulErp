@@ -247,7 +247,7 @@ def test_form_options_list_the_models_of_the_selected_brand(client: TestClient) 
 
 
 def test_attach_change_and_remove_the_service_engineer(client: TestClient, db: Engine) -> None:
-    insert_row(db, "hr.designation", id=1, code="SERVICE_ENG", name="Service Engineer")
+    insert_row(db, "hr.designation", id=1, code="SERVICE_ENG", name="Service Engineer", can_take_service_calls=True)
     for emp_id, first in ((300, "Satyajit"), (301, "Rakesh")):
         insert_row(db, "core.employee", id=emp_id, company_id=COMPANY, employee_code=f"E{emp_id}",
                    first_name=first, last_name="Das", designation_id=1, employee_type="Permanent", status="Active")

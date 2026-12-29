@@ -26,7 +26,6 @@ from trishul_api.modules.service.machines.schemas import (
     MachineQuery,
 )
 
-_SERVICE_ENGINEER_DESIGNATION = "SERVICE_ENG"  # as in the service-call engineer picker
 _ENGINEER_NAME = func.concat_ws(" ", Employee.first_name, Employee.last_name)
 
 _SORT_COLUMNS: SortColumns = {
@@ -143,12 +142,12 @@ class MachineRepository:
         return [MachineModelOption.model_validate(row) for row in rows]
 
     def engineers(self, branch_ids: Collection[int] | None) -> list[MachineEngineerOption]:
-        """Active service engineers of the user's branches (all branches when the user has no limit)."""
+        """Active employees whose job title can take service calls, in the user's branches (None: every branch)."""
         statement = (
             select(Employee.id, _ENGINEER_NAME.label("name"), Employee.employee_code, Branch.name.label("branch_name"))
             .join(Designation, Designation.id == Employee.designation_id)
             .outerjoin(Branch, Branch.id == Employee.branch_id)
-            .where(Employee.is_active, Designation.code == _SERVICE_ENGINEER_DESIGNATION)
+            .where(Employee.is_active, Designation.can_take_service_calls)
         )
         if branch_ids is not None:
             statement = statement.where(Employee.branch_id.in_(sorted(branch_ids) or [0]))

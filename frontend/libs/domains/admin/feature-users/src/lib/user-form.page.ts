@@ -52,6 +52,7 @@ import {
   switchMap,
 } from 'rxjs';
 import {
+  AccessReviewItem,
   EmployeeOption,
   PasswordDelivery,
   SIGN_IN_STATUS_LABELS,
@@ -63,6 +64,7 @@ import {
 import { AuthStore, BranchGroupsPipe } from '@trishul/core-auth';
 import { PageHeader, StatusBadge, StatusSeverity } from '@trishul/shared-ui';
 import { TrishulValidators } from '@trishul/shared-util';
+import { reviewReasons, suggestedText } from './access-review';
 import { showTemporaryPassword } from './password-dialogs';
 import { UserActions } from './user-actions';
 
@@ -155,6 +157,8 @@ export class UserFormPage {
 
   /** Route parameter; absent on /admin/users/new. */
   readonly userId = input<string>();
+  /** Query parameter of "Add login" on an employee: the employee to start with. */
+  readonly employeeId = input<string>();
 
   protected readonly isNew = computed(() => !this.userId());
   protected readonly canManage = this.auth.hasPermission(
@@ -182,6 +186,49 @@ export class UserFormPage {
 
   protected readonly employeeLabel = employeeLabel;
 
+  /** Set when this login's access should be checked (job title or branch changed, or role differs). */
+  protected readonly review = signal<AccessReviewItem | null>(null);
+  protected readonly reviewText = computed(() => {
+    const item = this.review();
+    if (!item) return null;
+    const suggestion =
+      item.suggestedAccess === 'Role'
+        ? ` Suggested: ${suggestedText(item)}.`
+        : '';
+    return `${reviewReasons(item).join(' ')}${suggestion} Review system access?`;
+  });
+  /** Nobody marks their own access as intended (the API refuses it too). */
+  protected readonly canKeep = computed(
+    () => this.canManage && this.review()?.userId !== this.auth.user()?.id,
+  );
+
+  /** The employee picked for a new user; their job title may suggest a role. */
+  private readonly picked = signal<EmployeeOption | null>(null);
+  /** The role filled in from the job title, so picking someone else replaces it but never a manual choice. */
+  private suggestedRoleId: number | null = null;
+
+  protected readonly suggestionText = computed(() => {
+    const employee = this.picked();
+    if (!employee) return null;
+    const title = employee.designation;
+    const role = this.roleOptions()?.find(
+      (option) => option.id === employee.suggestedRoleId,
+    );
+    let text: string;
+    if (!title) {
+      text = 'This employee has no job title. Choose the role they need.';
+    } else if (employee.suggestedAccess === 'NoLogin') {
+      text = `${title}: this job title usually needs no login. Add one only if this person really needs it.`;
+    } else if (role) {
+      text = `Suggested for ${title}: ${role.name}. Check the role and branch before saving.`;
+    } else {
+      text = `No role is suggested for ${title}. Choose the role this person needs.`;
+    }
+    return employee.isDepartmentHead
+      ? `${text} This person heads a department.`
+      : text;
+  });
+
   protected readonly form = this.fb.group({
     employee: new FormControl<EmployeeValue>('', {
       nonNullable: true,
@@ -191,7 +238,7 @@ export class UserFormPage {
     mobile: new FormControl<string | null>(null, TrishulValidators.mobile),
     defaultBranchId: new FormControl<number>(NO_BRANCH, { nonNullable: true }),
     roles: new FormArray<RoleRow>([], atLeastOne),
-    principalIds: this.fb.control<number[]>([]),
+    principalIds: this.fb.control<number[]>([], Validators.required),
     delivery: this.fb.control<PasswordDelivery>('email'),
   });
 
@@ -259,10 +306,37 @@ export class UserFormPage {
     if (this.isNew() && !email.value && employee.email) {
       email.setValue(employee.email);
     }
+    if (this.isNew()) this.suggestAccess(employee);
+  }
+
+  protected roleDescription(roleId: number | null | undefined): string | null {
+    return (
+      this.roleOptions()?.find((role) => role.id === roleId)?.description ??
+      null
+    );
+  }
+
+  /** Fills the first role row from the job title, unless someone already chose a role there. */
+  private suggestAccess(employee: EmployeeOption | null): void {
+    this.picked.set(employee);
+    const row = this.roleRows.at(0);
+    const current = row?.controls.roleId.value ?? null;
+    const untouched =
+      this.roleRows.length === 1 &&
+      (current === null || current === this.suggestedRoleId);
+    if (!row || !untouched) return;
+    this.suggestedRoleId = employee?.suggestedRoleId ?? null;
+    row.controls.roleId.setValue(this.suggestedRoleId);
+    const branch = this.branches().find((b) => b.id === employee?.branchId);
+    if (branch) {
+      row.controls.branchId.setValue(branch.id);
+      this.form.controls.defaultBranchId.setValue(branch.id);
+    }
   }
 
   protected clearEmployee(): void {
     this.form.controls.employee.setValue('');
+    if (this.isNew()) this.suggestAccess(null);
     this.form.markAsDirty();
   }
 
@@ -334,6 +408,23 @@ export class UserFormPage {
       });
   }
 
+  protected keepAccess(): void {
+    const item = this.review();
+    if (item)
+      this.actions.keepAccess(item).subscribe(() => this.review.set(null));
+  }
+
+  private loadReview(user: UserDetail): void {
+    this.review.set(null);
+    if (!user.isActive || !user.employeeId) return;
+    this.api
+      .accessReviews({ userId: user.id })
+      .pipe(catchError(() => of([])))
+      .subscribe(([item]) => {
+        if (this.user()?.id === user.id) this.review.set(item ?? null);
+      });
+  }
+
   protected resetPassword(): void {
     const user = this.user();
     if (!user) return;
@@ -354,6 +445,7 @@ export class UserFormPage {
 
   private startNew(): void {
     this.user.set(null);
+    this.review.set(null);
     this.form.reset({
       employee: '',
       email: '',
@@ -364,7 +456,23 @@ export class UserFormPage {
     });
     this.form.controls.roles.clear();
     this.addRole();
+    this.picked.set(null);
+    this.suggestedRoleId = null;
     this.form.markAsPristine();
+    const employeeId = Number(this.employeeId());
+    if (employeeId) this.startWith(employeeId);
+  }
+
+  /** "Add login" on an employee: the same as picking them from the list. */
+  private startWith(employeeId: number): void {
+    this.api
+      .employee(employeeId)
+      .pipe(catchError(() => EMPTY))
+      .subscribe(([employee]) => {
+        if (!employee || this.linkedElsewhere(employee)) return;
+        this.form.controls.employee.setValue(employee);
+        this.onEmployeePicked(employee);
+      });
   }
 
   private load(id: number, showProgress = true): void {
@@ -383,6 +491,8 @@ export class UserFormPage {
 
   private show(user: UserDetail): void {
     this.user.set(user);
+    this.loadReview(user);
+    this.picked.set(null);
     this.form.controls.roles.clear();
     for (const grant of user.roles) this.addRole(grant.roleId, grant.branchId);
     this.form.patchValue({
@@ -393,6 +503,9 @@ export class UserFormPage {
       principalIds: user.principalIds,
     });
     this.form.controls.email.disable(); // the sign-in name can't change
+    // Saved before brands were compulsory: show what is missing straight away.
+    if (!user.principalIds.length)
+      this.form.controls.principalIds.markAsTouched();
     if (!this.canManage) this.form.disable();
     this.form.markAsPristine();
   }

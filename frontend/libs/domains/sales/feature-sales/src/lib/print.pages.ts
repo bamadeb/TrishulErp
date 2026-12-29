@@ -69,6 +69,8 @@ function printable<T>(id: () => string, load: (id: number) => Observable<T>) {
 /** Printable sales order (order confirmation). */
 @Component({
   selector: 'trishul-order-print-page',
+  // Printed documents show text exactly as stored (no Title Case recasing).
+  host: { class: 'keep-case' },
   imports: [DatePipe, DecimalPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: PRINT_STYLES,
@@ -222,6 +224,8 @@ export class OrderPrintPage {
 /** Delivery challan (goes with the goods). */
 @Component({
   selector: 'trishul-delivery-print-page',
+  // Printed documents show text exactly as stored (no Title Case recasing).
+  host: { class: 'keep-case' },
   imports: [DatePipe, DecimalPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: PRINT_STYLES,
@@ -329,6 +333,8 @@ export class DeliveryPrintPage {
 /** GST tax invoice. */
 @Component({
   selector: 'trishul-sales-invoice-print-page',
+  // Printed documents show text exactly as stored (no Title Case recasing).
+  host: { class: 'keep-case' },
   imports: [DatePipe, DecimalPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: PRINT_STYLES,
@@ -524,6 +530,8 @@ export class SalesInvoicePrintPage {
 /** Receipt voucher given to the customer. */
 @Component({
   selector: 'trishul-receipt-print-page',
+  // Printed documents show text exactly as stored (no Title Case recasing).
+  host: { class: 'keep-case' },
   imports: [DatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: PRINT_STYLES,

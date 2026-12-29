@@ -2,14 +2,12 @@
   title="Machines"
   subtitle="Customer machines of the selected brand"
 >
-  <a
-    mat-flat-button
-    routerLink="new"
-    *trishulHasPermission="'core.machine.manage'"
-  >
+  @if (canManage) {
+  <a mat-flat-button routerLink="new">
     <mat-icon>add</mat-icon>
     Add machine
   </a>
+  }
 </trishul-page-header>
 
 <div class="filters">

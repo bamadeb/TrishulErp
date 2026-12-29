@@ -9,8 +9,12 @@ from trishul_api.auth.users import UserDirectory
 from trishul_api.common.concurrency import if_match_row_version
 from trishul_api.common.errors import CONCURRENCY_RESPONSES, NOT_FOUND_RESPONSE
 from trishul_api.common.schemas import Page
+from trishul_api.modules.core.users.access_review import AccessReviewService
 from trishul_api.modules.core.users.repository import UserRepository
 from trishul_api.modules.core.users.schemas import (
+    AccessReviewItem,
+    AccessReviewKeep,
+    AccessReviewQuery,
     EmployeeOption,
     EmployeeOptionQuery,
     PasswordResetRequest,
@@ -44,8 +48,13 @@ def get_user_repository(db: DbSession) -> UserRepository:
     return UserRepository(db)
 
 
+def get_access_reviews(db: DbSession) -> AccessReviewService:
+    return AccessReviewService(db)
+
+
 Users = Annotated[UserService, Depends(get_user_service)]
 UserRepo = Annotated[UserRepository, Depends(get_user_repository)]
+AccessReviews = Annotated[AccessReviewService, Depends(get_access_reviews)]
 
 
 @router.get("/users", summary="Users, with their roles", dependencies=[CAN_VIEW])
@@ -126,3 +135,23 @@ def reset_user_password(
     user_id: UserId, data: PasswordResetRequest, actor: CurrentUserDep, users: Users
 ) -> PasswordResetResult:
     return users.reset_password(actor, user_id, data.delivery)
+
+
+@router.get(
+    "/access-reviews",
+    summary="Logins whose job title or branch changed, or whose role differs from the suggestion",
+    dependencies=[CAN_VIEW],
+)
+def list_access_reviews(query: Annotated[AccessReviewQuery, Query()], reviews: AccessReviews) -> list[AccessReviewItem]:
+    return reviews.search(query)
+
+
+@router.post(
+    "/access-reviews/{userId}/keep",
+    summary="Mark a login's present access as intended (no access changes)",
+    status_code=204,
+    dependencies=[CAN_MANAGE],
+    responses=NOT_FOUND_RESPONSE,
+)
+def keep_access(user_id: UserId, data: AccessReviewKeep, actor: CurrentUserDep, reviews: AccessReviews) -> None:
+    reviews.keep(actor, user_id, data.review_key)

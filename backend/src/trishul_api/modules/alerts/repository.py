@@ -191,7 +191,13 @@ class AlertRepository:
 
     def principals(self) -> list[PrincipalRef]:
         rows = self._session.execute(
-            select(Principal.id, Principal.code, Principal.name, BRAND_COMPANY_NAME)
+            select(
+                Principal.id,
+                Principal.code,
+                Principal.name,
+                BRAND_COMPANY_NAME,
+                Principal.inspection_report_required,
+            )
             .where(Principal.is_active)
             .order_by(Principal.name)
         ).mappings()

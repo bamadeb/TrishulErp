@@ -3,6 +3,14 @@
   subtitle="Call register for the selected branch and brand"
 >
   <a
+    mat-stroked-button
+    routerLink="/service/calls/import"
+    *trishulHasPermission="importPermission"
+  >
+    <mat-icon>upload_file</mat-icon>
+    Import calls
+  </a>
+  <a
     mat-flat-button
     routerLink="new"
     *trishulHasPermission="'svc.call.create'"

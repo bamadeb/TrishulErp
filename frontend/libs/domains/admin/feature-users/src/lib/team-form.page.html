@@ -30,7 +30,10 @@
         </mat-form-field>
         <mat-form-field appearance="outline">
           <mat-label>Department</mat-label>
-          <mat-select formControlName="departmentId">
+          <mat-select
+            formControlName="departmentId"
+            (selectionChange)="placeChanged()"
+          >
             @for (d of departments(); track d.id) {
             <mat-option [value]="d.id">{{ d.name }}</mat-option>
             } @if (team(); as current) { @if (current.departmentId &&
@@ -47,7 +50,7 @@
           <mat-label>Branch</mat-label>
           <mat-select
             formControlName="branchId"
-            (selectionChange)="branchChanged()"
+            (selectionChange)="placeChanged()"
           >
             @if (team(); as current) {
             <mat-option [value]="current.branchId"
@@ -75,11 +78,9 @@
         <mat-form-field appearance="outline">
           <mat-label>Team lead</mat-label>
           <mat-select formControlName="teamLeadEmployeeId">
-            @if (team(); as current) { @if (!canManage) {
-            <mat-option [value]="current.teamLeadEmployeeId"
-              >{{ current.teamLeadName }}</mat-option
-            >
-            } } @for (e of employees(); track e.id) {
+            @if (unlistedLead(); as lead) {
+            <mat-option [value]="lead.id">{{ lead.name }}</mat-option>
+            } @for (e of employees(); track e.id) {
             <mat-option [value]="e.id"
               >{{ e.name }} · {{ e.designation || e.employeeCode }}@if (e.assignedTeams?.length) { · Already assigned to: {{ e.assignedTeams!.join(', ') }} }</mat-option
             >
@@ -134,9 +135,18 @@
             </mat-checkbox>
           </li>
           } @empty {
-          <li class="muted">
-            @if (filter()) { No employees match "{{ filter() }}". } @else { No
-            other active employees in this branch. }
+          <li class="muted">{{ emptyText() }}</li>
+          } @for (m of otherMembers(); track m.employeeId) {
+          <li>
+            <mat-checkbox
+              [checked]="selected().has(m.employeeId)"
+              (change)="toggle(m.employeeId, $event.checked)"
+            >
+              <span class="permission">
+                <span>{{ m.name }}</span>
+                <code>{{ m.employeeCode }} · {{ m.designation || '—' }} · Not in this department</code>
+              </span>
+            </mat-checkbox>
           </li>
           }
         </ul>

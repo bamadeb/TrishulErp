@@ -161,10 +161,13 @@ class TeamRepository:
                 name.label("name"),
                 Designation.name.label("designation"),
                 Designation.code.label("designation_code"),
+                func.coalesce(Designation.can_take_service_calls, False).label("can_take_service_calls"),
             )
             .outerjoin(Designation, Designation.id == Employee.designation_id)
             .where(Employee.is_active, Employee.branch_id == query.branch_id)
         )
+        if query.department_id is not None:
+            statement = statement.where(Employee.department_id == query.department_id)
         if query.search:
             term = query.search.strip()
             statement = statement.where(
@@ -183,16 +186,17 @@ class TeamRepository:
             return {}
         today = date.today()
         names: dict[int, list[str]] = {}
+        # Fetch each result in full: SQL Server (no MARS) refuses a second query while the first is still open.
         memberships = self._session.execute(
             select(TeamMember.employee_id, Team.name)
             .join(Team, Team.id == TeamMember.team_id)
             .where(TeamMember.employee_id.in_(employee_ids), Team.is_active, current_member(today))
-        )
+        ).all()
         leads = self._session.execute(
             select(Team.team_lead_employee_id, Team.name).where(
                 Team.team_lead_employee_id.in_(employee_ids), Team.is_active
             )
-        )
+        ).all()
         for employee_id, team_name in (*memberships, *leads):
             bucket = names.setdefault(employee_id, [])
             if team_name not in bucket:

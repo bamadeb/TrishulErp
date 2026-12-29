@@ -18,6 +18,7 @@ from trishul_api.config import Settings
 from trishul_api.db import set_audit_context
 from trishul_api.db.models import (
     CallAssignment,
+    Designation,
     Employee,
     MachineUnit,
     ServiceCall,
@@ -99,7 +100,7 @@ def db() -> Engine:
     insert_row(engine, "core.machine_model", id=1, model_code="EX200", model_name="EX200", principal_id=PRINCIPAL)
     insert_row(engine, "core.machine_unit", id=MACHINE_ID, serial_number="SN-1", oem_registered_product_id="RP-1",
                model_id=1, principal_id=PRINCIPAL, customer_id=CUSTOMER_ID, status="Sold")
-    insert_row(engine, "hr.designation", id=1, code="SERVICE_ENG", name="Service Engineer")
+    insert_row(engine, "hr.designation", id=1, code="SERVICE_ENG", name="Service Engineer", can_take_service_calls=True)
     insert_row(engine, "hr.designation", id=2, code="BACK_OFFICE", name="Back office")
     insert_row(engine, "core.employee", id=ENGINEER_ID, company_id=COMPANY, branch_id=BRANCH, employee_code="E300",
                first_name="Satyajit", last_name="Tung", designation_id=1,
@@ -983,6 +984,25 @@ def test_engineer_options_lists_only_service_engineers(client: TestClient) -> No
     rows = client.get(f"{URL}/engineer-options").json()
     # Only the Service Engineer (E300), not the back-office clerk (E301).
     assert [(e["name"], e["employeeCode"]) for e in rows] == [("Satyajit Tung", "E300")]
+
+
+def test_the_job_title_setting_decides_who_is_offered(client: TestClient, db: Engine) -> None:
+    insert_row(db, "hr.designation", id=3, code="SRSE", name="Sr. Service Engineer")
+    insert_row(db, "core.employee", id=302, company_id=COMPANY, branch_id=BRANCH, employee_code="E302",
+               first_name="Senior", last_name="Person", designation_id=3,
+               employee_type="Permanent", status="Active")
+
+    def offered() -> list[str]:
+        return [e["employeeCode"] for e in client.get(f"{URL}/engineer-options").json()]
+
+    assert offered() == ["E300"]
+    with Session(db) as s:
+        s.execute(update(Designation).where(Designation.id == 3).values(can_take_service_calls=True))
+        # The code no longer matters: renaming it used to empty the list.
+        s.execute(update(Designation).where(Designation.id == 1).values(code="ENGINEER"))
+        s.commit()
+    assert sorted(offered()) == ["E300", "E302"]
+    assert set(workload(client)) == {"Satyajit Tung", "Senior Person"}
 
 
 def test_triage_requires_assign_permission(client: TestClient, settings: Settings, db: Engine) -> None:

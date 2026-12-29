@@ -48,7 +48,7 @@ import {
 } from '@trishul/core-auth';
 import { AlertBell } from './alerts/alert-bell';
 import { ChangePasswordDialog } from './change-password.dialog';
-import { NAV_ITEMS, NavItem, NavPipelineState } from './nav';
+import { NAV_ITEMS, NavItem, NavPipelineState, isHiddenForRoles } from './nav';
 
 /** Application frame: top bar with branch / brand context, permission-aware side menu, page outlet. */
 @Component({
@@ -315,6 +315,9 @@ export class Shell {
     return items
       .filter((item) => {
         if (item.excludePermissions && this.auth.hasAnyPermission(item.excludePermissions)) return false;
+        if (isHiddenForRoles(item, this.auth.user()?.roleNames ?? [])) return false;
+        if (item.needsInspectionReport && !this.auth.usesInspectionReport()) return false;
+        if (item.requires && !this.auth.hasAnyPermission([item.requires])) return false;
         return !item.permissions || this.auth.hasAnyPermission(item.permissions);
       })
       .flatMap((item) => {

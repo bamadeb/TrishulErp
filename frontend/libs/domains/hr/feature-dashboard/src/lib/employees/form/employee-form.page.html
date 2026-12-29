@@ -33,6 +33,10 @@
         <a mat-stroked-button [routerLink]="['/admin/users', current.userId]">
           Open user account
         </a>
+      } @else if (canAddLogin && current.isActive) {
+        <a mat-stroked-button routerLink="/admin/users/new" [queryParams]="{ employeeId: current.id }">
+          Add login
+        </a>
       }
       @if (canManage) {
         @if (current.isActive) {
@@ -316,13 +320,14 @@
             </mat-select>
           </mat-form-field>
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
-            <mat-label>Designation</mat-label>
+            <mat-label>Job title (Designation)</mat-label>
             <mat-select formControlName="designationId">
               @for (d of designations(); track d.id) {
                 <mat-option [value]="d.id">{{ d.name }}@if (d.grade) { · {{ d.grade }} }</mat-option>
               }
             </mat-select>
-            <mat-error>Choose a designation.</mat-error>
+            <mat-hint>The person's job. It does not give access to Trishul.</mat-hint>
+            <mat-error>Choose a job title.</mat-error>
           </mat-form-field>
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>Grade</mat-label>

@@ -6,6 +6,7 @@
  * An employee to link a user to.
  */
 export interface EmployeeOption {
+  branchId: (number | null);
   branchName: (string | null);
   department: (string | null);
   designation: (string | null);
@@ -13,6 +14,7 @@ export interface EmployeeOption {
   employeeCode: string;
   firstName: string;
   id: number;
+  isDepartmentHead: boolean;
   lastName: (string | null);
 
   /**
@@ -20,4 +22,10 @@ export interface EmployeeOption {
    */
   linkedUserId: (number | null);
   mobile: (string | null);
+
+  /**
+   * What their job title suggests; grants nothing.
+   */
+  suggestedAccess: 'Role' | 'NoLogin' | 'Manual';
+  suggestedRoleId: (number | null);
 }

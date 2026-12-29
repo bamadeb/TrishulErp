@@ -17,6 +17,7 @@ from trishul_api.auth.users import UserDirectory
 from trishul_api.common.concurrency import check_row_version
 from trishul_api.common.errors import AlreadyExists, ApiError, NotFound
 from trishul_api.db.models import AppUser, UserPrincipalAccess, UserRole
+from trishul_api.modules.core.users.access_review import record_review
 from trishul_api.modules.core.users.repository import UserRepository
 from trishul_api.modules.core.users.schemas import (
     PasswordResetResult,
@@ -67,6 +68,7 @@ class UserService:
             self._repo.flush()
             self._replace_roles(user, roles)
             self._replace_principals(user, data.principal_ids)
+            record_review(self._db, actor, user.id, user.employee_id)
             self._db.commit()
         except Exception as error:
             self._db.rollback()
@@ -90,6 +92,7 @@ class UserService:
             data.principal_ids or [],
             data.default_branch_id if "default_branch_id" in changed else None,
         )
+        relinked = "employee_id" in changed and data.employee_id != user.employee_id
         if "employee_id" in changed:
             if data.employee_id is not None:
                 self._check_employee(data.employee_id, user.id)
@@ -98,8 +101,9 @@ class UserService:
             user.mobile = data.mobile
         if "default_branch_id" in changed:
             user.default_branch_id = data.default_branch_id
-        if roles is not None:
-            self._replace_roles(user, roles)
+        # Saving other fields re-sends the same roles; only a real change counts as an access review.
+        if (roles is not None and self._replace_roles(user, roles)) or relinked:
+            record_review(self._db, actor, user.id, user.employee_id)
         if data.principal_ids is not None:
             self._replace_principals(user, data.principal_ids)
         self._touch(user, actor)  # also moves row_version on when only roles / brands changed
@@ -210,7 +214,8 @@ class UserService:
         if errors:
             raise ApiError("Some of the selected roles, branches or brands don't exist.", errors=errors)
 
-    def _replace_roles(self, user: AppUser, wanted: Collection[RoleGrantInput]) -> None:
+    def _replace_roles(self, user: AppUser, wanted: Collection[RoleGrantInput]) -> bool:
+        """Make the grants exactly `wanted`; whether anything changed."""
         keys = {(grant.role_id, grant.branch_id) for grant in wanted}
         current = self._repo.role_rows(user.id)
         for row in current:
@@ -219,6 +224,7 @@ class UserService:
         existing = {(row.role_id, row.branch_id) for row in current}
         for role_id, branch_id in sorted(keys - existing, key=str):
             self._repo.add(UserRole(app_user_id=user.id, role_id=role_id, branch_id=branch_id))
+        return keys != existing
 
     def _replace_principals(self, user: AppUser, wanted: Collection[int]) -> None:
         current = self._repo.principal_rows(user.id)

@@ -276,6 +276,8 @@ function duplicate(
 }
 
 export const mockEmployeeRoutes: MockRoute[] = [
+  // The employee page lists the person's documents; the mock has none.
+  { method: 'GET', path: '/core/documents', handle: () => [] },
   {
     method: 'POST',
     path: '/core/employees/uniqueness',

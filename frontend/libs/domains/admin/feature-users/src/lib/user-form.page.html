@@ -55,7 +55,7 @@
           }
         </mat-autocomplete>
         <mat-hint>
-          Name, phone and designation come from the employee record.
+          Name, phone and job title come from the employee record.
         </mat-hint>
         <mat-error
           >Pick an employee from the list, or clear the field.</mat-error
@@ -111,13 +111,29 @@
     </section>
 
     <section formArrayName="roles">
-      <h2>Roles</h2>
+      <h2>System access (Role)</h2>
       <p class="help">
-        A role on one branch applies there only; "All branches" applies
-        everywhere.
+        A role decides what this person can see and do after signing in. It is
+        separate from their job title. A role on one branch applies there only;
+        "All branches" applies everywhere.
       </p>
-      @if (roleOptions(); as options) { @for (row of roleRows; track row; let i
-      = $index) {
+      @if (reviewText(); as text) {
+      <p class="suggestion" role="status">
+        <mat-icon aria-hidden="true">fact_check</mat-icon>
+        <span>{{ text }}</span>
+        @if (canKeep()) {
+        <button mat-button type="button" (click)="keepAccess()">
+          Keep as is
+        </button>
+        }
+      </p>
+      } @if (suggestionText(); as text) {
+      <p class="suggestion" role="status">
+        <mat-icon aria-hidden="true">lightbulb</mat-icon>
+        <span>{{ text }}</span>
+      </p>
+      } @if (roleOptions(); as options) { @for (row of roleRows; track row; let
+      i = $index) {
       <div class="role-row" [formGroupName]="i">
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Role</mat-label>
@@ -154,6 +170,8 @@
         >
           <mat-icon>delete</mat-icon>
         </button>
+        } @if (roleDescription(row.value.roleId); as description) {
+        <p class="role-description">{{ description }}</p>
         }
       </div>
       } @if (form.controls.roles.hasError('required') &&
@@ -175,13 +193,21 @@
         <mat-label>Brands this user may see</mat-label>
         <mat-select formControlName="principalIds" multiple>
           @for (principal of principals(); track principal.id) {
-          <mat-option [value]="principal.id"><span class="brand-option"><span class="brand-name">{{ principal.name }}</span>@if (principal.companyName) {<span class="brand-sep"> – </span><span class="brand-company">{{ principal.companyName }}</span>}</span></mat-option>
+          <mat-option [value]="principal.id"
+            ><span class="brand-option"
+              ><span class="brand-name">{{ principal.name }}</span>@if
+              (principal.companyName) {<span class="brand-sep"> – </span
+              ><span class="brand-company">{{ principal.companyName }}</span
+              >}</span
+            ></mat-option
+          >
           }
         </mat-select>
         <mat-hint
           >Administrators, management and accounts see every brand
           anyway.</mat-hint
         >
+        <mat-error>Choose at least one brand.</mat-error>
       </mat-form-field>
     </section>
 
@@ -234,7 +260,7 @@
       <dd>{{ current.firstName }} {{ current.lastName }}</dd>
       <dt>Phone</dt>
       <dd>{{ current.phone ?? '—' }}</dd>
-      <dt>Designation</dt>
+      <dt>Job title</dt>
       <dd>{{ current.designation ?? '—' }}</dd>
       <dt>Department</dt>
       <dd>{{ current.department ?? '—' }}</dd>

@@ -39,7 +39,13 @@ class CoreRepository:
 
     def principals(self, ids: Set[int] | None) -> list[PrincipalRef]:
         query = (
-            select(Principal.id, Principal.code, Principal.name, BRAND_COMPANY_NAME)
+            select(
+                Principal.id,
+                Principal.code,
+                Principal.name,
+                BRAND_COMPANY_NAME,
+                Principal.inspection_report_required,
+            )
             .where(Principal.is_active)
             .order_by(Principal.name)
         )

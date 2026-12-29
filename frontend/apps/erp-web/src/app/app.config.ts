@@ -9,7 +9,7 @@ import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { provideTrishulAuth } from '@trishul/core-auth';
 import { APP_CONFIG, AppConfig } from '@trishul/core-config';
 import { provideTrishulHttp } from '@trishul/core-http';
-import { NAV_ITEMS } from '@trishul/core-layout';
+import { installDisplayTextCase, NAV_ITEMS } from '@trishul/core-layout';
 import { appRoutes } from './app.routes';
 import { mockRoutes } from './mocks/mock-routes';
 import { navItems } from './nav-items';
@@ -28,6 +28,8 @@ export function createAppConfig(config: AppConfig): ApplicationConfig {
           'material-symbols-outlined',
         );
       }),
+      // All screens show ALL-CAPS master data (names etc.) in Title Case.
+      provideAppInitializer(() => installDisplayTextCase()),
       { provide: NAV_ITEMS, useValue: navItems },
     ],
   };

@@ -2,12 +2,15 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
   ApiClient,
+  ListAccessReviews$Params,
   PageUserListItem,
   RoleListItem,
   activateUser,
   createUser,
   deactivateUser,
   getUser,
+  keepAccess,
+  listAccessReviews,
   listEmployeeOptions,
   listRoles,
   listUsers,
@@ -16,6 +19,7 @@ import {
   withRowVersion,
 } from '@trishul/core-api';
 import {
+  AccessReviewItem,
   EmployeeOption,
   PasswordDelivery,
   PasswordResetResult,
@@ -79,5 +83,25 @@ export class UsersApi {
   /** Active employees matching code, name, mobile or email (at most 20). */
   employees(search: string): Observable<EmployeeOption[]> {
     return this.api.call(listEmployeeOptions, { search: search || undefined });
+  }
+
+  /** One active employee as the picker shows them; empty if there is none. */
+  employee(employeeId: number): Observable<EmployeeOption[]> {
+    return this.api.call(listEmployeeOptions, { employeeId });
+  }
+
+  /** Logins to review, or those marked as intended. */
+  accessReviews(
+    query: ListAccessReviews$Params = {},
+  ): Observable<AccessReviewItem[]> {
+    return this.api.call(listAccessReviews, query);
+  }
+
+  /** Marks the present access as intended; 409 if anything about it changed since it was loaded. */
+  keepAccess(item: AccessReviewItem): Observable<void> {
+    return this.api.call(keepAccess, {
+      userId: item.userId,
+      body: { reviewKey: item.reviewKey },
+    });
   }
 }

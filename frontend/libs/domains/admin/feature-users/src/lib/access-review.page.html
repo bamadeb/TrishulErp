@@ -1,0 +1,113 @@
+<trishul-page-header
+  title="Access review"
+  subtitle="Logins to check: the job title or branch changed, or the role differs from the suggestion. Nothing changes until you change it."
+>
+  <a mat-button routerLink="/admin/users">
+    <mat-icon>arrow_back</mat-icon>
+    All users
+  </a>
+</trishul-page-header>
+
+<div class="filters">
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Show</mat-label>
+    <mat-select [value]="status()" (valueChange)="show($event)">
+      <mat-option value="open">To review</mat-option>
+      <mat-option value="kept">Marked as intended</mat-option>
+    </mat-select>
+  </mat-form-field>
+</div>
+
+<div class="table-card">
+  <div class="progress">
+    @if (loading()) {
+    <mat-progress-bar mode="indeterminate" />
+    }
+  </div>
+  <div class="table-scroll">
+    <table mat-table [dataSource]="items()">
+      <ng-container matColumnDef="person">
+        <th mat-header-cell *matHeaderCellDef>Person</th>
+        <td mat-cell *matCellDef="let item">
+          <a class="name" [routerLink]="['/admin/users', item.userId]"
+            >{{ item.displayName }}</a
+          >
+          <div class="muted">
+            {{ item.employeeCode }} · {{ item.designation ?? 'No job title' }} ·
+            {{ item.branchName ?? 'No branch' }}
+          </div>
+        </td>
+      </ng-container>
+
+      <ng-container matColumnDef="reason">
+        <th mat-header-cell *matHeaderCellDef>Why</th>
+        <td mat-cell *matCellDef="let item">
+          @for (reason of reasons(item); track reason) {
+          <div>{{ reason }}</div>
+          }
+        </td>
+      </ng-container>
+
+      <ng-container matColumnDef="current">
+        <th mat-header-cell *matHeaderCellDef>System access (Role) now</th>
+        <td mat-cell *matCellDef="let item">
+          @for (grant of item.roles; track grant.roleId + '-' + grant.branchId)
+          {
+          <div>{{ roleLabel(grant) }}</div>
+          } @empty {
+          <span class="muted">No roles</span>
+          }
+        </td>
+      </ng-container>
+
+      <ng-container matColumnDef="suggested">
+        <th mat-header-cell *matHeaderCellDef>Suggested</th>
+        <td mat-cell *matCellDef="let item">{{ suggestedText(item) }}</td>
+      </ng-container>
+
+      <ng-container matColumnDef="reviewed">
+        <th mat-header-cell *matHeaderCellDef>Marked by</th>
+        <td mat-cell *matCellDef="let item">
+          {{ item.reviewedBy ?? '—' }}
+          <div class="muted">{{ item.reviewedAt | date: 'dd MMM yyyy' }}</div>
+        </td>
+      </ng-container>
+
+      <ng-container matColumnDef="actions">
+        <th mat-header-cell *matHeaderCellDef>
+          <span class="sr-only">Actions</span>
+        </th>
+        <td mat-cell *matCellDef="let item">
+          @if (canManage) {
+          <a
+            mat-button
+            [routerLink]="['/admin/users', item.userId]"
+            [attr.aria-label]="'Change access of ' + item.displayName"
+            >Change access</a
+          >
+          } @if (canKeep(item)) {
+          <button
+            mat-button
+            type="button"
+            [attr.aria-label]="'Keep access of ' + item.displayName"
+            (click)="keep(item)"
+          >
+            Keep as is
+          </button>
+          }
+        </td>
+      </ng-container>
+
+      <tr mat-header-row *matHeaderRowDef="columns(); sticky: true"></tr>
+      <tr mat-row *matRowDef="let row; columns: columns()"></tr>
+      <tr class="mat-mdc-row" *matNoDataRow>
+        <td class="empty" [attr.colspan]="columns().length">
+          @if (loading()) { Loading… } @else if (failed()) { The list could not
+          be loaded. Reload the page to try again. } @else if (status() ===
+          'open') { Every login matches its job title. Nothing to review. }
+          @else { No login is marked as intended. }
+        </td>
+      </tr>
+    </table>
+  </div>
+</div>

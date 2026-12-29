@@ -9,6 +9,8 @@ from trishul_api.common.concurrency import if_match_row_version
 from trishul_api.common.errors import CONCURRENCY_RESPONSES, NOT_FOUND_RESPONSE
 from trishul_api.modules.core.roles.repository import RoleRepository
 from trishul_api.modules.core.roles.schemas import (
+    JobTitleAccess,
+    JobTitleAccessUpdate,
     PermissionItem,
     RoleCreate,
     RoleDetail,
@@ -26,6 +28,7 @@ CAN_MANAGE = Depends(require_permission("core.role.manage"))
 CAN_LIST = Depends(require_permission("core.role.view", "core.role.manage", "core.user.view", "core.user.manage"))
 
 RoleId = Annotated[int, Path(alias="roleId")]
+DesignationId = Annotated[int, Path(alias="designationId", gt=0)]
 
 
 def get_role_service(db: DbSession, directory: Annotated[UserDirectory, Depends(get_user_directory)]) -> RoleService:
@@ -98,3 +101,24 @@ def deactivate_role(role_id: RoleId, actor: CurrentUserDep, roles: Roles) -> Rol
 )
 def activate_role(role_id: RoleId, actor: CurrentUserDep, roles: Roles) -> RoleDetail:
     return roles.activate(actor, role_id)
+
+
+@router.get(
+    "/job-title-access",
+    summary="Active job titles with the role suggested for each",
+    dependencies=[CAN_VIEW],
+)
+def list_job_title_access(repo: RoleRepo) -> list[JobTitleAccess]:
+    return repo.job_titles()
+
+
+@router.put(
+    "/job-title-access/{designationId}",
+    summary="Change the role suggested for a job title (no user's access changes)",
+    dependencies=[CAN_MANAGE],
+    responses=NOT_FOUND_RESPONSE,
+)
+def set_job_title_access(
+    designation_id: DesignationId, data: JobTitleAccessUpdate, actor: CurrentUserDep, roles: Roles
+) -> JobTitleAccess:
+    return roles.set_job_title_access(actor, designation_id, data)

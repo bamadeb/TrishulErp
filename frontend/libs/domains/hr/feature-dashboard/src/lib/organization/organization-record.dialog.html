@@ -83,6 +83,19 @@
             <input matInput type="number" min="1" max="999" [value]="form().hierarchyRank ?? ''" (input)="setRank($event)" />
             <mat-hint>1 is the most senior. Equal ranks may report to each other. Leave blank to skip the seniority check.</mat-hint>
           </mat-form-field>
+          <div>
+            <mat-checkbox
+              aria-describedby="service-calls-help"
+              [checked]="form().canTakeServiceCalls"
+              (change)="setCanTakeServiceCalls($event.checked)"
+            >
+              Can take service calls
+            </mat-checkbox>
+            <p id="service-calls-help" class="help">
+              Employees with this job title are offered as the engineer of service calls, machines and contracts.
+              It does not change anyone's system access.
+            </p>
+          </div>
           @if (data.mode === 'edit') {
             <mat-form-field appearance="outline" subscriptSizing="dynamic">
               <mat-label>Status</mat-label>
