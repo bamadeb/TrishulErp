@@ -698,3 +698,42 @@ def test_import_reads_the_byd_era_register_and_takes_the_machines_engineer_for_a
         assert (customer.code, customer.primary_phone, customer.priority_tier) == ("134250", "8637232421", "Key")
         new = s.scalars(select(ServiceContract).where(ServiceContract.customer_id == customer.id)).one()
         assert new.engineer_employee_id is None and new.oem_contract_id is None
+
+
+def put_asc(db: Engine, contract_id: int, start: dt.date, end: dt.date, *, branch: int = BRANCH,
+            status: str = "Active") -> None:
+    insert_row(db, "svc.service_contract", id=contract_id, company_id=COMPANY, contract_no=f"ASC-{contract_id}",
+               principal_id=PRINCIPAL, customer_id=CUSTOMER_ID, contract_type="ASC", branch_id=branch,
+               start_date=start, end_date=end, status=status, visits_used=0)
+
+
+def test_count_tiles_and_their_lists(client: TestClient, db: Engine) -> None:
+    """All / expiring in 7, 15, 30 days / expired in the last 30 days / inactive: each tile's count is what its
+    list shows."""
+    days = dt.timedelta
+    put_asc(db, 1, TODAY - days(300), TODAY + days(3))  # ends in 3 days: in 7, 15 and 30
+    put_asc(db, 2, TODAY - days(300), TODAY + days(10))  # in 15 and 30
+    put_asc(db, 3, TODAY - days(300), TODAY + days(25))  # in 30
+    put_asc(db, 4, TODAY - days(100), TODAY + days(200))  # running, not expiring
+    put_asc(db, 5, TODAY + days(5), TODAY + days(20))  # starts later: not "expiring"
+    put_asc(db, 6, TODAY - days(400), TODAY - days(1))  # ended yesterday: expired in the last 30 days
+    put_asc(db, 9, TODAY - days(400), TODAY - days(40))  # ended 40 days ago: inactive only
+    put_asc(db, 7, TODAY - days(10), TODAY + days(2), status="Cancelled")  # cancelled
+    put_asc(db, 8, TODAY - days(300), TODAY + days(4), branch=OTHER_BRANCH)  # other branch, in 7
+
+    counts = client.get(f"{URL}/counts")
+    assert counts.status_code == 200, counts.text
+    assert counts.json() == {
+        "all": 9, "expiring7": 2, "expiring15": 3, "expiring30": 4, "expired30": 1, "inactive": 3
+    }
+    for tile, status in (("all", "all"), ("expiring7", "expiring_7"), ("expiring15", "expiring_15"),
+                         ("expiring30", "expiring"), ("expired30", "expired_30"), ("inactive", "inactive")):
+        assert client.get(URL, params={"status": status}).json()["total"] == counts.json()[tile], tile
+
+    one_branch = client.get(f"{URL}/counts", params={"branchId": BRANCH}).json()
+    assert one_branch == {
+        "all": 8, "expiring7": 1, "expiring15": 2, "expiring30": 3, "expired30": 1, "inactive": 3
+    }
+    assert client.get(f"{URL}/counts", params={"search": "ASC-6"}).json()["inactive"] == 1
+    soonest = client.get(URL, params={"status": "expiring_7", "branchId": BRANCH}).json()["items"]
+    assert [a["contractNo"] for a in soonest] == ["ASC-1"]

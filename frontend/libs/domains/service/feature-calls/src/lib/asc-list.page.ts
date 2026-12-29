@@ -1,9 +1,18 @@
 import { MatOptgroup } from '@angular/material/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
-import { MatFormField, MatLabel, MatPrefix } from '@angular/material/form-field';
+import {
+  MatFormField,
+  MatLabel,
+  MatPrefix,
+} from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
 import { MatPaginator, PageEvent } from '@angular/material/paginator';
@@ -15,6 +24,7 @@ import { RouterLink } from '@angular/router';
 import { Subject, debounceTime, distinctUntilChanged } from 'rxjs';
 import { AuthStore, BranchGroupsPipe, HasPermission } from '@trishul/core-auth';
 import {
+  ASC_COUNT_TILES,
   ASC_IMPORT_PERMISSION,
   ASC_MANAGE_PERMISSION,
   ASC_STATUS_FILTERS,
@@ -30,7 +40,10 @@ export const ASC_STATE_SEVERITY: Record<string, StatusSeverity> = {
   Cancelled: 'neutral',
 };
 
-/** ASC contracts in the user's branches: live, expiring, expired (renewal due) or cancelled. */
+/**
+ * ASC contracts in the user's branches: live, expiring, expired (renewal due) or cancelled.
+ * Count tiles on top (all / expiring in 7, 15, 30 days / inactive) open those contracts.
+ */
 @Component({
   selector: 'trishul-asc-list-page',
   imports: [
@@ -59,7 +72,7 @@ export const ASC_STATE_SEVERITY: Record<string, StatusSeverity> = {
   providers: [AscListStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './asc-list.page.html',
-  styleUrl: './machine-list.page.scss',
+  styleUrls: ['./machine-list.page.scss', './asc-list.page.scss'],
 })
 export class AscListPage {
   protected readonly store = inject(AscListStore);
@@ -75,6 +88,7 @@ export class AscListPage {
     'value',
     'state',
   ];
+  protected readonly tiles = ASC_COUNT_TILES;
   protected readonly statusFilters = ASC_STATUS_FILTERS;
   protected readonly statusLabels = ASC_STATUS_LABELS;
   protected readonly stateSeverity = ASC_STATE_SEVERITY;

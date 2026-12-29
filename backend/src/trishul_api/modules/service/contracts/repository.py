@@ -37,6 +37,8 @@ from trishul_api.modules.service.contracts.schemas import (
     ContractPlanItem,
     ContractPlanQuery,
     MachineAsc,
+    ServiceContractCountQuery,
+    ServiceContractCounts,
     ServiceContractDetail,
     ServiceContractListItem,
     ServiceContractQuery,
@@ -44,6 +46,8 @@ from trishul_api.modules.service.contracts.schemas import (
 
 ASC = "ASC"
 EXPIRING_DAYS = 30
+#: Expiry windows of the list filters and count tiles, in days.
+_EXPIRING_WINDOWS = {"expiring": EXPIRING_DAYS, "expiring_15": 15, "expiring_7": 7}
 COUNTABLE_STATUSES = ("Completed", "Closed")
 """A service call can be counted as ASC visits once the work is finished."""
 _SERVICE_ENGINEER_DESIGNATION = "SERVICE_ENG"  # as in the service-call engineer picker
@@ -146,18 +150,63 @@ class ContractRepository:
     def search(
         self, actor: CurrentUser, scope: RequestScope, query: ServiceContractQuery, today: dt.date
     ) -> Page[ServiceContractListItem]:
-        statement = _list_select(today)
+        statement = self._filtered(_list_select(today), actor, scope, query.branch_id, query.search)
+        if query.machine_unit_id is not None:
+            statement = statement.where(MachineUnit.id == query.machine_unit_id)
+        statement = statement.where(_status_filter(query.status, today))
+        default = "-endDate" if query.status in ("expired", "expired_30", "cancelled", "inactive") else "endDate"
+        statement = order_by_sort(
+            statement, query.sort, _SORT_COLUMNS, default=default, tiebreaker=ServiceContract.id.asc()
+        )
+        return paginate(self._session, statement, query, ServiceContractListItem)
+
+    def counts(
+        self, actor: CurrentUser, scope: RequestScope, query: ServiceContractCountQuery, today: dt.date
+    ) -> ServiceContractCounts:
+        """One query: the list's rows (same branch and search) counted per tile."""
+        rows = self._filtered(_list_select(today), actor, scope, query.branch_id, query.search).subquery()
+
+        def tally(condition: ColumnElement[bool]) -> ColumnElement[int]:
+            return func.coalesce(func.sum(case((condition, 1), else_=0)), 0)
+
+        def ending_within(days: int) -> ColumnElement[int]:
+            return tally(and_(rows.c.state == "Active", rows.c.end_date <= today + dt.timedelta(days=days)))
+
+        row = (
+            self._session.execute(
+                select(
+                    func.count().label("all"),
+                    ending_within(7).label("expiring_7"),
+                    ending_within(15).label("expiring_15"),
+                    ending_within(EXPIRING_DAYS).label("expiring_30"),
+                    tally(
+                        and_(rows.c.state == "Expired", rows.c.end_date >= today - dt.timedelta(days=EXPIRING_DAYS))
+                    ).label("expired_30"),
+                    tally(rows.c.state.in_(("Expired", "Cancelled"))).label("inactive"),
+                ).select_from(rows)
+            )
+            .mappings()
+            .one()
+        )
+        return ServiceContractCounts.model_validate(row)
+
+    @staticmethod
+    def _filtered(
+        statement: Select[*tuple[Any, ...]],
+        actor: CurrentUser,
+        scope: RequestScope,
+        branch_id: int | None,
+        search: str | None,
+    ) -> Select[*tuple[Any, ...]]:
+        """The list's filters other than status: the user's branches and brands, branch, search."""
         # Row-level security limits the brands; the branches the user may work in are applied here.
         if actor.branch_ids is not None:
             statement = statement.where(ServiceContract.branch_id.in_(actor.branch_ids or [0]))
         statement = statement.where(*scope_conditions(scope, None, ServiceContract.principal_id))
-        if query.branch_id is not None:
-            statement = statement.where(ServiceContract.branch_id == query.branch_id)
-        if query.machine_unit_id is not None:
-            statement = statement.where(MachineUnit.id == query.machine_unit_id)
-        statement = statement.where(_status_filter(query.status, today))
-        if query.search:
-            term = query.search.strip()
+        if branch_id is not None:
+            statement = statement.where(ServiceContract.branch_id == branch_id)
+        if search:
+            term = search.strip()
             statement = statement.where(
                 or_(
                     ServiceContract.contract_no.contains(term, autoescape=True),
@@ -167,11 +216,7 @@ class ContractRepository:
                     Customer.code.contains(term, autoescape=True),
                 )
             )
-        default = "-endDate" if query.status in ("expired", "cancelled") else "endDate"
-        statement = order_by_sort(
-            statement, query.sort, _SORT_COLUMNS, default=default, tiebreaker=ServiceContract.id.asc()
-        )
-        return paginate(self._session, statement, query, ServiceContractListItem)
+        return statement
 
     def detail(self, contract_id: int, today: dt.date) -> ServiceContractDetail | None:
         renewed_from = aliased(ServiceContract)
@@ -432,15 +477,23 @@ def _status_filter(status: str, today: dt.date) -> ColumnElement[bool]:
     not_cancelled = ServiceContract.status != "Cancelled"
     if status == "live":
         return and_(not_cancelled, ServiceContract.end_date >= today)
-    if status == "expiring":
+    if status in _EXPIRING_WINDOWS:
         return and_(
             not_cancelled,
             ServiceContract.start_date <= today,
             ServiceContract.end_date >= today,
-            ServiceContract.end_date <= today + dt.timedelta(days=EXPIRING_DAYS),
+            ServiceContract.end_date <= today + dt.timedelta(days=_EXPIRING_WINDOWS[status]),
         )
     if status == "expired":
         return and_(not_cancelled, ServiceContract.end_date < today)
+    if status == "expired_30":
+        return and_(
+            not_cancelled,
+            ServiceContract.end_date < today,
+            ServiceContract.end_date >= today - dt.timedelta(days=EXPIRING_DAYS),
+        )
     if status == "cancelled":
         return ServiceContract.status == "Cancelled"
+    if status == "inactive":
+        return or_(ServiceContract.status == "Cancelled", ServiceContract.end_date < today)
     return true()

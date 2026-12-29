@@ -18,7 +18,7 @@ export interface ListServiceContracts$Params {
  */
   sort?: (string | null);
   search?: (string | null);
-  status?: 'live' | 'expiring' | 'expired' | 'cancelled' | 'all';
+  status?: 'live' | 'expiring' | 'expiring_15' | 'expiring_7' | 'expired' | 'expired_30' | 'cancelled' | 'inactive' | 'all';
   branchId?: (number | null);
   machineUnitId?: (number | null);
 }

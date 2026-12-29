@@ -6,6 +6,7 @@ import {
   activateContractPlan,
   applyServiceContractImport,
   cancelServiceContract,
+  getServiceContractCounts,
   createContractPlan,
   createServiceContract,
   deactivateContractPlan,
@@ -25,6 +26,7 @@ import {
 import {
   AscCallVisit,
   AscCallVisitSet,
+  AscCountQuery,
   AscImportResult,
   AscQuery,
   AscVisitDay,
@@ -32,6 +34,7 @@ import {
   ContractPlanCreate,
   ContractPlanItem,
   ContractPlanUpdate,
+  ServiceContractCounts,
   ServiceContractCreate,
   ServiceContractDetail,
   ServiceContractRenew,
@@ -45,6 +48,11 @@ export class AscApi {
 
   list(query: AscQuery): Observable<PageServiceContractListItem> {
     return this.api.call(listServiceContracts, query);
+  }
+
+  /** The count tiles above the list: all / expiring in 7, 15, 30 days / inactive. */
+  counts(query: AscCountQuery): Observable<ServiceContractCounts> {
+    return this.api.call(getServiceContractCounts, query);
   }
 
   get(contractId: number): Observable<ServiceContractDetail> {

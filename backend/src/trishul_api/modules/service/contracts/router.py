@@ -20,6 +20,8 @@ from trishul_api.modules.service.contracts.schemas import (
     ContractPlanItem,
     ContractPlanQuery,
     ContractPlanUpdate,
+    ServiceContractCountQuery,
+    ServiceContractCounts,
     ServiceContractCreate,
     ServiceContractDetail,
     ServiceContractListItem,
@@ -113,6 +115,18 @@ def list_service_contracts(
     query: Annotated[ServiceContractQuery, Query()], actor: CurrentUserDep, scope: ScopeDep, repo: ContractRepo
 ) -> Page[ServiceContractListItem]:
     return repo.search(actor, scope, query, dt.date.today())
+
+
+# Declared before /service-contracts/{contractId} so "counts" is not parsed as an id.
+@router.get(
+    "/service-contracts/counts",
+    summary="How many ASCs are all / expiring in 7, 15, 30 days / inactive, with the list's branch and search",
+    dependencies=[CAN_VIEW],
+)
+def get_service_contract_counts(
+    query: Annotated[ServiceContractCountQuery, Query()], actor: CurrentUserDep, scope: ScopeDep, repo: ContractRepo
+) -> ServiceContractCounts:
+    return repo.counts(actor, scope, query, dt.date.today())
 
 
 # Declared before /service-contracts/{contractId} so "form-options" is not parsed as an id.

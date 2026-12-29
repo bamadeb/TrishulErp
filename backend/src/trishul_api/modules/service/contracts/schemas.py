@@ -9,7 +9,9 @@ from trishul_api.db.models.generated.svc import ContractPlanServicePriority
 
 AscState = Literal["Active", "Upcoming", "Expired", "Cancelled"]
 """Where a contract stands today: worked out from its dates; only Cancelled is stored."""
-ContractStatusFilter = Literal["live", "expiring", "expired", "cancelled", "all"]
+ContractStatusFilter = Literal[
+    "live", "expiring", "expiring_15", "expiring_7", "expired", "expired_30", "cancelled", "inactive", "all"
+]
 PlanStatusFilter = Literal["active", "inactive", "all"]
 ImportAction = Literal["insert", "update", "skip"]
 
@@ -81,13 +83,32 @@ class ContractPlanUpdate(InputModel):
 
 
 class ServiceContractQuery(PageQuery):
-    """status: live = not cancelled and not ended (includes ones starting later); expiring = live and
-    ending within 30 days; expired = ended, not cancelled. search: contract no, book no, serial,
-    customer name or code."""
+    """status: live = not cancelled and not ended (includes ones starting later); expiring = running today
+    and ending within 30 days (expiring_15 / expiring_7: within 15 / 7 days); expired = ended, not
+    cancelled (expired_30: ended within the last 30 days); inactive = expired or cancelled. search: contract
+    no, book no, serial, customer name or code."""
 
     status: ContractStatusFilter = "live"
     branch_id: int | None = None
     machine_unit_id: int | None = None
+
+
+class ServiceContractCountQuery(ApiModel):
+    """The ASC list's filters other than status and paging: the counts above the list use the same ones."""
+
+    search: str | None = None
+    branch_id: int | None = None
+
+
+class ServiceContractCounts(ApiModel):
+    """How many ASCs each count tile on the ASC list opens (the same filters as the list)."""
+
+    all: int
+    expiring_7: int = Field(description="Running today and ending within 7 days.")
+    expiring_15: int = Field(description="Running today and ending within 15 days.")
+    expiring_30: int = Field(description="Running today and ending within 30 days.")
+    expired_30: int = Field(description="Ended within the last 30 days, not cancelled (renewal due).")
+    inactive: int = Field(description="Ended or cancelled.")
 
 
 class ServiceContractListItem(ApiModel):

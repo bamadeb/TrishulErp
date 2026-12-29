@@ -1087,6 +1087,7 @@ export type { ServiceCallSiteResult } from './models/service-call-site-result';
 export type { ServiceCallSiteSet } from './models/service-call-site-set';
 export type { ServiceCallStatusChange } from './models/service-call-status-change';
 export type { ServiceCallTriageUpdate } from './models/service-call-triage-update';
+export type { ServiceContractCounts } from './models/service-contract-counts';
 export type { ServiceContractCreate } from './models/service-contract-create';
 export type { ServiceContractDetail } from './models/service-contract-detail';
 export type { ServiceContractListItem } from './models/service-contract-list-item';
@@ -1884,6 +1885,8 @@ export type { ListServiceContracts$Params as ListServiceContracts$Params } from 
 export { listServiceContracts as listServiceContracts } from './fn/contracts/list-service-contracts';
 export type { CreateServiceContract$Params as CreateServiceContract$Params } from './fn/contracts/create-service-contract';
 export { createServiceContract as createServiceContract } from './fn/contracts/create-service-contract';
+export type { GetServiceContractCounts$Params as GetServiceContractCounts$Params } from './fn/contracts/get-service-contract-counts';
+export { getServiceContractCounts as getServiceContractCounts } from './fn/contracts/get-service-contract-counts';
 export type { GetServiceContractFormOptions$Params as GetServiceContractFormOptions$Params } from './fn/contracts/get-service-contract-form-options';
 export { getServiceContractFormOptions as getServiceContractFormOptions } from './fn/contracts/get-service-contract-form-options';
 export type { PreviewServiceContractImport$Params as PreviewServiceContractImport$Params } from './fn/contracts/preview-service-contract-import';

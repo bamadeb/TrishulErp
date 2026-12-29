@@ -577,6 +577,8 @@ export type { ListServiceContracts$Params as ListServiceContracts$Params } from 
 export { listServiceContracts as listServiceContracts } from './fn/contracts/list-service-contracts';
 export type { CreateServiceContract$Params as CreateServiceContract$Params } from './fn/contracts/create-service-contract';
 export { createServiceContract as createServiceContract } from './fn/contracts/create-service-contract';
+export type { GetServiceContractCounts$Params as GetServiceContractCounts$Params } from './fn/contracts/get-service-contract-counts';
+export { getServiceContractCounts as getServiceContractCounts } from './fn/contracts/get-service-contract-counts';
 export type { GetServiceContractFormOptions$Params as GetServiceContractFormOptions$Params } from './fn/contracts/get-service-contract-form-options';
 export { getServiceContractFormOptions as getServiceContractFormOptions } from './fn/contracts/get-service-contract-form-options';
 export type { PreviewServiceContractImport$Params as PreviewServiceContractImport$Params } from './fn/contracts/preview-service-contract-import';

@@ -28668,8 +28668,12 @@
               "enum": [
                 "live",
                 "expiring",
+                "expiring_15",
+                "expiring_7",
                 "expired",
+                "expired_30",
                 "cancelled",
+                "inactive",
                 "all"
               ],
               "type": "string",
@@ -28791,6 +28795,106 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ServiceContractDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/svc/service-contracts/counts": {
+      "get": {
+        "tags": [
+          "contracts"
+        ],
+        "summary": "How many ASCs are all / expiring in 7, 15, 30 days / inactive, with the list's branch and search",
+        "operationId": "get_service_contract_counts",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          },
+          {
+            "name": "branchId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Branchid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceContractCounts"
                 }
               }
             }
@@ -200465,6 +200569,50 @@
         "type": "object",
         "title": "ServiceCallTriageUpdate",
         "description": "A team lead's quick triage from the call list: link the real customer and machine, change the\nengineers and/or change priority. Only the fields sent are changed; send engineerId null to unassign\neveryone and machineUnitId null to take the machine off the call."
+      },
+      "ServiceContractCounts": {
+        "properties": {
+          "all": {
+            "type": "integer",
+            "title": "All"
+          },
+          "expiring7": {
+            "type": "integer",
+            "title": "Expiring7",
+            "description": "Running today and ending within 7 days."
+          },
+          "expiring15": {
+            "type": "integer",
+            "title": "Expiring15",
+            "description": "Running today and ending within 15 days."
+          },
+          "expiring30": {
+            "type": "integer",
+            "title": "Expiring30",
+            "description": "Running today and ending within 30 days."
+          },
+          "expired30": {
+            "type": "integer",
+            "title": "Expired30",
+            "description": "Ended within the last 30 days, not cancelled (renewal due)."
+          },
+          "inactive": {
+            "type": "integer",
+            "title": "Inactive",
+            "description": "Ended or cancelled."
+          }
+        },
+        "type": "object",
+        "required": [
+          "all",
+          "expiring7",
+          "expiring15",
+          "expiring30",
+          "expired30",
+          "inactive"
+        ],
+        "title": "ServiceContractCounts",
+        "description": "How many ASCs each count tile on the ASC list opens (the same filters as the list)."
       },
       "ServiceContractCreate": {
         "properties": {

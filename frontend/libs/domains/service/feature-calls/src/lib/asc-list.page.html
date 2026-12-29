@@ -20,6 +20,23 @@
   </a>
 </trishul-page-header>
 
+<div class="tiles" role="group" aria-label="ASC counts">
+  @for (tile of tiles; track tile.status) {
+  <button
+    type="button"
+    class="tile"
+    [class]="tile.tone ?? ''"
+    [class.selected]="store.query().status === tile.status"
+    [attr.aria-pressed]="store.query().status === tile.status"
+    (click)="store.updateQuery({ status: tile.status })"
+  >
+    <mat-icon aria-hidden="true">{{ tile.icon }}</mat-icon>
+    <span class="value">{{ store.counts()?.[tile.count] ?? '–' }}</span>
+    <span class="label">{{ tile.label }}</span>
+  </button>
+  }
+</div>
+
 <div class="filters">
   <mat-form-field class="search" appearance="outline" subscriptSizing="dynamic">
     <mat-icon matPrefix>search</mat-icon>

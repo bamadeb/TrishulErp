@@ -1081,6 +1081,7 @@ export type { ServiceCallSiteResult } from './models/service-call-site-result';
 export type { ServiceCallSiteSet } from './models/service-call-site-set';
 export type { ServiceCallStatusChange } from './models/service-call-status-change';
 export type { ServiceCallTriageUpdate } from './models/service-call-triage-update';
+export type { ServiceContractCounts } from './models/service-contract-counts';
 export type { ServiceContractCreate } from './models/service-contract-create';
 export type { ServiceContractDetail } from './models/service-contract-detail';
 export type { ServiceContractListItem } from './models/service-contract-list-item';
