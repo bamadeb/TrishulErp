@@ -846,3 +846,25 @@ def test_maintenance_due(db: Engine) -> None:
     # Marking it done resolves the alert; the next step has no reading yet, so it stays quiet.
     insert_row(db, "svc.planned_service", machine_unit_id=1, schedule_template_id=1, status="Done")
     assert run(db, NOW + timedelta(hours=1)) == (0, 1)
+
+
+def test_rules_of_a_module_not_in_this_version_are_skipped(admin: TestClient, db: Engine) -> None:
+    """Another module's migration can add rules (with its own recipient kinds) before its code is merged:
+    the rule list and the scheduled run leave them alone instead of failing."""
+    new_rule(admin)
+    add_rule(db, "DOC_EXPIRY", {}, [{"recipient_type": "Responsible person"}], code="DOC_EXPIRY")
+    unknown_recipient = add_rule(db, "SVC_CALL_UNASSIGNED", {"afterMinutes": 30}, [TEAM_LEADS], code="MIXED")
+    insert_row(
+        db,
+        "core.alert_rule_recipient",
+        alert_rule_id=unknown_recipient,
+        channel="In-app",
+        recipient_type="Responsible person",
+    )
+
+    listed = admin.get(f"{URL}/alert-rules", params={"pageSize": 50})
+    assert listed.status_code == 200, listed.text
+    rules = {r["code"]: r for r in listed.json()["items"]}
+    assert set(rules) == {"UNASSIGNED_30", "MIXED"}
+    assert rules["MIXED"]["recipientSummary"] == "Team Lead"
+    run(db)  # asserts no rule failed

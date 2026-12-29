@@ -82,7 +82,14 @@ class AlertEngine:
 
         Each rule is committed on its own, so one failing rule does not stop the others."""
         summary = RunSummary()
-        rule_ids = list(self._db.scalars(select(AlertRule.id).where(AlertRule.is_active).order_by(AlertRule.id)))
+        # Only types this version knows: another module's rules can be in the database before its code is here.
+        rule_ids = list(
+            self._db.scalars(
+                select(AlertRule.id)
+                .where(AlertRule.is_active, AlertRule.alert_type.in_(sorted(catalogue.CATALOGUE)))
+                .order_by(AlertRule.id)
+            )
+        )
         for rule_id in rule_ids:
             run = RuleRun(rule_id)
             try:
