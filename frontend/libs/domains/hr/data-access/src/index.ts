@@ -1,6 +1,7 @@
 export * from './lib/dashboard/hr-dashboard.mock-data';
 export * from './lib/employees/employees.models';
 export * from './lib/employees/employees.api';
+export * from './lib/employees/former-employees.api';
 export * from './lib/employees/employee-list.store';
 export * from './lib/organization/organization.models';
 export * from './lib/organization/organization.api';
@@ -25,3 +26,4 @@ export * from './lib/recruitment/recruitment.api';
 export * from './lib/team/team.api';
 export * from './lib/performance/performance.api';
 export * from './lib/separation/separation.api';
+export * from './lib/transfer/transfer.api';

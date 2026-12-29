@@ -1,0 +1,107 @@
+<nav class="crumb" aria-label="Breadcrumb">
+  <a routerLink="/hr/transfers/dashboard">Employee Transfer</a>
+  <mat-icon>chevron_right</mat-icon>
+  <span>Transfer Reports</span>
+</nav>
+
+<header class="head">
+  <div>
+    <h1>Transfer Reports</h1>
+    <p>Counts by status, type, and department from the live transfer records.</p>
+  </div>
+</header>
+
+<section class="card">
+  @if (loading()) { <mat-progress-bar mode="indeterminate" /> }
+  <div class="filters">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Transfer Type</mat-label>
+      <mat-select [ngModel]="transferType()" (ngModelChange)="transferType.set($event)">
+        <mat-option value="">All</mat-option>
+        <mat-option value="Inter-Department">Inter-Department</mat-option>
+        <mat-option value="Inter-Location">Inter-Location</mat-option>
+        <mat-option value="Inter-Plant">Inter-Plant</mat-option>
+        <mat-option value="Inter-Company">Inter-Company</mat-option>
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Status</mat-label>
+      <mat-select [ngModel]="status()" (ngModelChange)="status.set($event)">
+        <mat-option value="">All</mat-option>
+        <mat-option value="Draft">Draft</mat-option>
+        <mat-option value="Pending">Pending HOD</mat-option>
+        <mat-option value="HR Verification">HR Verification</mat-option>
+        <mat-option value="Scheduled">Scheduled</mat-option>
+        <mat-option value="Completed">Completed</mat-option>
+        <mat-option value="Rejected">Rejected</mat-option>
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Department</mat-label>
+      <mat-select [ngModel]="departmentId()" (ngModelChange)="departmentId.set($event)">
+        <mat-option [value]="null">All</mat-option>
+        @for (row of lookups()?.departments ?? []; track row.id) {
+          <mat-option [value]="row.id">{{ row.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>From</mat-label>
+      <input matInput type="date" [ngModel]="fromDate()" (ngModelChange)="fromDate.set($event)" />
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>To</mat-label>
+      <input matInput type="date" [ngModel]="toDate()" (ngModelChange)="toDate.set($event)" />
+    </mat-form-field>
+    <button mat-flat-button color="primary" type="button" (click)="load()">Apply</button>
+  </div>
+
+  @if (report(); as data) {
+    <p>{{ data.total }} transfers</p>
+    <div class="charts">
+      <article>
+        <h2>By status</h2>
+        @for (row of data.byStatus; track row.name) {
+          <p>{{ row.name }} · {{ row.count }}</p>
+        }
+        @if (!data.byStatus.length) { <p class="empty">No status rows.</p> }
+      </article>
+      <article>
+        <h2>By type</h2>
+        @for (row of data.byType; track row.name) {
+          <p>{{ row.name }} · {{ row.count }}</p>
+        }
+      </article>
+      <article>
+        <h2>By department</h2>
+        @for (row of data.byDepartment; track row.name) {
+          <p>{{ row.name }} · {{ row.count }}</p>
+        }
+      </article>
+    </div>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Transfer No.</th>
+            <th>Employee</th>
+            <th>Type</th>
+            <th>Effective Date</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of data.items; track row.id) {
+            <tr>
+              <td>{{ row.transferNo }}</td>
+              <td>{{ row.employeeName }} · {{ row.employeeCode }}</td>
+              <td>{{ row.transferType }}</td>
+              <td>{{ row.effectiveDate | date: 'dd-MMM-yyyy' }}</td>
+              <td><span class="badge" [attr.data-tone]="row.displayStatus">{{ row.displayStatus }}</span></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>

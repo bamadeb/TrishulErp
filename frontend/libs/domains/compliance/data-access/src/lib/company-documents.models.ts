@@ -13,7 +13,7 @@ export type {
   DocumentVersion,
 } from '@trishul/core-api';
 
-/** core.permission codes of company documents (migration 0092). */
+/** core.permission codes of company documents (migration 0100). */
 export const COMPANY_DOCUMENT_VIEW_PERMISSIONS = [
   'core.company_document.view',
   'core.company_document.manage',

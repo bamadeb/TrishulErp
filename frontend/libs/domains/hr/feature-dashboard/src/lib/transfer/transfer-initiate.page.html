@@ -1,0 +1,115 @@
+<nav class="crumb" aria-label="Breadcrumb">
+  <a routerLink="/hr/transfers/dashboard">Employee Transfer</a>
+  <mat-icon>chevron_right</mat-icon>
+  <span>Initiate Transfer</span>
+</nav>
+
+<header class="head">
+  <div>
+    <h1>Initiate Employee Transfer</h1>
+    <p>The current posting stays on the employee record until the transfer is completed.</p>
+  </div>
+  <a mat-stroked-button routerLink="/hr/transfers/requests">Back</a>
+</header>
+
+@if (loading()) { <mat-progress-bar mode="indeterminate" /> }
+
+<section class="card">
+  <h2>1. Employee Information</h2>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic" class="span-3">
+    <mat-label>Employee</mat-label>
+    <mat-select [ngModel]="employeeId()" (ngModelChange)="onEmployee($event)">
+      @for (row of lookups()?.employees ?? []; track row.id) {
+        <mat-option [value]="row.id">{{ row.fullName }} · {{ row.employeeCode }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+  @if (employee(); as person) {
+    <div class="profile">
+      <span class="avatar">{{ initials(person.fullName) }}</span>
+      <dl>
+        <div><dt>Employee ID</dt><dd>{{ person.employeeCode }}</dd></div>
+        <div><dt>Employee Name</dt><dd>{{ person.fullName }}</dd></div>
+        <div><dt>Department</dt><dd>{{ person.department || '—' }}</dd></div>
+        <div><dt>Designation</dt><dd>{{ person.designation || '—' }}</dd></div>
+        <div><dt>Location</dt><dd>{{ person.branch || '—' }}</dd></div>
+        <div><dt>Reporting Manager</dt><dd>{{ person.reportingManager || '—' }}</dd></div>
+        <div><dt>Date of Joining</dt><dd>{{ person.dateOfJoining ? (person.dateOfJoining | date: 'dd-MMM-yyyy') : '—' }}</dd></div>
+        <div><dt>Employment Status</dt><dd>{{ person.status }}</dd></div>
+        <div><dt>Company</dt><dd>{{ person.company || '—' }}</dd></div>
+      </dl>
+    </div>
+  }
+</section>
+
+<section class="card" style="margin-top:0.85rem">
+  <h2>2. Transfer Details</h2>
+  <div class="form-grid">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Transfer Type</mat-label>
+      <mat-select [ngModel]="transferType()" (ngModelChange)="transferType.set($event)">
+        <mat-option value="Inter-Department">Inter-Department</mat-option>
+        <mat-option value="Inter-Location">Inter-Location</mat-option>
+        <mat-option value="Inter-Plant">Inter-Plant</mat-option>
+        <mat-option value="Inter-Company">Inter-Company</mat-option>
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>New Company</mat-label>
+      <mat-select [ngModel]="toCompanyId()" (ngModelChange)="toCompanyId.set($event)">
+        @for (row of lookups()?.companies ?? []; track row.id) {
+          <mat-option [value]="row.id">{{ row.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>New Department</mat-label>
+      <mat-select [ngModel]="toDepartmentId()" (ngModelChange)="toDepartmentId.set($event)">
+        @for (row of lookups()?.departments ?? []; track row.id) {
+          <mat-option [value]="row.id">{{ row.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>New Location</mat-label>
+      <mat-select [ngModel]="toBranchId()" (ngModelChange)="toBranchId.set($event)">
+        @for (row of lookups()?.branches ?? []; track row.id) {
+          <mat-option [value]="row.id">{{ row.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>New Designation</mat-label>
+      <mat-select [ngModel]="toDesignationId()" (ngModelChange)="toDesignationId.set($event)">
+        @for (row of lookups()?.designations ?? []; track row.id) {
+          <mat-option [value]="row.id">{{ row.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>New Reporting Manager</mat-label>
+      <mat-select [ngModel]="toManagerId()" (ngModelChange)="toManagerId.set($event)">
+        <mat-option [value]="null">None</mat-option>
+        @for (row of lookups()?.managers ?? []; track row.id) {
+          <mat-option [value]="row.id">{{ row.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Effective Transfer Date</mat-label>
+      <input matInput type="date" [ngModel]="effectiveDate()" (ngModelChange)="effectiveDate.set($event)" />
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="span-2">
+      <mat-label>Transfer Reason</mat-label>
+      <input matInput [ngModel]="reason()" (ngModelChange)="reason.set($event)" />
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="span-3">
+      <mat-label>Remarks</mat-label>
+      <textarea matInput rows="3" [ngModel]="remarks()" (ngModelChange)="remarks.set($event)"></textarea>
+    </mat-form-field>
+  </div>
+  <div class="actions">
+    <button mat-stroked-button type="button" [disabled]="saving()" (click)="save(false)">Save as Draft</button>
+    <button mat-flat-button color="primary" type="button" [disabled]="saving()" (click)="save(true)">Submit for Approval</button>
+  </div>
+</section>

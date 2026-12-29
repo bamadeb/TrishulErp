@@ -38,10 +38,12 @@ from trishul_api.modules.hr.team.schemas import (
     ReopeningDecisionOut,
     RecruitmentFeedbackItem,
     RecruitmentHistoryItem,
+    RehireTeamPage,
     TeamPending,
     TeamPendingItem,
     TeamStrength,
 )
+from trishul_api.modules.hr.former_employees.service import FormerEmployeeService
 from trishul_api.modules.hr.team.scope import (
     TeamScope,
     descendant_ids,
@@ -247,8 +249,13 @@ class TeamService:
                 date_from=date_from, date_to=date_to, page=page, page_size=page_size,
             ),
             reopening=self._pending_reopening(actor),
+            rehire=self._pending_rehire(actor),
             as_of=date.today(),
         )
+
+    def _pending_rehire(self, actor: CurrentUser) -> RehireTeamPage:
+        items = FormerEmployeeService(self._db).team_queue(actor)
+        return RehireTeamPage(total=len(items), items=items)
 
     def _graph(self, actor: CurrentUser):
         people = self._people()

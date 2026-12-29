@@ -1,3 +1,4 @@
+import datetime as dt
 from typing import Literal
 
 from pydantic import EmailStr, Field
@@ -58,6 +59,9 @@ class CustomerDetail(CustomerListItem):
     pan: str | None
     gst_registration_type: CustomerGstRegistrationType
     billing_address: str | None
+    salesman_employee_id: int | None = Field(description="The customer's salesperson (account owner).")
+    salesman_name: str | None
+    date_of_birth: dt.date | None = Field(description="Birthday of the customer (owner / individual).")
     row_version: RowVersion
 
 
@@ -76,6 +80,8 @@ class CustomerCreate(InputModel):
     billing_state_id: int | None = None
     priority_tier: CustomerPriorityTier | None = "Normal"
     is_asc_customer: bool = False
+    salesman_employee_id: int | None = Field(None, gt=0, description="Salesperson (a sales team member).")
+    date_of_birth: dt.date | None = Field(None, description="Birthday of the customer (owner / individual).")
 
 
 class CustomerUpdate(InputModel):
@@ -95,6 +101,8 @@ class CustomerUpdate(InputModel):
     billing_state_id: int | None = None
     priority_tier: CustomerPriorityTier | None = None
     is_asc_customer: bool | None = None
+    salesman_employee_id: int | None = Field(None, gt=0)
+    date_of_birth: dt.date | None = None
 
 
 class StateOption(ApiModel):
@@ -103,8 +111,15 @@ class StateOption(ApiModel):
     gst_state_code: str
 
 
+class SalespersonOption(ApiModel):
+    id: int
+    name: str
+    employee_code: str
+
+
 class CustomerFormOptions(ApiModel):
     """Everything the add/edit customer form needs, in one request."""
 
     companies: list[CompanyOption]
     states: list[StateOption]
+    salespeople: list[SalespersonOption] = Field(description="The sales team: Salesperson or Sales manager users.")

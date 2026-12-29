@@ -195,7 +195,7 @@
             <mat-icon>grid_on</mat-icon>
             Export
           </button>
-          @if (contentTab() !== 'punches') {
+          @if (contentTab() !== 'punches' && canManageAttendance) {
             <button mat-flat-button color="primary" type="button" (click)="regularize()">
               <mat-icon>add</mat-icon>
               Regularize
@@ -583,10 +583,12 @@
     <mat-icon>visibility</mat-icon>
     View details
   </button>
-  <button mat-menu-item type="button" (click)="menuRegularize()">
-    <mat-icon>edit_calendar</mat-icon>
-    Regularize
-  </button>
+  @if (canManageAttendance) {
+    <button mat-menu-item type="button" (click)="menuRegularize()">
+      <mat-icon>edit_calendar</mat-icon>
+      Regularize
+    </button>
+  }
   @if (menuRow(); as menu) {
     @if (againstLeaveAction(menu); as againstAction) {
       @if (againstAction === 'againstLeave') {

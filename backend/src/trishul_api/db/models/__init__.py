@@ -81,6 +81,8 @@ from trishul_api.db.models.face_attendance import (
 )
 from trishul_api.db.models.generated import *  # noqa: F403
 from trishul_api.db.models.generated import __all__ as _generated
+from trishul_api.db.models.employee_transfer import EmployeeTransfer, EmployeeTransferApproval
+from trishul_api.db.models.former_employees import ExitReason, RehireApproval, RehireRequest
 from trishul_api.db.models.item_import import ItemImport, ItemImportLine
 from trishul_api.db.models.leave import (
     CompOffAuthorization,
@@ -101,6 +103,7 @@ from trishul_api.db.models.machine_cover import MachineFinance, MachineInsurance
 from trishul_api.db.models.payroll_payment import PayrollPayment, PayrollPaymentBatch
 from trishul_api.db.models.presales import LeadFeedback, OpportunityItem
 from trishul_api.db.models.price_import import ItemPriceHistory, PriceImport, PriceImportLine
+from trishul_api.db.models.tada_rate import TadaRate
 from trishul_api.db.models.rating import (
     EntityRating,
     PerformanceRating,
@@ -223,6 +226,7 @@ __all__ = [
     "MachineFinance",
     "MachineInsurance",
     "MachineSiteHistory",
+    "TadaRate",
     "PayrollPayment",
     "PayrollPaymentBatch",
     "PriceImport",
@@ -265,5 +269,10 @@ __all__ = [
     "RatingHistory",
     "TaskCategory",
     "TaskType",
+    "EmployeeTransfer",
+    "EmployeeTransferApproval",
+    "ExitReason",
+    "RehireRequest",
+    "RehireApproval",
     *_generated,
 ]

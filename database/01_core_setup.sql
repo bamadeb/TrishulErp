@@ -777,7 +777,7 @@ CREATE TABLE [core].[attachment] (
     [updated_by_user_id] BIGINT NULL,
     [is_active] BIT NOT NULL CONSTRAINT [DF_core_attachment_is_active] DEFAULT (1),
     [row_version] ROWVERSION NOT NULL,
-    CONSTRAINT [CK_core_attachment_category] CHECK ([category] IN (N'Photo', N'Signature', N'Report PDF', N'Document', N'Invoice', N'Other'))
+    CONSTRAINT [CK_core_attachment_category] CHECK ([category] IN (N'Photo', N'Signature', N'Report PDF', N'Document', N'Invoice', N'Other', N'Aadhaar', N'PAN', N'Educational', N'Experience'))
 );
 GO
 -- Field-level change history for sensitive tables.
@@ -1102,7 +1102,8 @@ CREATE UNIQUE NONCLUSTERED INDEX [UX_core_item_item_code] ON [core].[item] ([ite
 CREATE UNIQUE NONCLUSTERED INDEX [UX_core_machine_model_model_code] ON [core].[machine_model] ([model_code]);
 CREATE UNIQUE NONCLUSTERED INDEX [UX_core_machine_unit_serial_number] ON [core].[machine_unit] ([serial_number]);
 CREATE UNIQUE NONCLUSTERED INDEX [UX_core_employee_employee_code] ON [core].[employee] ([employee_code]);
-CREATE UNIQUE NONCLUSTERED INDEX [UX_core_employee_mobile] ON [core].[employee] ([mobile]);
+CREATE UNIQUE NONCLUSTERED INDEX [UX_core_employee_mobile] ON [core].[employee] ([mobile]) WHERE [mobile] IS NOT NULL;
+CREATE UNIQUE NONCLUSTERED INDEX [UX_core_employee_email] ON [core].[employee] ([email]) WHERE [email] IS NOT NULL AND [email] <> N'';
 CREATE UNIQUE NONCLUSTERED INDEX [UX_core_employee_principal_k1] ON [core].[employee_principal] ([employee_id], [principal_id], [role_type]);
 CREATE UNIQUE NONCLUSTERED INDEX [UX_core_app_user_employee_id] ON [core].[app_user] ([employee_id]) WHERE [employee_id] IS NOT NULL;
 CREATE UNIQUE NONCLUSTERED INDEX [UX_core_app_user_cognito_sub] ON [core].[app_user] ([cognito_sub]);

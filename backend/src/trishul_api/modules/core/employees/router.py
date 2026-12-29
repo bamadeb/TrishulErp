@@ -15,6 +15,8 @@ from trishul_api.modules.core.employees.schemas import (
     EmployeeDetail,
     EmployeeDirectoryPage,
     EmployeeQuery,
+    EmployeeUniquenessCheck,
+    EmployeeUniquenessResult,
     EmployeeUpdate,
     EmploymentConfirm,
     EmploymentEvent,
@@ -70,9 +72,18 @@ def confirm_employee(
     return employees.confirm(actor, employee_id, data)
 
 
+@router.post(
+    "/employees/uniqueness",
+    summary="Check whether mobile, work email, Aadhaar or PAN is already used",
+    dependencies=[CAN_MANAGE],
+)
+def check_employee_uniqueness(data: EmployeeUniquenessCheck, employees: Employees) -> EmployeeUniquenessResult:
+    return employees.check_uniqueness(data)
+
+
 @router.get("/employees/{employeeId}", summary="One employee", dependencies=[CAN_VIEW], responses=NOT_FOUND_RESPONSE)
-def get_employee(employee_id: EmployeeId, employees: Employees) -> EmployeeDetail:
-    return employees.get(employee_id)
+def get_employee(employee_id: EmployeeId, actor: CurrentUserDep, employees: Employees) -> EmployeeDetail:
+    return employees.get(employee_id, actor)
 
 
 @router.post("/employees", summary="Add an employee", status_code=201, dependencies=[CAN_MANAGE])

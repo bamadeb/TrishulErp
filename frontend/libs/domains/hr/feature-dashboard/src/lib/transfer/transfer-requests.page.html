@@ -1,0 +1,109 @@
+<nav class="crumb" aria-label="Breadcrumb">
+  <a routerLink="/hr/transfers/dashboard">Employee Transfer</a>
+  <mat-icon>chevron_right</mat-icon>
+  <span>Transfer Requests</span>
+</nav>
+
+<header class="head">
+  <div>
+    <h1>Transfer Requests</h1>
+    <p>Search, filter, and open transfer requests raised against the employee master.</p>
+  </div>
+  <a mat-flat-button color="primary" routerLink="/hr/transfers/initiate">Initiate Transfer</a>
+</header>
+
+<section class="card">
+  @if (loading()) { <mat-progress-bar mode="indeterminate" /> }
+  <div class="tabs">
+    @for (tab of tabs; track tab.id) {
+      <button type="button" [class.active]="status() === tab.id" (click)="setStatus(tab.id)">
+        {{ tab.label }} ({{ tabCount(tab.id) }})
+      </button>
+    }
+  </div>
+  <div class="filters">
+    <mat-form-field class="search" appearance="outline" subscriptSizing="dynamic">
+      <mat-icon matPrefix>search</mat-icon>
+      <input matInput placeholder="Search by Employee ID, Name or Transfer No." [ngModel]="search()" (ngModelChange)="search.set($event)" (keyup.enter)="apply()" />
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Transfer Type</mat-label>
+      <mat-select [ngModel]="transferType()" (ngModelChange)="transferType.set($event)">
+        <mat-option value="">All</mat-option>
+        <mat-option value="Inter-Department">Inter-Department</mat-option>
+        <mat-option value="Inter-Location">Inter-Location</mat-option>
+        <mat-option value="Inter-Plant">Inter-Plant</mat-option>
+        <mat-option value="Inter-Company">Inter-Company</mat-option>
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Department</mat-label>
+      <mat-select [ngModel]="departmentId()" (ngModelChange)="departmentId.set($event)">
+        <mat-option [value]="null">All</mat-option>
+        @for (row of lookups()?.departments ?? []; track row.id) {
+          <mat-option [value]="row.id">{{ row.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Location</mat-label>
+      <mat-select [ngModel]="branchId()" (ngModelChange)="branchId.set($event)">
+        <mat-option [value]="null">All</mat-option>
+        @for (row of lookups()?.branches ?? []; track row.id) {
+          <mat-option [value]="row.id">{{ row.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <button mat-flat-button color="primary" type="button" (click)="apply()">Search</button>
+    <button mat-stroked-button type="button" (click)="reset()">Reset</button>
+  </div>
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr>
+          <th>Transfer No.</th>
+          <th>Employee</th>
+          <th>Employee Name</th>
+          <th>Current Dept.</th>
+          <th>New Dept.</th>
+          <th>Transfer Type</th>
+          <th>Effective Date</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of rows(); track row.id) {
+          <tr>
+            <td>{{ row.transferNo }}</td>
+            <td>{{ row.employeeCode }}</td>
+            <td>
+              <span class="person">
+                <span class="avatar">{{ initials(row.employeeName) }}</span>
+                <span class="identity"><strong>{{ row.employeeName }}</strong></span>
+              </span>
+            </td>
+            <td>{{ row.fromDepartment || '—' }}</td>
+            <td>{{ row.toDepartment || '—' }}</td>
+            <td>{{ row.transferType }}</td>
+            <td>{{ row.effectiveDate | date: 'dd-MMM-yyyy' }}</td>
+            <td><span class="badge" [attr.data-tone]="row.displayStatus">{{ row.displayStatus }}</span></td>
+            <td>
+              @if (row.status === 'Draft') {
+                <a mat-button [routerLink]="['/hr/transfers/initiate']" [queryParams]="{ transferId: row.id }">Edit</a>
+              } @else if (row.canDecide) {
+                <a mat-button [routerLink]="['/hr/transfers/approval']" [queryParams]="{ transferId: row.id }">Review</a>
+              } @else if (row.status === 'Completed' || row.status === 'Approved') {
+                <a mat-button [routerLink]="['/hr/transfers/orders']" [queryParams]="{ transferId: row.id }">Order</a>
+              } @else {
+                <a mat-button [routerLink]="['/hr/transfers/history']" [queryParams]="{ transferId: row.id }">View</a>
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+    @if (!rows().length && !loading()) { <p class="empty">No transfer requests match these filters.</p> }
+  </div>
+  <mat-paginator [length]="total()" [pageIndex]="page() - 1" [pageSize]="pageSize()" [pageSizeOptions]="[10, 20, 50]" (page)="onPage($event)" />
+</section>

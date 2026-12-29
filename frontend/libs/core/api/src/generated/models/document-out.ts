@@ -34,4 +34,9 @@ export interface DocumentOut {
   uploadedAt: string;
   uploadedByName: (string | null);
   uploadedByUserId: (number | null);
+
+  /**
+   * Not required, Pending, Verified or Rejected. Employee screens show Not required as Uploaded.
+   */
+  verificationStatus: string;
 }

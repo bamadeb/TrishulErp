@@ -1,12 +1,12 @@
-"""Company documents and branch premises (migration 0092). Hand-written until the model generator is re-run; the
+"""Company documents and branch premises (migration 0100). Hand-written until the model generator is re-run; the
 generated Branch class stays untouched.
 
 core.document_type             kinds of company document (rental agreement, trade licence, bank sanction letter ...)
 core.company_document          one document of the company, a region, a branch, a brand or an asset; a renewal is a
                                new row pointing at the one it replaces (supersedes_document_id)
 core.branch.premises_*         whether the branch premises are owned, rented, leased or shared, and the lease dates
-core.document_requirement      which documents must exist, and for which company / region / branch / brand (0093)
-core.document_exemption        "not applicable here" for one rule and one target, requested and decided (0093)
+core.document_requirement      which documents must exist, and for which company / region / branch / brand (0101)
+core.document_exemption        "not applicable here" for one rule and one target, requested and decided (0101)
 """
 
 import datetime as dt

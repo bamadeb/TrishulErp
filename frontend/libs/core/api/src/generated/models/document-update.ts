@@ -6,6 +6,6 @@
  * Rename a document or change its type. The file itself is never replaced: upload a new one.
  */
 export interface DocumentUpdate {
-  category?: ('Document' | 'Invoice' | 'Photo' | 'Other' | null);
+  category?: ('Document' | 'Invoice' | 'Photo' | 'Other' | 'Aadhaar' | 'PAN' | 'Educational' | 'Experience' | null);
   fileName?: (string | null);
 }

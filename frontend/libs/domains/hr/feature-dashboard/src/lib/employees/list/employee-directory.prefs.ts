@@ -44,7 +44,7 @@ const COLUMN_IDS = new Set(EMPLOYEE_COLUMNS.map((column) => column.id));
 
 export interface EmployeeViewFilters {
   status: EmployeeStatusFilter;
-  lifecycle: 'all' | 'active' | 'probation' | 'notice' | 'exited' | 'archived';
+  lifecycle: 'all' | 'active' | 'employed' | 'probation' | 'notice' | 'exited' | 'archived';
   search: string;
   branchId: number | null;
   departmentId: number | null;

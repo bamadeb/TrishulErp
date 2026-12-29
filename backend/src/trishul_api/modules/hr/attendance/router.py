@@ -67,6 +67,15 @@ CAN_SELF = Depends(
     require_permission("core.employee.view", "core.employee.manage", "hr.attendance.mark")
 )
 CAN_MANAGE = Depends(require_permission("core.employee.manage"))
+# Org HR, or a manager whose rows are then limited to their assigned team in the service.
+CAN_ATTENDANCE_READ = Depends(
+    require_permission(
+        "core.employee.manage",
+        "hr.attendance.view.team",
+        "hr.team.attendance.view",
+        "hr.team.regularization.view",
+    )
+)
 CAN_REVIEW = Depends(require_permission("core.employee.manage", "hr.attendance.view.team", "hr.team.regularization.view"))
 CAN_LIST_REG = Depends(
     require_permission("core.employee.manage", "hr.attendance.view.team", "hr.attendance.mark", "hr.team.regularization.view")
@@ -114,15 +123,21 @@ OptionalMatch = Annotated[bytes | None, Depends(optional_if_match_row_version)]
 @router.get(
     "/dashboard",
     summary="Attendance dashboard KPIs, trend, departments and exceptions for a date",
-    dependencies=[CAN_MANAGE],
+    dependencies=[CAN_ATTENDANCE_READ],
 )
 def attendance_dashboard(
+    actor: CurrentUserDep,
     attendance: Attendance,
     day: Annotated[date | None, Query(alias="date")] = None,
     department: Annotated[str | None, Query()] = None,
     location: Annotated[str | None, Query()] = None,
 ) -> AttendanceDashboardOut:
-    return attendance.dashboard(day or date.today(), department=department or None, location=location or None)
+    return attendance.dashboard(
+        day or date.today(),
+        department=department or None,
+        location=location or None,
+        actor=actor,
+    )
 
 
 @router.get(
@@ -157,32 +172,34 @@ def create_mine_regularization(
 @router.get(
     "/reports/summary",
     summary="Attendance reports summary for a month (muster + pending queues + lock)",
-    dependencies=[CAN_MANAGE],
+    dependencies=[CAN_ATTENDANCE_READ],
 )
 def attendance_reports_summary(
+    actor: CurrentUserDep,
     attendance: Attendance,
     year: Annotated[int, Query(ge=2000, le=2100)],
     month: Annotated[int, Query(ge=1, le=12)],
 ) -> AttendanceReportsSummaryOut:
-    return attendance.reports_summary(year, month)
+    return attendance.reports_summary(year, month, actor)
 
 
 @router.get(
     "/daily",
     summary="Daily attendance for a date (computed from punches, leave, holidays and shifts)",
-    dependencies=[CAN_MANAGE],
+    dependencies=[CAN_ATTENDANCE_READ],
 )
 def list_daily_attendance(
     query: Annotated[DailyAttendanceQuery, Query()],
+    actor: CurrentUserDep,
     attendance: Attendance,
 ) -> DailyAttendancePageOut:
-    return attendance.list_daily(query)
+    return attendance.list_daily(query, actor)
 
 
 @router.get(
     "/daily/employees/{employeeId}/history",
     summary="Recent attendance history for one employee (lazy-loaded by the drawer)",
-    dependencies=[CAN_REVIEW],
+    dependencies=[CAN_ATTENDANCE_READ],
 )
 def employee_attendance_history(
     actor: CurrentUserDep,
@@ -197,25 +214,27 @@ def employee_attendance_history(
 @router.get(
     "/muster",
     summary="Monthly muster matrix (computed from punches, leave, holidays and shifts)",
-    dependencies=[CAN_MANAGE],
+    dependencies=[CAN_ATTENDANCE_READ],
 )
 def list_monthly_muster(
     query: Annotated[MonthlyMusterQuery, Query()],
+    actor: CurrentUserDep,
     attendance: Attendance,
 ) -> MonthlyMusterPageOut:
-    return attendance.list_muster(query)
+    return attendance.list_muster(query, actor)
 
 
 @router.get(
     "/exceptions",
     summary="Attendance exceptions for a date range (computed from punches, leave, holidays and shifts)",
-    dependencies=[CAN_MANAGE],
+    dependencies=[CAN_ATTENDANCE_READ],
 )
 def list_attendance_exceptions(
     query: Annotated[AttendanceExceptionsQuery, Query()],
+    actor: CurrentUserDep,
     attendance: Attendance,
 ) -> AttendanceExceptionsPageOut:
-    return attendance.list_exceptions(query)
+    return attendance.list_exceptions(query, actor)
 
 
 @router.post(

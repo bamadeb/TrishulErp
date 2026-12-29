@@ -114,6 +114,17 @@ export class CustomerFormPage {
     () => this.options()?.companies ?? [],
   );
   protected readonly states = computed(() => this.options()?.states ?? []);
+  protected readonly salespeople = computed(
+    () => this.options()?.salespeople ?? [],
+  );
+  /** The saved salesperson when they have left the sales team, so the select still shows them. */
+  protected readonly formerSalesperson = computed(() => {
+    const c = this.customer();
+    const id = c?.salesmanEmployeeId;
+    if (!id || this.salespeople().some((s) => s.id === id)) return null;
+    return { id, name: c.salesmanName ?? `Employee ${id}` };
+  });
+  protected readonly today = new Date().toISOString().slice(0, 10);
 
   protected readonly form = this.fb.group({
     code: this.fb.control('', [Validators.required, Validators.maxLength(20)]),
@@ -139,6 +150,8 @@ export class CustomerFormPage {
     billingStateId: this.fb.control<number>(NONE),
     priorityTier: this.fb.control<PriorityTier>('Normal'),
     isAscCustomer: this.fb.control(false),
+    salesmanEmployeeId: this.fb.control<number>(NONE),
+    dateOfBirth: new FormControl<string | null>(null),
   });
 
   constructor() {
@@ -168,6 +181,8 @@ export class CustomerFormPage {
       billingStateId: orNull(v.billingStateId),
       priorityTier: v.priorityTier,
       isAscCustomer: v.isAscCustomer,
+      salesmanEmployeeId: orNull(v.salesmanEmployeeId),
+      dateOfBirth: v.dateOfBirth || null,
     };
     this.saving.set(true);
     const current = this.customer();
@@ -214,6 +229,8 @@ export class CustomerFormPage {
       billingStateId: NONE,
       priorityTier: 'Normal',
       isAscCustomer: false,
+      salesmanEmployeeId: NONE,
+      dateOfBirth: null,
     });
     this.form.markAsPristine();
   }
@@ -249,6 +266,8 @@ export class CustomerFormPage {
       billingStateId: customer.billingStateId ?? NONE,
       priorityTier: customer.priorityTier ?? 'Normal',
       isAscCustomer: customer.isAscCustomer,
+      salesmanEmployeeId: customer.salesmanEmployeeId ?? NONE,
+      dateOfBirth: customer.dateOfBirth,
     });
     if (!this.canManage) this.form.disable();
     this.form.markAsPristine();

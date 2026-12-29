@@ -1,4 +1,4 @@
-"""Company documents and branch premises: migration 0092_company_documents, applied directly.
+"""Company documents and branch premises: migration 0100_company_documents, applied directly.
 
 alembic_version is not in step with this repo, so this runs the migration's own upgrade() and leaves alembic_version
 alone, like the other apply_* scripts. Idempotent. Refuses every database except TrishulDev.
@@ -21,11 +21,11 @@ sys.path.insert(0, str(BACKEND / "src"))
 
 from scripts.apply_reporting_assignment_close import _engine  # noqa: E402
 
-MIGRATION = BACKEND / "migrations" / "versions" / "20261224_0092_company_documents.py"
+MIGRATION = BACKEND / "migrations" / "versions" / "20261224_0100_company_documents.py"
 
 
 def main() -> None:
-    spec = importlib.util.spec_from_file_location("migration_0092", MIGRATION)
+    spec = importlib.util.spec_from_file_location("migration_0100", MIGRATION)
     assert spec is not None and spec.loader is not None
     migration = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(migration)

@@ -1,4 +1,14 @@
 :host { display: block; color: #0f172a; }
+:host .page-loader,
+.induction-drawer > mat-progress-bar {
+  display: block;
+  height: 4px;
+  margin-bottom: 0.75rem;
+  --mdc-linear-progress-active-indicator-color: #2563eb;
+  --mat-progress-bar-active-indicator-color: #2563eb;
+  --mdc-linear-progress-track-color: #dbeafe;
+}
+.induction-drawer > mat-progress-bar { flex: 0 0 auto; margin: 0; }
 .induction-drawer {
   display: flex;
   flex-direction: column;
@@ -28,7 +38,14 @@
 .induction-drawer .drawer-tabs button { padding: 0.32rem 0.65rem; font-size: 0.78rem; }
 .induction-drawer .drawer-body { flex: 1; min-height: 0; overflow: auto; background: #f8fafc; padding: 0.85rem 1rem 1rem; }
 .induction-drawer .session-list { display: grid; gap: 0.55rem; }
-.induction-drawer .session-item { display: grid; gap: 0.45rem; min-width: 0; }
+.induction-drawer .session-item { display: grid; gap: 0; min-width: 0; }
+.induction-drawer .session-status { display: inline-flex; align-items: center; gap: 0.15rem; flex: 0 0 auto; }
+.induction-drawer .chevron { width: 1.25rem; height: 1.25rem; font-size: 1.25rem; color: #64748b; }
+.induction-drawer .session-item.open .chevron { color: #2563eb; }
+.induction-drawer .session-details { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.28s ease; }
+.induction-drawer .session-item.open .session-details { grid-template-rows: 1fr; }
+.induction-drawer .session-details-inner { min-height: 0; overflow: hidden; }
+.induction-drawer .session-item.open .task-form { margin-top: 0.45rem; }
 .induction-drawer .session-card {
   display: grid;
   gap: 0.35rem;

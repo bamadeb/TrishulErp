@@ -25,6 +25,7 @@ import {
   getTadaTrip,
   listTadaEmployeeHistory,
   listTadaEmployeeTrips,
+  listTadaRates,
 } from '@trishul/core-api';
 
 /** TA/DA employee summary, trip lines, rates and approval actions. */
@@ -74,6 +75,11 @@ export class TadaApi {
 
   trip(tripId: number): Observable<TadaTripDetail> {
     return this.api.call(getTadaTrip, { tripId });
+  }
+
+  /** Bike and car rates of every company; each trip is paid at its employee's company rates. */
+  rates(): Observable<TadaRates[]> {
+    return this.api.call(listTadaRates, {});
   }
 
   saveRates(body: TadaRatesUpdate): Observable<TadaRates> {

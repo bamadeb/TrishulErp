@@ -5,10 +5,10 @@ export interface CompanyCreate {
   address?: (string | null);
   cin?: (string | null);
   code: string;
+  employeeCodePrefix?: (string | null);
   fiscalYearStartMonth?: number;
   legalName: string;
   logoUrl?: (string | null);
-  employeeCodePrefix?: (string | null);
   pan?: (string | null);
   stateId?: (number | null);
   tradeName?: (string | null);

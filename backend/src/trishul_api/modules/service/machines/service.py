@@ -94,7 +94,8 @@ class MachineService:
             serial = data.serial_number.strip()
             self._check_unique_serial(serial, machine.id)
             machine.serial_number = serial
-        if "model_id" in changed:
+        # The form sends the model back unchanged: a model retired since then must not block the save.
+        if "model_id" in changed and data.model_id != machine.model_id:
             if data.model_id is None:
                 raise ApiError("A model is required.", errors={"modelId": ["Required."]})
             machine.principal_id = self._check_model(data.model_id)

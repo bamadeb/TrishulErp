@@ -8,14 +8,14 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { TransferCancel } from '../../models/transfer-cancel';
-import { TransferDetail } from '../../models/transfer-detail';
+import { TrishulApiModulesInvDocSchemasTransferDetail } from '../../models/trishul-api-modules-inv-doc-schemas-transfer-detail';
 
 export interface CancelTransfer$Params {
   transferId: number;
       body: TransferCancel
 }
 
-export function cancelTransfer(http: HttpClient, rootUrl: string, params: CancelTransfer$Params, context?: HttpContext): Observable<StrictHttpResponse<TransferDetail>> {
+export function cancelTransfer(http: HttpClient, rootUrl: string, params: CancelTransfer$Params, context?: HttpContext): Observable<StrictHttpResponse<TrishulApiModulesInvDocSchemasTransferDetail>> {
   const rb = new RequestBuilder(rootUrl, cancelTransfer.PATH, 'post');
   if (params) {
     rb.path('transferId', params.transferId, {});
@@ -27,7 +27,7 @@ export function cancelTransfer(http: HttpClient, rootUrl: string, params: Cancel
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<TransferDetail>;
+      return r as StrictHttpResponse<TrishulApiModulesInvDocSchemasTransferDetail>;
     })
   );
 }

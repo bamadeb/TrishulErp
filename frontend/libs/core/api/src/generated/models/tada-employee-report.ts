@@ -3,12 +3,10 @@
 
 import { TadaEmployeeItem } from '../models/tada-employee-item';
 import { TadaEmployeeSummary } from '../models/tada-employee-summary';
-import { TadaRates } from '../models/tada-rates';
 export interface TadaEmployeeReport {
   items: Array<TadaEmployeeItem>;
   page: number;
   pageSize: number;
-  rates: TadaRates;
   summary: TadaEmployeeSummary;
   total: number;
 }

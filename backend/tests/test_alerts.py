@@ -26,6 +26,7 @@ TABLES = [
     "core.branch",
     "core.principal",
     "core.customer",
+    "core.customer_principal",
     "core.customer_site",
     "core.employee",
     "core.app_user",
@@ -47,6 +48,12 @@ TABLES = [
     "svc.sla_rule",
     "svc.sla_event",
     "svc.service_contract",
+    "pre.financer",
+    "core.machine_insurance",
+    "core.machine_finance",
+    "svc.service_schedule_template",
+    "svc.planned_service",
+    "core.machine_meter_reading",
     "core.alert_rule",
     "core.alert_rule_recipient",
     "core.alert",
@@ -415,6 +422,201 @@ def test_warranty_and_amc_ending(db: Engine) -> None:
     assert run(db, NOW + timedelta(days=40)) == (0, 2)
 
 
+def test_insurance_and_loan_ending(db: Engine) -> None:
+    add_rule(db, "MACHINE_COVERAGE_EXPIRY", {"daysBefore": 30, "coverage": ["Insurance", "Finance"]}, [TEAM_LEADS])
+    today = NOW.date()
+    for machine_id in (1, 2):
+        insert_row(
+            db,
+            "core.machine_unit",
+            id=machine_id,
+            serial_number=f"SN-{machine_id}",
+            model_id=1,
+            principal_id=HITACHI,
+            customer_id=CUSTOMER,
+            sold_by_branch_id=BBSR,
+            status="Sold",
+        )
+    insert_row(db, "pre.financer", id=1, code="SBI", name="State Bank of India", financer_type="Bank")
+    insert_row(
+        db,
+        "core.machine_insurance",
+        id=1,
+        machine_unit_id=1,
+        insurer_name="New India Assurance",
+        policy_number="P-1",
+        end_date=today + timedelta(days=12),
+    )
+    # Machine 2's policy ends soon too, but has been renewed: no alert.
+    insert_row(
+        db, "core.machine_insurance", id=2, machine_unit_id=2, insurer_name="ICICI", end_date=today + timedelta(days=5)
+    )
+    insert_row(
+        db,
+        "core.machine_insurance",
+        id=3,
+        machine_unit_id=2,
+        insurer_name="ICICI",
+        end_date=today + timedelta(days=370),
+    )
+    insert_row(
+        db,
+        "core.machine_finance",
+        id=1,
+        machine_unit_id=1,
+        financer_id=1,
+        loan_account_no="LN-9",
+        end_date=today + timedelta(days=25),
+    )
+    # A loan closed early, and one ending after the window: no alert.
+    insert_row(
+        db,
+        "core.machine_finance",
+        id=2,
+        machine_unit_id=2,
+        financer_id=1,
+        end_date=today + timedelta(days=3),
+        closed_on=today - timedelta(days=1),
+    )
+    insert_row(db, "core.machine_finance", id=3, machine_unit_id=2, financer_id=1, end_date=today + timedelta(days=60))
+
+    assert run(db) == (2, 0)
+    raised = {a.dedupe_key: a for a in alerts(db)}
+    assert set(raised) == {
+        f"core.machine_unit:1:insurance:1:{today + timedelta(days=12)}",
+        f"core.machine_unit:1:finance:1:{today + timedelta(days=25)}",
+    }
+    insurance = raised[f"core.machine_unit:1:insurance:1:{today + timedelta(days=12)}"]
+    assert insurance.title == "Insurance ending: SN-1"
+    assert "policy P-1 with New India Assurance" in insurance.message and "(12 days)" in insurance.message
+    loan = raised[f"core.machine_unit:1:finance:1:{today + timedelta(days=25)}"]
+    assert loan.title == "Loan ending: SN-1" and "loan LN-9 with State Bank of India" in loan.message
+    assert recipients_of(db, insurance.id) == {TL_BBSR}
+
+    # Renewing the policy and closing the loan resolve both alerts.
+    insert_row(
+        db,
+        "core.machine_insurance",
+        id=4,
+        machine_unit_id=1,
+        insurer_name="New India Assurance",
+        end_date=today + timedelta(days=377),
+    )
+    from trishul_api.db.models import MachineFinance
+
+    with Session(db) as session:
+        finance = session.get(MachineFinance, 1)
+        assert finance is not None
+        finance.closed_on = today
+        session.commit()
+    assert run(db) == (0, 2)
+
+
+def add_machine(db: Engine, machine_id: int, **values: Any) -> None:
+    row = {
+        "id": machine_id,
+        "serial_number": f"SN-{machine_id}",
+        "model_id": 1,
+        "principal_id": HITACHI,
+        "customer_id": CUSTOMER,
+        "sold_by_branch_id": BBSR,
+        "status": "Sold",
+    } | values
+    insert_row(db, "core.machine_unit", **row)
+
+
+def set_customer(db: Engine, **values: Any) -> None:
+    from trishul_api.db.models import Customer
+
+    with Session(db) as session:
+        customer = session.get(Customer, CUSTOMER)
+        assert customer is not None
+        for key, value in values.items():
+            setattr(customer, key, value)
+        session.commit()
+
+
+def test_loan_ending_tells_the_customers_salesperson(db: Engine) -> None:
+    add_rule(db, "SAL_LOAN_ENDING", {"daysBefore": 60}, [ASSIGNED_ENGINEER, TEAM_LEADS])
+    set_customer(db, salesman_employee_id=ENGINEER_EMPLOYEE)
+    today = NOW.date()
+    add_machine(db, 1)
+    add_machine(db, 2)
+    insert_row(db, "pre.financer", id=1, code="SBI", name="State Bank of India", financer_type="Bank")
+    insert_row(db, "core.machine_finance", id=1, machine_unit_id=1, financer_id=1, end_date=today + timedelta(days=45))
+    # Closed early, and ending after the window: no alert.
+    insert_row(
+        db,
+        "core.machine_finance",
+        id=2,
+        machine_unit_id=2,
+        financer_id=1,
+        end_date=today + timedelta(days=10),
+        closed_on=today,
+    )
+    insert_row(db, "core.machine_finance", id=3, machine_unit_id=2, financer_id=1, end_date=today + timedelta(days=90))
+
+    assert run(db) == (1, 0)
+    (alert,) = alerts(db)
+    assert alert.dedupe_key == f"core.machine_unit:1:sales-loan:1:{today + timedelta(days=45)}"
+    assert alert.title == "Loan ending, sales chance: Blue Earth Movers"
+    assert "State Bank of India" in alert.message and "(45 days)" in alert.message
+    assert recipients_of(db, alert.id) == {ENGINEER_USER, TL_BBSR}
+
+
+def test_loan_ending_prefers_the_brand_account_owner(db: Engine) -> None:
+    add_rule(db, "SAL_LOAN_ENDING", {"daysBefore": 60}, [ASSIGNED_ENGINEER])
+    insert_row(db, "core.customer_principal", customer_id=CUSTOMER, principal_id=HITACHI, account_owner_employee_id=300)
+    add_machine(db, 1)
+    insert_row(db, "pre.financer", id=1, code="SBI", name="SBI", financer_type="Bank")
+    insert_row(
+        db, "core.machine_finance", id=1, machine_unit_id=1, financer_id=1, end_date=NOW.date() + timedelta(days=5)
+    )
+    assert run(db) == (1, 0)
+    assert recipients_of(db, alerts(db)[0].id) == {ENGINEER_USER}
+
+
+def test_birthday_and_purchase_anniversary(db: Engine) -> None:
+    add_rule(
+        db,
+        "CUSTOMER_OCCASION",
+        {"daysBefore": 1, "occasions": ["Birthday", "Purchase anniversary"]},
+        [ASSIGNED_ENGINEER],
+    )
+    today = NOW.date()  # 2 Nov 2026
+    set_customer(db, salesman_employee_id=ENGINEER_EMPLOYEE, date_of_birth=date(1980, 11, 3))
+    add_machine(db, 1, sale_date=date(2023, 11, 2))  # 3 years today
+    add_machine(db, 2, commissioning_date=date(2024, 11, 3))  # no sale date: commissioning, 2 years tomorrow
+    add_machine(db, 3, sale_date=date(2024, 11, 10))  # too far ahead
+    add_machine(db, 4, sale_date=today)  # bought today: no anniversary yet
+
+    assert run(db) == (3, 0)
+    raised = {a.dedupe_key: a for a in alerts(db)}
+    assert set(raised) == {
+        "core.customer:100:birthday:2026",
+        "core.customer:100:anniversary:1:2026",
+        "core.customer:100:anniversary:2:2026",
+    }
+    birthday = raised["core.customer:100:birthday:2026"]
+    assert birthday.title == "Birthday tomorrow: Blue Earth Movers" and birthday.entity_type == "core.customer"
+    first = raised["core.customer:100:anniversary:1:2026"]
+    assert first.title == "Purchase anniversary today: Blue Earth Movers"
+    assert "3 years on 02 Nov" in first.message
+    assert recipients_of(db, birthday.id) == {ENGINEER_USER}
+
+    # Once the day has passed the alerts resolve, and next year's is a new alert.
+    assert run(db, NOW + timedelta(days=2)) == (0, 3)
+    assert run(db, datetime(2027, 11, 2, 12, 0)) == (4, 0)  # machine 4 now has its first anniversary too
+
+
+def test_occasion_filter_and_leap_day(db: Engine) -> None:
+    add_rule(db, "CUSTOMER_OCCASION", {"daysBefore": 0, "occasions": ["Birthday"]}, [ASSIGNED_ENGINEER])
+    set_customer(db, salesman_employee_id=ENGINEER_EMPLOYEE, date_of_birth=date(1988, 2, 29))
+    add_machine(db, 1, sale_date=date(2020, 2, 28))  # anniversaries not chosen
+    assert run(db, datetime(2027, 2, 28, 9, 0)) == (1, 0)
+    assert alerts(db)[0].dedupe_key == "core.customer:100:birthday:2027"
+
+
 # ------------------------------------------------------------------ API: Alert Master, events, inbox
 
 
@@ -483,8 +685,12 @@ def test_alert_types_catalogue(admin: TestClient) -> None:
         "ASSET_AMC_EXPIRY",
         "ASSET_SERVICE_DUE",
         "ASSET_REPLACEMENT_DUE",
+        "SAL_LOAN_ENDING",
+        "CUSTOMER_OCCASION",
     }
     assert types["DOC_MISSING"]["recipientTypes"] == ["Role", "User", "Responsible person"]
+    assert "Assigned engineer" in types["CUSTOMER_OCCASION"]["recipientTypes"]
+
     assert types["SVC_CALL_REOPENED"]["trigger"] == "Event"
     assert types["SVC_PART_REQUEST"]["trigger"] == "Event"
     assert "Assigned engineer" not in types["MACHINE_COVERAGE_EXPIRY"]["recipientTypes"]
@@ -605,3 +811,46 @@ def test_permissions(settings: Settings, db: Engine) -> None:
         assert viewer.get(f"{URL}/alert-rules").status_code == 200
         assert new_rule(viewer).status_code == 403
         assert viewer.get(f"{URL}/alert-rules/form-options").status_code == 403
+
+
+def test_maintenance_due(db: Engine) -> None:
+    add_rule(db, "MACHINE_COVERAGE_EXPIRY", {"daysBefore": 10, "coverage": ["Maintenance"]}, [TEAM_LEADS])
+    today = NOW.date()
+    for machine_id, commissioned_days_ago in ((1, 40), (2, 40), (3, 5)):
+        insert_row(
+            db,
+            "core.machine_unit",
+            id=machine_id,
+            serial_number=f"SN-{machine_id}",
+            model_id=1,
+            principal_id=HITACHI,
+            customer_id=CUSTOMER,
+            sold_by_branch_id=BBSR,
+            commissioning_date=today - timedelta(days=commissioned_days_ago),
+            status="Sold",
+        )
+    insert_row(
+        db,
+        "svc.service_schedule_template",
+        id=1,
+        machine_model_id=1,
+        service_name="First service",
+        due_at_hmr=50,
+        due_after_days=30,
+    )
+    insert_row(db, "svc.service_schedule_template", id=2, machine_model_id=1, service_name="250 Hr", due_at_hmr=250)
+    # Machine 2 had its first service; machine 3 is 25 days from it, outside the rule's 10 days.
+    insert_row(db, "svc.planned_service", machine_unit_id=2, schedule_template_id=1, status="Done")
+
+    assert run(db) == (1, 0)
+    (alert,) = alerts(db)
+    assert alert.dedupe_key == "core.machine_unit:1:maintenance:1" and alert.title == "Service overdue: SN-1"
+    assert (
+        "First service is overdue (due at 50 h; no hour-meter reading yet; due on" in alert.message
+        and "Blue Earth Movers" in alert.message
+    )
+    assert recipients_of(db, alert.id) == {TL_BBSR}
+
+    # Marking it done resolves the alert; the next step has no reading yet, so it stays quiet.
+    insert_row(db, "svc.planned_service", machine_unit_id=1, schedule_template_id=1, status="Done")
+    assert run(db, NOW + timedelta(hours=1)) == (0, 1)

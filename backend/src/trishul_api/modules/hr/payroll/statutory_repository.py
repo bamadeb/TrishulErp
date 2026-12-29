@@ -27,6 +27,7 @@ from trishul_api.db.models import (
     State,
     StatutoryConfig,
 )
+from trishul_api.modules.core.employees.identity import reveal_pan
 from trishul_api.modules.hr.payroll.statutory_schemas import (
     DepartmentChoice,
     Scheme,
@@ -261,7 +262,7 @@ class StatutoryRepository:
                     esi_applicable=None if row.esi_applicable is None else bool(row.esi_applicable),
                     uan=row.uan,
                     esic_no=row.esic_no,
-                    pan=row.pan,
+                    pan=reveal_pan(row.pan),
                     tax_regime=row.tax_regime,
                     gender=row.gender,
                     joining=row.joining,

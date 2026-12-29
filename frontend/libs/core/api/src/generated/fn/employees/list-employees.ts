@@ -19,7 +19,7 @@ export interface ListEmployees$Params {
   sort?: (string | null);
   search?: (string | null);
   status?: 'active' | 'inactive' | 'all';
-  lifecycle?: ('all' | 'active' | 'probation' | 'notice' | 'exited' | 'archived' | null);
+  lifecycle?: ('all' | 'active' | 'employed' | 'probation' | 'notice' | 'exited' | 'archived' | null);
   branchId?: (number | null);
   departmentId?: (number | null);
   designationId?: (number | null);

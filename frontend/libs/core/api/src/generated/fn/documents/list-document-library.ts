@@ -23,7 +23,7 @@ export interface ListDocumentLibrary$Params {
  * Only documents of this kind of record.
  */
   entityType?: (string | null);
-  category?: ('Document' | 'Invoice' | 'Photo' | 'Other' | null);
+  category?: ('Document' | 'Invoice' | 'Photo' | 'Other' | 'Aadhaar' | 'PAN' | 'Educational' | 'Experience' | null);
 
 /**
  * Uploaded on or after this day (UTC).

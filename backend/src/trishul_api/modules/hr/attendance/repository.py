@@ -468,6 +468,14 @@ class AttendanceRepository:
     def reporting_manager_id(self, employee_id: int) -> int | None:
         return self._db.scalar(select(Employee.reporting_manager_id).where(Employee.id == employee_id))
 
+    def direct_report_ids(self, manager_employee_id: int) -> set[int]:
+        """Employees whose live reporting manager is this person (core.employee.reporting_manager_id)."""
+        return set(
+            self._db.scalars(
+                select(Employee.id).where(Employee.reporting_manager_id == manager_employee_id)
+            ).all()
+        )
+
     def app_user_id_for_employee(self, employee_id: int) -> int | None:
         from trishul_api.db.models import AppUser
 

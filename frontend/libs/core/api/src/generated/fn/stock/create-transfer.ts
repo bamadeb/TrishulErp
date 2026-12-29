@@ -8,13 +8,13 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { TransferCreate } from '../../models/transfer-create';
-import { TransferDetail } from '../../models/transfer-detail';
+import { TrishulApiModulesInvDocSchemasTransferDetail } from '../../models/trishul-api-modules-inv-doc-schemas-transfer-detail';
 
 export interface CreateTransfer$Params {
       body: TransferCreate
 }
 
-export function createTransfer(http: HttpClient, rootUrl: string, params: CreateTransfer$Params, context?: HttpContext): Observable<StrictHttpResponse<TransferDetail>> {
+export function createTransfer(http: HttpClient, rootUrl: string, params: CreateTransfer$Params, context?: HttpContext): Observable<StrictHttpResponse<TrishulApiModulesInvDocSchemasTransferDetail>> {
   const rb = new RequestBuilder(rootUrl, createTransfer.PATH, 'post');
   if (params) {
     rb.body(params.body, 'application/json');
@@ -25,7 +25,7 @@ export function createTransfer(http: HttpClient, rootUrl: string, params: Create
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<TransferDetail>;
+      return r as StrictHttpResponse<TrishulApiModulesInvDocSchemasTransferDetail>;
     })
   );
 }

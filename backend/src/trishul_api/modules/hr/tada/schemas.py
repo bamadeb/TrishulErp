@@ -139,6 +139,8 @@ class TadaEmployeeSummary(ApiModel):
     previous_bike_allowance: Decimal
     previous_car_allowance: Decimal
     previous_total_payable: Decimal
+    payable_km: Decimal = Field(description="Own-bike plus own-car km of payable trips.")
+    previous_payable_km: Decimal
 
 
 class TadaEmployeeItem(ApiModel):
@@ -150,6 +152,8 @@ class TadaEmployeeItem(ApiModel):
     bike_km: Decimal
     car_km: Decimal
     total_km: Decimal
+    bike_ta_amount: Decimal = Field(description="Bike km at the employee's company bike rate.")
+    car_ta_amount: Decimal = Field(description="Car km at the employee's company car rate.")
     ta_amount: Decimal
     additional_allowance: Decimal
     total_payable: Decimal
@@ -161,6 +165,10 @@ class TadaEmployeeItem(ApiModel):
 
 
 class TadaRates(ApiModel):
+    """One company's TA rates; trips are paid at the rates of the employee's company."""
+
+    company_id: int
+    company_name: str
     bike_per_km: Decimal = Field(description="Configured own-bike rate. 2.50 until HR saves one.")
     car_per_km: Decimal | None = Field(description="Configured own-car rate. Empty until HR saves one.")
     bike_configured: bool
@@ -168,6 +176,7 @@ class TadaRates(ApiModel):
 
 
 class TadaRatesUpdate(InputModel):
+    company_id: int = Field(gt=0)
     bike_per_km: Decimal = _MONEY
     car_per_km: Decimal = _CAR_RATE
 
@@ -178,7 +187,6 @@ class TadaEmployeeReport(ApiModel):
     page: int
     page_size: int
     summary: TadaEmployeeSummary
-    rates: TadaRates
 
 
 class TadaSummary(ApiModel):
@@ -247,4 +255,3 @@ class TadaReport(ApiModel):
     page: int
     page_size: int
     summary: TadaSummary
-    rates: TadaRates

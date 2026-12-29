@@ -18,7 +18,7 @@ import { MatProgressBar } from '@angular/material/progress-bar';
 import { MatOption, MatSelect } from '@angular/material/select';
 import { MatSort, MatSortHeader, Sort } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Subject, debounceTime, distinctUntilChanged, filter } from 'rxjs';
 import { AuthStore, HasPermission } from '@trishul/core-auth';
 import {
@@ -95,6 +95,7 @@ export class EmployeeListPage {
   private readonly api = inject(EmployeesApi);
   private readonly dialog = inject(MatDialog);
   private readonly auth = inject(AuthStore);
+  private readonly route = inject(ActivatedRoute);
   protected readonly canManage = this.auth.hasPermission(EMPLOYEE_MANAGE_PERMISSION);
 
   protected readonly employeeTypes = EMPLOYEE_TYPES;
@@ -124,6 +125,17 @@ export class EmployeeListPage {
   private readonly search$ = new Subject<string>();
 
   constructor() {
+    const lifecycle = this.route.snapshot.data['lifecycle'] as
+      | 'all'
+      | 'active'
+      | 'employed'
+      | 'probation'
+      | undefined;
+    if (lifecycle) {
+      this.prefs.patchFilters({ lifecycle, status: 'all' });
+    } else if (this.route.snapshot.routeConfig?.path === 'employees/directory') {
+      this.prefs.patchFilters({ lifecycle: 'all', status: 'all' });
+    }
     this.store.start(this.prefs.query());
     this.api.departments().subscribe((rows) => this.departments.set(rows));
     this.api.designations().subscribe((rows) => this.designations.set(rows));

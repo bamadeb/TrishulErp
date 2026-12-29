@@ -2,7 +2,7 @@
 
 Approvers come from hr.recruitment_approval_rule. A reporting manager is not treated as an approver.
 Salary fields are omitted unless the caller has hr.recruitment.salary.
-External job portals and resume parsing are not connected.
+External job portals are not connected. Resume text is read from an uploaded PDF, DOC, or DOCX.
 """
 
 from __future__ import annotations
@@ -199,7 +199,8 @@ class RecruitmentService:
                 SELECT r.id,
                        r.request_no + N' · ' + ISNULL(g.name, d.name) AS name,
                        r.department_id, r.designation_id, r.branch_id, r.manager_employee_id,
-                       r.employment_type, r.positions, ISNULL(g.name, r.request_no) AS job_title
+                       r.employment_type, r.positions, ISNULL(g.name, r.request_no) AS job_title,
+                       r.status
                 FROM hr.recruitment_request r
                 JOIN hr.department d ON d.id = r.department_id
                 LEFT JOIN hr.designation g ON g.id = r.designation_id
@@ -1328,7 +1329,7 @@ class RecruitmentService:
         self._need(actor, "hr.job_requisition.manage")
         self._salary_write(actor, body)
         request = self._require("hr.recruitment_request", _int(body, "requestId"))
-        if request["status"] != "Approved":
+        if request["status"] not in {"Open", "Approved"}:
             raise ApiError("Create a requisition only from an approved manpower request, or record an authorized exception first.")
         vacancies = _int(body, "vacancies")
         if vacancies < 1 or vacancies > int(request["positions"]):
@@ -1559,9 +1560,10 @@ class RecruitmentService:
         from_sql = """
             FROM hr.recruitment_candidate c
             OUTER APPLY (
-                SELECT TOP 1 a.status, a.applied_on, q.job_title, q.id AS requisition_id, q.department_id
+                SELECT TOP 1 a.status, a.applied_on, q.job_title, q.id AS requisition_id, q.department_id, d.name AS department_name
                 FROM hr.recruitment_application a
                 JOIN hr.recruitment_requisition q ON q.id = a.requisition_id
+                LEFT JOIN hr.department d ON d.id = q.department_id
                 WHERE a.candidate_id = c.id AND a.is_active = 1
                 ORDER BY a.id DESC
             ) app
@@ -1583,7 +1585,7 @@ class RecruitmentService:
             f"""
             SELECT c.id, c.candidate_no, c.full_name, c.email, c.total_experience, c.current_location,
                    COALESCE(app.status, c.status) AS status, COALESCE(app.applied_on, CAST(c.created_at AS DATE)) AS applied_on,
-                   app.job_title
+                   app.job_title, app.department_name
             {from_sql}
             {where}
             ORDER BY c.id DESC OFFSET :offset ROWS FETCH NEXT :limit ROWS ONLY
@@ -2281,6 +2283,39 @@ class RecruitmentService:
         if recommendation != "Next Round":
             raise ApiError("The previous round must be selected for the next round before this round can be scheduled.")
 
+    def _create_interview(self, application: dict[str, Any], round_id: Any, values: dict[str, Any]) -> tuple[int, bool]:
+        """Insert one interview. A repeated click returns the interview already stored for that round."""
+        for _attempt in range(3):
+            self._guard_round(int(application["id"]), int(round_id), None)
+            values["interview_no"] = self._next("hr.recruitment_interview", "interview_no", f"INT-{date.today().year}-")
+            try:
+                created_id = self._insert(
+                    """
+                    INSERT INTO hr.recruitment_interview (
+                        interview_no, application_id, round_id, interview_date, start_time, end_time, mode,
+                        place_or_link, coordinator_employee_id, instructions, status, created_by_user_id
+                    )
+                    OUTPUT INSERTED.id VALUES (
+                        :interview_no, :application_id, :round_id, :interview_date, :start_time, :end_time, :mode,
+                        :place_or_link, :coordinator_employee_id, :instructions, N'Scheduled', :user_id
+                    )
+                    """,
+                    values,
+                )
+                return created_id, True
+            except IntegrityError:
+                self._db.rollback()
+                existing = self._one(
+                    """
+                    SELECT id FROM hr.recruitment_interview
+                    WHERE application_id = :application_id AND round_id = :round_id AND status <> N'Cancelled'
+                    """,
+                    {"application_id": int(application["id"]), "round_id": int(round_id)},
+                )
+                if existing:
+                    return int(existing["id"]), False
+        raise ApiError("The interview could not be scheduled. Try again.")
+
     def save_interview(self, actor: CurrentUser, body: dict[str, Any], interview_id: int | None) -> dict[str, Any]:
         self._need(actor, "hr.interview.manage")
         application = self._require("hr.recruitment_application", _int(body, "applicationId"))
@@ -2318,20 +2353,9 @@ class RecruitmentService:
             self._exec("DELETE FROM hr.recruitment_panel WHERE interview_id=:id", {"id": interview_id})
             event = "interview_rescheduled"
         else:
-            values["interview_no"] = self._next("hr.recruitment_interview", "interview_no", f"INT-{date.today().year}-")
-            interview_id = self._insert(
-                """
-                INSERT INTO hr.recruitment_interview (
-                    interview_no, application_id, round_id, interview_date, start_time, end_time, mode,
-                    place_or_link, coordinator_employee_id, instructions, status, created_by_user_id
-                )
-                OUTPUT INSERTED.id VALUES (
-                    :interview_no, :application_id, :round_id, :interview_date, :start_time, :end_time, :mode,
-                    :place_or_link, :coordinator_employee_id, :instructions, N'Scheduled', :user_id
-                )
-                """,
-                values,
-            )
+            interview_id, created = self._create_interview(application, round_id, values)
+            if not created:
+                return {"id": interview_id}
             event = "interview_scheduled"
             self._exec(
                 """
@@ -3656,20 +3680,7 @@ class RecruitmentService:
     def background(self, actor: CurrentUser, filters: dict[str, Any]) -> dict[str, Any]:
         self._need(actor, "hr.background.view", "hr.background.manage")
         scope, me = self._scope(actor)
-        case_status = """
-            CASE
-              WHEN p.status = N'Postponed' THEN N'On Hold'
-              WHEN p.status = N'Withdrawn' THEN N'Withdrawn'
-              WHEN EXISTS (SELECT 1 FROM hr.recruitment_document dx WHERE dx.candidate_id = c.id AND dx.verification_status = N'Rejected') THEN N'Failed'
-              WHEN p.status IN (N'Verified', N'Confirmed') THEN N'Verified'
-              WHEN (SELECT COUNT(*) FROM hr.recruitment_document dv WHERE dv.candidate_id = c.id AND dv.verification_status = N'Verified') > 0
-                   AND (SELECT COUNT(*) FROM hr.recruitment_document dp WHERE dp.candidate_id = c.id AND dp.verification_status <> N'Verified') > 0 THEN N'In Progress'
-              WHEN (SELECT COUNT(*) FROM hr.recruitment_document da WHERE da.candidate_id = c.id) > 0
-                   AND (SELECT COUNT(*) FROM hr.recruitment_document dv2 WHERE dv2.candidate_id = c.id AND dv2.verification_status = N'Verified')
-                     = (SELECT COUNT(*) FROM hr.recruitment_document da2 WHERE da2.candidate_id = c.id) THEN N'Verified'
-              ELSE N'Pending'
-            END
-        """
+        case_status = self._background_status_sql()
         status = str(filters.get("status") or "")
         if status not in {"In Progress", "Verified", "Failed", "On Hold", "Pending"}:
             status = None
@@ -3690,6 +3701,22 @@ class RecruitmentService:
             JOIN hr.recruitment_candidate c ON c.id = a.candidate_id
             JOIN hr.recruitment_requisition q ON q.id = a.requisition_id
             LEFT JOIN hr.department d ON d.id = o.department_id
+            OUTER APPLY (
+              SELECT TOP 1
+                CASE WHEN CHARINDEX(N'|', act.message, 5) > 5
+                  THEN SUBSTRING(act.message, 5, CHARINDEX(N'|', act.message, 5) - 5)
+                  ELSE NULL END AS bgv_status
+              FROM hr.recruitment_activity act
+              WHERE act.entity_type = N'prejoining' AND act.entity_id = p.id AND act.message LIKE N'BGV|%'
+              ORDER BY act.id DESC
+            ) bgv
+            OUTER APPLY (
+              SELECT COUNT(*) AS total_docs,
+                     SUM(CASE WHEN doc.verification_status = N'Verified' THEN 1 ELSE 0 END) AS verified_docs,
+                     SUM(CASE WHEN ISNULL(doc.verification_status, N'Pending') <> N'Pending' THEN 1 ELSE 0 END) AS started_docs
+              FROM hr.recruitment_document doc
+              WHERE doc.candidate_id = c.id
+            ) alldocs
         """
         shared = """
             WHERE (:search IS NULL OR c.full_name LIKE :search OR o.offer_no LIKE :search OR q.job_title LIKE :search)
@@ -3707,8 +3734,8 @@ class RecruitmentService:
                    o.id AS offer_id, o.offer_no, o.status AS offer_status,
                    c.id AS candidate_id, c.full_name, c.email, c.mobile,
                    q.job_title, d.name AS department_name,
-                   (SELECT COUNT(*) FROM hr.recruitment_document dt WHERE dt.candidate_id = c.id) AS documents_total,
-                   (SELECT COUNT(*) FROM hr.recruitment_document dv WHERE dv.candidate_id = c.id AND dv.verification_status = N'Verified') AS documents_verified,
+                   ISNULL(alldocs.total_docs, 0) AS documents_total,
+                   ISNULL(alldocs.verified_docs, 0) AS documents_verified,
                    {case_status} AS case_status
             {from_sql}
             {where}
@@ -3749,43 +3776,45 @@ class RecruitmentService:
         self._need(actor, "hr.background.view", "hr.background.manage")
         scope, me = self._scope(actor)
         row = self._one(
-            """
+            f"""
             SELECT p.id, p.status AS prejoining_status, p.expected_joining, p.confirmed_on, p.remarks,
                    o.id AS offer_id, o.offer_no, o.status AS offer_status,
                    c.id AS candidate_id, c.full_name, c.email, c.mobile, c.current_location,
                    q.job_title, d.name AS department_name,
-                   (SELECT COUNT(*) FROM hr.recruitment_document dt WHERE dt.candidate_id = c.id) AS documents_total,
-                   (SELECT COUNT(*) FROM hr.recruitment_document dv WHERE dv.candidate_id = c.id AND dv.verification_status = N'Verified') AS documents_verified
+                   ISNULL(alldocs.total_docs, 0) AS documents_total,
+                   ISNULL(alldocs.verified_docs, 0) AS documents_verified,
+                   bgv.bgv_message,
+                   {self._background_status_sql()} AS case_status
             FROM hr.recruitment_prejoining p
             JOIN hr.recruitment_offer o ON o.id = p.offer_id
             JOIN hr.recruitment_application a ON a.id = p.application_id
             JOIN hr.recruitment_candidate c ON c.id = a.candidate_id
             JOIN hr.recruitment_requisition q ON q.id = a.requisition_id
             LEFT JOIN hr.department d ON d.id = o.department_id
+            OUTER APPLY (
+              SELECT TOP 1
+                CASE WHEN CHARINDEX(N'|', act.message, 5) > 5
+                  THEN SUBSTRING(act.message, 5, CHARINDEX(N'|', act.message, 5) - 5)
+                  ELSE NULL END AS bgv_status,
+                act.message AS bgv_message
+              FROM hr.recruitment_activity act
+              WHERE act.entity_type = N'prejoining' AND act.entity_id = p.id AND act.message LIKE N'BGV|%'
+              ORDER BY act.id DESC
+            ) bgv
+            OUTER APPLY (
+              SELECT COUNT(*) AS total_docs,
+                     SUM(CASE WHEN doc.verification_status = N'Verified' THEN 1 ELSE 0 END) AS verified_docs,
+                     SUM(CASE WHEN ISNULL(doc.verification_status, N'Pending') <> N'Pending' THEN 1 ELSE 0 END) AS started_docs
+              FROM hr.recruitment_document doc
+              WHERE doc.candidate_id = c.id
+            ) alldocs
             WHERE p.id = :id AND (:scope = 1 OR q.recruiter_employee_id = :me OR q.hiring_manager_employee_id = :me)
             """,
             {"id": prejoining_id, "scope": scope, "me": me or 0},
         )
         if row is None:
             raise NotFound("Verification case not found.")
-        total = int(row.get("documentsTotal") or 0)
-        verified = int(row.get("documentsVerified") or 0)
-        rejected = self._one(
-            "SELECT COUNT(*) AS total FROM hr.recruitment_document WHERE candidate_id=:id AND verification_status=N'Rejected'",
-            {"id": row["candidateId"]},
-        )
-        if row["prejoiningStatus"] == "Postponed":
-            row["caseStatus"] = "On Hold"
-        elif row["prejoiningStatus"] == "Withdrawn":
-            row["caseStatus"] = "Withdrawn"
-        elif int((rejected or {}).get("total") or 0) > 0:
-            row["caseStatus"] = "Failed"
-        elif row["prejoiningStatus"] in {"Verified", "Confirmed"} or (total > 0 and verified == total):
-            row["caseStatus"] = "Verified"
-        elif verified > 0:
-            row["caseStatus"] = "In Progress"
-        else:
-            row["caseStatus"] = "Pending"
+        row["backgroundRemarks"] = self._background_remarks(row.get("bgvMessage"))
         documents = self._rows(
             """
             SELECT d.id, d.file_name, d.verification_status, d.remarks, d.created_at, d.verified_at, t.name AS document_type
@@ -3908,12 +3937,61 @@ class RecruitmentService:
               SELECT TOP 1
                 CASE WHEN CHARINDEX(N'|', act.message, 5) > 5
                   THEN SUBSTRING(act.message, 5, CHARINDEX(N'|', act.message, 5) - 5)
-                  ELSE NULL END AS bgv_status
+                  ELSE NULL END AS bgv_status,
+                act.message AS bgv_message
               FROM hr.recruitment_activity act
               WHERE act.entity_type = N'prejoining' AND act.entity_id = p.id AND act.message LIKE N'BGV|%'
               ORDER BY act.id DESC
             ) bgv
+            OUTER APPLY (
+              SELECT COUNT(*) AS total_docs,
+                     SUM(CASE WHEN doc.verification_status = N'Verified' THEN 1 ELSE 0 END) AS verified_docs,
+                     SUM(CASE WHEN ISNULL(doc.verification_status, N'Pending') <> N'Pending' THEN 1 ELSE 0 END) AS started_docs
+              FROM hr.recruitment_document doc
+              WHERE doc.candidate_id = c.id
+            ) alldocs
         """
+
+    @staticmethod
+    def _background_outcome(recorded: str | None, total: int, verified: int, started: int) -> str:
+        """One overall verification status for the dashboard and the candidate drawer.
+
+        An explicit On Hold or Failed decision is kept. Verified means every stored check
+        is verified. Started checks, or an explicit In Progress decision, mean In Progress.
+        Pre-joining completion does not decide this status.
+        """
+        if recorded not in {"Pending", "In Progress", "On Hold", "Verified", "Failed"}:
+            recorded = None
+        if recorded == "On Hold":
+            return "On Hold"
+        if recorded == "Failed":
+            return "Failed"
+        if total > 0 and verified == total:
+            return "Verified"
+        if recorded == "In Progress" or started > 0:
+            return "In Progress"
+        return "Pending"
+
+    def _background_status_sql(self) -> str:
+        return """
+            CASE
+              WHEN bgv.bgv_status = N'On Hold' THEN N'On Hold'
+              WHEN bgv.bgv_status = N'Failed' THEN N'Failed'
+              WHEN ISNULL(alldocs.total_docs, 0) > 0 AND ISNULL(alldocs.verified_docs, 0) = alldocs.total_docs THEN N'Verified'
+              WHEN bgv.bgv_status = N'In Progress' OR ISNULL(alldocs.started_docs, 0) > 0 THEN N'In Progress'
+              ELSE N'Pending'
+            END
+        """
+
+    @staticmethod
+    def _background_remarks(message: str | None) -> str:
+        text = str(message or "")
+        if not text.startswith("BGV|"):
+            return ""
+        parts = text.split("|", 2)
+        if len(parts) < 3:
+            return ""
+        return parts[2].strip("|").strip()
 
     def _prejoining_steps_sql(self) -> str:
         return """
@@ -4052,7 +4130,9 @@ class RecruitmentService:
                    ISNULL(req.required_docs, 0) AS required_docs, ISNULL(up.uploaded_docs, 0) AS uploaded_docs,
                    ISNULL(verified.verified_required, 0) AS verified_required,
                    ISNULL(bgvdocs.total_docs, 0) AS bgv_total, ISNULL(bgvdocs.verified_docs, 0) AS bgv_verified,
-                   ISNULL(bgvdocs.rejected_docs, 0) AS bgv_rejected, bgv.bgv_status
+                   ISNULL(bgvdocs.rejected_docs, 0) AS bgv_rejected, bgv.bgv_status, bgv.bgv_message,
+                   ISNULL(alldocs.total_docs, 0) AS check_total, ISNULL(alldocs.verified_docs, 0) AS check_verified,
+                   ISNULL(alldocs.started_docs, 0) AS check_started
             {self._prejoining_from_sql()}
             WHERE p.id = :id AND (:scope = 1 OR q.recruiter_employee_id = :me OR q.hiring_manager_employee_id = :me)
             """,
@@ -4061,20 +4141,14 @@ class RecruitmentService:
         if row is None:
             raise NotFound("Pre-joining record not found.")
         uploaded = int(row.get("uploadedDocs") or 0)
-        rejected = int(row.get("bgvRejected") or 0)
-        bgv_total = int(row.get("bgvTotal") or 0)
         bgv_verified = int(row.get("bgvVerified") or 0)
         recorded = row.get("bgvStatus")
-        if rejected or recorded == "Failed":
-            background = "Failed"
-        elif recorded == "On Hold":
-            background = "On Hold"
-        elif recorded == "Verified" and bgv_total > 0 and bgv_verified == bgv_total:
-            background = "Verified"
-        elif recorded == "In Progress" or bgv_verified > 0:
-            background = "In Progress"
-        else:
-            background = "Pending"
+        background = self._background_outcome(
+            recorded,
+            int(row.get("checkTotal") or 0),
+            int(row.get("checkVerified") or 0),
+            int(row.get("checkStarted") or 0),
+        )
         documents_rows = self._rows(
             """
             SELECT t.id AS document_type_id, t.code, t.name AS document_type, t.is_active,
@@ -4129,6 +4203,9 @@ class RecruitmentService:
         row["stage"] = stage
         row["readiness"] = readiness
         row["backgroundStatus"] = background
+        row["documentsTotal"] = int(row.get("checkTotal") or 0)
+        row["documentsVerified"] = int(row.get("checkVerified") or 0)
+        row["backgroundRemarks"] = self._background_remarks(row.get("bgvMessage"))
         row["stepsDone"] = done
         row["stepsTotal"] = len(mandatory_items)
         activity = self._rows(
@@ -4146,7 +4223,17 @@ class RecruitmentService:
             """,
             {"prejoining_id": prejoining_id, "candidate_id": row["candidateId"]},
         )
-        return {"case": row, "checklist": checklist, "documents": checklist, "activity": activity}
+        checks = self._rows(
+            """
+            SELECT d.id, d.file_name, d.verification_status, d.remarks, d.verified_at, t.name AS document_type
+            FROM hr.recruitment_document d
+            LEFT JOIN hr.recruitment_document_type t ON t.id = d.document_type_id
+            WHERE d.candidate_id = :candidate_id
+            ORDER BY d.id
+            """,
+            {"candidate_id": row["candidateId"]},
+        )
+        return {"case": row, "checklist": checklist, "documents": checklist, "checks": checks, "activity": activity}
 
     def update_background(self, actor: CurrentUser, prejoining_id: int, body: dict[str, Any]) -> dict[str, Any]:
         self._need(actor, "hr.background.manage")
@@ -4156,8 +4243,31 @@ class RecruitmentService:
         remarks = str(body.get("remarks") or "").strip().replace("|", "/")
         if status in {"Failed", "On Hold"} and not remarks:
             raise ApiError("Record the reason.")
-        self._require("hr.recruitment_prejoining", prejoining_id)
+        current = self._require("hr.recruitment_prejoining", prejoining_id)
+        if status == "Verified":
+            counts = self._one(
+                """
+                SELECT COUNT(*) AS total_docs,
+                       SUM(CASE WHEN d.verification_status = N'Verified' THEN 1 ELSE 0 END) AS verified_docs
+                FROM hr.recruitment_document d
+                JOIN hr.recruitment_application a ON a.candidate_id = d.candidate_id
+                WHERE a.id = :application_id
+                """,
+                {"application_id": current["application_id"]},
+            ) or {}
+            total = int(counts.get("totalDocs") or 0)
+            verified = int(counts.get("verifiedDocs") or 0)
+            if total < 1 or verified != total:
+                raise ApiError("Complete every verification check before marking the case verified.")
         self._activity("prejoining", prejoining_id, f"BGV|{status}|{remarks}|", actor)
+        self._exec(
+            """
+            UPDATE hr.recruitment_prejoining
+            SET updated_at=SYSUTCDATETIME(), updated_by_user_id=:user_id
+            WHERE id=:id
+            """,
+            {"id": prejoining_id, "user_id": actor.id},
+        )
         self._db.commit()
         return self.prejoining_case(actor, prejoining_id)
 
@@ -4776,6 +4886,11 @@ class RecruitmentService:
         else:
             if candidate.get("employee_id"):
                 raise ApiError("This candidate is already linked to an employee.")
+            if not offer.get("designation_id"):
+                raise ApiError("Designation is required.", {"designationId": ["Designation is required."]})
+            platform = body.get("mobilePlatform") or candidate.get("mobile_platform")
+            if platform not in {"Android", "iOS"}:
+                raise ApiError("Mobile app platform is required.", {"mobilePlatform": ["Mobile app platform is required."]})
             detail = EmployeeService(self._db).create(
                 actor,
                 EmployeeCreate(
@@ -4787,10 +4902,11 @@ class RecruitmentService:
                     company_id=self._company_for_employee(body.get("companyId"), branch.get("companyId")),
                     branch_id=int(branch["id"]),
                     department_id=int(offer.get("department_id") or requisition["department_id"]),
-                    designation_id=int(offer["designation_id"]) if offer["designation_id"] else None,
+                    designation_id=int(offer["designation_id"]),
                     reporting_manager_id=None,
                     employee_type=_employment(str(offer["employment_type"])),
                     status="Active",
+                    mobile_platform=platform,
                     date_of_joining=date.fromisoformat(str(joining)[:10]),
                     personal_email=candidate["email"],
                 ),
@@ -5282,9 +5398,22 @@ class RecruitmentService:
         self._db.commit()
         return {"id": row_id}
 
-    def parse_resume(self, actor: CurrentUser) -> dict[str, Any]:
+    def parse_resume(self, actor: CurrentUser, filename: str, raw: bytes) -> dict[str, Any]:
+        from trishul_api.modules.hr.recruitment.resume_parse import parse_resume_file
+
         self._need(actor, "hr.candidate.manage")
-        raise ApiError("Resume parsing is not configured. Upload the resume and enter the candidate details.")
+        extension = filename.lower().rsplit(".", 1)[-1] if "." in filename else ""
+        if extension not in {"pdf", "doc", "docx"}:
+            raise ApiError("Upload a PDF, DOC, or DOCX resume.")
+        if not raw or len(raw) > 5 * 1024 * 1024:
+            raise ApiError("The resume must be 5 MB or smaller.")
+        fields = parse_resume_file(filename, raw)
+        return {
+            "fileName": filename,
+            "fileSize": len(raw),
+            "fields": fields,
+            "message": "Resume parsed successfully." if fields else "The resume was read, but no matching details were found. Enter the remaining fields yourself.",
+        }
 
     # ------------------------------------------------------------------ helpers
 

@@ -1,4 +1,4 @@
-"""The asset register (migration 0094). Hand-written until the model generator is re-run; the generated Asset and
+"""The asset register (migration 0102). Hand-written until the model generator is re-run; the generated Asset and
 AssetAssignment classes stay untouched and get their new columns here.
 
 hr.asset_category              kinds of asset, with the tag prefix, usual life and whether an AMC is usual
@@ -6,9 +6,9 @@ hr.asset.*                     company, branch, place, department, category, mak
                                life, replacement, condition, responsible employee, disposal, notes
 hr.asset_assignment.*          who issued it, condition on issue, remarks
 hr.asset_movement              each move between branches, places or departments
-hr.asset_amc                   maintenance contracts; a renewal is a new row (0095)
-hr.asset_maintenance           each service or repair, its cost and the next service due (0095)
-hr.asset_verification(_line)   physical verification rounds at a branch and what each found (0096)
+hr.asset_amc                   maintenance contracts; a renewal is a new row (0103)
+hr.asset_maintenance           each service or repair, its cost and the next service due (0103)
+hr.asset_verification(_line)   physical verification rounds at a branch and what each found (0104)
 """
 
 import datetime as dt
@@ -51,7 +51,7 @@ if "asset_category_id" not in Asset.__table__.c:
     ):
         # Declarative adds the column to the table and the mapper together.
         setattr(Asset, _column.name, _column)
-    # Since 0094 the old type lookup is optional: the category says what an asset is.
+    # Since 0102 the old type lookup is optional: the category says what an asset is.
     Asset.__table__.c.asset_type_lookup_id.nullable = True  # type: ignore[attr-defined]
 
 if "issued_by_user_id" not in AssetAssignment.__table__.c:

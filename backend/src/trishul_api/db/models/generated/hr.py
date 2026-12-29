@@ -97,7 +97,7 @@ class EmployeeProfile(Audited, Base):
 
     __tablename__ = "employee_profile"
     __table_args__ = {"schema": "hr"}
-    __audit_masked__ = frozenset({"bank_account_no", "pan"})
+    __audit_masked__ = frozenset({"aadhaar_number", "bank_account_no", "pan"})
 
     id: Mapped[int] = mapped_column(sa.BigInteger(), primary_key=True)
     employee_id: Mapped[int] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.employee.id"), doc="Employee")
@@ -108,8 +108,11 @@ class EmployeeProfile(Audited, Base):
     permanent_address: Mapped[str | None] = mapped_column(sa.NVARCHAR(500), doc="Permanent address")
     emergency_contact_name: Mapped[str | None] = mapped_column(sa.NVARCHAR(100), doc="Emergency contact")
     emergency_contact_phone: Mapped[str | None] = mapped_column(sa.NVARCHAR(15), doc="Emergency phone")
-    pan: Mapped[str | None] = mapped_column(sa.NVARCHAR(10), doc="PAN (encrypted)")
+    pan: Mapped[str | None] = mapped_column(sa.NVARCHAR(200), doc="PAN (encrypted)")
     aadhaar_masked: Mapped[str | None] = mapped_column(sa.NVARCHAR(14), doc="Last 4 digits only")
+    aadhaar_number: Mapped[str | None] = mapped_column(sa.NVARCHAR(200), doc="Aadhaar (encrypted)")
+    aadhaar_hash: Mapped[str | None] = mapped_column(sa.CHAR(64), doc="HMAC of Aadhaar for duplicate checks")
+    pan_hash: Mapped[str | None] = mapped_column(sa.CHAR(64), doc="HMAC of PAN for duplicate checks")
     uan: Mapped[str | None] = mapped_column(sa.NVARCHAR(12), doc="PF UAN")
     esic_no: Mapped[str | None] = mapped_column(sa.NVARCHAR(17), doc="ESIC number")
     bank_name: Mapped[str | None] = mapped_column(sa.NVARCHAR(100), doc="Salary bank")

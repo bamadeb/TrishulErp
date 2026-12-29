@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { MatIcon } from '@angular/material/icon';
+import { EmployeeAssetsPanel } from '../employees/employee-assets.panel';
 import { AuthStore } from '@trishul/core-auth';
 import { SeparationApi, SeparationDetail, SeparationList, SeparationRow } from '@trishul/hr-data-access';
 
@@ -9,7 +10,7 @@ type DrawerTab = 'details' | 'workflow' | 'clearance' | 'settlement' | 'document
 
 @Component({
   selector: 'trishul-separation-page',
-  imports: [MatIcon],
+  imports: [MatIcon, EmployeeAssetsPanel],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './separation.page.html',
   styleUrl: './separation.page.scss',

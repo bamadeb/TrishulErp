@@ -8,6 +8,7 @@ import {
   ORGANIZATION_VIEW_PERMISSIONS,
   PERFORMANCE_ACCESS,
   RECRUITMENT_ACCESS,
+  TRANSFER_ACCESS,
 } from '@trishul/hr-data-access';
 import { HrDashboardPage } from './dashboard/hr-dashboard.page';
 import { OrganizationPage } from './organization/organization.page';
@@ -43,9 +44,29 @@ import { LoansPage } from './payroll/loans/loans.page';
 import { RewardsPage } from './rewards/rewards.page';
 import { EmployeeFormPage } from './employees/form/employee-form.page';
 import { EmployeeListPage } from './employees/list/employee-list.page';
+import { FormerEmployeesPage } from './employees/former/former-employees.page';
+import { RehireRequestsPage } from './employees/former/rehire-requests.page';
+import { TransferApprovalPage } from './transfer/transfer-approval.page';
+import { TransferDashboardPage } from './transfer/transfer-dashboard.page';
+import { TransferHistoryPage } from './transfer/transfer-history.page';
+import { TransferInitiatePage } from './transfer/transfer-initiate.page';
+import { TransferOrderPage } from './transfer/transfer-order.page';
+import { TransferReportsPage } from './transfer/transfer-reports.page';
+import { TransferRequestsPage } from './transfer/transfer-requests.page';
 
 const hrMenu = permissionGuard(HR_MANAGEMENT_VIEW);
 const hrManage = { canActivate: [hrMenu, permissionGuard(EMPLOYEE_MANAGE_PERMISSION)] };
+/** HR sees the organization. A manager sees only employees who report to them (API-enforced). */
+const attendanceTeamRead = {
+  canActivate: [
+    permissionGuard(
+      EMPLOYEE_MANAGE_PERMISSION,
+      'hr.attendance.view.team',
+      'hr.team.attendance.view',
+      'hr.team.regularization.view',
+    ),
+  ],
+};
 const employeeView = { canActivate: [hrMenu, permissionGuard(...EMPLOYEE_VIEW_PERMISSIONS, 'hr.dashboard.view')] };
 const organizationView = { canActivate: [hrMenu, permissionGuard(...ORGANIZATION_VIEW_PERMISSIONS)] };
 
@@ -53,7 +74,15 @@ const organizationView = { canActivate: [hrMenu, permissionGuard(...ORGANIZATION
 function attendanceHomeRedirect(): string {
   const auth = inject(AuthStore);
   if (auth.hasPermission(EMPLOYEE_MANAGE_PERMISSION)) return 'dashboard';
-  if (auth.hasPermission('hr.attendance.view.team')) return 'regularization';
+  if (
+    auth.hasAnyPermission([
+      'hr.attendance.view.team',
+      'hr.team.attendance.view',
+      'hr.team.regularization.view',
+    ])
+  ) {
+    return 'daily';
+  }
   return 'mine';
 }
 
@@ -139,6 +168,38 @@ export const hrRoutes: Route[] = [
     component: EmployeeListPage,
   },
   {
+    path: 'employees/directory',
+    title: 'Employee Directory',
+    ...employeeView,
+    component: EmployeeListPage,
+  },
+  {
+    path: 'employees/active',
+    title: 'Active Employees',
+    ...employeeView,
+    data: { lifecycle: 'employed' },
+    component: EmployeeListPage,
+  },
+  {
+    path: 'employees/probation',
+    title: 'Probation',
+    ...employeeView,
+    data: { lifecycle: 'probation' },
+    component: EmployeeListPage,
+  },
+  {
+    path: 'employees/former',
+    title: 'Former Employees',
+    ...employeeView,
+    component: FormerEmployeesPage,
+  },
+  {
+    path: 'employees/rehire-requests',
+    title: 'Rehire Requests',
+    ...employeeView,
+    component: RehireRequestsPage,
+  },
+  {
     path: 'employees/new',
     title: 'Add employee',
     ...hrManage,
@@ -182,7 +243,7 @@ export const hrRoutes: Route[] = [
       {
         path: 'dashboard',
         title: 'Attendance Dashboard',
-        ...hrManage,
+        ...attendanceTeamRead,
         component: AttendanceDashboardPage,
       },
       {
@@ -219,13 +280,13 @@ export const hrRoutes: Route[] = [
       {
         path: 'daily',
         title: 'Daily Attendance',
-        ...hrManage,
+        ...attendanceTeamRead,
         component: AttendanceDailyPage,
       },
       {
         path: 'monthly-muster',
         title: 'Monthly Muster',
-        ...hrManage,
+        ...attendanceTeamRead,
         component: AttendanceMusterPage,
       },
       {
@@ -236,7 +297,7 @@ export const hrRoutes: Route[] = [
       {
         path: 'exceptions',
         title: 'Attendance Exceptions',
-        ...hrManage,
+        ...attendanceTeamRead,
         component: AttendanceExceptionsPage,
       },
       {
@@ -266,7 +327,7 @@ export const hrRoutes: Route[] = [
       {
         path: 'reports',
         title: 'Attendance Reports',
-        ...hrManage,
+        ...attendanceTeamRead,
         component: AttendanceReportsPage,
       },
     ],
@@ -292,6 +353,20 @@ export const hrRoutes: Route[] = [
     path: 'performance',
     canActivate: [permissionGuard(...PERFORMANCE_ACCESS)],
     children: performanceRoutes,
+  },
+  {
+    path: 'transfers',
+    canActivate: [permissionGuard(...TRANSFER_ACCESS)],
+    children: [
+      { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
+      { path: 'dashboard', title: 'Transfer Dashboard', component: TransferDashboardPage },
+      { path: 'initiate', title: 'Initiate Transfer', component: TransferInitiatePage },
+      { path: 'requests', title: 'Transfer Requests', component: TransferRequestsPage },
+      { path: 'approval', title: 'Transfer Approval', component: TransferApprovalPage },
+      { path: 'history', title: 'Transfer History', component: TransferHistoryPage },
+      { path: 'orders', title: 'Transfer Orders', component: TransferOrderPage },
+      { path: 'reports', title: 'Transfer Reports', component: TransferReportsPage },
+    ],
   },
   {
     path: 'rewards',

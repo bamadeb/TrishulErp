@@ -15,7 +15,16 @@ export type DocumentLibraryQuery = Required<
 /** Document types a user can choose; the same list the upload form offers. */
 export const DOCUMENT_CATEGORY_FILTERS = allOf<
   NonNullable<ListDocumentLibrary$Params['category']>
->()(['Document', 'Invoice', 'Photo', 'Other']);
+>()([
+  'Document',
+  'Invoice',
+  'Photo',
+  'Other',
+  'Aadhaar',
+  'PAN',
+  'Educational',
+  'Experience',
+]);
 
 /**
  * Open the Documents screen / remove or rename any document. The API checks the same codes

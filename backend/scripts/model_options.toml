@@ -43,5 +43,5 @@ audited = [
 
 # Columns recorded as *** in the audit trail.
 [masked]
-"hr.employee_profile" = ["pan", "bank_account_no"]
+"hr.employee_profile" = ["pan", "aadhaar_number", "bank_account_no"]
 "core.supplier" = ["bank_account_no"]

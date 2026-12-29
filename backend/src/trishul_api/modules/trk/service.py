@@ -18,8 +18,15 @@ from trishul_api.db.models import (
 )
 from trishul_api.modules.service.access import in_scope
 from trishul_api.modules.trk.constants import AUTO_CLOSED, COMPLETED, IN_PROGRESS, LATE_UPLOAD_GRACE_DAYS
-from trishul_api.modules.trk.distance import REVIEW_UNTRACKED_KM, accepted_fixes, gps_gaps, route_distance_km
-from trishul_api.modules.trk.handlers import handler_for
+from trishul_api.modules.trk.distance import (
+    REVIEW_UNTRACKED_KM,
+    GpsFix,
+    accepted_fixes,
+    gps_gaps,
+    haversine_km,
+    route_distance_km,
+)
+from trishul_api.modules.trk.handlers import RETURN, handler_for
 from trishul_api.modules.trk.master_service import TripMasterService
 from trishul_api.modules.trk.repository import TripRepository, untracked_km
 from trishul_api.modules.trk.schemas import (
@@ -353,7 +360,10 @@ class TripService:
 
     def close_without_arrival(self, trip: TrkTrip, user_id: int, remarks: str) -> None:
         """End a running trip at its last GPS point (else where it started), as Auto closed. Arrival is not
-        assumed: a service visit still on the way goes back to planned, and the call status is left alone."""
+        assumed: a service visit still on the way goes back to planned, and the call status is left alone -
+        unless the trip's last good GPS point is at the customer's site (within ARRIVAL_RADIUS_M). Then the
+        engineer did reach the machine and only End Trip was missed: the visit is on site, as after a normal
+        stop, so the service report can be written."""
         self._repo.flush()
         fixes = [f for f in self._repo.gps_fixes(trip.id) if not _unknown_position(f.latitude, f.longitude)]
         last = fixes[-1] if fixes else None
@@ -372,9 +382,17 @@ class TripService:
         if activity is not None and activity.module_code == "SVC" and activity.source_table == "service_visit":
             visit = self._db.get(ServiceVisit, activity.source_id)
             if visit is not None and visit.status == "On the way":
-                visit.status = "Planned"
-                visit.updated_at = now
-                visit.updated_by_user_id = user_id
+                arrived = _arrival_fix(trip, activity, fixes)
+                if arrived is not None:
+                    lat, lon = arrived
+                    handler_for(activity.module_code).on_stop(
+                        self._db, activity, user_id, lat, lon, trip.end_at, trip.trip_type
+                    )
+                    trip.remarks = f"{remarks} (reached the site by GPS)"[:500]
+                else:
+                    visit.status = "Planned"
+                    visit.updated_at = now
+                    visit.updated_by_user_id = user_id
 
     def adjustments(self, user: CurrentUser, trip_id: int) -> list[TripAdjustmentItem]:
         self._viewable_trip(user, trip_id)
@@ -516,3 +534,27 @@ class TripService:
             if value is not None:
                 return float(value)
         return None
+
+
+# A trip closed without the phone counts as arrived when its last good GPS point is this close to the site.
+ARRIVAL_RADIUS_M = 300
+# Points less accurate than this, or from a fake-location app, don't prove arrival.
+ARRIVAL_MAX_ACCURACY_M = 150
+
+
+def _arrival_fix(trip: TrkTrip, activity: TrackableActivity, fixes: list[GpsFix]) -> tuple[float, float] | None:
+    """The last trustworthy GPS point of a to-site trip if it is at the activity's site; else None (no site
+    coordinates, a return trip, no good point, or not near enough)."""
+    if trip.trip_type == RETURN or activity.target_latitude is None or activity.target_longitude is None:
+        return None
+    good = [
+        f
+        for f in fixes
+        if not f.is_mock_location and (f.accuracy_m is None or float(f.accuracy_m) <= ARRIVAL_MAX_ACCURACY_M)
+    ]
+    if not good:
+        return None
+    last = good[-1]
+    site = (float(activity.target_latitude), float(activity.target_longitude))
+    point = (float(last.latitude), float(last.longitude))
+    return point if haversine_km(point, site) * 1000 <= ARRIVAL_RADIUS_M else None

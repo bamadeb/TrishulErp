@@ -9,6 +9,12 @@ import { RequestBuilder } from '../../request-builder';
 
 
 export interface RecruitmentDashboard$Params {
+  dateFrom?: (string | null);
+  dateTo?: (string | null);
+  jobStatus?: (string | null);
+  jobSearch?: (string | null);
+  jobDepartment?: (number | null);
+  jobPage?: number;
   search?: (string | null);
   status?: (string | null);
   departmentId?: (number | null);
@@ -16,6 +22,10 @@ export interface RecruitmentDashboard$Params {
   recruiterId?: (number | null);
   financialYear?: (string | null);
   joiningMonth?: (string | null);
+  requisitionId?: (number | null);
+  candidateId?: (number | null);
+  designationId?: (number | null);
+  mine?: number;
   page?: number;
   pageSize?: number;
 }
@@ -25,6 +35,12 @@ export function recruitmentDashboard(http: HttpClient, rootUrl: string, params?:
 }>> {
   const rb = new RequestBuilder(rootUrl, recruitmentDashboard.PATH, 'get');
   if (params) {
+    rb.query('dateFrom', params.dateFrom, {});
+    rb.query('dateTo', params.dateTo, {});
+    rb.query('jobStatus', params.jobStatus, {});
+    rb.query('jobSearch', params.jobSearch, {});
+    rb.query('jobDepartment', params.jobDepartment, {});
+    rb.query('jobPage', params.jobPage, {});
     rb.query('search', params.search, {});
     rb.query('status', params.status, {});
     rb.query('departmentId', params.departmentId, {});
@@ -32,6 +48,10 @@ export function recruitmentDashboard(http: HttpClient, rootUrl: string, params?:
     rb.query('recruiterId', params.recruiterId, {});
     rb.query('financialYear', params.financialYear, {});
     rb.query('joiningMonth', params.joiningMonth, {});
+    rb.query('requisitionId', params.requisitionId, {});
+    rb.query('candidateId', params.candidateId, {});
+    rb.query('designationId', params.designationId, {});
+    rb.query('mine', params.mine, {});
     rb.query('page', params.page, {});
     rb.query('pageSize', params.pageSize, {});
   }

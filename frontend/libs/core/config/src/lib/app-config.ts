@@ -23,6 +23,8 @@ export interface AppConfig {
     /** Sign out after this many minutes with no mouse, keyboard or touch input. Default 30; 0 turns it off. */
     idleTimeoutMinutes?: number;
   };
+  /** Largest employee document accepted by the browser, in bytes. Default 10 MB. */
+  documentMaxBytes?: number;
 }
 
 export const APP_CONFIG = new InjectionToken<AppConfig>('APP_CONFIG');

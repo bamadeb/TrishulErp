@@ -1,4 +1,13 @@
 :host { display: flex; flex: 1; min-height: 0; min-width: 0; }
+:host .page-loader {
+  display: block;
+  height: 4px;
+  margin: 0;
+  flex: 0 0 auto;
+  --mdc-linear-progress-active-indicator-color: #2563eb;
+  --mat-progress-bar-active-indicator-color: #2563eb;
+  --mdc-linear-progress-track-color: #dbeafe;
+}
 .pj { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; background: #f8fafc; }
 .pj-track { display: flex; gap: 0.35rem; list-style: none; margin: 0; padding: 0.7rem 1rem; overflow-x: auto; background: #fff; border-bottom: 1px solid #e2e8f0; }
 .pj-track li { color: #94a3b8; font-size: 0.75rem; white-space: nowrap; }

@@ -8,7 +8,7 @@ from trishul_api.db.models.generated.core import EmployeeEmployeeType, EmployeeM
 from trishul_api.db.models.generated.hr import EmployeeProfileGender, EmploymentHistoryEventType
 
 EmployeeStatusFilter = Literal["active", "inactive", "all"]
-EmployeeLifecycle = Literal["all", "active", "probation", "notice", "exited", "archived"]
+EmployeeLifecycle = Literal["all", "active", "employed", "probation", "notice", "exited", "archived"]
 
 
 class EmployeeQuery(PageQuery):
@@ -87,6 +87,10 @@ class EmployeeDetail(EmployeeListItem):
     emergency_contact_name: str | None = None
     emergency_contact_phone: str | None = None
     photo: str | None = None
+    aadhaar_masked: str | None = None
+    pan_masked: str | None = None
+    aadhaar_number: str | None = Field(None, description="Full Aadhaar. Returned only to employee managers.")
+    pan_number: str | None = Field(None, description="Full PAN. Returned only to employee managers.")
     row_version: RowVersion
 
 
@@ -98,26 +102,28 @@ class EmployeeCreate(InputModel):
     )
     first_name: str = Field(min_length=1, max_length=60)
     last_name: str | None = Field(None, max_length=60)
-    mobile: str | None = Field(None, pattern=MOBILE_PATTERN, description="Unique; at most one employee may have none.")
-    email: EmailStr | None = Field(None, max_length=120)
+    mobile: str = Field(pattern=MOBILE_PATTERN, description="Unique 10-digit mobile number.")
+    email: EmailStr = Field(max_length=120, description="Work email.")
     company_id: int
     branch_id: int
     department_id: int | None = None
-    designation_id: int | None = None
+    designation_id: int
     reporting_manager_id: int | None = None
     employee_type: EmployeeEmployeeType
-    status: EmployeeStatus = "Active"
-    date_of_joining: date | None = None
+    status: EmployeeStatus
+    date_of_joining: date
     date_of_exit: date | None = None
-    mobile_platform: EmployeeMobilePlatform | None = None
-    date_of_birth: date | None = None
-    gender: EmployeeProfileGender | None = None
+    mobile_platform: EmployeeMobilePlatform
+    date_of_birth: date
+    gender: EmployeeProfileGender
     personal_email: EmailStr | None = Field(None, max_length=120)
     current_address: str | None = Field(None, max_length=500)
     permanent_address: str | None = Field(None, max_length=500)
     emergency_contact_name: str | None = Field(None, max_length=100)
     emergency_contact_phone: str | None = Field(None, pattern=MOBILE_PATTERN)
     photo: str | None = Field(None, max_length=2_000_000, description="JPG or PNG data URL. Stored as core.attachment.")
+    aadhaar_number: str = Field(min_length=12, max_length=14, description="12-digit Aadhaar number.")
+    pan_number: str = Field(min_length=10, max_length=10, description="10-character PAN.")
 
 
 class EmployeeUpdate(InputModel):
@@ -146,11 +152,30 @@ class EmployeeUpdate(InputModel):
     emergency_contact_name: str | None = Field(None, max_length=100)
     emergency_contact_phone: str | None = Field(None, pattern=MOBILE_PATTERN)
     photo: str | None = Field(None, max_length=2_000_000, description="JPG or PNG data URL. Stored as core.attachment.")
+    aadhaar_number: str | None = Field(None, min_length=12, max_length=14)
+    pan_number: str | None = Field(None, min_length=10, max_length=10)
 
 
 class EmployeeCodePreview(ApiModel):
     company_id: int
     employee_code: str
+
+
+class EmployeeUniquenessCheck(InputModel):
+    """Live duplicate check for the employee form. Values are not stored."""
+
+    mobile: str | None = None
+    email: str | None = None
+    aadhaar_number: str | None = Field(None, max_length=14)
+    pan_number: str | None = Field(None, max_length=10)
+    employee_id: int | None = Field(None, description="Current employee, excluded from the check.")
+
+
+class EmployeeUniquenessResult(ApiModel):
+    mobile_taken: bool = False
+    email_taken: bool = False
+    aadhaar_taken: bool = False
+    pan_taken: bool = False
 
 
 class CompanyOption(ApiModel):

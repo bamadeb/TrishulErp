@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatFormField } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
+import { MatProgressBar } from '@angular/material/progress-bar';
 import { MatOption, MatSelect } from '@angular/material/select';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AuthStore } from '@trishul/core-auth';
@@ -13,7 +14,7 @@ interface Row { [key: string]: unknown }
 
 @Component({
   selector: 'trishul-onboarding-page',
-  imports: [FormsModule, MatButton, MatFormField, MatIcon, MatOption, MatSelect],
+  imports: [FormsModule, MatButton, MatFormField, MatIcon, MatOption, MatProgressBar, MatSelect],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './onboarding.page.html',
   styleUrl: './onboarding.page.scss',
@@ -324,9 +325,15 @@ export class OnboardingPage {
   }
 
   protected saveTask(task: Row, status: string): void {
-    this.api.post(`/tasks/${task['id']}`, { status, remarks: task['remarks'] || '', dueOn: task['dueOn'] }).subscribe({
-      next: () => this.open(this.person),
-      error: (err) => this.error.set(err?.error?.detail || 'The checklist item could not be updated.'),
+    if (this.saving() || !this.canManage() || task['status'] === 'Completed') return;
+    const taskId = Number(task['id']);
+    this.saving.set(true);
+    this.api.post(`/tasks/${taskId}`, { status, remarks: task['remarks'] || '', dueOn: task['dueOn'] }).subscribe({
+      next: (saved) => this.finishSavedTask(taskId, saved),
+      error: (err) => {
+        this.saving.set(false);
+        this.error.set(err?.error?.detail || 'The checklist item could not be updated.');
+      },
     });
   }
 
@@ -583,16 +590,13 @@ export class OnboardingPage {
 
   protected saveStep(complete: boolean): void {
     const task = this.selectedTask();
-    if (!task || !this.canManage() || task['status'] === 'Completed') return;
+    if (!task || this.saving() || !this.canManage() || task['status'] === 'Completed') return;
     const taskId = Number(task['id']);
     const status = complete ? 'Completed' : 'In Progress';
     this.saving.set(true);
     const finish = () => {
       this.api.post(`/tasks/${taskId}`, { status, remarks: this.draftRemarks(task), dueOn: task['dueOn'] }, true).subscribe({
-        next: () => {
-          this.saving.set(false);
-          this.open(this.person, taskId);
-        },
+        next: (saved) => this.finishSavedTask(taskId, saved),
         error: (err) => {
           this.saving.set(false);
           this.error.set(err?.error?.detail || 'The checklist step could not be saved.');
@@ -631,6 +635,24 @@ export class OnboardingPage {
       return;
     }
     finish();
+  }
+
+  private finishSavedTask(taskId: number, saved: Record<string, unknown>): void {
+    const status = String(saved['status'] || '');
+    if (status !== 'Completed' && status !== 'In Progress' && status !== 'Open' && status !== 'Cancelled') {
+      this.saving.set(false);
+      this.error.set('The checklist step could not be saved.');
+      return;
+    }
+    const key = this.induction() ? 'inductionTasks' : 'tasks';
+    const current = this.detail();
+    const rows = Array.isArray(current[key]) ? current[key] as Row[] : [];
+    this.detail.set({
+      ...current,
+      [key]: rows.map((item) => Number(item['id']) === taskId ? { ...item, status } : item),
+    });
+    this.saving.set(false);
+    this.open(this.person, taskId);
   }
 
   private draftRemarks(task: Row): string {

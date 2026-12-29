@@ -17,6 +17,7 @@
   <button type="button" class="kpi kpi-expiring" (click)="setQueue('expiring')"><mat-icon>event</mat-icon><span><small>Expiring Soon</small><strong>{{ count('expiringCount') }}</strong></span></button>
 </section>
 
+@if (loading()) { <mat-progress-bar class="page-loader" mode="indeterminate" /> }
 <nav class="queues">
   <button type="button" [class.active]="queue() === 'all'" (click)="setQueue('all')">All Offers ({{ count('allCount') }})</button>
   <button type="button" [class.active]="queue() === 'approval'" (click)="setQueue('approval')">Awaiting Approval ({{ count('approvalCount') }})</button>
@@ -87,7 +88,7 @@
           </td>
         </tr>
       } @empty {
-        @if (!loading()) { <tr><td class="empty" colspan="8">No offers match this view.</td></tr> }
+        <tr><td class="empty" colspan="8">{{ loading() ? 'Loading offers…' : 'No offers match this view.' }}</td></tr>
       }
     </tbody>
   </table>
@@ -117,6 +118,7 @@
       <h2 id="offer-status-title">{{ drawerTitle() }}</h2>
       <button type="button" class="icon-btn" aria-label="Close" (click)="close()"><mat-icon>close</mat-icon></button>
     </header>
+    @if (saving() || (!offer() && !detailError())) { <mat-progress-bar class="page-loader" mode="indeterminate" /> }
     <div class="drawer-body">
       @if (detailError()) { <p class="error">{{ detailError() }}</p> }
       @if (offer(); as item) {

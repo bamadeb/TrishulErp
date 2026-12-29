@@ -244,9 +244,14 @@ def recruitment_verify_document(actor: CurrentUserDep, service: Service, documen
     return service.verify_document(actor, document_id, body)
 
 
-@router.post("/parse-resume", summary="Resume parsing is not configured")
-def recruitment_parse_resume(actor: CurrentUserDep, service: Service) -> dict[str, Any]:
-    return service.parse_resume(actor)
+@router.post("/parse-resume", summary="Read a resume into candidate fields")
+async def recruitment_parse_resume(
+    actor: CurrentUserDep,
+    service: Service,
+    file: Annotated[UploadFile, File()],
+) -> dict[str, Any]:
+    raw = await file.read()
+    return service.parse_resume(actor, file.filename or "resume", raw)
 
 
 @router.get("/screening", summary="Applications in screening")

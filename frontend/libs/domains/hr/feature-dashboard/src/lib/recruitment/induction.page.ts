@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
+import { MatProgressBar } from '@angular/material/progress-bar';
 import { ActivatedRoute } from '@angular/router';
 import { AuthStore } from '@trishul/core-auth';
 import { RECRUITMENT_EDIT, RecruitmentApi } from '@trishul/hr-data-access';
@@ -12,7 +13,7 @@ interface Row { [key: string]: unknown }
 
 @Component({
   selector: 'trishul-induction-page',
-  imports: [FormsModule, MatButton, MatIcon],
+  imports: [FormsModule, MatButton, MatIcon, MatProgressBar],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './induction.page.html',
   styleUrls: ['./onboarding.page.scss', './induction.page.scss'],
@@ -43,7 +44,8 @@ export class InductionPage implements AfterViewInit, OnDestroy {
   protected readonly detailLoading = signal(false);
   protected readonly detail = signal<Row>({});
   protected readonly pane = signal<'overview' | 'sessions' | 'documents' | 'attendance' | 'feedback' | 'history'>('overview');
-  protected sessionDraft: Row = {};
+  protected readonly expandedIds = signal<number[]>([]);
+  protected readonly drafts: Record<number, Row> = {};
 
   constructor() {
     this.api.lookups().subscribe((data) => {
@@ -100,9 +102,13 @@ export class InductionPage implements AfterViewInit, OnDestroy {
         this.rows.set(items);
         this.total.set(data.total ?? items.length);
         this.counts.set((data.counts as Row) || {});
+        this.error.set('');
         this.loading.set(false);
       },
-      error: () => this.loading.set(false),
+      error: () => {
+        this.loading.set(false);
+        this.error.set('Induction records could not be loaded.');
+      },
     });
   }
 
@@ -112,7 +118,8 @@ export class InductionPage implements AfterViewInit, OnDestroy {
     this.selected.set(row);
     this.openId.set(id);
     this.pane.set('overview');
-    this.sessionDraft = {};
+    this.expandedIds.set([]);
+    this.clearDrafts();
     this.detailLoading.set(true);
     this.error.set('');
     this.attachDrawer();
@@ -138,7 +145,8 @@ export class InductionPage implements AfterViewInit, OnDestroy {
     this.selected.set(null);
     this.detail.set({});
     this.detailLoading.set(false);
-    this.sessionDraft = {};
+    this.expandedIds.set([]);
+    this.clearDrafts();
     this.error.set('');
     ref?.close();
   }
@@ -225,8 +233,32 @@ export class InductionPage implements AfterViewInit, OnDestroy {
     return total ? Math.round(Number(row['sessionDone'] || 0) * 100 / total) : 0;
   }
 
-  protected chooseSession(session: Row, event?: Event): void {
-    this.sessionDraft = {
+  protected expanded(id: unknown): boolean {
+    return this.expandedIds().includes(Number(id));
+  }
+
+  protected draft(session: Row): Row | null {
+    return this.drafts[Number(session['id'])] || null;
+  }
+
+  protected toggleSession(session: Row, event?: Event): void {
+    const id = Number(session['id']);
+    if (!id) return;
+    if (!this.drafts[id]) this.drafts[id] = this.sessionForm(session);
+    const open = this.expanded(id);
+    this.expandedIds.set(open ? this.expandedIds().filter((item) => item !== id) : [...this.expandedIds(), id]);
+    if (open) return;
+    const clicked = event?.currentTarget instanceof HTMLElement ? event.currentTarget.closest('.session-item') : null;
+    setTimeout(() => clicked?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+  }
+
+  protected showSession(session: Row): void {
+    this.pane.set('sessions');
+    if (!this.expanded(session['id'])) this.toggleSession(session);
+  }
+
+  private sessionForm(session: Row): Row {
+    return {
       id: session['id'],
       name: session['name'],
       description: session['description'] || session['name'],
@@ -246,18 +278,17 @@ export class InductionPage implements AfterViewInit, OnDestroy {
       feedback: session['feedback'] || '',
       trainerHistory: session['trainerHistory'] || [],
     };
-    const clicked = event?.currentTarget instanceof HTMLElement ? event.currentTarget.closest('.session-item') : null;
-    setTimeout(() => {
-      const item = clicked ?? document.querySelector('.induction-drawer .session-item.open');
-      item?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    });
   }
 
-  protected saveSession(): void {
-    const id = Number(this.sessionDraft['id']);
+  private clearDrafts(): void {
+    for (const key of Object.keys(this.drafts)) delete this.drafts[Number(key)];
+  }
+
+  protected saveSession(draft: Row): void {
+    const id = Number(draft['id']);
     if (!id) return;
     this.saving.set(true);
-    this.api.post(`/induction/sessions/${id}`, { ...this.sessionDraft }, true).subscribe({
+    this.api.post(`/induction/sessions/${id}`, { ...draft }, true).subscribe({
       next: () => {
         this.saving.set(false);
         this.refreshOpen();

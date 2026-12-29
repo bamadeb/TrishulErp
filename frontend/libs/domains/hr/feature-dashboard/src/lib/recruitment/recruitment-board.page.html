@@ -17,11 +17,11 @@
       </article>
     }
   </section>
+  @if (loading()) { <mat-progress-bar class="page-loader" mode="indeterminate" /> }
   <nav class="tabs">
     <button type="button" [class.active]="requestTab() === 'all'" (click)="setRequestTab('all')">Manpower Requests</button>
     <button type="button" [class.active]="requestTab() === 'mine'" (click)="setRequestTab('mine')">My Requests</button>
   </nav>
-  @if (loading()) { <mat-progress-bar mode="indeterminate" /> }
   @if (error() && !formOpen()) { <p class="error">{{ error() }}</p> }
   <div class="request-filters">
     <mat-form-field class="search-field" appearance="outline" subscriptSizing="dynamic">
@@ -86,9 +86,7 @@
             </td>
           </tr>
         } @empty {
-          @if (!loading()) {
-            <tr><td class="empty" colspan="8">No manpower requests are stored for this view.</td></tr>
-          }
+          <tr><td class="empty" colspan="8">{{ loading() ? 'Loading manpower requests…' : 'No manpower requests are stored for this view.' }}</td></tr>
         }
       </tbody>
     </table>
@@ -153,7 +151,7 @@
   <table class="candidate-table">
     <thead>
       <tr>
-        <th>Candidate ID</th><th>Candidate Name</th><th>Job Applied</th><th>Experience</th><th>Location</th><th>Applied Date</th><th>Status</th><th>Actions</th>
+        <th>Candidate ID</th><th>Candidate Name</th><th>Job Applied</th><th>Department</th><th>Experience</th><th>Location</th><th>Applied Date</th><th>Status</th><th>Actions</th>
       </tr>
     </thead>
     <tbody>
@@ -167,6 +165,7 @@
             </span>
           </td>
           <td>{{ row['jobTitle'] || '—' }}</td>
+          <td>{{ row['departmentName'] || '—' }}</td>
           <td>{{ row['totalExperience'] || '—' }}</td>
           <td>{{ row['currentLocation'] || '—' }}</td>
           <td>{{ candidateDate(row['appliedOn']) }}</td>
@@ -202,7 +201,7 @@
           </td>
         </tr>
       } @empty {
-        @if (!loading()) { <tr><td class="empty" colspan="8">No candidates are stored for this view.</td></tr> }
+        @if (!loading()) { <tr><td class="empty" colspan="9">No candidates are stored for this view.</td></tr> }
       }
     </tbody>
   </table>
@@ -220,7 +219,7 @@
 @if (viewedCandidate(); as person) {
   <div class="drawer-backdrop" (click)="closeCandidate()"></div>
   <aside class="drawer candidate-profile-drawer" role="dialog">
-    @if (candidateDetailLoading()) { <mat-progress-bar mode="indeterminate" /> }
+    @if (candidateDetailLoading() || candidateFormSaving()) { <mat-progress-bar class="page-loader" mode="indeterminate" /> }
     <header class="candidate-header">
       <div class="candidate-header-row1">
         <div class="candidate-identity">
@@ -502,7 +501,7 @@
             </div>
             <div class="card-actions">
               <button mat-stroked-button type="button" (click)="scheduleOpen.set(false)">Cancel</button>
-              <button mat-flat-button color="primary" type="button" (click)="saveInterview()">Save schedule</button>
+              <button mat-flat-button color="primary" type="button" (click)="saveInterview()" [disabled]="interviewSaving()">Save schedule</button>
             </div>
           </section>
         } @else {
@@ -977,13 +976,16 @@
     }
   </section>
 }
+@if (key() === 'requisitions' && loading()) {
+  <mat-progress-bar class="page-loader" mode="indeterminate" />
+}
 <div class="plan-tabs">
   <nav class="tabs"><button type="button" class="active">{{ section().title }}</button></nav>
   @if (section().fields.length) {
     <button class="add-plan" mat-flat-button color="primary" type="button" (click)="openForm()">Add</button>
   }
 </div>
-@if (loading()) { <mat-progress-bar mode="indeterminate" /> }
+@if (key() !== 'requisitions' && loading()) { <mat-progress-bar mode="indeterminate" /> }
 @if (error()) { <p class="error">{{ error() }}</p> }
 <div class="plan-filters">
   @if (key() !== 'reports') {
@@ -1054,7 +1056,9 @@
           }
         </tr>
       } @empty {
-        @if (!loading() && !error()) {
+        @if (key() === 'requisitions' && loading()) {
+          <tr><td class="empty" [attr.colspan]="columns().length || 1">Loading job requisitions…</td></tr>
+        } @else if (!loading() && !error()) {
           <tr><td class="empty" [attr.colspan]="columns().length + 1">No records are stored for this screen.</td></tr>
         }
       }
@@ -1176,35 +1180,80 @@
       </div>
       <button mat-icon-button type="button" aria-label="Close" (click)="closeForm()"><mat-icon>close</mat-icon></button>
     </header>
+    @if (candidateSaving()) { <mat-progress-bar class="page-loader" mode="indeterminate" /> }
     <form class="drawer-body candidate-wizard" novalidate (ngSubmit)="candidateStep() === 5 ? saveCandidate(false) : nextCandidateStep()">
     <ol class="wizard-steps">
       @for (label of candidateSteps; track label; let index = $index) {
         <li [class.active]="candidateStep() === index" [class.done]="candidateStep() > index"><span>{{ index + 1 }}</span>{{ label }}</li>
       }
     </ol>
+      @if (candidateStep() === 0) {
+        <section class="resume-apply">
+          <div class="resume-heading">
+            <mat-icon>description</mat-icon>
+            <div>
+              <h3>Quick Apply with Resume <span>Recommended</span></h3>
+              <p>Upload your resume to automatically fill your application details across all steps.</p>
+            </div>
+          </div>
+          <div class="resume-panel">
+            <label class="resume-drop" (dragover)="$event.preventDefault()" (drop)="dropResume($event)">
+              <mat-icon>cloud_upload</mat-icon>
+              <strong>Drag &amp; drop your resume here</strong>
+              <span>or</span>
+              <span class="resume-choose">Choose Resume</span>
+              <small>Supported formats: PDF, DOC, DOCX (Max 5 MB)</small>
+              <input type="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" (change)="chooseResume($event)" />
+            </label>
+            @if (candidateFile || resumeParsing()) {
+              <div class="resume-file">
+                <div class="resume-file-head">
+                  <mat-icon>picture_as_pdf</mat-icon>
+                  <div>
+                    <strong>{{ candidateFile?.name || 'Resume' }}</strong>
+                    <small>{{ candidateFile ? resumeSize() : '' }} @if (resumeProgress() === 100) { · Uploaded successfully }</small>
+                  </div>
+                </div>
+                @if (resumeParsing()) { <mat-progress-bar class="page-loader" mode="determinate" [value]="resumeProgress()" /> }
+                <div class="resume-file-actions">
+                  <button mat-stroked-button type="button" (click)="previewResume()" [disabled]="!candidateFile"><mat-icon>visibility</mat-icon> Preview</button>
+                  <label class="resume-replace">
+                    Replace
+                    <input type="file" accept=".pdf,.doc,.docx" (change)="chooseResume($event)" />
+                  </label>
+                  <button mat-stroked-button type="button" (click)="removeResume()"><mat-icon>delete</mat-icon> Remove</button>
+                </div>
+              </div>
+            }
+          </div>
+          @if (resumeNote()) {
+            <p class="resume-success"><mat-icon>auto_awesome</mat-icon> {{ resumeNote() }}</p>
+          }
+        </section>
+      }
       <div class="wizard-layout" [class.with-side]="candidateStep() === 0">
         <section class="posting-card wizard-main">
           @if (candidateStep() === 0) {
             <h3><mat-icon>person</mat-icon> Personal Details</h3>
             <div class="posting-grid">
-              <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Full Name *</mat-label><input matInput placeholder="Enter full name" [ngModel]="form()['name']" (ngModelChange)="patch('name', $event)" name="name" required /></mat-form-field>
-              <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Email Address *</mat-label><input matInput type="email" placeholder="Enter email address" [ngModel]="form()['email']" (ngModelChange)="patch('email', $event)" name="email" required /></mat-form-field>
-              <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Mobile Number *</mat-label><input matInput placeholder="Enter mobile number" [ngModel]="form()['mobile']" (ngModelChange)="patch('mobile', $event)" name="mobile" required /></mat-form-field>
-              <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Alternate Mobile</mat-label><input matInput placeholder="Enter alternate number" [ngModel]="form()['alternateContact']" (ngModelChange)="patch('alternateContact', $event)" name="alternateContact" /></mat-form-field>
-              <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Date of Birth</mat-label><input matInput [matDatepicker]="dobPicker" [ngModel]="asDate(form()['dateOfBirth'])" (dateChange)="patchDate('dateOfBirth', $event.value)" name="dateOfBirth" /><mat-datepicker-toggle matIconSuffix [for]="dobPicker" /><mat-datepicker #dobPicker /></mat-form-field>
-              <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Gender *</mat-label><mat-select [ngModel]="form()['gender']" (ngModelChange)="patch('gender', $event)" name="gender" placeholder="Select gender"><mat-option value="Male">Male</mat-option><mat-option value="Female">Female</mat-option><mat-option value="Other">Other</mat-option></mat-select></mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic" [class.auto-filled]="resumeFilled('name')"><mat-label>Full Name *</mat-label><input matInput placeholder="Enter full name" [ngModel]="form()['name']" (ngModelChange)="patch('name', $event)" name="name" required />@if (resumeFilled('name')) { <mat-icon matIconSuffix class="ai-mark">auto_awesome</mat-icon> }</mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic" [class.auto-filled]="resumeFilled('email')"><mat-label>Email Address *</mat-label><input matInput type="email" placeholder="Enter email address" [ngModel]="form()['email']" (ngModelChange)="patch('email', $event)" name="email" required />@if (resumeFilled('email')) { <mat-icon matIconSuffix class="ai-mark">auto_awesome</mat-icon> }</mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic" [class.auto-filled]="resumeFilled('mobile')"><mat-label>Mobile Number *</mat-label><input matInput placeholder="Enter mobile number" [ngModel]="form()['mobile']" (ngModelChange)="patch('mobile', $event)" name="mobile" required />@if (resumeFilled('mobile')) { <mat-icon matIconSuffix class="ai-mark">auto_awesome</mat-icon> }</mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic" [class.auto-filled]="resumeFilled('alternateContact')"><mat-label>Alternate Mobile</mat-label><input matInput placeholder="Enter alternate number" [ngModel]="form()['alternateContact']" (ngModelChange)="patch('alternateContact', $event)" name="alternateContact" />@if (resumeFilled('alternateContact')) { <mat-icon matIconSuffix class="ai-mark">auto_awesome</mat-icon> }</mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic" [class.auto-filled]="resumeFilled('dateOfBirth')"><mat-label>Date of Birth</mat-label><input matInput [matDatepicker]="dobPicker" [ngModel]="asDate(form()['dateOfBirth'])" (dateChange)="patchDate('dateOfBirth', $event.value)" name="dateOfBirth" />@if (resumeFilled('dateOfBirth')) { <mat-icon class="ai-mark">auto_awesome</mat-icon> }<mat-datepicker-toggle matIconSuffix [for]="dobPicker" /><mat-datepicker #dobPicker /></mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic" [class.auto-filled]="resumeFilled('gender')"><mat-label>Gender *</mat-label><mat-select [ngModel]="form()['gender']" (ngModelChange)="patch('gender', $event)" name="gender" placeholder="Select gender"><mat-option value="Male">Male</mat-option><mat-option value="Female">Female</mat-option><mat-option value="Other">Other</mat-option></mat-select>@if (resumeFilled('gender')) { <mat-icon matIconSuffix class="ai-mark">auto_awesome</mat-icon> }</mat-form-field>
               <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Marital Status</mat-label><mat-select [ngModel]="form()['maritalStatus']" (ngModelChange)="patch('maritalStatus', $event)" name="maritalStatus" placeholder="Select status"><mat-option value="Single">Single</mat-option><mat-option value="Married">Married</mat-option><mat-option value="Other">Other</mat-option></mat-select></mat-form-field>
-              <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Current Location</mat-label><input matInput placeholder="Enter current location" [ngModel]="form()['currentLocation']" (ngModelChange)="patch('currentLocation', $event)" name="currentLocation" /></mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic" [class.auto-filled]="resumeFilled('currentLocation')"><mat-label>Current Location</mat-label><input matInput placeholder="Enter current location" [ngModel]="form()['currentLocation']" (ngModelChange)="patch('currentLocation', $event)" name="currentLocation" />@if (resumeFilled('currentLocation')) { <mat-icon matIconSuffix class="ai-mark">auto_awesome</mat-icon> }</mat-form-field>
               <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Preferred Location</mat-label><mat-select [ngModel]="form()['preferredLocation']" (ngModelChange)="patch('preferredLocation', $event)" name="preferredLocation" placeholder="Select location"><mat-option value="">—</mat-option>@for (option of lookupRows('branches'); track option['id']) { <mat-option [value]="option['name']">{{ option['name'] }}</mat-option> }</mat-select></mat-form-field>
               <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Source *</mat-label><mat-select [ngModel]="form()['sourceId']" (ngModelChange)="patch('sourceId', $event)" name="sourceId" placeholder="Select source">@for (option of lookupRows('sources'); track option['id']) { <mat-option [value]="option['id']">{{ option['name'] }}</mat-option> }</mat-select></mat-form-field>
               <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Apply For Job *</mat-label><mat-select [ngModel]="form()['requisitionId']" (ngModelChange)="patch('requisitionId', $event)" name="requisitionId" placeholder="Select job opening">@for (option of lookupRows('openRequisitions'); track option['id']) { <mat-option [value]="option['id']">{{ option['name'] }}</mat-option> }</mat-select></mat-form-field>
-              <mat-form-field class="wide" appearance="outline" subscriptSizing="dynamic"><mat-label>Remarks</mat-label><textarea matInput rows="3" maxlength="500" placeholder="Add remarks (optional)" [ngModel]="form()['remarks']" (ngModelChange)="patch('remarks', $event)" name="remarks"></textarea><mat-hint align="end">{{ requestText(form(), 'remarks').length }}/500</mat-hint></mat-form-field>
+              <mat-form-field class="wide" appearance="outline" subscriptSizing="dynamic" [class.auto-filled]="resumeFilled('remarks')"><mat-label>Remarks</mat-label><textarea matInput rows="3" maxlength="500" placeholder="Add remarks (optional)" [ngModel]="form()['remarks']" (ngModelChange)="patch('remarks', $event)" name="remarks"></textarea>@if (resumeFilled('remarks')) { <mat-icon matIconSuffix class="ai-mark">auto_awesome</mat-icon> }<mat-hint align="end">{{ requestText(form(), 'remarks').length }}/500</mat-hint></mat-form-field>
             </div>
           } @else if (candidateStep() === 1) {
             <h3><mat-icon>school</mat-icon> Education</h3>
             <div class="posting-grid">
-              <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Qualification</mat-label><mat-select [ngModel]="form()['qualificationChoice']" (ngModelChange)="setEducationChoice('qualification', $event)" name="qualificationChoice" placeholder="Select qualification">@for (option of qualificationOptions; track option) { <mat-option [value]="option">{{ option }}</mat-option> }<mat-option value="Other">Other</mat-option></mat-select></mat-form-field>
-              <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Institution</mat-label><mat-select [ngModel]="form()['institutionChoice']" (ngModelChange)="setEducationChoice('institution', $event)" name="institutionChoice" placeholder="Select institution">@for (option of institutionOptions(); track option['id']) { <mat-option [value]="option['name']">{{ option['name'] }}</mat-option> }<mat-option value="Other">Other</mat-option></mat-select></mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic" [class.auto-filled]="resumeFilled('qualification')"><mat-label>Qualification</mat-label><mat-select [ngModel]="form()['qualificationChoice']" (ngModelChange)="setEducationChoice('qualification', $event)" name="qualificationChoice" placeholder="Select qualification">@for (option of qualificationOptions; track option) { <mat-option [value]="option">{{ option }}</mat-option> }<mat-option value="Other">Other</mat-option></mat-select>@if (resumeFilled('qualification')) { <mat-icon matIconSuffix class="ai-mark">auto_awesome</mat-icon> }</mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic" [class.auto-filled]="resumeFilled('institution')"><mat-label>Institution</mat-label><mat-select [ngModel]="form()['institutionChoice']" (ngModelChange)="setEducationChoice('institution', $event)" name="institutionChoice" placeholder="Select institution">@for (option of institutionOptions(); track option['id']) { <mat-option [value]="option['name']">{{ option['name'] }}</mat-option> }<mat-option value="Other">Other</mat-option></mat-select>@if (resumeFilled('institution')) { <mat-icon matIconSuffix class="ai-mark">auto_awesome</mat-icon> }</mat-form-field>
               @if (form()['qualificationChoice'] === 'Other') {
                 <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Enter Qualification *</mat-label><input matInput placeholder="Enter qualification" [ngModel]="form()['qualificationOther']" (ngModelChange)="setEducationOther('qualification', $event)" name="qualificationOther" required /></mat-form-field>
               }
@@ -1215,22 +1264,22 @@
           } @else if (candidateStep() === 2) {
             <h3><mat-icon>work</mat-icon> Experience</h3>
             <div class="posting-grid">
-              <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Total experience</mat-label><input matInput placeholder="e.g. 4 Years" [ngModel]="form()['totalExperience']" (ngModelChange)="patch('totalExperience', $event)" name="totalExperience" /></mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic" [class.auto-filled]="resumeFilled('totalExperience')"><mat-label>Total experience</mat-label><input matInput placeholder="e.g. 4 Years" [ngModel]="form()['totalExperience']" (ngModelChange)="patch('totalExperience', $event)" name="totalExperience" />@if (resumeFilled('totalExperience')) { <mat-icon matIconSuffix class="ai-mark">auto_awesome</mat-icon> }</mat-form-field>
               <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Relevant experience</mat-label><input matInput [ngModel]="form()['relevantExperience']" (ngModelChange)="patch('relevantExperience', $event)" name="relevantExperience" /></mat-form-field>
-              <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Current employer</mat-label><input matInput [ngModel]="form()['currentEmployer']" (ngModelChange)="patch('currentEmployer', $event)" name="currentEmployer" /></mat-form-field>
-              <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Current designation</mat-label><input matInput [ngModel]="form()['currentDesignation']" (ngModelChange)="patch('currentDesignation', $event)" name="currentDesignation" /></mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic" [class.auto-filled]="resumeFilled('currentEmployer')"><mat-label>Current employer</mat-label><input matInput [ngModel]="form()['currentEmployer']" (ngModelChange)="patch('currentEmployer', $event)" name="currentEmployer" />@if (resumeFilled('currentEmployer')) { <mat-icon matIconSuffix class="ai-mark">auto_awesome</mat-icon> }</mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic" [class.auto-filled]="resumeFilled('currentDesignation')"><mat-label>Current designation</mat-label><input matInput [ngModel]="form()['currentDesignation']" (ngModelChange)="patch('currentDesignation', $event)" name="currentDesignation" />@if (resumeFilled('currentDesignation')) { <mat-icon matIconSuffix class="ai-mark">auto_awesome</mat-icon> }</mat-form-field>
               <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Notice period</mat-label><input matInput [ngModel]="form()['noticePeriod']" (ngModelChange)="patch('noticePeriod', $event)" name="noticePeriod" /></mat-form-field>
             </div>
           } @else if (candidateStep() === 3) {
             <h3><mat-icon>info</mat-icon> Additional Info</h3>
             <div class="posting-grid">
-              <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Skills</mat-label><input matInput [ngModel]="form()['skills']" (ngModelChange)="patch('skills', $event)" name="skills" /></mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic" [class.auto-filled]="resumeFilled('skills')"><mat-label>Skills</mat-label><input matInput [ngModel]="form()['skills']" (ngModelChange)="patch('skills', $event)" name="skills" />@if (resumeFilled('skills')) { <mat-icon matIconSuffix class="ai-mark">auto_awesome</mat-icon> }</mat-form-field>
               <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Available from</mat-label><input matInput [matDatepicker]="availablePicker" [ngModel]="asDate(form()['availabilityDate'])" (dateChange)="patchDate('availabilityDate', $event.value)" name="availabilityDate" /><mat-datepicker-toggle matIconSuffix [for]="availablePicker" /><mat-datepicker #availablePicker /></mat-form-field>
               <mat-form-field appearance="outline" subscriptSizing="dynamic"><mat-label>Expected CTC</mat-label><input matInput type="number" min="0" [ngModel]="form()['expectedCtc']" (ngModelChange)="patch('expectedCtc', $event)" name="expectedCtc" /></mat-form-field>
             </div>
           } @else if (candidateStep() === 4) {
             <h3><mat-icon>description</mat-icon> Documents</h3>
-            <p class="hint">Upload a resume or supporting file. JPG, PNG or PDF, up to 8 MB. It is stored after the candidate is saved.</p>
+            <p class="hint">The resume chosen above is attached here and stays pending verification. You can also add another supporting file. JPG, PNG or PDF, up to 8 MB. Files are stored after the candidate is saved.</p>
             <input type="file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" (change)="setCandidateFile($event)" />
             @if (candidateFile) { <p>{{ candidateFile.name }}</p> }
             @for (file of $any(form()['documents'] || []); track file['id']) {
@@ -1267,6 +1316,7 @@
               <p>Fields marked with * are mandatory.</p>
               <p>Add education, experience and documents in the next steps.</p>
               <p>The candidate is added to the selected job opening.</p>
+              <p class="resume-tip"><mat-icon>auto_awesome</mat-icon> Fields with a sparkle were filled from the resume. Please review them before saving.</p>
             </section>
           </aside>
         }
@@ -1279,11 +1329,11 @@
           <button mat-stroked-button type="button" (click)="candidateStep.set(candidateStep() - 1)">Back</button>
         }
         <span class="wizard-actions">
-          <button mat-stroked-button type="button" (click)="saveCandidate(true)"><mat-icon>save</mat-icon> Save as Draft</button>
+          <button mat-stroked-button type="button" [disabled]="candidateSaving()" (click)="saveCandidate(true)"><mat-icon>save</mat-icon> Save as Draft</button>
           @if (candidateStep() < 5) {
-            <button mat-flat-button color="primary" type="submit">Next: {{ candidateSteps[candidateStep() + 1] }}</button>
+            <button mat-flat-button color="primary" type="submit" [disabled]="candidateSaving()">Next: {{ candidateSteps[candidateStep() + 1] }}</button>
           } @else {
-            <button mat-flat-button color="primary" type="submit">Save Candidate</button>
+            <button mat-flat-button color="primary" type="submit" [disabled]="candidateSaving()">Save Candidate</button>
           }
         </span>
       </footer>
@@ -1297,6 +1347,9 @@
       <h2>{{ deciding() ? 'Decision' : section().title }}</h2>
       <button mat-button type="button" (click)="closeForm()">Close</button>
     </header>
+    @if (key() === 'requisitions' && (loading() || lookupsLoading() || saving())) {
+      <mat-progress-bar class="page-loader" mode="indeterminate" />
+    }
     <form class="drawer-body" (ngSubmit)="save()">
       <div class="drawer-grid">
         @for (field of section().fields; track field.key) {
@@ -1353,6 +1406,9 @@
       <h2>{{ form()['id'] ? 'Edit Manpower Request' : 'Create Manpower Request' }}</h2>
       <button mat-icon-button type="button" aria-label="Close" (click)="closeForm()"><mat-icon>close</mat-icon></button>
     </header>
+    @if (lookupsLoading() || saving()) {
+      <mat-progress-bar class="page-loader" mode="indeterminate" />
+    }
     <form id="manpower-request-form" class="drawer-body" (ngSubmit)="save()">
       <h3 class="section-title">Request Details</h3>
       <div class="drawer-grid">

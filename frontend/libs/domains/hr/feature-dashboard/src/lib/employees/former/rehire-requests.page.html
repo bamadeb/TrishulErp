@@ -1,0 +1,184 @@
+<nav class="crumb" aria-label="Breadcrumb">
+  <a routerLink="/hr/employees">Employee Management</a>
+  <mat-icon>chevron_right</mat-icon>
+  <span>Rehire Requests</span>
+</nav>
+
+<header class="head">
+  <div>
+    <h1>Rehire Requests</h1>
+    <p>HR initiation, department HOD approval, HR final approval, then employee activation. Pending With shows the current approver.</p>
+  </div>
+</header>
+
+<section class="card">
+  @if (loading()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+  <div class="filters">
+    <mat-form-field class="search" appearance="outline" subscriptSizing="dynamic">
+      <mat-icon matPrefix>search</mat-icon>
+      <input matInput placeholder="Search by Employee ID, Name..." [ngModel]="search()" (ngModelChange)="onSearch($event)" (keyup.enter)="apply()" />
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Approval Status</mat-label>
+      <mat-select [ngModel]="status()" (ngModelChange)="status.set($event); apply()">
+        <mat-option value="">All</mat-option>
+        <mat-option value="Pending">Pending</mat-option>
+        <mat-option value="Approved">Approved</mat-option>
+        <mat-option value="Rejected">Rejected</mat-option>
+      </mat-select>
+    </mat-form-field>
+    <button mat-flat-button color="primary" type="button" (click)="apply()">Apply</button>
+  </div>
+  <div class="table-scroll">
+    <table mat-table [dataSource]="rows()">
+      <ng-container matColumnDef="fullName">
+        <th mat-header-cell *matHeaderCellDef>Employee Details</th>
+        <td mat-cell *matCellDef="let row">
+          <span class="person">
+            <span class="avatar">{{ initials(row.fullName) }}</span>
+            <span class="identity">
+              <strong>{{ row.fullName }}</strong>
+              <small>{{ row.employeeCode }}</small>
+            </span>
+          </span>
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="previousExitReason">
+        <th mat-header-cell *matHeaderCellDef>Exit Reason</th>
+        <td mat-cell *matCellDef="let row">{{ row.previousExitReason || '—' }}</td>
+      </ng-container>
+      <ng-container matColumnDef="requestDate">
+        <th mat-header-cell *matHeaderCellDef>Request Date</th>
+        <td mat-cell *matCellDef="let row">{{ row.requestDate | date: 'dd MMM yyyy' }}</td>
+      </ng-container>
+      <ng-container matColumnDef="proposedJoiningDate">
+        <th mat-header-cell *matHeaderCellDef>Joining Date</th>
+        <td mat-cell *matCellDef="let row">{{ row.proposedJoiningDate | date: 'dd MMM yyyy' }}</td>
+      </ng-container>
+      <ng-container matColumnDef="department">
+        <th mat-header-cell *matHeaderCellDef>Department</th>
+        <td mat-cell *matCellDef="let row">{{ row.department || '—' }}</td>
+      </ng-container>
+      <ng-container matColumnDef="initiatedBy">
+        <th mat-header-cell *matHeaderCellDef>Initiated By</th>
+        <td mat-cell *matCellDef="let row">{{ row.initiatedBy || '—' }}</td>
+      </ng-container>
+      <ng-container matColumnDef="pendingWith">
+        <th mat-header-cell *matHeaderCellDef>Pending With</th>
+        <td mat-cell *matCellDef="let row">{{ row.pendingWith || '—' }}</td>
+      </ng-container>
+      <ng-container matColumnDef="status">
+        <th mat-header-cell *matHeaderCellDef>Approval Status</th>
+        <td mat-cell *matCellDef="let row"><span class="badge" [attr.data-tone]="statusTone(row)">{{ stageLabel(row) }}</span></td>
+      </ng-container>
+      <ng-container matColumnDef="actions">
+        <th mat-header-cell *matHeaderCellDef>Actions</th>
+        <td mat-cell *matCellDef="let row">
+          <button mat-button type="button" (click)="openReview(row)">Review</button>
+          @if (row.canDecide && row.stage === 'HodApproval') {
+            <button mat-button type="button" (click)="approve(row)">HOD Approve</button>
+            <button mat-button type="button" (click)="reject(row)">Reject</button>
+          }
+          @if (canHrDecide(row)) {
+            <button mat-button type="button" (click)="openReview(row)">HR Final Approve</button>
+            <button mat-button type="button" (click)="openReview(row)">Reject</button>
+          } @else if (awaitingAssignedHr(row)) {
+            <span class="awaiting">This request is awaiting approval from the assigned HR approver.</span>
+          }
+        </td>
+      </ng-container>
+      <tr mat-header-row *matHeaderRowDef="columns"></tr>
+      <tr mat-row *matRowDef="let row; columns: columns"></tr>
+    </table>
+    @if (!loading() && rows().length === 0) {
+      <p class="empty">No rehire requests yet.</p>
+    }
+  </div>
+  <mat-paginator
+    [length]="total()"
+    [pageIndex]="page() - 1"
+    [pageSize]="pageSize()"
+    [pageSizeOptions]="[10, 20, 50]"
+    (page)="onPage($event)"
+  />
+</section>
+
+@if (review(); as request) {
+  <button type="button" class="backdrop" aria-label="Close" (click)="closeReview()"></button>
+  <aside class="drawer" role="dialog" aria-label="Rehire review">
+    <header>
+      <div>
+        <p>{{ request.employeeCode }}</p>
+        <h2>{{ request.fullName }}</h2>
+      </div>
+      <button mat-icon-button type="button" aria-label="Close" (click)="closeReview()"><mat-icon>close</mat-icon></button>
+    </header>
+    <p class="stage">{{ stageLabel(request) }}</p>
+    <dl>
+      <div><dt>Previous department</dt><dd>{{ request.previousDepartment || '—' }}</dd></div>
+      <div><dt>Previous designation</dt><dd>{{ request.previousDesignation || '—' }}</dd></div>
+      <div><dt>Last working date</dt><dd>{{ request.lastWorkingDate ? (request.lastWorkingDate | date: 'dd MMM yyyy') : '—' }}</dd></div>
+      <div><dt>Requested department</dt><dd>{{ request.department || '—' }}</dd></div>
+      <div><dt>Requested designation</dt><dd>{{ request.designation || '—' }}</dd></div>
+      <div><dt>Department HOD</dt><dd>{{ request.hodName || '—' }}</dd></div>
+      <div><dt>Pending With</dt><dd>{{ request.pendingWith || '—' }}</dd></div>
+      <div><dt>Reporting manager</dt><dd>{{ request.reportingManagerName || '—' }}</dd></div>
+      <div><dt>Proposed joining date</dt><dd>{{ request.proposedJoiningDate | date: 'dd MMM yyyy' }}</dd></div>
+      <div><dt>Annual CTC</dt><dd>{{ request.annualCtc }}</dd></div>
+      <div><dt>Monthly gross</dt><dd>{{ request.monthlyGross }}</dd></div>
+    </dl>
+    <h3>Approval history</h3>
+    @if (!request.approvalHistory?.length) {
+      <p class="empty">No approval history yet.</p>
+    } @else {
+      <ul>
+        @for (step of request.approvalHistory; track step.stage) {
+          <li>
+            {{ step.approverRole }} – {{ step.approverName || 'Unassigned' }} – {{ historyAction(step.status) }}
+            @if (step.decidedAt) { · {{ step.decidedAt | date: 'dd MMM yyyy, HH:mm' }} }
+            @if (step.remarks) { <small>Remarks: {{ step.remarks }}</small> }
+          </li>
+        }
+      </ul>
+    }
+    <h3>Rejoining documents</h3>
+    @if (request.documents.length === 0) {
+      <p class="empty">No documents uploaded.</p>
+    } @else {
+      <ul>
+        @for (document of request.documents; track document.id) {
+          <li>{{ document.fileName }}</li>
+        }
+      </ul>
+    }
+    @if (request.canDecide && request.stage === 'HodApproval') {
+      <div class="drawer-actions">
+        <button mat-stroked-button type="button" (click)="reject(request)">Reject</button>
+        <button mat-flat-button color="primary" type="button" (click)="approve(request)">HOD Approve</button>
+      </div>
+    }
+    @if (canHrDecide(request)) {
+      <p class="hint">Verify salary, employee details, and rejoining documents before final approval.</p>
+      <mat-form-field appearance="outline" class="remarks">
+        <mat-label>Approval Remarks</mat-label>
+        <textarea
+          matInput
+          rows="3"
+          maxlength="500"
+          placeholder="Enter your approval or rejection comments..."
+          [ngModel]="remarks()"
+          (ngModelChange)="remarks.set($event)"
+        ></textarea>
+        <mat-hint align="end">{{ remarks().length }}/500</mat-hint>
+      </mat-form-field>
+      <div class="drawer-actions">
+        <button mat-stroked-button type="button" class="reject" [disabled]="saving()" (click)="reject(request)">Reject</button>
+        <button mat-flat-button color="primary" type="button" [disabled]="saving()" (click)="approve(request)">HR Final Approve</button>
+      </div>
+    } @else if (awaitingAssignedHr(request)) {
+      <p class="hint">This request is awaiting approval from the assigned HR approver.</p>
+    }
+  </aside>
+}

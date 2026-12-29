@@ -74,4 +74,7 @@ export const SERVICE_CALL_VIEW_PERMISSIONS = [
   'svc.call.view.assigned',
 ] as const;
 
+/** Service manager view: everyone who oversees calls (all, or a team's). The API checks the same codes. */
+export const SERVICE_MANAGER_PERMISSIONS = ['svc.call.view', 'svc.call.view.team'] as const;
+
 export const SERVICE_CALL_OPEN_PERMISSIONS = SERVICE_CALL_VIEW_PERMISSIONS;

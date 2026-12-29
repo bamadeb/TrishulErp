@@ -601,7 +601,8 @@ def test_new_steps_are_random_with_a_blink_and_a_turn_and_no_repeat() -> None:
     assert not {"Up", "Down"} & {step for sequence in seen for step in sequence}
 
 
-def test_new_steps_with_tilt_add_up_and_down() -> None:
+def test_new_steps_with_tilt_add_up_and_down(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(steps_module, "TILT_OFFERED", True)  # off for now; the sequences still work if switched on
     seen = set()
     for _ in range(3000):
         for count in (2, 3):
@@ -660,10 +661,15 @@ def test_check_steps() -> None:
     assert "did not turn left" in (still.problem or "")
     order = check_steps(["Left", "Blink"], ["Front", "Blink", "Left"], [_seen(), _seen(), _seen(12)], registered)
     assert "did not follow the steps" in (order.problem or "")
-    other = check_steps(
-        ["Left", "Blink"], ["Front", "Left", "Blink"], [_seen(), _seen(12, vector=_vector(5)), _seen()], registered
-    )
-    assert "different face" in (other.problem or "")
+
+    def matched(left: float, blink: float) -> Any:
+        photos = [_seen(), _seen(12, vector=_near(registered, left)), _seen(vector=_near(registered, blink))]
+        return check_steps(["Left", "Blink"], ["Front", "Left", "Blink"], photos, registered)
+
+    # A face turned sideways matches the registered (frontal) face less well: 0.10 is enough for a turn.
+    assert matched(0.15, 0.5).result == "Verified"
+    assert "different face" in (matched(0.05, 0.5).problem or "")
+    assert "different face" in (matched(0.5, 0.15).problem or "")  # a blink photo faces the camera: 0.20
     sideways = check_steps(["Left", "Blink"], ["Front", "Left", "Blink"], [_seen(-12), _seen(12), _seen()], registered)
     assert "not taken facing the camera" in (sideways.problem or "")
     two = check_steps(["Left", "Blink"], ["Front", "Left", "Blink"], [_seen(), _seen(faces=2), _seen()], registered)
@@ -683,8 +689,10 @@ def test_check_steps_times_each_step() -> None:
     person = timed([1400, 900])
     assert person.result == "Verified" and "times=1400/900" in person.detail
     # A looping video waits for its part of the loop; a clip already in position is caught at once.
-    assert "longer than 6 seconds" in (timed([1400, 7200]).problem or "")
+    assert timed([1400, 9500]).result == "Verified"  # a slow person, within 10 seconds
+    assert "longer than 10 seconds" in (timed([1400, 10_500]).problem or "")
     assert "quicker than a head can move" in (timed([120, 900]).problem or "")
+    assert timed([900, 120]).result == "Verified"  # a blink is quick: no minimum for it
     assert "did not match the steps" in (timed([900]).problem or "")
 
 
@@ -714,30 +722,37 @@ def test_step_challenge_checked_from_the_photos(client: TestClient, engine: Fake
         row = s.scalars(select(AttendancePunch).order_by(AttendancePunch.id.desc())).first()
     assert row is not None and row.step_check == "Verified" and row.step_detail and "Front turn=" in row.step_detail
 
-    # A video that turns the other way, or photos not labelled as asked: sent to HR, not accepted.
+    # A video that turns the other way: not accepted, the person punches again (HR is not asked).
     wrong = _step_punch(client, engine, "Out", turn=-1.0)  # every turn the other way
-    assert wrong.json()["status"] == "Pending" and "did not turn" in wrong.json()["statusReason"]
-
-    missing = _step_punch(client, engine, "In", frame_steps=[], seen=[_seen()])
-    assert missing.json()["status"] == "Pending"
+    assert wrong.json()["status"] == "Rejected" and "did not turn" in wrong.json()["statusReason"]
+    assert "punch again" in wrong.json()["message"]
+    # Photos not labelled as the steps asked: also punched again.
+    missing = _step_punch(client, engine, "Out", frame_steps=[], seen=[_seen()])
+    assert missing.json()["status"] == "Rejected" and "did not follow" in missing.json()["statusReason"]
 
 
 @pytest.mark.usefixtures("registered")
-def test_slow_steps_go_to_review(client: TestClient, engine: FakeEngine, db: Engine) -> None:
+def test_slow_steps_are_punched_again(client: TestClient, engine: FakeEngine, db: Engine) -> None:
     timely = _step_punch(client, engine, "In", stepMillis=[1200, 800, 1500])
     assert timely.status_code == 200 and timely.json()["status"] == "Present", timely.text
-    slow = _step_punch(client, engine, "Out", stepMillis=[1200, 9000])
+    slow = _step_punch(client, engine, "Out", stepMillis=[1200, 12_000])
     assert slow.status_code == 200, slow.text
-    assert slow.json()["status"] == "Pending" and "longer than 6 seconds" in slow.json()["statusReason"]
+    assert slow.json()["status"] == "Rejected" and "longer than 10 seconds" in slow.json()["statusReason"]
     with Session(db) as s:
         row = s.scalars(select(AttendancePunch).order_by(AttendancePunch.id.desc())).first()
-    assert row is not None and row.step_check == "Not verified" and "times=1200/9000" in (row.step_detail or "")
+    assert row is not None and row.step_check == "Not verified" and "times=1200/12000" in (row.step_detail or "")
     bad = _step_punch(client, engine, "Out", stepMillis=[1200, 200_000])
     assert bad.status_code == 400, bad.text
 
 
 @pytest.mark.usefixtures("registered")
-def test_up_and_down_only_for_an_app_that_asks(client: TestClient, engine: FakeEngine, db: Engine) -> None:
+def test_up_and_down_only_for_an_app_that_asks(
+    client: TestClient, engine: FakeEngine, db: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tilted_now = set().union(*(set(new_steps(3, tilt=True)) for _ in range(30)))
+    assert not {"Up", "Down"} & tilted_now  # Up / Down are not asked for any more
+    monkeypatch.setattr(steps_module, "TILT_OFFERED", True)  # the checks below still work if switched back on
+
     def asked(body: dict[str, Any]) -> set[str]:
         started = client.post(f"{BASE}/challenges", json=body)
         assert started.status_code == 201, started.text

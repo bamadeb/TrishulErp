@@ -1,11 +1,13 @@
 """Employee management through the API: route -> service -> repository -> SQL (SQLite)."""
 
+import base64
 from collections.abc import Iterator
 from typing import Any
 
 import httpx2 as httpx
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session
 
@@ -37,6 +39,11 @@ DEPT, DESIG = 1, 1
 RAHUL = 10  # an existing active employee
 ACTOR_ID = 1
 URL = "/api/v1/core/employees"
+_next_identity = 0
+
+
+def _aadhaar(slot: int) -> str:
+    return f"{20_000_000_000 + slot:012d}"
 
 
 @pytest.fixture
@@ -47,6 +54,7 @@ def db() -> Engine:
     insert_row(engine, "core.branch", id=MUMBAI, company_id=COMPANY, code="MUM", name="Mumbai")
     insert_row(engine, "hr.department", id=DEPT, code="SVC", name="Service")
     insert_row(engine, "hr.designation", id=DESIG, code="TL", name="Team Lead", department_id=DEPT)
+    insert_row(engine, "hr.designation", id=2, code="SE", name="Service Engineer", department_id=DEPT)
     insert_row(engine, "core.app_user", id=ACTOR_ID, username="admin@trishul.co", cognito_sub="sub-admin")
     insert_row(
         engine,
@@ -64,6 +72,17 @@ def db() -> Engine:
         status="Active",
     )
     return engine
+
+
+@pytest.fixture
+def settings() -> Settings:
+    return Settings(
+        environment="test",
+        auth_mode="dev",
+        dev_username="tester",
+        identity_data_key=SecretStr(base64.b64encode(b"identity-test-key-32-bytes!!!!!!").decode()),
+        _env_file=None,
+    )
 
 
 @pytest.fixture
@@ -89,24 +108,32 @@ def client(settings: Settings, db: Engine) -> Iterator[TestClient]:
 
 
 def create(client: TestClient, **changes: Any) -> httpx.Response:
+    global _next_identity
+    slot = _next_identity
+    _next_identity += 1
     body = {
         "employeeCode": "E100",
         "firstName": "Nikhil",
         "lastName": "Rao",
         "mobile": "9876500100",
-        "email": "nikhil@trishul.co",
+        "email": f"nikhil{slot}@trishul.co",
         "companyId": COMPANY,
         "branchId": PUNE,
         "departmentId": DEPT,
         "designationId": DESIG,
         "employeeType": "Permanent",
+        "status": "Active",
+        "mobilePlatform": "Android",
         "gender": "Male",
         "dateOfBirth": "1990-06-07",
+        "dateOfJoining": "2024-04-01",
         "personalEmail": "nikhil.home@example.com",
         "currentAddress": "Plot 12, Bhubaneswar",
         "permanentAddress": "Plot 12, Bhubaneswar",
         "emergencyContactName": "Rakesh",
         "emergencyContactPhone": "9876500199",
+        "aadhaarNumber": _aadhaar(slot),
+        "panNumber": f"ABCDE{slot % 10000:04d}F",
     } | changes
     return client.post(URL, json=body)
 
@@ -128,12 +155,16 @@ def test_create_resolves_names_and_defaults(client: TestClient) -> None:
     assert employee["hasLogin"] is False and employee["userId"] is None
     assert employee["gender"] == "Male"
     assert employee["dateOfBirth"] == "1990-06-07"
+    assert employee["dateOfJoining"] == "2024-04-01"
     assert employee["personalEmail"] == "nikhil.home@example.com"
     assert employee["currentAddress"] == "Plot 12, Bhubaneswar"
     assert employee["permanentAddress"] == "Plot 12, Bhubaneswar"
     assert employee["emergencyContactName"] == "Rakesh"
     assert employee["emergencyContactPhone"] == "9876500199"
     assert employee["photo"] is None
+    assert employee["aadhaarMasked"] == f"XXXX-XXXX-{employee['aadhaarNumber'][-4:]}"
+    assert employee["panNumber"] == "ABCDE0000F"
+    assert employee["panMasked"] == "ABCXX0000F"
 
 
 _PNG = (
@@ -160,6 +191,11 @@ def test_duplicate_code_and_mobile_are_rejected(client: TestClient) -> None:
     assert second.json()["employeeCode"] == "TT0002"
     dup_mobile = create(client, employeeCode="E200", mobile="9822000010")  # RAHUL's mobile
     assert dup_mobile.status_code == 409
+    dup_prefixed = create(client, mobile="+919822000010")
+    assert dup_prefixed.status_code == 409
+    assert dup_prefixed.json()["errors"]["mobile"] == [
+        "This mobile number is already registered with another employee."
+    ]
 
 
 def test_unknown_references_are_rejected_with_field_errors(client: TestClient) -> None:
@@ -169,8 +205,162 @@ def test_unknown_references_are_rejected_with_field_errors(client: TestClient) -
     assert "companyId" in create(client, companyId=99).json()["errors"]
 
 
+def test_invalid_identity_is_rejected(client: TestClient) -> None:
+    assert create(client, aadhaarNumber="").status_code == 422
+    assert create(client, aadhaarNumber="23456789012").status_code == 422
+    assert create(client, aadhaarNumber="2345678901234").status_code == 400
+    assert create(client, panNumber="").status_code == 422
+    assert create(client, panNumber="badpan").status_code == 422
+
+
+def test_twelve_digit_aadhaar_and_date_of_birth_are_accepted(client: TestClient) -> None:
+    response = create(client, aadhaarNumber="2345 6789 0123")
+    assert response.status_code == 201, response.text
+    assert response.json()["aadhaarNumber"] == "234567890123"
+    assert create(client, dateOfBirth=None, mobile="9876500111").status_code == 422
+    assert create(client, dateOfJoining=None, mobile="9876500112").status_code == 422
+    assert create(client, designationId=None, mobile="9876500113").status_code == 422
+    assert create(client, employeeType=None, mobile="9876500114").status_code == 422
+    assert create(client, status=None, mobile="9876500115").status_code == 422
+    assert create(client, mobilePlatform=None, mobile="9876500116").status_code == 422
+    assert create(client, gender=None, mobile="9876500117").status_code == 422
+
+
+def test_duplicate_aadhaar_and_pan_are_rejected(client: TestClient) -> None:
+    first = create(client)
+    assert first.status_code == 201, first.text
+    duplicate_aadhaar = create(client, mobile="9876500888", aadhaarNumber=first.json()["aadhaarNumber"])
+    assert duplicate_aadhaar.status_code == 409
+    assert duplicate_aadhaar.json()["errors"]["aadhaarNumber"] == [
+        "This Aadhaar number is already registered with another employee."
+    ]
+    duplicate_pan = create(client, mobile="9876500887", panNumber=first.json()["panNumber"])
+    assert duplicate_pan.status_code == 409
+    assert duplicate_pan.json()["errors"]["panNumber"] == [
+        "This PAN number is already registered with another employee."
+    ]
+
+
+def test_duplicate_email_mobile_and_identity_are_rejected(client: TestClient) -> None:
+    first = create(client)
+    assert first.status_code == 201, first.text
+    body = first.json()
+    dup_mobile = create(client, mobile=body["mobile"], email="other.mobile@trishul.co")
+    assert dup_mobile.status_code == 409
+    assert dup_mobile.json()["errors"]["mobile"] == [
+        "This mobile number is already registered with another employee."
+    ]
+    dup_email = create(client, mobile="9876500771", email=body["email"].upper())
+    assert dup_email.status_code == 409
+    assert dup_email.json()["errors"]["email"] == [
+        "This work email is already registered with another employee."
+    ]
+    dup_pan = create(client, mobile="9876500772", email="other.pan@trishul.co", panNumber=body["panNumber"].lower())
+    assert dup_pan.status_code == 409
+    own = client.patch(
+        f"{URL}/{body['id']}",
+        json={
+            "mobile": body["mobile"],
+            "email": body["email"],
+            "aadhaarNumber": body["aadhaarNumber"],
+            "panNumber": body["panNumber"],
+        },
+        headers=if_match(body),
+    )
+    assert own.status_code == 200, own.text
+    second = create(client, mobile="9876500773", email="second.unique@trishul.co")
+    assert second.status_code == 201, second.text
+    taken = client.patch(
+        f"{URL}/{second.json()['id']}",
+        json={"mobile": body["mobile"], "email": body["email"]},
+        headers=if_match(second.json()),
+    )
+    assert taken.status_code == 409
+    check = client.post(
+        f"{URL}/uniqueness",
+        json={
+            "mobile": body["mobile"],
+            "email": body["email"].upper(),
+            "aadhaarNumber": body["aadhaarNumber"],
+            "panNumber": body["panNumber"].lower(),
+        },
+    )
+    assert check.status_code == 200, check.text
+    assert check.json() == {
+        "mobileTaken": True,
+        "emailTaken": True,
+        "aadhaarTaken": True,
+        "panTaken": True,
+    }
+    own_check = client.post(
+        f"{URL}/uniqueness",
+        json={
+            "mobile": body["mobile"],
+            "email": body["email"],
+            "aadhaarNumber": body["aadhaarNumber"],
+            "panNumber": body["panNumber"],
+            "employeeId": body["id"],
+        },
+    )
+    assert own_check.status_code == 200, own_check.text
+    assert own_check.json() == {
+        "mobileTaken": False,
+        "emailTaken": False,
+        "aadhaarTaken": False,
+        "panTaken": False,
+    }
+
+
+def test_update_keeps_identity_when_omitted(client: TestClient) -> None:
+    created = create(client)
+    employee = created.json()
+    changed = client.patch(
+        f"{URL}/{employee['id']}",
+        json={"firstName": "Nikhil Edited"},
+        headers=if_match(employee),
+    )
+    assert changed.status_code == 200, changed.text
+    body = changed.json()
+    assert body["firstName"] == "Nikhil Edited"
+    assert body["aadhaarNumber"] == employee["aadhaarNumber"]
+    assert body["panNumber"] == employee["panNumber"]
+    cleared = client.patch(
+        f"{URL}/{employee['id']}",
+        json={"mobile": None, "email": None},
+        headers=if_match(body),
+    )
+    assert cleared.status_code == 400
+    assert "mobile" in cleared.json()["errors"]
+    assert "email" in cleared.json()["errors"]
+    cleared_joining = client.patch(
+        f"{URL}/{employee['id']}",
+        json={"dateOfJoining": None},
+        headers=if_match(body),
+    )
+    assert cleared_joining.status_code == 400
+    assert "dateOfJoining" in cleared_joining.json()["errors"]
+    cleared_designation = client.patch(
+        f"{URL}/{employee['id']}",
+        json={"designationId": None},
+        headers=if_match(body),
+    )
+    assert cleared_designation.status_code == 400
+    assert "designationId" in cleared_designation.json()["errors"]
+    for field, key in (("employeeType", "employeeType"), ("status", "status"), ("mobilePlatform", "mobilePlatform"), ("gender", "gender")):
+        cleared_field = client.patch(
+            f"{URL}/{employee['id']}",
+            json={field: None},
+            headers=if_match(body),
+        )
+        assert cleared_field.status_code == 400
+        assert key in cleared_field.json()["errors"]
+
+
 def test_invalid_input_is_rejected(client: TestClient) -> None:
     assert create(client, mobile="12345").status_code == 422
+    assert create(client, mobile=None).status_code == 422
+    assert create(client, email=None).status_code == 422
+    assert create(client, email="").status_code == 422
     assert create(client, employeeType="Ghost").status_code == 422
     assert create(client, firstName="").status_code == 422
     assert create(client, isActive=True).status_code == 422  # unknown field
@@ -243,7 +433,7 @@ def test_get_one_and_unknown_is_404(client: TestClient) -> None:
 def test_update_changes_fields_with_a_row_version_check(client: TestClient) -> None:
     employee = client.get(f"{URL}/{RAHUL}").json()
     url = f"{URL}/{RAHUL}"
-    change = {"branchId": MUMBAI, "designationId": None}
+    change = {"branchId": MUMBAI, "designationId": 2}
 
     assert client.patch(url, json=change).status_code == 428  # If-Match missing
     assert client.patch(url, json=change, headers={"If-Match": '"AAAAAAAAAAA="'}).status_code == 409
@@ -252,7 +442,7 @@ def test_update_changes_fields_with_a_row_version_check(client: TestClient) -> N
     assert updated.status_code == 200, updated.text
     body = updated.json()
     assert body["branchName"] == "Mumbai"
-    assert body["designation"] is None
+    assert body["designation"] == "Service Engineer"
     assert body["employeeCode"] == "E010"  # not sent, unchanged
     history = client.get(f"{URL}/{RAHUL}/employment-history").json()
     assert history[0]["eventType"] == "Promoted"

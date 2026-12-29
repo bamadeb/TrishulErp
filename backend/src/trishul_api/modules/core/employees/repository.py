@@ -153,6 +153,8 @@ def _lifecycle_clause(lifecycle: EmployeeLifecycle) -> ColumnElement[bool]:
     """Card filter. Archived is is_active = 0. Probation is active and not yet confirmed."""
     if lifecycle == "active":
         return _is_confirmed()
+    if lifecycle == "employed":
+        return and_(Employee.is_active == True, Employee.status == "Active")  # noqa: E712
     if lifecycle == "archived":
         return Employee.is_active == False  # noqa: E712
     if lifecycle == "notice":
@@ -254,6 +256,22 @@ class EmployeeRepository:
             select(EmployeeProfile).where(EmployeeProfile.employee_id == employee_id).limit(1)
         )
 
+    def identity_owner(self, *, aadhaar_hash: str | None = None, pan_hash: str | None = None) -> int | None:
+        statement = select(EmployeeProfile.employee_id)
+        if aadhaar_hash is not None:
+            statement = statement.where(EmployeeProfile.aadhaar_hash == aadhaar_hash)
+        elif pan_hash is not None:
+            statement = statement.where(EmployeeProfile.pan_hash == pan_hash)
+        else:
+            return None
+        return self._session.scalar(statement.limit(1))
+
+    def legacy_pan_owner(self, pan: str) -> int | None:
+        """Match a PAN stored in plaintext before encryption was added."""
+        return self._session.scalar(
+            select(EmployeeProfile.employee_id).where(EmployeeProfile.pan == pan).limit(1)
+        )
+
     def latest_photo(self, employee_id: int) -> Attachment | None:
         return self._session.scalar(
             select(Attachment)
@@ -261,6 +279,7 @@ class EmployeeRepository:
                 Attachment.entity_type == "core.employee",
                 Attachment.entity_id == employee_id,
                 Attachment.category == "Photo",
+                Attachment.s3_key.startswith("employees/"),
                 Attachment.is_active == True,  # noqa: E712
             )
             .order_by(Attachment.id.desc())
@@ -273,6 +292,7 @@ class EmployeeRepository:
                 Attachment.entity_type == "core.employee",
                 Attachment.entity_id == employee_id,
                 Attachment.category == "Photo",
+                Attachment.s3_key.startswith("employees/"),
                 Attachment.is_active == True,  # noqa: E712
             )
         )
@@ -293,6 +313,9 @@ class EmployeeRepository:
                 EmployeeProfile.permanent_address,
                 EmployeeProfile.emergency_contact_name,
                 EmployeeProfile.emergency_contact_phone,
+                EmployeeProfile.aadhaar_number,
+                EmployeeProfile.pan,
+                EmployeeProfile.aadhaar_masked,
                 Employee.row_version,
             )
             .where(Employee.id == employee_id)
@@ -363,7 +386,32 @@ class EmployeeRepository:
         return self._session.scalar(select(Employee.id).where(Employee.employee_code == employee_code).limit(1))
 
     def mobile_owner(self, mobile: str) -> int | None:
-        return self._session.scalar(select(Employee.id).where(Employee.mobile == mobile).limit(1))
+        """Match a 10-digit mobile, including stored +91 or 0 prefixes."""
+        digits = "".join(ch for ch in mobile if ch.isdigit())
+        if len(digits) == 12 and digits.startswith("91"):
+            digits = digits[2:]
+        elif len(digits) == 11 and digits.startswith("0"):
+            digits = digits[1:]
+        if not digits:
+            return None
+        return self._session.scalar(
+            select(Employee.id)
+            .where(
+                Employee.mobile.in_(
+                    (digits, f"+91{digits}", f"91{digits}", f"0{digits}")
+                )
+            )
+            .limit(1)
+        )
+
+    def email_owner(self, email: str) -> int | None:
+        """Case-insensitive work-email lookup. Blank emails are ignored."""
+        normalized = email.strip().lower()
+        if not normalized:
+            return None
+        return self._session.scalar(
+            select(Employee.id).where(func.lower(Employee.email) == normalized).limit(1)
+        )
 
     def active_login_exists(self, employee_id: int) -> bool:
         return (

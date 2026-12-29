@@ -39,6 +39,7 @@ from trishul_api.db.models import (
 from trishul_api.modules.core.documents import storage
 from trishul_api.modules.service.access import FINISHED_STATUSES, call_visibility, in_scope
 from trishul_api.modules.service.assignment import assignees, plan_visit
+from trishul_api.modules.service.machines.maintenance import record_report_reading
 from trishul_api.modules.service.reports.schemas import (
     CallVisit,
     ChecklistAnswer,
@@ -341,6 +342,8 @@ class ServiceReportService:
             )
             call.current_status = target
             call.updated_at, call.updated_by_user_id = now, self._actor.id
+        # The hour meter seen on site goes on the machine, which drives its maintenance schedule.
+        record_report_reading(self._db, call, report.hmr_reading, self._actor.id, now)
         self._db.commit()
         self._db.refresh(report)
         return self._out(report, visit, call)

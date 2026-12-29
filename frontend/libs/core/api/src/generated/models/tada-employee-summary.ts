@@ -6,8 +6,14 @@ export interface TadaEmployeeSummary {
   carAllowance: string;
   month: string;
   note: string;
+
+  /**
+   * Own-bike plus own-car km of payable trips.
+   */
+  payableKm: string;
   previousBikeAllowance: string;
   previousCarAllowance: string;
+  previousPayableKm: string;
   previousServiceEngineers: number;
   previousTotalPayable: string;
   previousTravelKm: string;

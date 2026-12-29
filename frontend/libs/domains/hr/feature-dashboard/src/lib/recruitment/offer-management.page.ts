@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@ang
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
+import { MatProgressBar } from '@angular/material/progress-bar';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AuthStore } from '@trishul/core-auth';
 import { RecruitmentApi, RecruitmentFilters } from '@trishul/hr-data-access';
@@ -11,7 +12,7 @@ type OfferPhase = 'approval' | 'approved' | 'sent' | 'final' | 'other';
 
 @Component({
   selector: 'trishul-offer-management-page',
-  imports: [FormsModule, MatButtonModule, MatIconModule],
+  imports: [FormsModule, MatButtonModule, MatIconModule, MatProgressBar],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './offer-management.page.html',
   styleUrl: './offer-management.page.scss',
@@ -33,7 +34,7 @@ export class OfferManagementPage implements OnInit {
   protected readonly search = signal('');
   protected readonly departmentId = signal('');
   protected readonly requisitionId = signal('');
-  protected readonly loading = signal(false);
+  protected readonly loading = signal(true);
   protected readonly error = signal('');
   protected readonly selected = signal<Record<string, unknown> | null>(null);
   protected readonly detail = signal<Record<string, unknown> | null>(null);

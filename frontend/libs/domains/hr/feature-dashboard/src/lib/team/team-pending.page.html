@@ -1,7 +1,7 @@
 <header class="team-head">
   <p class="crumb">Team Management · Pending Approvals</p>
   <h1>Pending Approvals</h1>
-  <p>Review and take action on leave, attendance regularization and recruitment approvals in your scope.</p>
+  <p>Review and take action on leave, attendance regularization, recruitment and rehire approvals in your scope.</p>
 </header>
 
 @if (error()) { <p class="error">{{ error() }}</p> }
@@ -13,12 +13,14 @@
     <article class="kpi-green"><mat-icon>event_available</mat-icon><small>Leave Approvals</small><strong>{{ pending.leave.length }}</strong></article>
     <article class="kpi-amber"><mat-icon>schedule</mat-icon><small>Attendance Approvals</small><strong>{{ pending.regularization.length }}</strong></article>
     <article class="kpi-violet"><mat-icon>how_to_reg</mat-icon><small>Recruitment Approvals</small><strong>{{ recruitmentPending() }}</strong></article>
+    <article class="kpi-teal"><mat-icon>replay</mat-icon><small>Rehire Approvals</small><strong>{{ rehirePending() }}</strong></article>
   </section>
 
   <nav class="approval-tabs">
     <button type="button" [class.active]="tab() === 'leave'" (click)="setTab('leave')">Leave ({{ pending.leave.length }})</button>
     <button type="button" [class.active]="tab() === 'attendance'" (click)="setTab('attendance')">Attendance ({{ pending.regularization.length }})</button>
     <button type="button" [class.active]="tab() === 'recruitment'" (click)="setTab('recruitment')">Recruitment ({{ recruitmentPending() }})</button>
+    <button type="button" [class.active]="tab() === 'rehire'" (click)="setTab('rehire')">Rehire ({{ rehirePending() }})</button>
   </nav>
 
   @if (tab() === 'leave') {
@@ -94,6 +96,65 @@
               </tr>
             } @empty {
               <tr><td class="empty" colspan="9">No pending regularization in this scope.</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  } @else if (tab() === 'rehire') {
+    <section class="team-list">
+      <div class="section-head">
+        <div>
+          <h2>Rehire Approvals</h2>
+          <p>Department HOD decisions stay here. HR final approval stays on Rehire Requests.</p>
+        </div>
+        <a class="review-btn" routerLink="/hr/employees/rehire-requests">Open rehire requests</a>
+      </div>
+      <div class="team-filters">
+        <input [value]="rehireSearch()" (input)="rehireSearch.set(fromInput($event))" placeholder="Search by employee, department or pending approver" />
+      </div>
+      <div class="table-wrap">
+        <table class="team-table queue-table">
+          <thead>
+            <tr>
+              <th>Employee Details</th>
+              <th>Previous Department</th>
+              <th>New Department</th>
+              <th>Previous Exit Reason</th>
+              <th>Proposed Joining Date</th>
+              <th>Initiated By</th>
+              <th>Pending With</th>
+              <th>Submitted Date</th>
+              <th>Approval Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of rehireRows(); track row.id) {
+              <tr>
+                <td>
+                  <span class="person">
+                    <span class="avatar">{{ initials(row.fullName) }}</span>
+                    <span>
+                      <strong>{{ row.fullName }}</strong>
+                      <small class="muted">{{ row.employeeCode }}</small>
+                    </span>
+                  </span>
+                </td>
+                <td>{{ row.previousDepartment || '—' }}</td>
+                <td>{{ row.department || '—' }}</td>
+                <td>{{ row.previousExitReason || '—' }}</td>
+                <td>{{ day(row.proposedJoiningDate) }}</td>
+                <td>{{ row.initiatedBy || '—' }}</td>
+                <td>{{ row.pendingWith || '—' }}</td>
+                <td>{{ day(row.requestDate) }}</td>
+                <td><span class="chip" [class.chip-pending]="row.stage === 'HodApproval'" [class.chip-hr]="row.stage === 'HrApproval'">{{ rehireStage(row) }}</span></td>
+                <td>
+                  <button type="button" class="review-btn" (click)="openRehire(row)">Review</button>
+                </td>
+              </tr>
+            } @empty {
+              <tr><td class="empty" colspan="10">No rehire request is waiting for you.</td></tr>
             }
           </tbody>
         </table>
@@ -235,7 +296,54 @@
   </aside>
 }
 
-@if (detail() || (detailError() && !reopenRow())) {
+@if (rehireReview(); as request) {
+  <div class="drawer-backdrop" (click)="closeReview()"></div>
+  <aside class="approval-drawer" role="dialog" aria-labelledby="rehire-title">
+    <header>
+      <h2 id="rehire-title">Rehire Request</h2>
+      <button type="button" aria-label="Close" (click)="closeReview()">×</button>
+    </header>
+    <div class="drawer-person">
+      <strong>{{ request.fullName }}</strong>
+      <small>{{ request.employeeCode }}</small>
+      <span class="chip" [class.chip-pending]="request.stage === 'HodApproval'" [class.chip-hr]="request.stage === 'HrApproval'">{{ rehireStage(request) }}</span>
+    </div>
+    <div class="drawer-body">
+      <div class="detail-grid">
+        <div><small>Previous Department</small><strong>{{ request.previousDepartment || '—' }}</strong></div>
+        <div><small>New Department</small><strong>{{ request.department || '—' }}</strong></div>
+        <div><small>Previous Exit Reason</small><strong>{{ request.previousExitReason || '—' }}</strong></div>
+        <div><small>Proposed Joining Date</small><strong>{{ day(request.proposedJoiningDate) }}</strong></div>
+        <div><small>Initiated By</small><strong>{{ request.initiatedBy || '—' }}</strong></div>
+        <div><small>Pending With</small><strong>{{ request.pendingWith || '—' }}</strong></div>
+        <div><small>Submitted Date</small><strong>{{ day(request.requestDate) }}</strong></div>
+        <div><small>Department HOD</small><strong>{{ request.hodName || '—' }}</strong></div>
+      </div>
+      <h3>Approval history</h3>
+      @for (step of request.approvalHistory; track step.stage) {
+        <p><strong>{{ step.approverRole }}</strong> · {{ step.approverName || 'Unassigned' }} · {{ step.status }}@if (step.decidedAt) { · {{ when(step.decidedAt) }} }</p>
+        @if (step.remarks) { <p>Remarks: {{ step.remarks }}</p> }
+      } @empty { <p>No approval history is stored.</p> }
+      @if (detailError()) { <p class="error">{{ detailError() }}</p> }
+      @if (request.canDecide && request.stage === 'HodApproval') {
+        <label class="remarks-label">Remarks <span>required</span></label>
+        <textarea [value]="remarks()" (input)="remarks.set(fromInput($event))" rows="3" [disabled]="saving()"></textarea>
+      }
+    </div>
+    <footer>
+      @if (request.canDecide && request.stage === 'HodApproval') {
+        <button type="button" class="act-approve" [disabled]="saving()" (click)="decideRehire(true)">Approve</button>
+        <button type="button" class="act-reject" [disabled]="saving()" (click)="decideRehire(false)">Reject</button>
+      } @else if (canHrDecide(request)) {
+        <button type="button" class="act-approve" (click)="openHrFinal(request)">HR Final Approval</button>
+      } @else if (awaitingAssignedHr(request)) {
+        <p>This request is awaiting approval from the assigned HR approver.</p>
+      }
+    </footer>
+  </aside>
+}
+
+@if (detail() || (detailError() && !reopenRow() && !rehireReview())) {
   <div class="drawer-backdrop" (click)="closeReview()"></div>
   <aside class="approval-drawer" role="dialog">
     <header>

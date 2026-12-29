@@ -12,6 +12,11 @@ export interface CustomerCreate {
   code: string;
   companyId: number;
   customerType: 'Individual' | 'Contractor' | 'Company' | 'Government' | 'Rental' | 'Dealer';
+
+  /**
+   * Birthday of the customer (owner / individual).
+   */
+  dateOfBirth?: (string | null);
   email?: (string | null);
   gstRegistrationType?: 'Regular' | 'Composition' | 'Unregistered' | 'SEZ';
   gstin?: (string | null);
@@ -20,4 +25,9 @@ export interface CustomerCreate {
   pan?: (string | null);
   primaryPhone: string;
   priorityTier?: ('Key' | 'Normal' | 'Low' | null);
+
+  /**
+   * Salesperson (a sales team member).
+   */
+  salesmanEmployeeId?: (number | null);
 }

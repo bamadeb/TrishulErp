@@ -13,7 +13,7 @@ from trishul_api.db.models.generated.core import (
 )
 from trishul_api.modules.core.schemas import PrincipalRef
 
-# Migrations 0093 and 0095 widened the CHECK constraints for the company-document and asset alerts. The generated
+# Migrations 0101 and 0103 widened the CHECK constraints for the company-document and asset alerts. The generated
 # models are rebuilt from the migrations, but the generator cannot run at the moment, so the values are added by hand.
 AlertRuleAlertType = (
     _GeneratedAlertType

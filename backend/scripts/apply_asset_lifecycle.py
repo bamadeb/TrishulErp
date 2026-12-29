@@ -1,4 +1,4 @@
-"""Asset life cycle (AMC, maintenance log, asset alerts): migration 0095_asset_lifecycle, applied directly.
+"""Asset life cycle (AMC, maintenance log, asset alerts): migration 0103_asset_lifecycle, applied directly.
 
 alembic_version is not in step with this repo, so this runs the migration's own upgrade() and leaves alembic_version
 alone, like the other apply_* scripts. Idempotent. Refuses every database except TrishulDev.
@@ -21,11 +21,11 @@ sys.path.insert(0, str(BACKEND / "src"))
 
 from scripts.apply_reporting_assignment_close import _engine  # noqa: E402
 
-MIGRATION = BACKEND / "migrations" / "versions" / "20261228_0095_asset_lifecycle.py"
+MIGRATION = BACKEND / "migrations" / "versions" / "20261228_0103_asset_lifecycle.py"
 
 
 def main() -> None:
-    spec = importlib.util.spec_from_file_location("migration_0095", MIGRATION)
+    spec = importlib.util.spec_from_file_location("migration_0103", MIGRATION)
     assert spec is not None and spec.loader is not None
     migration = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(migration)

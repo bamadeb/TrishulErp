@@ -82,9 +82,30 @@ def test_org_reads_remain_on_employee_manage() -> None:
         ("/hr/attendance/dashboard", ("GET",)),
         ("/hr/attendance/exceptions", ("GET",)),
         ("/hr/attendance/regularizations", ("GET",)),
+        ("/hr/attendance/daily", ("GET",)),
+        ("/hr/attendance/muster", ("GET",)),
+        ("/hr/attendance/reports/summary", ("GET",)),
     ):
         codes = _permission_codes(_route(path, methods).dependant)
         assert EMPLOYEE_MANAGE in codes, f"GET {path} should allow org HR view: {codes}"
+
+
+def test_team_attendance_reads_allow_manager_permissions() -> None:
+    team_codes = {
+        "hr.attendance.view.team",
+        "hr.team.attendance.view",
+        "hr.team.regularization.view",
+    }
+    for path in (
+        "/hr/attendance/dashboard",
+        "/hr/attendance/daily",
+        "/hr/attendance/muster",
+        "/hr/attendance/exceptions",
+        "/hr/attendance/reports/summary",
+    ):
+        codes = _permission_codes(_route(path, ("GET",)).dependant)
+        assert team_codes <= codes, f"GET {path} missing team read permissions: {codes}"
+        assert "ess.attendance.view" not in codes
         assert SHIFT_MANAGE not in codes
         assert RULES_MANAGE not in codes
         assert FINALIZE not in codes

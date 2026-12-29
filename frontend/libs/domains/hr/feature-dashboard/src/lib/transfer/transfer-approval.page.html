@@ -1,0 +1,96 @@
+<nav class="crumb" aria-label="Breadcrumb">
+  <a routerLink="/hr/transfers/dashboard">Employee Transfer</a>
+  <mat-icon>chevron_right</mat-icon>
+  <span>Transfer Approval</span>
+</nav>
+
+<header class="head">
+  <div>
+    <h1>Transfer Approval</h1>
+    <p>Department HOD approval, then HR verification. Approval updates the existing employee only when the effective date is due.</p>
+  </div>
+</header>
+
+@if (loading()) { <mat-progress-bar mode="indeterminate" /> }
+
+<section class="card" style="margin-bottom:0.85rem">
+  <h2>Pending queue</h2>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>Transfer No.</th><th>Employee</th><th>Type</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+        @for (row of queue(); track row.id) {
+          <tr>
+            <td>{{ row.transferNo }}</td>
+            <td>{{ row.employeeName }} · {{ row.employeeCode }}</td>
+            <td>{{ row.transferType }}</td>
+            <td><span class="badge" [attr.data-tone]="row.displayStatus">{{ row.displayStatus }}</span></td>
+            <td><button mat-button type="button" (click)="open(row.id)">Open</button></td>
+          </tr>
+        }
+      </tbody>
+    </table>
+    @if (!queue().length && !loading()) { <p class="empty">No transfers are waiting for approval.</p> }
+  </div>
+</section>
+
+@if (detail(); as item) {
+  <section class="card">
+    <header class="head">
+      <div class="person">
+        <span class="avatar">{{ initials(item.employeeName) }}</span>
+        <div>
+          <h1>{{ item.employeeName }} ({{ item.employeeCode }})</h1>
+          <p>{{ item.employee.designation || '—' }} · {{ item.fromDepartment || '—' }} · {{ item.fromBranch || '—' }}</p>
+        </div>
+      </div>
+      <div>
+        <span class="badge" [attr.data-tone]="item.displayStatus">{{ item.displayStatus }}</span>
+        <p>Transfer No.: {{ item.transferNo }}</p>
+        <p>Initiated On: {{ item.requestedAt | date: 'dd-MMM-yyyy' }}</p>
+      </div>
+    </header>
+
+    <div class="compare">
+      <article class="panel current">
+        <h3>Current Details</h3>
+        <dl>
+          <div><dt>Department</dt><dd>{{ item.fromDepartment || '—' }}</dd></div>
+          <div><dt>Designation</dt><dd>{{ item.fromDesignation || '—' }}</dd></div>
+          <div><dt>Location</dt><dd>{{ item.fromBranch || '—' }}</dd></div>
+          <div><dt>Company</dt><dd>{{ item.fromCompany || '—' }}</dd></div>
+          <div><dt>Reporting Manager</dt><dd>{{ item.fromManager || '—' }}</dd></div>
+        </dl>
+      </article>
+      <article class="panel proposed">
+        <h3>Proposed Details</h3>
+        <dl>
+          <div><dt>Department</dt><dd>{{ item.toDepartment || '—' }}</dd></div>
+          <div><dt>Designation</dt><dd>{{ item.toDesignation || '—' }}</dd></div>
+          <div><dt>Location</dt><dd>{{ item.toBranch || '—' }}</dd></div>
+          <div><dt>Company</dt><dd>{{ item.toCompany || '—' }}</dd></div>
+          <div><dt>Reporting Manager</dt><dd>{{ item.toManager || '—' }}</dd></div>
+        </dl>
+      </article>
+      <article class="panel info">
+        <h3>Transfer Information</h3>
+        <dl>
+          <div><dt>Transfer Type</dt><dd>{{ item.transferType }}</dd></div>
+          <div><dt>Effective Date</dt><dd>{{ item.effectiveDate | date: 'dd-MMM-yyyy' }}</dd></div>
+          <div><dt>Reason</dt><dd>{{ item.reason || '—' }}</dd></div>
+          <div><dt>Remarks</dt><dd>{{ item.remarks || '—' }}</dd></div>
+        </dl>
+      </article>
+    </div>
+
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="span-3" style="width:100%;margin-top:0.8rem">
+      <mat-label>Remarks (Mandatory for Reject / Send Back)</mat-label>
+      <textarea matInput rows="3" [ngModel]="remarks()" (ngModelChange)="remarks.set($event)"></textarea>
+    </mat-form-field>
+    <div class="actions">
+      <button mat-stroked-button type="button" [disabled]="saving() || !item.canDecide" (click)="decide('sendBack')">Send Back</button>
+      <button mat-stroked-button class="reject" type="button" [disabled]="saving() || !item.canDecide" (click)="decide('reject')">Reject</button>
+      <button mat-flat-button color="primary" type="button" [disabled]="saving() || !item.canDecide" (click)="decide('approve')">Approve</button>
+    </div>
+  </section>
+}

@@ -38,6 +38,7 @@ from trishul_api.db.models import (
     State,
     StatusHistory,
 )
+from trishul_api.modules.core.employees.identity import reveal_pan
 from trishul_api.modules.hr.payroll.cycle import payroll_cycle
 from trishul_api.modules.hr.payroll.payment_ops import mask_account
 from trishul_api.modules.hr.payroll.payslip_schemas import (
@@ -131,7 +132,7 @@ def payslip_document(session: Session, month: date, employee_id: int) -> Payslip
         location=branch.name if branch else None,
         bank_name=profile.bank_name if profile else None,
         account_masked=mask_account(profile.bank_account_no if profile else None),
-        pan=profile.pan if profile else None,
+        pan=reveal_pan(profile.pan) if profile else None,
         pf_number=None,
         pf_uan=profile.uan if profile else None,
         paid_days=slip.paid_days,

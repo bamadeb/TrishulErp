@@ -3,7 +3,7 @@
 
 export interface AlertRuleTestMatch {
   entityId: number;
-  entityType: ('svc.service_call' | 'core.machine_unit' | 'svc.service_contract' | 'core.complaint' | 'core.item' | 'pre.sales_activity' | 'pre.opportunity' | 'sal.quotation' | 'core.company_document' | 'core.document_requirement' | 'hr.asset');
+  entityType: ('svc.service_call' | 'core.machine_unit' | 'svc.service_contract' | 'core.complaint' | 'core.item' | 'pre.sales_activity' | 'pre.opportunity' | 'sal.quotation' | 'core.customer' | 'core.company_document' | 'core.document_requirement' | 'hr.asset');
   message: string;
   recipients: Array<string>;
   title: string;

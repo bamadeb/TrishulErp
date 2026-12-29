@@ -53,6 +53,9 @@ function detail(s: Seed): CustomerDetail {
     companyName: companies.find((c) => c.id === s.companyId)?.name ?? null,
     createdAt: new Date().toISOString(),
     machineCount: 0,
+    salesmanEmployeeId: null,
+    salesmanName: null,
+    dateOfBirth: null,
     rowVersion: rowVersion(),
   };
 }
@@ -178,7 +181,11 @@ export const mockCustomerRoutes: MockRoute[] = [
   {
     method: 'GET',
     path: '/core/customers/form-options',
-    handle: (): CustomerFormOptions => ({ companies, states }),
+    handle: (): CustomerFormOptions => ({
+      companies,
+      states,
+      salespeople: [],
+    }),
   },
   {
     method: 'GET',

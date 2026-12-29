@@ -188,8 +188,9 @@ register_target(
         exists=_employee_exists,
         describe=_employee_labels,
         search=_employee_search,
-        # An employee's photo is the same table's Photo row; the employee screen manages it.
-        exclude_categories=("Photo",),
+        # The profile photo is stored under employees/; HR document photos use the documents/ keys.
+        hidden_key_prefixes=("employees/",),
+        max_documents=50,
     )
 )
 

@@ -43,24 +43,31 @@ FRONT_MAX = 0.15
 # A turn photo must move the nose at least this far towards the asked side, compared with the front photo.
 TURN_MIN = 0.06
 # Same person in every photo: a turned face matches the registered (frontal) face less well than a front one.
+# On live, the same person turned Left matched only 0.16, so a Left / Right photo needs less.
 SAME_PERSON_MIN = 0.20
+SAME_PERSON_MIN_TURNED = 0.10
 # Blink photo: eye contrast at most this share of the front photo's.
 BLINK_MAX_RATIO = 0.80
 BLINK_DECIDES = False
 # Tilt photo: the nose must move at least this far (tilt ratio) towards the asked side, compared with the front.
 TILT_MIN = 0.06
 TILT_DECIDES = False
+# Up / Down are not asked for any more (Dec 2026): looking up often hides the face from the detector (1 Up photo
+# in 5 on live had no face found) and the phone's 15-degree tilt took people 6-17 seconds, while the tilt result
+# decided nothing. Punches started with Up / Down before the change are still checked as before.
+TILT_OFFERED = False
 # Step timing (apps that send stepMillis): milliseconds from the step appearing on screen to its photo. A person
 # does the asked move within a few seconds; a looping video waits for its part of the loop, and a clip already
-# in position is caught at once, quicker than a head can move.
-STEP_MAX_MS = 6000
+# in position is caught at once, quicker than a head can move. A blink itself takes 100-250 ms, so the minimum is
+# for head moves only (on live, every step under 250 ms up to Dec 2026 was a genuine blink).
+STEP_MAX_MS = 10000
 STEP_MIN_MS = 250
 
 
 def new_steps(count: int, tilt: bool = False) -> list[str]:
     """``count`` (2 or 3) random steps: at least one blink and one head move, no step twice in a row.
     ``tilt``: Up and Down may be picked too."""
-    choices = ALL_STEPS if tilt else STEPS
+    choices = ALL_STEPS if tilt and TILT_OFFERED else STEPS
     while True:
         picked = [secrets.choice(choices) for _ in range(count)]
         if "Blink" in picked and any(step != "Blink" for step in picked) and all(a != b for a, b in pairwise(picked)):
@@ -169,7 +176,7 @@ def check_steps(
             continue
         score = similarity(analysis.vector, registered)
         note = f"{index}.{step} match={score:.3f}"
-        if score < SAME_PERSON_MIN:
+        if score < (SAME_PERSON_MIN_TURNED if step in ("Left", "Right") else SAME_PERSON_MIN):
             problems.append("A photo during the steps showed a different face.")
         if step == "Blink":
             ratio = _ratio(analysis.eye_contrast, front.eye_contrast)
@@ -209,7 +216,7 @@ def _timing_problems(steps: Sequence[str], step_millis: Sequence[int] | None, no
     problems: list[str] = []
     if any(ms > STEP_MAX_MS for ms in step_millis):
         problems.append(f"A step took longer than {STEP_MAX_MS // 1000} seconds.")
-    if any(ms < STEP_MIN_MS for ms in step_millis):
+    if any(ms < STEP_MIN_MS for step, ms in zip(steps, step_millis, strict=True) if step != "Blink"):
         problems.append("A step was done quicker than a head can move.")
     return problems
 

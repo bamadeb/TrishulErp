@@ -116,6 +116,36 @@
     </section>
 
     <section>
+      <h2>Sales</h2>
+      <div class="fields">
+        <mat-form-field appearance="outline">
+          <mat-label>Salesperson</mat-label>
+          <mat-select formControlName="salesmanEmployeeId">
+            <mat-option [value]="NONE">None</mat-option>
+            @for (s of salespeople(); track s.id) {
+            <mat-option [value]="s.id"
+              >{{ s.name }} ({{ s.employeeCode }})</mat-option
+            >
+            } @if (formerSalesperson(); as former) {
+            <mat-option [value]="former.id">{{ former.name }}</mat-option>
+            }
+          </mat-select>
+          <mat-hint>Gets this customer's sales alerts.</mat-hint>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Birthday</mat-label>
+          <input
+            matInput
+            type="date"
+            formControlName="dateOfBirth"
+            [max]="today"
+          />
+          <mat-hint>Owner or individual customer.</mat-hint>
+        </mat-form-field>
+      </div>
+    </section>
+
+    <section>
       <h2>Service</h2>
       <div class="fields">
         <mat-form-field appearance="outline">
@@ -156,7 +186,12 @@
       />
     </div>
     @if (canManage) { @if (current.isActive) {
-    <button mat-stroked-button type="button" class="danger" (click)="deactivate()">
+    <button
+      mat-stroked-button
+      type="button"
+      class="danger"
+      (click)="deactivate()"
+    >
       <mat-icon>block</mat-icon>
       Deactivate
     </button>

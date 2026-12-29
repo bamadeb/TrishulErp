@@ -51,7 +51,7 @@ def list_customers(query: Annotated[CustomerQuery, Query()], repo: CustomerRepo)
 # Declared before /customers/{customerId} so "form-options" is not parsed as a customer id.
 @router.get("/customers/form-options", summary="Dropdown values for the customer form", dependencies=[CAN_MANAGE])
 def get_customer_form_options(repo: CustomerRepo) -> CustomerFormOptions:
-    return CustomerFormOptions(companies=repo.companies(), states=repo.states())
+    return CustomerFormOptions(companies=repo.companies(), states=repo.states(), salespeople=repo.salespeople())
 
 
 @router.get("/customers/{customerId}", summary="One customer", dependencies=[CAN_VIEW], responses=NOT_FOUND_RESPONSE)

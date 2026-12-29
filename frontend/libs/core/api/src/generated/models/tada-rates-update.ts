@@ -4,4 +4,5 @@
 export interface TadaRatesUpdate {
   bikePerKm: (number | string);
   carPerKm: (number | string);
+  companyId: number;
 }

@@ -1433,6 +1433,9 @@ EXEC sys.sp_addextendedproperty N'MS_Description', N'Emergency contact', N'SCHEM
 EXEC sys.sp_addextendedproperty N'MS_Description', N'Emergency phone', N'SCHEMA', N'hr', N'TABLE', N'employee_profile', N'COLUMN', N'emergency_contact_phone';
 EXEC sys.sp_addextendedproperty N'MS_Description', N'PAN (encrypted)', N'SCHEMA', N'hr', N'TABLE', N'employee_profile', N'COLUMN', N'pan';
 EXEC sys.sp_addextendedproperty N'MS_Description', N'Last 4 digits only', N'SCHEMA', N'hr', N'TABLE', N'employee_profile', N'COLUMN', N'aadhaar_masked';
+EXEC sys.sp_addextendedproperty N'MS_Description', N'Aadhaar (encrypted)', N'SCHEMA', N'hr', N'TABLE', N'employee_profile', N'COLUMN', N'aadhaar_number';
+EXEC sys.sp_addextendedproperty N'MS_Description', N'HMAC of Aadhaar for duplicate checks', N'SCHEMA', N'hr', N'TABLE', N'employee_profile', N'COLUMN', N'aadhaar_hash';
+EXEC sys.sp_addextendedproperty N'MS_Description', N'HMAC of PAN for duplicate checks', N'SCHEMA', N'hr', N'TABLE', N'employee_profile', N'COLUMN', N'pan_hash';
 EXEC sys.sp_addextendedproperty N'MS_Description', N'PF UAN', N'SCHEMA', N'hr', N'TABLE', N'employee_profile', N'COLUMN', N'uan';
 EXEC sys.sp_addextendedproperty N'MS_Description', N'ESIC number', N'SCHEMA', N'hr', N'TABLE', N'employee_profile', N'COLUMN', N'esic_no';
 EXEC sys.sp_addextendedproperty N'MS_Description', N'Salary bank', N'SCHEMA', N'hr', N'TABLE', N'employee_profile', N'COLUMN', N'bank_name';

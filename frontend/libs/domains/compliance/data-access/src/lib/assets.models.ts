@@ -24,10 +24,10 @@ export type {
   EmployeeAssetOut,
 } from '@trishul/core-api';
 
-/** hr.permission codes of the asset register (migration 0094). */
+/** hr.permission codes of the asset register (migration 0102). */
 export const ASSET_VIEW_PERMISSIONS = ['hr.asset.view', 'hr.asset.manage'] as const;
 export const ASSET_MANAGE_PERMISSION = 'hr.asset.manage';
-/** Physical verification (migration 0096): see rounds / run them. */
+/** Physical verification (migration 0104): see rounds / run them. */
 export const ASSET_VERIFY_VIEW_PERMISSIONS = ['hr.asset.view', 'hr.asset.manage', 'hr.asset.verify'] as const;
 export const ASSET_VERIFY_RUN_PERMISSIONS = ['hr.asset.verify', 'hr.asset.manage'] as const;
 

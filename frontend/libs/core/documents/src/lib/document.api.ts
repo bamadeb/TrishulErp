@@ -1,7 +1,9 @@
+import { HttpClient, HttpEventType } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, Subscription } from 'rxjs';
+import { Observable, Subscription, filter, map } from 'rxjs';
 import {
   ApiClient,
+  ApiConfiguration,
   DocumentOut,
   DocumentUpdate,
   deleteDocument,
@@ -14,7 +16,15 @@ import {
 
 export type { DocumentOut } from '@trishul/core-api';
 
-export type DocumentCategory = 'Document' | 'Invoice' | 'Photo' | 'Other';
+export type DocumentCategory =
+  | 'Document'
+  | 'Invoice'
+  | 'Photo'
+  | 'Other'
+  | 'Aadhaar'
+  | 'PAN'
+  | 'Educational'
+  | 'Experience';
 
 /** Document types a user can pick; "Document" suits tickets and general paperwork. */
 export const DOCUMENT_CATEGORIES: readonly DocumentCategory[] = [
@@ -60,6 +70,8 @@ export function documentFileProblem(file: File): string | null {
 @Injectable({ providedIn: 'root' })
 export class DocumentApi {
   private readonly api = inject(ApiClient);
+  private readonly http = inject(HttpClient);
+  private readonly config = inject(ApiConfiguration);
 
   list(entityType: string, entityId: number): Observable<DocumentOut[]> {
     return this.api.call(listDocuments, { entityType, entityId });
@@ -75,6 +87,41 @@ export class DocumentApi {
       // The generated client types an upload as a string; the browser sends the File as is.
       body: { entityType, entityId, category, file: file as unknown as string },
     });
+  }
+
+  /** Same upload, reporting 0–100 while the bytes are sent. */
+  uploadWithProgress(
+    entityType: string,
+    entityId: number,
+    file: File,
+    category: DocumentCategory,
+  ): Observable<{ progress: number; document?: DocumentOut }> {
+    const body = new FormData();
+    body.set('entityType', entityType);
+    body.set('entityId', String(entityId));
+    body.set('category', category);
+    body.set('file', file, file.name);
+    return this.http
+      .post<DocumentOut>(`${this.config.rootUrl}/core/documents`, body, {
+        reportProgress: true,
+        observe: 'events',
+      })
+      .pipe(
+        filter(
+          (event) =>
+            event.type === HttpEventType.UploadProgress ||
+            event.type === HttpEventType.Response,
+        ),
+        map((event) => {
+          if (event.type === HttpEventType.UploadProgress) {
+            const total = event.total ?? file.size;
+            return {
+              progress: total ? Math.round((event.loaded / total) * 100) : 0,
+            };
+          }
+          return { progress: 100, document: event.body ?? undefined };
+        }),
+      );
   }
 
   /** The file's bytes; the request is authenticated, so a plain link cannot be used. */

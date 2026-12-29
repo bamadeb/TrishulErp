@@ -87,6 +87,10 @@ function detail(s: Seed): EmployeeDetail {
     gender: s.gender,
     dateOfBirth: s.dateOfBirth,
     personalEmail: s.personalEmail,
+    aadhaarMasked: null,
+    panMasked: null,
+    aadhaarNumber: null,
+    panNumber: null,
     currentAddress: s.currentAddress,
     permanentAddress: s.permanentAddress,
     emergencyContactName: s.emergencyContactName,
@@ -209,11 +213,19 @@ function problem(
   });
 }
 
+function digits(value: string | null | undefined): string {
+  const raw = (value ?? '').replace(/\D/g, '');
+  if (raw.length === 12 && raw.startsWith('91')) return raw.slice(2);
+  if (raw.length === 11 && raw.startsWith('0')) return raw.slice(1);
+  return raw;
+}
+
 function duplicate(
   req: HttpRequest<unknown>,
   code: string | undefined,
   mobile: string | null | undefined,
   selfId: number | null,
+  email?: string | null,
 ): void {
   if (code && seeds.some((s) => s.employeeCode === code && s.id !== selfId)) {
     problem(
@@ -223,17 +235,74 @@ function duplicate(
       `Employee code '${code}' is already in use.`,
     );
   }
-  if (mobile && seeds.some((s) => s.mobile === mobile && s.id !== selfId)) {
-    problem(
-      req,
-      409,
-      'Already exists',
-      `Mobile number '${mobile}' is already used by another employee.`,
-    );
+  const mobileDigits = digits(mobile);
+  if (
+    mobileDigits &&
+    seeds.some((s) => digits(s.mobile) === mobileDigits && s.id !== selfId)
+  ) {
+    throw new HttpErrorResponse({
+      status: 409,
+      url: req.url,
+      error: {
+        status: 409,
+        title: 'Already exists',
+        detail: 'This mobile number is already registered with another employee.',
+        errors: {
+          mobile: ['This mobile number is already registered with another employee.'],
+        },
+      },
+    });
+  }
+  const workEmail = (email ?? '').trim().toLowerCase();
+  if (
+    workEmail &&
+    seeds.some(
+      (s) => (s.email ?? '').trim().toLowerCase() === workEmail && s.id !== selfId,
+    )
+  ) {
+    throw new HttpErrorResponse({
+      status: 409,
+      url: req.url,
+      error: {
+        status: 409,
+        title: 'Already exists',
+        detail: 'This work email is already registered with another employee.',
+        errors: {
+          email: ['This work email is already registered with another employee.'],
+        },
+      },
+    });
   }
 }
 
 export const mockEmployeeRoutes: MockRoute[] = [
+  {
+    method: 'POST',
+    path: '/core/employees/uniqueness',
+    handle: (req) => {
+      const body = req.body as {
+        mobile?: string | null;
+        email?: string | null;
+        employeeId?: number | null;
+      };
+      const selfId = body.employeeId ?? null;
+      const mobileDigits = digits(body.mobile);
+      const workEmail = (body.email ?? '').trim().toLowerCase();
+      return {
+        mobileTaken:
+          !!mobileDigits &&
+          seeds.some((s) => digits(s.mobile) === mobileDigits && s.id !== selfId),
+        emailTaken:
+          !!workEmail &&
+          seeds.some(
+            (s) =>
+              (s.email ?? '').trim().toLowerCase() === workEmail && s.id !== selfId,
+          ),
+        aadhaarTaken: false,
+        panTaken: false,
+      };
+    },
+  },
   {
     method: 'GET',
     path: '/core/employees',
@@ -300,10 +369,22 @@ export const mockEmployeeRoutes: MockRoute[] = [
     path: '/core/employees',
     handle: (req): EmployeeDetail => {
       const body = req.body as EmployeeCreate;
-      duplicate(req, body.employeeCode, body.mobile, null);
+      duplicate(req, body.employeeCode ?? undefined, body.mobile, null, body.email);
+      if (!body.gender) {
+        throw new HttpErrorResponse({
+          status: 422,
+          url: req.url,
+          error: {
+            status: 422,
+            title: 'Validation error',
+            detail: 'Gender is required.',
+            errors: { gender: ['Gender is required.'] },
+          },
+        });
+      }
       const seed: Seed = {
         id: nextId++,
-        employeeCode: body.employeeCode,
+        employeeCode: body.employeeCode ?? '',
         firstName: body.firstName,
         lastName: body.lastName ?? null,
         mobile: body.mobile ?? null,
@@ -339,7 +420,13 @@ export const mockEmployeeRoutes: MockRoute[] = [
     handle: (req, params) => {
       const seed = find(params, req);
       const body = req.body as EmployeeUpdate;
-      duplicate(req, body.employeeCode ?? undefined, body.mobile, seed.id);
+      duplicate(
+        req,
+        body.employeeCode ?? undefined,
+        body.mobile,
+        seed.id,
+        body.email,
+      );
       Object.assign(seed, {
         employeeCode: body.employeeCode ?? seed.employeeCode,
         firstName: body.firstName ?? seed.firstName,
@@ -372,7 +459,7 @@ export const mockEmployeeRoutes: MockRoute[] = [
           'mobilePlatform' in body
             ? (body.mobilePlatform ?? null)
             : seed.mobilePlatform,
-        gender: 'gender' in body ? (body.gender ?? null) : seed.gender,
+        gender: 'gender' in body ? (body.gender ?? seed.gender) : seed.gender,
         dateOfBirth:
           'dateOfBirth' in body ? (body.dateOfBirth ?? null) : seed.dateOfBirth,
         personalEmail:

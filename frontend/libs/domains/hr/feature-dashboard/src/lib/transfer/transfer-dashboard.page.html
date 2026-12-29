@@ -1,0 +1,65 @@
+<nav class="crumb" aria-label="Breadcrumb">
+  <a routerLink="/hr/transfers/dashboard">Employee Transfer</a>
+  <mat-icon>chevron_right</mat-icon>
+  <span>Transfer Dashboard</span>
+</nav>
+
+<header class="head">
+  <div>
+    <h1>Transfer Dashboard</h1>
+    <p>Requests, approvals, and completed posting changes for the selected financial year.</p>
+  </div>
+  <div class="head-actions">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Financial year</mat-label>
+      <mat-select [value]="year()" (selectionChange)="load($event.value)">
+        @for (item of data()?.financialYears ?? []; track item) {
+          <mat-option [value]="item">{{ item }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <a mat-flat-button color="primary" routerLink="/hr/transfers/initiate">Initiate Transfer</a>
+  </div>
+</header>
+
+@if (loading()) { <mat-progress-bar mode="indeterminate" /> }
+
+@if (data(); as dash) {
+  <section class="kpis">
+    <article class="kpi total"><mat-icon>swap_horiz</mat-icon><div><span>Total Requests</span><strong>{{ dash.total }}</strong></div></article>
+    <article class="kpi pending"><mat-icon>hourglass_top</mat-icon><div><span>Pending Approval</span><strong>{{ dash.pending }}</strong></div></article>
+    <article class="kpi approved"><mat-icon>task_alt</mat-icon><div><span>Approved</span><strong>{{ dash.approved }}</strong></div></article>
+    <article class="kpi rejected"><mat-icon>cancel</mat-icon><div><span>Rejected</span><strong>{{ dash.rejected }}</strong></div></article>
+    <article class="kpi scheduled"><mat-icon>event</mat-icon><div><span>Scheduled</span><strong>{{ dash.scheduled }}</strong></div></article>
+    <article class="kpi done"><mat-icon>verified</mat-icon><div><span>Completed (This Month)</span><strong>{{ dash.completedThisMonth }}</strong></div></article>
+  </section>
+
+  <section class="charts">
+    <article class="card">
+      <h2>Transfer Trend</h2>
+      <div class="bars">
+        @for (row of dash.trend; track row.month) {
+          <div class="bar-row">
+            <span>{{ row.month }}</span>
+            <div class="bar-track"><div class="bar-fill" [style.width.%]="percent(row.requests, maxTrend())"></div></div>
+            <span>{{ row.requests }} / {{ row.approved }}</span>
+          </div>
+        }
+      </div>
+      <div class="legend"><span><i class="swatch" style="background:#1565c0"></i>Requests</span><span>Approved shown after the slash</span></div>
+    </article>
+    <article class="card">
+      <h2>Transfer by Type</h2>
+      <div class="bars">
+        @for (row of dash.byType; track row.name) {
+          <div class="bar-row">
+            <span>{{ row.name }}</span>
+            <div class="bar-track"><div class="bar-fill alt" [style.width.%]="percent(row.count, typeTotal())"></div></div>
+            <span>{{ percent(row.count, typeTotal()) }}%</span>
+          </div>
+        }
+      </div>
+      <p class="empty">{{ typeTotal() === 1 && dash.total === 0 ? 'No transfers in this year.' : dash.total + ' requests' }}</p>
+    </article>
+  </section>
+}

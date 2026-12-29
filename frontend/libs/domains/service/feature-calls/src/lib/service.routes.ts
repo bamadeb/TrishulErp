@@ -14,6 +14,7 @@ import {
   SERVICE_CALL_IMPORT_PERMISSION,
   SERVICE_CALL_OPEN_PERMISSIONS,
   SERVICE_CALL_VIEW_PERMISSIONS,
+  SERVICE_MANAGER_PERMISSIONS,
   SLA_RULES_PERMISSION,
   TRIP_HISTORY_VIEW_PERMISSIONS,
 } from '@trishul/service-data-access';
@@ -34,6 +35,10 @@ import { MachineListPage } from './machine-list.page';
 import { MyTripsPage } from './my-trips.page';
 import { ServiceReportPage } from './service-report.page';
 import { ServiceReportsListPage } from './service-reports-list.page';
+import { MachineModelsPage } from './machine-models.page';
+import { MaintenanceDuePage } from './maintenance-due.page';
+import { ServiceManagerPage } from './service-manager.page';
+import { ServiceSchedulesPage } from './service-schedules.page';
 import { SlaRulesPage } from './sla-rules.page';
 import { TripHistoryPage } from './trip-history.page';
 
@@ -59,6 +64,12 @@ export const serviceRoutes: Route[] = [
     component: BydImportPage,
   },
   {
+    path: 'manager',
+    title: 'Service manager',
+    canActivate: [permissionGuard(...SERVICE_MANAGER_PERMISSIONS)],
+    component: ServiceManagerPage,
+  },
+  {
     path: 'assign',
     title: 'Assign engineers',
     canActivate: [permissionGuard(SERVICE_CALL_ASSIGN_PERMISSION)],
@@ -81,6 +92,24 @@ export const serviceRoutes: Route[] = [
     title: 'Machines',
     canActivate: [permissionGuard(...MACHINE_VIEW_PERMISSIONS)],
     component: MachineListPage,
+  },
+  {
+    path: 'maintenance-due',
+    title: 'Maintenance due',
+    canActivate: [permissionGuard(...MACHINE_VIEW_PERMISSIONS)],
+    component: MaintenanceDuePage,
+  },
+  {
+    path: 'schedules',
+    title: 'Service schedules',
+    canActivate: [permissionGuard(...MACHINE_VIEW_PERMISSIONS)],
+    component: ServiceSchedulesPage,
+  },
+  {
+    path: 'machine-models',
+    title: 'Machine models',
+    canActivate: [permissionGuard(...MACHINE_VIEW_PERMISSIONS)],
+    component: MachineModelsPage,
   },
   {
     path: 'machines/new',

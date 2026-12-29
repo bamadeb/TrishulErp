@@ -7,13 +7,13 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { TransferDetail } from '../../models/transfer-detail';
+import { TrishulApiModulesInvDocSchemasTransferDetail } from '../../models/trishul-api-modules-inv-doc-schemas-transfer-detail';
 
 export interface GetTransfer$Params {
   transferId: number;
 }
 
-export function getTransfer(http: HttpClient, rootUrl: string, params: GetTransfer$Params, context?: HttpContext): Observable<StrictHttpResponse<TransferDetail>> {
+export function getTransfer(http: HttpClient, rootUrl: string, params: GetTransfer$Params, context?: HttpContext): Observable<StrictHttpResponse<TrishulApiModulesInvDocSchemasTransferDetail>> {
   const rb = new RequestBuilder(rootUrl, getTransfer.PATH, 'get');
   if (params) {
     rb.path('transferId', params.transferId, {});
@@ -24,7 +24,7 @@ export function getTransfer(http: HttpClient, rootUrl: string, params: GetTransf
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<TransferDetail>;
+      return r as StrictHttpResponse<TrishulApiModulesInvDocSchemasTransferDetail>;
     })
   );
 }

@@ -7,9 +7,9 @@ import { AlertParamDef } from '../models/alert-param-def';
  * One entry of the alert type catalogue: what a rule can alert on and the settings it takes.
  */
 export interface AlertTypeItem {
-  code: ('SVC_CALL_UNASSIGNED' | 'SVC_SLA_DUE' | 'SVC_STATUS_STALE' | 'SVC_AWAITING_PARTS' | 'SVC_CALL_REOPENED' | 'MACHINE_COVERAGE_EXPIRY' | 'SVC_PART_REQUEST' | 'CMP_COMPLAINT_RAISED' | 'CMP_COMPLAINT_UPDATED' | 'INV_REORDER' | 'PRE_FOLLOW_UP_OVERDUE' | 'PRE_DEAL_LATE' | 'PRE_QUOTE_EXPIRING' | 'DOC_EXPIRY' | 'DOC_MISSING' | 'ASSET_WARRANTY_EXPIRY' | 'ASSET_AMC_EXPIRY' | 'ASSET_SERVICE_DUE' | 'ASSET_REPLACEMENT_DUE');
+  code: ('SVC_CALL_UNASSIGNED' | 'SVC_SLA_DUE' | 'SVC_STATUS_STALE' | 'SVC_AWAITING_PARTS' | 'SVC_CALL_REOPENED' | 'MACHINE_COVERAGE_EXPIRY' | 'SVC_PART_REQUEST' | 'CMP_COMPLAINT_RAISED' | 'CMP_COMPLAINT_UPDATED' | 'INV_REORDER' | 'PRE_FOLLOW_UP_OVERDUE' | 'PRE_DEAL_LATE' | 'PRE_QUOTE_EXPIRING' | 'SAL_LOAN_ENDING' | 'CUSTOMER_OCCASION' | 'DOC_EXPIRY' | 'DOC_MISSING' | 'ASSET_WARRANTY_EXPIRY' | 'ASSET_AMC_EXPIRY' | 'ASSET_SERVICE_DUE' | 'ASSET_REPLACEMENT_DUE');
   description: string;
-  entityType: ('svc.service_call' | 'core.machine_unit' | 'svc.service_contract' | 'core.complaint' | 'core.item' | 'pre.sales_activity' | 'pre.opportunity' | 'sal.quotation' | 'core.company_document' | 'core.document_requirement' | 'hr.asset');
+  entityType: ('svc.service_call' | 'core.machine_unit' | 'svc.service_contract' | 'core.complaint' | 'core.item' | 'pre.sales_activity' | 'pre.opportunity' | 'sal.quotation' | 'core.customer' | 'core.company_document' | 'core.document_requirement' | 'hr.asset');
   module: string;
   name: string;
   params: Array<AlertParamDef>;

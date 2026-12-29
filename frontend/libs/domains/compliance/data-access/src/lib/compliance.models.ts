@@ -11,7 +11,7 @@ export type {
   ExemptionRequest,
 } from '@trishul/core-api';
 
-/** core.permission codes of document compliance (migration 0093). */
+/** core.permission codes of document compliance (migration 0101). */
 export const COMPLIANCE_VIEW_PERMISSIONS = [
   'core.compliance.view',
   'core.compliance.configure',

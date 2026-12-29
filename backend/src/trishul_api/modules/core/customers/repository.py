@@ -6,15 +6,19 @@ from sqlalchemy.orm import Session
 
 from trishul_api.common.paging import SortColumns, order_by_sort, paginate
 from trishul_api.common.schemas import Page
-from trishul_api.db.models import Company, Customer, MachineUnit, State
+from trishul_api.db.models import Company, Customer, Employee, MachineUnit, State
 from trishul_api.modules.core.customers.schemas import (
     CompanyOption,
     CustomerListItem,
     CustomerQuery,
+    SalespersonOption,
     StateOption,
 )
+from trishul_api.modules.presales.common import sales_team_employee_ids
 
 _COMPANY_NAME: ColumnElement[str | None] = func.coalesce(Company.trade_name, Company.legal_name)
+_EMPLOYEE_NAME: ColumnElement[str] = func.rtrim(Employee.first_name + " " + func.coalesce(Employee.last_name, ""))
+
 
 def _machine_count() -> ColumnElement[int]:
     """Active machines registered to the customer (row-level security limits it to the user's brands)."""
@@ -98,9 +102,13 @@ class CustomerRepository:
                 Customer.pan,
                 Customer.gst_registration_type,
                 Customer.billing_address,
+                Customer.salesman_employee_id,
+                _EMPLOYEE_NAME.label("salesman_name"),
+                Customer.date_of_birth,
                 Customer.row_version,
             )
             .outerjoin(Company, Company.id == Customer.company_id)
+            .outerjoin(Employee, Employee.id == Customer.salesman_employee_id)
             .where(Customer.id == customer_id)
         )
         return dict(self._session.execute(statement).mappings().one())
@@ -117,7 +125,25 @@ class CustomerRepository:
         rows = self._session.execute(select(State.id, State.name, State.gst_state_code).order_by(State.name)).mappings()
         return [StateOption.model_validate(row) for row in rows]
 
+    def salespeople(self) -> list[SalespersonOption]:
+        rows = self._session.execute(
+            select(Employee.id, _EMPLOYEE_NAME.label("name"), Employee.employee_code)
+            .where(Employee.is_active, Employee.id.in_(sales_team_employee_ids()))
+            .order_by(_EMPLOYEE_NAME)
+        ).mappings()
+        return [SalespersonOption.model_validate(row) for row in rows]
+
     # ------------------------------------------------------------------ checks
+
+    def is_salesperson(self, employee_id: int) -> bool:
+        return (
+            self._session.scalar(
+                select(Employee.id).where(
+                    Employee.id == employee_id, Employee.is_active, Employee.id.in_(sales_team_employee_ids())
+                )
+            )
+            is not None
+        )
 
     def code_owner(self, code: str) -> int | None:
         """The id of the customer holding this code, or None."""

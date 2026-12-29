@@ -497,7 +497,7 @@ class AssetService:
             current.condition_on_return = f"{data.status}: {data.disposal_reason}"[:200]
             current.updated_at = _now()
             current.updated_by_user_id = self._user.id
-        row.status = data.status  # type: ignore[assignment]  # Lost / Disposed since 0094
+        row.status = data.status  # type: ignore[assignment]  # Lost / Disposed since 0102
         row.disposal_date = data.disposal_date  # type: ignore[attr-defined]
         row.disposal_value = data.disposal_value  # type: ignore[attr-defined]
         row.disposal_reason = data.disposal_reason  # type: ignore[attr-defined]

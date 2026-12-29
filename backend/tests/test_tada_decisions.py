@@ -116,10 +116,10 @@ def test_payment_settlement_pays_approved_trip_ta_and_locks_the_trip() -> None:
             "adjusted_distance_km": None,
             "map_distance_km": None,
             "gps_distance_km": Decimal("20"),
+            "rate_per_km": Decimal("2.50"),
         }
     ]
     history.latest_trip_decisions = lambda trip_ids: {trip_id: "Approved" for trip_id in trip_ids}  # type: ignore[method-assign]
-    service.rates = lambda: type("Rates", (), {"bike_per_km": Decimal("2.50"), "car_per_km": Decimal("5.00")})()  # type: ignore[method-assign]
     actor = make_user(id=9, permissions=frozenset({"core.employee.manage"}))
     paid = service.settle_payment(
         TadaSettlementCreate(

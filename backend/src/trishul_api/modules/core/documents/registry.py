@@ -37,6 +37,8 @@ class DocumentTarget:
     """Finds records by what the user types; without it the record cannot be chosen on the Documents page."""
     exclude_categories: tuple[str, ...] = ()
     """Attachment categories of this record type that are not documents (e.g. an employee's Photo)."""
+    hidden_key_prefixes: tuple[str, ...] = ()
+    """Storage keys that share the attachment table but are managed on the record's own screen."""
     max_documents: int = 20
     library_filter: LibraryFilter | None = None
     """Narrows the administration library for this record type (e.g. confidential company documents). Without it

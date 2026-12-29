@@ -63,6 +63,8 @@ export function alertLink(
       return ['/compliance/missing'];
     case 'hr.asset':
       return ['/compliance/assets', String(alert.entityId)];
+    case 'core.customer':
+      return ['/admin/customers', String(alert.entityId)];
     default:
       return null;
   }
