@@ -1,9 +1,10 @@
 """Imports the ASC register the service team keeps in Excel ("ASC DETAILS MONTH OF ...xlsx").
 
 The first sheet whose header has a machine serial, a customer and a start date is read; columns are found
-by name, so both the full register (Branch, SE, ... M/C Sl No, Start Date, Exp- Date, Visit Done ...) and
-the yearly receipts sheet (Book Sl. No., Valid From, Valid upto, No. of Visits ...) work. Section rows such
-as "LIVE ASC" or "ASC CLOSED RENEWAL REQUIRED" have no serial and are skipped.
+by name, so the full register (Branch, SE, ... M/C Sl No, Start Date, Exp- Date, Visit Done ...), the yearly
+receipts sheet (Book Sl. No., Valid From, Valid upto, No. of Visits ...) and the ByD-era register (Name of
+Customer, Customer BP Code, Machine Seriel Number, Date of Commissioning, ByD Contract ID ...) all work. Section
+rows such as "LIVE ASC" or "ASC CLOSED RENEWAL REQUIRED" have no serial and are skipped.
 
 A row is one ASC for one machine, identified by machine + start date: re-uploading the register updates
 those contracts instead of adding them again. A machine not in Trishul is created with its customer
@@ -40,6 +41,7 @@ from trishul_api.db.models import (
     ContractVisit,
     Customer,
     Employee,
+    MachineEngineer,
     MachineModel,
     MachineOwnership,
     MachineUnit,
@@ -62,18 +64,25 @@ _MISSING = {"", "#N/A", "N/A", "NA", "0", "-", "NONE"}
 _COLUMNS: dict[str, tuple[str, ...]] = {
     "branch": ("branch",),
     "engineer": ("se", "s/e"),
-    "customer": ("customer", "customer name"),
-    "customer_code": ("cust code", "customer code"),
+    "customer": ("customer", "customer name", "name of customer"),
+    "customer_code": ("cust code", "customer code", "customer bp code"),
     "phone": ("cust contact no", "contact no.", "contact no"),
-    "customer_type": ("cust.type", "cust. type"),
+    "customer_type": ("cust.type", "cust. type", "cust.type ka/non ka"),
     "model": ("model",),
-    "serial": ("m/c sl no", "m/c sl. no.", "m/c sl no.", "machine sl no"),
-    "commissioned": ("doc",),
-    "amount": ("cont. amt.", "cont. value", "contract value"),
+    "serial": (
+        "m/c sl no",
+        "m/c sl. no.",
+        "m/c sl no.",
+        "machine sl no",
+        "machine seriel number",
+        "machine serial number",
+    ),
+    "commissioned": ("doc", "date of commissioning"),
+    "amount": ("cont. amt.", "cont. value", "contract value", "contract amount"),
     "receipt": ("mr no.", "mr no.& date", "mr no"),
-    "invoice": ("invoice/date", "invoice no/date"),
+    "invoice": ("invoice/date", "invoice no/date", "tally invoice number"),
     "book": ("book no", "book sl. no.", "book sl no"),
-    "oem_id": ("enrol id/contract id",),
+    "oem_id": ("enrol id/contract id", "byd contract id"),
     "renewal": ("renew or new",),
     "start": ("start date", "valid from"),
     "end": ("exp- date", "exp-date", "exp date", "valid upto"),
@@ -332,6 +341,7 @@ class _Context:
     branches: dict[str, int] = field(default_factory=dict)
     plans: dict[tuple[int, Decimal], int] = field(default_factory=dict)
     engineers: dict[str, int] = field(default_factory=dict)
+    machine_engineers: dict[int, int] = field(default_factory=dict)  # machine id -> its engineer
     models: dict[str, tuple[int, int]] = field(default_factory=dict)  # key -> (id, principal id)
     unmapped_model: tuple[int, int] | None = None
     machines: dict[str, tuple[int, int | None, int]] = field(
@@ -443,7 +453,7 @@ class AscImportService:
                         f"Visit Done ignored: Trishul counts {contract.visits_used} visits from service calls."
                     )
                 if ctx.apply:
-                    self._fill(contract, row, ctx, end, branch_id)
+                    self._fill(contract, row, ctx, end, branch_id, machine_id)
         else:
             out.action = "insert"
             contract = (
@@ -587,7 +597,7 @@ class AscImportService:
             enrolled_on=row.start,
             created_by_user_id=self._actor.id,
         )
-        self._fill(contract, row, ctx, end, branch_id, new=True)
+        self._fill(contract, row, ctx, end, branch_id, machine_id, new=True)
         if row.is_renewal:
             earlier = [c for c in ctx.machine_contracts.get(machine_id, []) if c[1] < (row.start or end) and c[2]]
             if earlier:
@@ -609,7 +619,15 @@ class AscImportService:
         return contract
 
     def _fill(
-        self, contract: ServiceContract, row: AscRow, ctx: _Context, end: dt.date, branch_id: int, *, new: bool = False
+        self,
+        contract: ServiceContract,
+        row: AscRow,
+        ctx: _Context,
+        end: dt.date,
+        branch_id: int,
+        machine_id: int,
+        *,
+        new: bool = False,
     ) -> None:
         """Copy the register's values onto the contract (a blank cell leaves what Trishul has)."""
         contract.end_date = end
@@ -635,7 +653,10 @@ class AscImportService:
         contract.is_renewal = row.is_renewal
         if row.engineer:
             contract.engineer_name = row.engineer[:100]
-            contract.engineer_employee_id = ctx.engineers.get(row.engineer.lower())
+            # The register often shortens names ("Annanda P Ghadai"): then the machine's engineer is taken.
+            contract.engineer_employee_id = ctx.engineers.get(row.engineer.lower()) or ctx.machine_engineers.get(
+                machine_id
+            )
         if not new:
             contract.updated_at = _now()
             contract.updated_by_user_id = self._actor.id
@@ -709,6 +730,13 @@ class AscImportService:
                 ctx.machine_contracts.setdefault(machine_id, []).append(
                     (contract.start_date, contract.end_date, contract.id)
                 )
+        for id_chunk in _chunks(machine_ids):
+            for machine_id, engineer_id in db.execute(
+                select(MachineEngineer.machine_unit_id, MachineEngineer.engineer_employee_id).where(
+                    MachineEngineer.machine_unit_id.in_(id_chunk)
+                )
+            ):
+                ctx.machine_engineers[machine_id] = engineer_id
         ctx.counted_contracts.update(db.scalars(select(ContractVisit.service_contract_id).distinct()))
         return ctx
 

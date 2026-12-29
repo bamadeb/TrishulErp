@@ -656,3 +656,45 @@ def test_import_rejects_a_sheet_that_is_not_the_register(client: TestClient) -> 
     response = upload(client, "import/preview", buffer.getvalue())
     assert response.status_code == 400
     assert "ASC register" in response.json()["detail"]
+
+
+BYD_REGISTER_HEADERS = ["Branch", "SE", "Dealer Bhubaneswar/Jharsuguda", "Name of Customer", "Customer BP Code",
+                        "Cust Contact no", "Cust.Type KA/NON KA", "Model", "Machine Seriel Number",
+                        "Date of Commissioning", "Contract Amount", "Tally Invoice Number", "Book No",
+                        "ByD Contract ID", "Renew or New", "Start Date", "Exp- Date", "12Month/6Month", "Visit Done",
+                        "Visit Due"]
+
+
+def test_import_reads_the_byd_era_register_and_takes_the_machines_engineer_for_a_short_name(
+    client: TestClient, db: Engine
+) -> None:
+    insert_row(db, "svc.machine_engineer", id=1, machine_unit_id=MACHINE_ID, engineer_employee_id=300)
+    start = TODAY - dt.timedelta(days=10)
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.append([None, None, 3])  # a stray first row above the headings
+    sheet.append(BYD_REGISTER_HEADERS)
+    sheet.append(["Angul", "B Jena", "Trishul-B", "Prakash Ch Sahu", 88056, 9439477300, "NON - KA", "EX-200S",
+                  "S200-54828", dt.datetime(2011, 9, 16), 33040, 1013279177, "1969", 36212, "Renew",
+                  dt.datetime.combine(start, dt.time()), dt.datetime.combine(plan_end_date(start, 6), dt.time()), 6, 2,
+                  4])
+    sheet.append(["Jeypore", "Nobody Known", "Trishul-J", "Shree Vinayak Enterprises", 134250, 8637232421, "KA",
+                  "EX-210SP", "SP21-63379", dt.datetime(2023, 5, 3), 53100, None, "2207", "#N/A", "New",
+                  dt.datetime.combine(start, dt.time()), None, 12, 0, 12])
+    buffer = BytesIO()
+    workbook.save(buffer)
+
+    applied = upload(client, "import", buffer.getvalue())
+    assert applied.status_code == 201, applied.text
+    assert applied.json()["summary"]["inserts"] == 2
+    with Session(db) as s:
+        existing = s.scalars(select(ServiceContract).where(ServiceContract.customer_id == CUSTOMER_ID)).one()
+        assert (existing.engineer_name, existing.engineer_employee_id) == ("B Jena", 300)  # the machine's engineer
+        assert (existing.oem_contract_id, existing.invoice_ref, existing.book_no) == ("36212", "1013279177", "1969")
+        assert (existing.visits_included, existing.visits_used) == (6, 2)
+        machine = s.scalars(select(MachineUnit).where(MachineUnit.serial_number == "SP21-63379")).one()
+        assert machine.commissioning_date == dt.date(2023, 5, 3)
+        customer = s.get(Customer, machine.customer_id)
+        assert (customer.code, customer.primary_phone, customer.priority_tier) == ("134250", "8637232421", "Key")
+        new = s.scalars(select(ServiceContract).where(ServiceContract.customer_id == customer.id)).one()
+        assert new.engineer_employee_id is None and new.oem_contract_id is None

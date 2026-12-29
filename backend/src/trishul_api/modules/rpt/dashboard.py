@@ -329,12 +329,16 @@ class _Figures:
             )
             or 0
         )
-        expiring_rows = self._db.execute(
-            _list_select(today)
-            .where(active, ServiceContract.end_date <= soon)
-            .order_by(ServiceContract.end_date, ServiceContract.id)
-            .limit(5)
-        ).mappings()
+        expiring_rows = (
+            self._db.execute(
+                _list_select(today)
+                .where(active, ServiceContract.end_date <= soon)
+                .order_by(ServiceContract.end_date, ServiceContract.id)
+                .limit(5)
+            )
+            .mappings()
+            .all()
+        )  # read now: SQL Server can't run the next query while these rows are still open
         expiring_soon = self._db.scalar(
             select(func.count(ServiceContract.id)).where(active, ServiceContract.end_date <= soon)
         )

@@ -1,5 +1,5 @@
 from collections import defaultdict
-from typing import Any
+from typing import Any, get_args
 
 from sqlalchemy import ColumnElement, Select, func, or_, select
 from sqlalchemy.orm import Session, aliased
@@ -17,6 +17,7 @@ from trishul_api.db.models import (
     Principal,
     Role,
 )
+from trishul_api.db.models.generated.core import AlertRuleRecipientRecipientType
 from trishul_api.modules.alerts import catalogue
 from trishul_api.modules.alerts.recipients import SYSTEM_USERNAME
 from trishul_api.modules.alerts.schemas import (
@@ -38,6 +39,9 @@ _RULE_SORT: SortColumns = {
     "severity": AlertRule.severity,
     "lastRunAt": AlertRule.last_run_at,
 }
+
+#: Recipient kinds this version can show; another module's new kinds are skipped until its code is here.
+_KNOWN_RECIPIENT_TYPES = (*get_args(AlertRuleRecipientRecipientType), *catalogue.DOCUMENT_RECIPIENTS)
 
 _USER_NAME: ColumnElement[str] = func.coalesce(
     func.nullif(func.concat_ws(" ", Employee.first_name, Employee.last_name), ""), AppUser.username
@@ -92,7 +96,8 @@ class AlertRepository:
     # ------------------------------------------------------------------ rules
 
     def search_rules(self, query: AlertRuleQuery) -> Page[AlertRuleListItem]:
-        statement = _rule_select()
+        # Only types this version knows: another module's rules can be in the database before its code is here.
+        statement = _rule_select().where(AlertRule.alert_type.in_(sorted(catalogue.CATALOGUE)))
         if query.status != "all":
             statement = statement.where(AlertRule.is_active == (query.status == "active"))
         if query.alert_type is not None:
@@ -142,7 +147,10 @@ class AlertRepository:
             .outerjoin(Role, Role.id == AlertRuleRecipient.role_id)
             .outerjoin(AppUser, AppUser.id == AlertRuleRecipient.app_user_id)
             .outerjoin(Employee, Employee.id == AppUser.employee_id)
-            .where(AlertRuleRecipient.alert_rule_id.in_(rule_ids))
+            .where(
+                AlertRuleRecipient.alert_rule_id.in_(rule_ids),
+                AlertRuleRecipient.recipient_type.in_(_KNOWN_RECIPIENT_TYPES),
+            )
             .order_by(AlertRuleRecipient.id)
         ).mappings()
         result: dict[int, list[AlertRecipientItem]] = defaultdict(list)
