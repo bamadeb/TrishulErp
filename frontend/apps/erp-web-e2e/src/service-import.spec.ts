@@ -11,8 +11,8 @@ const dummyXlsx = {
   buffer: Buffer.from('PK dummy'),
 };
 
-test('the menu leads to the BYD import screen', async ({ page }) => {
-  await page.goto('/');
+test('the service call list leads to the BYD import screen', async ({ page }) => {
+  await page.goto('/service/calls');
   await signIn(page);
   await page.getByRole('link', { name: 'Import calls' }).click();
   await expect(page).toHaveURL(/\/service\/calls\/import$/);
