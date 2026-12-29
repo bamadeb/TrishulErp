@@ -26,11 +26,16 @@ EntityType = Literal[
     "pre.sales_activity",
     "pre.opportunity",
     "sal.quotation",
+    "core.company_document",
+    "core.document_requirement",
+    "hr.asset",
     "core.customer",
 ]
 
 # Recipients that come from the record itself rather than from the rule.
 CALL_RECIPIENTS = ("Assigned engineer", "Call logged by")
+DOCUMENT_RECIPIENTS = ("Responsible person",)
+GAP_STATES = ("Missing", "Expired", "Not yet valid")
 
 PRIORITIES: tuple[str, ...] = get_args(ServiceCallPriority)
 OPEN_STATUSES: tuple[str, ...] = tuple(s for s in get_args(ServiceCallCurrentStatus) if s not in FINISHED_STATUSES)
@@ -257,6 +262,102 @@ CATALOGUE: dict[str, AlertTypeDef] = {
             entity_type="sal.quotation",
             params=(ParamDef("withinDays", "Expiring within", "integer", True, 3, 0, 60, "days"),),
             dynamic_recipients=("Assigned engineer",),
+        ),
+        AlertTypeDef(
+            code="DOC_EXPIRY",
+            name="Company document due for renewal or expired",
+            description=(
+                "A company document (agreement, licence, policy ...) reaches its renewal-due date, or expires, and "
+                "no renewal has been entered. Goes to the person responsible for it."
+            ),
+            module="Compliance",
+            trigger="Scheduled",
+            entity_type="core.company_document",
+            params=(
+                ParamDef(
+                    "includeExpired",
+                    "Also when expired",
+                    "boolean",
+                    default=True,
+                    help="Raise a second alert once the document has expired.",
+                ),
+            ),
+            dynamic_recipients=DOCUMENT_RECIPIENTS,
+        ),
+        AlertTypeDef(
+            code="DOC_MISSING",
+            name="Required company document missing",
+            description=(
+                "A document the document rules require is missing, held only expired, or not yet valid (for "
+                "example a rented branch without a rental agreement). Goes to the person responsible for the rule."
+            ),
+            module="Compliance",
+            trigger="Scheduled",
+            entity_type="core.document_requirement",
+            params=(
+                ParamDef(
+                    "states",
+                    "Alert on",
+                    "multiselect",
+                    True,
+                    list(GAP_STATES),
+                    options=GAP_STATES,
+                ),
+            ),
+            dynamic_recipients=DOCUMENT_RECIPIENTS,
+        ),
+        AlertTypeDef(
+            code="ASSET_WARRANTY_EXPIRY",
+            name="Asset warranty ending",
+            description=(
+                "The warranty of a company asset in use ends within the set number of days. "
+                "Goes to the person responsible for the asset."
+            ),
+            module="Assets",
+            trigger="Scheduled",
+            entity_type="hr.asset",
+            params=(ParamDef("daysBefore", "Ends within", "integer", True, 30, 0, 365, "days"),),
+            dynamic_recipients=DOCUMENT_RECIPIENTS,
+        ),
+        AlertTypeDef(
+            code="ASSET_AMC_EXPIRY",
+            name="Asset AMC ending",
+            description=(
+                "The maintenance contract of a company asset ends within the set number of days and no later "
+                "contract has been entered. "
+                "Goes to the person responsible for the asset."
+            ),
+            module="Assets",
+            trigger="Scheduled",
+            entity_type="hr.asset",
+            params=(ParamDef("daysBefore", "Ends within", "integer", True, 30, 0, 365, "days"),),
+            dynamic_recipients=DOCUMENT_RECIPIENTS,
+        ),
+        AlertTypeDef(
+            code="ASSET_SERVICE_DUE",
+            name="Asset service due",
+            description=(
+                "The next service set at an asset's last service is due within the set number of days, or is overdue. "
+                "Goes to the person responsible for the asset."
+            ),
+            module="Assets",
+            trigger="Scheduled",
+            entity_type="hr.asset",
+            params=(ParamDef("daysBefore", "Due within", "integer", True, 7, 0, 365, "days"),),
+            dynamic_recipients=DOCUMENT_RECIPIENTS,
+        ),
+        AlertTypeDef(
+            code="ASSET_REPLACEMENT_DUE",
+            name="Asset due for replacement",
+            description=(
+                "A company asset reaches the end of its expected life within the set number of days, or already has. "
+                "Goes to the person responsible for the asset."
+            ),
+            module="Assets",
+            trigger="Scheduled",
+            entity_type="hr.asset",
+            params=(ParamDef("daysBefore", "Due within", "integer", True, 90, 0, 365, "days"),),
+            dynamic_recipients=DOCUMENT_RECIPIENTS,
         ),
         AlertTypeDef(
             code="SAL_LOAN_ENDING",

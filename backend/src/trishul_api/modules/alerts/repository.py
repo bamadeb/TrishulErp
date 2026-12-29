@@ -41,7 +41,7 @@ _RULE_SORT: SortColumns = {
 }
 
 #: Recipient kinds this version can show; another module's new kinds are skipped until its code is here.
-_KNOWN_RECIPIENT_TYPES = get_args(AlertRuleRecipientRecipientType)
+_KNOWN_RECIPIENT_TYPES = (*get_args(AlertRuleRecipientRecipientType), *catalogue.DOCUMENT_RECIPIENTS)
 
 _USER_NAME: ColumnElement[str] = func.coalesce(
     func.nullif(func.concat_ws(" ", Employee.first_name, Employee.last_name), ""), AppUser.username
@@ -199,7 +199,13 @@ class AlertRepository:
 
     def principals(self) -> list[PrincipalRef]:
         rows = self._session.execute(
-            select(Principal.id, Principal.code, Principal.name, BRAND_COMPANY_NAME)
+            select(
+                Principal.id,
+                Principal.code,
+                Principal.name,
+                BRAND_COMPANY_NAME,
+                Principal.inspection_report_required,
+            )
             .where(Principal.is_active)
             .order_by(Principal.name)
         ).mappings()

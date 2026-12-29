@@ -1,7 +1,7 @@
 import builtins
 from datetime import datetime, time, timedelta
 
-from sqlalchemy import and_, func, not_, select
+from sqlalchemy import and_, func, not_, or_, select
 from sqlalchemy.orm import Session
 
 from trishul_api.auth import CurrentUser
@@ -147,6 +147,11 @@ class DocumentService:
         statement = select(Attachment).where(
             Attachment.is_active, Attachment.entity_type.in_(sorted(targets)), *self._not_documents()
         )
+        for target in targets.values():
+            if target.library_filter is not None:
+                statement = statement.where(
+                    or_(Attachment.entity_type != target.entity_type, target.library_filter(user))
+                )
         if query.entity_type:
             statement = statement.where(Attachment.entity_type == query.entity_type)
         if query.category:

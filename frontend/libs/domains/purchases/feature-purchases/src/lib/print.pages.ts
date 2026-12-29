@@ -107,6 +107,8 @@ const PRINT_STYLES = `
 /** Printable purchase order (opened in a new tab without the app's menus). */
 @Component({
   selector: 'trishul-po-print-page',
+  // Printed documents show text exactly as stored (no Title Case recasing).
+  host: { class: 'keep-case' },
   imports: [DatePipe, DecimalPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: PRINT_STYLES,
@@ -278,6 +280,8 @@ export class PoPrintPage {
 /** Printable payment voucher. */
 @Component({
   selector: 'trishul-payment-voucher-page',
+  // Printed documents show text exactly as stored (no Title Case recasing).
+  host: { class: 'keep-case' },
   imports: [DatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: PRINT_STYLES,

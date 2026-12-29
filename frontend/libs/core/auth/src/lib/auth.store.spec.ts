@@ -21,7 +21,7 @@ const user: CurrentUser = {
     { id: 1, code: 'PUN', name: 'Pune', branchType: 'Branch', warehouseId: 9, warehouseName: 'West WH', regionId: 3, regionName: 'West' },
     { id: 2, code: 'MUM', name: 'Mumbai', branchType: 'Branch', warehouseId: null, warehouseName: null, regionId: null, regionName: null },
   ],
-  principals: [{ id: 1, code: 'ATLAS_COPCO', name: 'Atlas Copco' }],
+  principals: [{ id: 1, code: 'ATLAS_COPCO', name: 'Atlas Copco', companyName: null, inspectionReportRequired: true }],
 };
 
 describe('AuthStore', () => {
@@ -54,6 +54,28 @@ describe('AuthStore', () => {
     expect(store.hasAnyPermission(['sal.invoice.post', 'svc.call.close'])).toBe(
       true,
     );
+  });
+
+  it('knows when a role is the only one the user holds', async () => {
+    expect(store.hasOnlyRole('Service Team Lead')).toBe(false);
+    await signIn(user);
+    expect(store.hasOnlyRole('Service Team Lead')).toBe(true);
+    await signIn({ ...user, roleNames: ['Back office', 'Service Team Lead'] });
+    expect(store.hasOnlyRole('Service Team Lead')).toBe(false);
+  });
+
+  it('follows the inspection report switch of the selected brand, or of any brand', async () => {
+    const atlas = user.principals[0];
+    const tata = { ...atlas, id: 2, code: 'TATA_HITACHI', name: 'Tata Hitachi', inspectionReportRequired: false };
+    await signIn({ ...user, principals: [tata] });
+    expect(store.usesInspectionReport()).toBe(false);
+
+    await signIn({ ...user, principals: [atlas, tata] });
+    expect(store.usesInspectionReport()).toBe(true);
+    store.selectPrincipal(2);
+    expect(store.usesInspectionReport()).toBe(false);
+    store.setInspectionReportRequired(2, true);
+    expect(store.usesInspectionReport()).toBe(true);
   });
 
   it('treats * as every permission', async () => {

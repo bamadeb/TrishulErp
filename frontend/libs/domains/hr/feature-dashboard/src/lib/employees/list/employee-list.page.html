@@ -80,9 +80,9 @@
     </mat-select>
   </mat-form-field>
   <mat-form-field appearance="outline" subscriptSizing="dynamic">
-    <mat-label>Designation</mat-label>
+    <mat-label>Job title</mat-label>
     <mat-select panelClass="employee-filter-panel" [value]="prefs.filters().designationId" (valueChange)="onDesignation($event)">
-      <mat-option [value]="null">Any designation</mat-option>
+      <mat-option [value]="null">Any job title</mat-option>
       @for (designation of designations(); track designation.id) {
         <mat-option [value]="designation.id">{{ designation.name }}@if (designation.grade) { · {{ designation.grade }} }</mat-option>
       }
@@ -223,7 +223,7 @@
       </ng-container>
 
       <ng-container matColumnDef="designation">
-        <th mat-header-cell *matHeaderCellDef mat-sort-header="designation">Designation</th>
+        <th mat-header-cell *matHeaderCellDef mat-sort-header="designation">Job title</th>
         <td mat-cell *matCellDef="let e">
           {{ text(e.designation) }}
           @if (e.department && !showDepartment()) {

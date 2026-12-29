@@ -48,6 +48,30 @@ h2 {
   margin-bottom: 0.5rem;
 }
 
+.role-description {
+  grid-column: 1 / -1;
+  margin: 0;
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.suggestion {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  margin: 0 0 0.75rem;
+  padding: 0.5rem 0.75rem;
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-on-secondary-container);
+  background: var(--mat-sys-secondary-container);
+  border-radius: var(--mat-sys-corner-small);
+
+  button {
+    flex-shrink: 0;
+    margin-left: auto;
+  }
+}
+
 .wide {
   width: 100%;
 }

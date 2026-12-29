@@ -3,15 +3,25 @@ from typing import Any, Literal
 from pydantic import Field
 
 from trishul_api.common.schemas import ApiModel, InputModel, PageQuery, RowVersion, UtcDateTime
+from trishul_api.db.models.generated.core import AlertEntityType as _GeneratedEntityType
+from trishul_api.db.models.generated.core import AlertRuleAlertType as _GeneratedAlertType
+from trishul_api.db.models.generated.core import AlertRuleRecipientRecipientType as _GeneratedRecipientType
 from trishul_api.db.models.generated.core import (
-    AlertEntityType,
-    AlertRuleAlertType,
-    AlertRuleRecipientRecipientType,
     AlertRuleReraisePolicy,
     AlertRuleSeverity,
     AlertStatus,
 )
 from trishul_api.modules.core.schemas import PrincipalRef
+
+# Migrations 0101 and 0103 widened the CHECK constraints for the company-document and asset alerts. The generated
+# models are rebuilt from the migrations, but the generator cannot run at the moment, so the values are added by hand.
+AlertRuleAlertType = (
+    _GeneratedAlertType
+    | Literal["DOC_EXPIRY", "DOC_MISSING"]
+    | Literal["ASSET_WARRANTY_EXPIRY", "ASSET_AMC_EXPIRY", "ASSET_SERVICE_DUE", "ASSET_REPLACEMENT_DUE"]
+)
+AlertEntityType = _GeneratedEntityType | Literal["core.company_document", "core.document_requirement", "hr.asset"]
+AlertRuleRecipientRecipientType = _GeneratedRecipientType | Literal["Responsible person"]
 
 # ------------------------------------------------------------------ catalogue
 

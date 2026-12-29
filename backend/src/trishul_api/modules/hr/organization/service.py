@@ -112,6 +112,7 @@ class OrganizationService:
             name=data.name,
             grade=data.grade,
             hierarchy_rank=data.hierarchy_rank,
+            can_take_service_calls=data.can_take_service_calls,
             department_id=data.department_id,
             created_by_user_id=actor.id,
         )
@@ -131,6 +132,8 @@ class OrganizationService:
         if "grade" in data.model_fields_set:
             require_grade(data.grade)
         self._apply(row, data, ("code", "name", "grade", "hierarchy_rank", "department_id", "is_active"))
+        if data.can_take_service_calls is not None:  # null means unchanged: the column is required
+            row.can_take_service_calls = data.can_take_service_calls
         self._refs({"departmentId": (Department, row.department_id)})
         self._touch(row, actor)
         self._save(row, "Designation")

@@ -9,6 +9,8 @@ from trishul_api.common.concurrency import if_match_row_version
 from trishul_api.common.errors import CONCURRENCY_RESPONSES, NOT_FOUND_RESPONSE
 from trishul_api.modules.core.warehouses.regions import RegionService
 from trishul_api.modules.core.warehouses.schemas import (
+    BranchPremises,
+    BranchPremisesUpdate,
     BranchWarehouseUpdate,
     RegionBranch,
     RegionOut,
@@ -93,6 +95,18 @@ def update_branch_warehouse(
     branch_id: BranchId, data: BranchWarehouseUpdate, service: Warehouses, row_version: Match
 ) -> WarehouseBranch:
     return service.assign_branch(branch_id, row_version, data)
+
+
+@router.put(
+    "/branches/{branchId}/premises",
+    summary="Record whether a branch's or warehouse's premises are owned, rented, leased or shared, and the lease",
+    dependencies=[CAN_MANAGE],
+    responses={**NOT_FOUND_RESPONSE, **CONCURRENCY_RESPONSES},
+)
+def update_branch_premises(
+    branch_id: BranchId, data: BranchPremisesUpdate, service: Warehouses, row_version: Match
+) -> BranchPremises:
+    return service.update_premises(branch_id, row_version, data)
 
 
 @router.get(

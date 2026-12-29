@@ -46,6 +46,16 @@
         }</span
       >
     </div>
+    <button
+      type="button"
+      class="premises"
+      [class.unknown]="!node.warehouse.premises.tenure"
+      [disabled]="!canManage"
+      [matTooltip]="canManage ? 'Owned or rented premises' : ''"
+      (click)="premises(node.warehouse)"
+    >
+      {{ premisesLabel(node.warehouse) }}
+    </button>
     @if (canManage) {
     <button
       mat-icon-button
@@ -86,6 +96,16 @@
       <span class="muted">{{ branch.code }}</span>
       <span class="muted">· {{ branch.companyName }}</span>
       <span class="spacer"></span>
+      <button
+        type="button"
+        class="premises"
+        [class.unknown]="!branch.premises.tenure"
+        [disabled]="!canManage"
+        [matTooltip]="canManage ? 'Owned or rented premises' : ''"
+        (click)="premises(branch)"
+      >
+        {{ premisesLabel(branch) }}
+      </button>
       @if (canManage) {
       <mat-select
         class="move"
@@ -125,6 +145,16 @@
       <span class="muted">{{ branch.code }}</span>
       <span class="muted">· {{ branch.companyName }}</span>
       <span class="spacer"></span>
+      <button
+        type="button"
+        class="premises"
+        [class.unknown]="!branch.premises.tenure"
+        [disabled]="!canManage"
+        [matTooltip]="canManage ? 'Owned or rented premises' : ''"
+        (click)="premises(branch)"
+      >
+        {{ premisesLabel(branch) }}
+      </button>
       @if (canManage) {
       <mat-select
         class="move"

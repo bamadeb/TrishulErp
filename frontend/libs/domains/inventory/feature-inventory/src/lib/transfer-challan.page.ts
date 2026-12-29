@@ -21,6 +21,8 @@ import { EMPTY, catchError } from 'rxjs';
 /** The delivery challan of a transfer between branches, laid out for printing on A4. */
 @Component({
   selector: 'trishul-transfer-challan-page',
+  // Printed documents show text exactly as stored (no Title Case recasing).
+  host: { class: 'keep-case' },
   imports: [DatePipe, DecimalPipe, RouterLink, MatButton, MatIcon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `

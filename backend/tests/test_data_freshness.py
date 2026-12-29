@@ -50,6 +50,7 @@ CUSTOMER = 100
 URL = "/api/v1/rpt/data-freshness"
 
 SERVICE_MANAGER = {"svc.call.view"}
+TEAM_LEAD = {"svc.call.view.team", "core.alert.rule.view"}
 SALES_MANAGER = {"pre.lead.view.team", "pre.opportunity.view.team", "pre.activity.view.team"}
 ADMIN_FEEDS = {"core.alert.rule.view", "hr.biometric.view", "trk.trip.view.team"}
 
@@ -161,6 +162,7 @@ def client_for(db: Engine, permissions: set[str], **user: Any) -> Iterator[TestC
     actor = make_user(
         id=user.pop("id", 7),
         employee_id=user.pop("employee_id", None),
+        roles=user.pop("roles", frozenset({"ADMIN"})),
         permissions=frozenset(permissions),
         default_branch_id=user.pop("default_branch_id", None),
         branch_ids=user.pop("branch_ids", None),
@@ -414,6 +416,17 @@ def test_jobs_feed_unknown_without_rules(db: Engine) -> None:
     feeds = {f["name"]: f for f in body["feeds"]}
     assert feeds["Alert checks"]["health"] == "Unknown"
     assert feeds["Nightly pipeline snapshot"]["health"] == "Never"
+
+
+def test_service_team_lead_does_not_see_the_jobs_service(db: Engine) -> None:
+    body = fetch(db, TEAM_LEAD, roles=frozenset({"TEAM_LEAD"}))
+    assert body["service"] is True
+    assert body["feeds"] is None
+
+
+def test_service_team_lead_with_another_role_still_sees_the_jobs_service(db: Engine) -> None:
+    body = fetch(db, TEAM_LEAD, roles=frozenset({"TEAM_LEAD", "MANAGEMENT"}))
+    assert {f["source"] for f in body["feeds"]} == {"Jobs service"}
 
 
 def test_records_are_capped(db: Engine, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -11,6 +11,11 @@ import { TeamEmployeeOption } from '../../models/team-employee-option';
 
 export interface ListTeamEmployeeOptions$Params {
   branchId: number;
+
+/**
+ * Only employees of this department.
+ */
+  departmentId?: (number | null);
   search?: (string | null);
   limit?: number;
 }
@@ -19,6 +24,7 @@ export function listTeamEmployeeOptions(http: HttpClient, rootUrl: string, param
   const rb = new RequestBuilder(rootUrl, listTeamEmployeeOptions.PATH, 'get');
   if (params) {
     rb.query('branchId', params.branchId, {});
+    rb.query('departmentId', params.departmentId, {});
     rb.query('search', params.search, {});
     rb.query('limit', params.limit, {});
   }

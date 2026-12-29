@@ -1,4 +1,4 @@
-<trishul-page-header title="Data freshness" [subtitle]="subtitle()">
+<trishul-page-header title="Pending follow-up" [subtitle]="subtitle()">
   @if (data(); as d) {
   <span class="muted generated">Checked {{ d.generatedAt | date: 'dd MMM, HH:mm' }}</span>
   }
@@ -15,7 +15,7 @@
 </div>
 
 @if (failed()) {
-<p class="message">Data freshness could not be loaded. Try Refresh.</p>
+<p class="message">Pending follow-up could not be loaded. Try Refresh.</p>
 } @else if (empty()) {
 <p class="message">
   Your role does not cover any of the checks on this page (service calls, leads, deals,
@@ -37,11 +37,11 @@
       [class.warn]="c.count > 0"
       [class.good]="c.count === 0"
       [class.selected]="check() === c.code"
-      [matTooltip]="c.rule"
       (click)="toggleCheck(c.code)"
     >
       <span class="value">{{ c.count }}</span>
       <span class="label">{{ c.label }}</span>
+      <span class="rule">{{ c.rule }}</span>
       @if (c.unowned) {
       <span class="unowned"><mat-icon inline>person_off</mat-icon> {{ c.unowned }} with no owner</span>
       } @else if (c.count === 0) {

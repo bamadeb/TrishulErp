@@ -53,6 +53,11 @@ test('add a user for an employee and hand over a temporary password', async ({
   await expect(role).toContainText('Back office');
   await page.getByText('Show me a temporary password to hand over').click();
   await page.getByRole('button', { name: 'Add user' }).click();
+  await expect(page.getByText('Choose at least one brand.')).toBeVisible();
+  await page.getByRole('combobox', { name: 'Brands this user may see' }).click();
+  await page.getByRole('option').first().click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Add user' }).click();
 
   await expect(page.getByTestId('temporary-password')).toHaveText(
     'Mock#Temp12345',
@@ -123,6 +128,20 @@ test("change a user's roles", async ({ page }) => {
   );
 });
 
+test("a user's last brand cannot be removed", async ({ page }) => {
+  await openUsers(page);
+  await page.getByRole('link', { name: 'rahul.patil@trishul.co' }).click();
+  await expect(page.locator('h1')).toHaveText('Rahul Patil');
+  await page
+    .getByRole('combobox', { name: 'Brands this user may see' })
+    .click();
+  await page.getByRole('option', { selected: true }).click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByText('Choose at least one brand.')).toBeVisible();
+  await expect(page.getByText('Changes saved')).toHaveCount(0);
+});
+
 test('link an existing user to a different employee', async ({ page }) => {
   await openUsers(page);
   await page.getByRole('link', { name: 'rahul.patil@trishul.co' }).click();
@@ -185,4 +204,115 @@ test('reset a password and show a temporary one', async ({ page }) => {
   await expect(
     page.getByText('Must set a password at next sign-in'),
   ).toBeVisible();
+});
+
+test('the job title suggests a role, and the suggestion can be changed', async ({
+  page,
+}) => {
+  await page.goto('/admin/job-title-access');
+  await signIn(page);
+  await expect(page.locator('h1')).toHaveText('Suggested access by job title');
+  const title = page.getByRole('combobox', {
+    name: 'Suggested access for Service engineer',
+  });
+  await expect(title).toContainText('Service engineer');
+  await title.click();
+  await expect(page.getByRole('option', { name: 'Administrator' })).toHaveCount(
+    0,
+  );
+  await page.getByRole('option', { name: 'Back office' }).click();
+  await expect(page.getByText("No user's access changed.")).toBeVisible();
+
+  // In-app links only: a reload resets the mock data.
+  await page.getByRole('link', { name: 'Users', exact: true }).click();
+  await page.getByRole('link', { name: 'Add user' }).click();
+  const role = page.getByRole('combobox', { name: 'Role' });
+  const employee = page.getByRole('combobox', { name: 'Employee' });
+  await employee.fill('amit');
+  await page.getByRole('option', { name: /Amit Joshi/ }).click();
+  await expect(role).toContainText('Back office');
+  await expect(
+    page.getByText('Suggested for Service engineer: Back office.'),
+  ).toBeVisible();
+
+  // Someone whose job title has no suggestion: the suggested role goes away again.
+  await page.getByRole('button', { name: 'Clear employee' }).click();
+  await employee.fill('sneha');
+  await page.getByRole('option', { name: /Sneha Kulkarni/ }).click();
+  await expect(role).not.toContainText('Back office');
+  await expect(page.getByText('No role is suggested for')).toBeVisible();
+});
+
+test('Add login starts with the employee; a role chosen by hand is kept', async ({
+  page,
+}) => {
+  await page.goto('/admin/users/new?employeeId=12');
+  await signIn(page);
+  const employee = page.getByRole('combobox', { name: 'Employee' });
+  await expect(employee).toHaveValue('EMP0012 · Amit Joshi · Service engineer');
+  const role = page.getByRole('combobox', { name: 'Role' });
+  await expect(role).toContainText('Service engineer');
+  await role.click();
+  await page.getByRole('option', { name: 'Back office' }).click();
+  await page.getByRole('button', { name: 'Clear employee' }).click();
+  await expect(role).toContainText('Back office');
+});
+
+test('a role that differs from the suggestion is listed until it is kept', async ({
+  page,
+}) => {
+  await openUsers(page);
+  await expect(page.getByText('an access review')).toHaveCount(0);
+  await page.getByRole('link', { name: 'rahul.patil@trishul.co' }).click();
+  await page.getByRole('combobox', { name: 'Role' }).click();
+  await page.getByRole('option', { name: 'Back office' }).click();
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(
+    page.getByText('The role is not the one suggested for Team Lead.'),
+  ).toBeVisible();
+
+  await page.getByRole('link', { name: 'All users' }).click();
+  await expect(page.getByText('1 login needs an access review.')).toBeVisible();
+  await page.getByRole('link', { name: 'Review', exact: true }).click();
+  await expect(page.locator('h1')).toHaveText('Access review');
+  const rahul = page.getByRole('row', { name: /Rahul Patil/ });
+  await expect(rahul).toContainText('Service Team Lead');
+  await rahul
+    .getByRole('button', { name: 'Keep access of Rahul Patil' })
+    .click();
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Keep as is' })
+    .click();
+  await expect(page.getByText('Nothing to review.')).toBeVisible();
+
+  await page.getByRole('combobox', { name: 'Show' }).click();
+  await page.getByRole('option', { name: 'Marked as intended' }).click();
+  await expect(rahul).toContainText('Demo Admin');
+});
+
+test('changing the job title of someone with a login asks to review their access', async ({
+  page,
+}) => {
+  await page.goto('/hr/employees/10');
+  await signIn(page);
+  await expect(page.locator('h1')).toHaveText('Rahul Patil');
+  // The mock employee lacks details the form requires.
+  await page.getByRole('combobox', { name: 'Gender' }).click();
+  await page.getByRole('option', { name: 'Male', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Date of Birth' }).fill('1/1/1990');
+  await page.getByRole('textbox', { name: 'Aadhaar' }).fill('234123412346');
+  await page.getByRole('textbox', { name: 'PAN' }).fill('ABCPE1234F');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('combobox', { name: 'Job title' }).click();
+  await page.getByRole('option', { name: 'Service Engineer' }).click();
+
+  const reminder = page.getByText('Job title changed. Review system access?');
+  const next = page.getByRole('button', { name: /^(Continue|Save changes)/ });
+  await expect(async () => {
+    if (!(await reminder.isVisible())) await next.click({ timeout: 1000 });
+    await expect(reminder).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 20000 });
+  await page.getByRole('button', { name: 'Review', exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/users\/2$/);
 });

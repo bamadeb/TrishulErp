@@ -215,6 +215,7 @@
             </article>
           } @empty { <p>Clearance starts after HR confirms the last working day.</p> }
           @if (canHr() && row.clearance.length) { <button type="button" (click)="remind()">Send reminder</button> }
+          <trishul-employee-assets [employeeId]="row.employeeId" />
         }
         @if (drawerTab() === 'settlement') {
           @if (row.settlement; as pay) {

@@ -70,6 +70,9 @@ class DesignationListItem(ApiModel):
         None,
         description="1 is the most senior. Equal ranks may report to each other. Empty means seniority is not checked.",
     )
+    can_take_service_calls: bool = Field(
+        False, description="Its employees are offered as the engineer of service calls, machines and contracts."
+    )
     department_id: int | None
     department_name: str | None
     employee_count: int
@@ -87,6 +90,7 @@ class DesignationCreate(InputModel):
     name: str = Field(min_length=1, max_length=80)
     grade: str | None = Field(None, min_length=1, max_length=10)
     hierarchy_rank: int | None = Field(None, ge=1, le=999)
+    can_take_service_calls: bool = False
     department_id: int | None = None
 
 
@@ -97,6 +101,7 @@ class DesignationUpdate(InputModel):
     name: str | None = Field(None, min_length=1, max_length=80)
     grade: str | None = Field(None, min_length=1, max_length=10)
     hierarchy_rank: int | None = Field(None, ge=1, le=999)
+    can_take_service_calls: bool | None = None
     department_id: int | None = None
     is_active: bool | None = None
 

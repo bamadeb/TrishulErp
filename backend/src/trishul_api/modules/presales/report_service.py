@@ -44,6 +44,7 @@ from trishul_api.modules.presales.common import (
     err,
     now,
     require,
+    sales_team_employee_ids,
     visible_activities,
     visible_leads,
     visible_opportunities,
@@ -529,6 +530,9 @@ class ReportService:
             if wanted is None or employee_id == wanted:
                 r = row(employee_id)
                 r["deals"], r["won"] = int(created or 0), int(won or 0)
+        # Only the sales team is listed: a manager or admin who logs activities is not a salesperson.
+        team_ids = set(self._db.scalars(sales_team_employee_ids()))
+        rows = {eid: r for eid, r in rows.items() if eid in team_ids}
         names = dict(
             self._db.execute(
                 select(Employee.id, _name(Employee.first_name, Employee.last_name)).where(Employee.id.in_(rows or [0]))
@@ -574,6 +578,7 @@ class ReportService:
             .where(
                 *visible_activities(self._actor),
                 SalesActivity.activity_type.in_(FIELD_TYPES),
+                SalesActivity.employee_id.in_(sales_team_employee_ids()),
                 func.coalesce(SalesActivity.planned_at, SalesActivity.created_at) >= lo,
                 func.coalesce(SalesActivity.planned_at, SalesActivity.created_at) < hi,
             )
@@ -637,7 +642,11 @@ class ReportService:
             .join(TrackableActivity, TrackableActivity.id == TrkTrip.trackable_activity_id)
             .join(Employee, Employee.id == TrkTrip.employee_id)
             .where(
-                TrackableActivity.module_code == "PRE", TrkTrip.start_at >= lo, TrkTrip.start_at < hi, TrkTrip.is_active
+                TrackableActivity.module_code == "PRE",
+                TrkTrip.start_at >= lo,
+                TrkTrip.start_at < hi,
+                TrkTrip.is_active,
+                TrkTrip.employee_id.in_(sales_team_employee_ids()),
             )
             .group_by(TrkTrip.employee_id, Employee.first_name, Employee.last_name)
             .order_by(Employee.first_name)
@@ -666,6 +675,7 @@ class ReportService:
             select(Employee.id, _name(Employee.first_name, Employee.last_name))
             .where(
                 Employee.is_active,
+                Employee.id.in_(sales_team_employee_ids()),
                 or_(
                     Employee.id.in_(
                         select(SalesActivity.employee_id).where(

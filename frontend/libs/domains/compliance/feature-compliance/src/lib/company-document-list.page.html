@@ -1,0 +1,210 @@
+<trishul-page-header
+  title="Company documents"
+  subtitle="Agreements, licences, policies and statutory papers of the company, its branches and brands, with their validity."
+>
+  <button
+    mat-flat-button
+    type="button"
+    *trishulHasPermission="managePermission"
+    [disabled]="!store.options()"
+    (click)="add()"
+  >
+    <mat-icon>note_add</mat-icon>
+    Add document
+  </button>
+</trishul-page-header>
+
+<div class="filters">
+  <mat-form-field class="search" appearance="outline" subscriptSizing="dynamic">
+    <mat-icon matPrefix>search</mat-icon>
+    <input
+      matInput
+      type="search"
+      placeholder="Title, number or issuer"
+      aria-label="Search documents by title, number or issuer"
+      (input)="onSearch($any($event.target).value)"
+    />
+  </mat-form-field>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Status</mat-label>
+    <mat-select
+      [value]="store.query().status ?? null"
+      (valueChange)="store.updateQuery({ status: $event ?? undefined })"
+    >
+      <mat-option [value]="null">All current</mat-option>
+      @for (s of statuses; track s) {
+      <mat-option [value]="s">{{ s }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Expiring within</mat-label>
+    <mat-select
+      [value]="store.query().expiresWithinDays ?? null"
+      (valueChange)="store.updateQuery({ expiresWithinDays: $event ?? undefined })"
+    >
+      <mat-option [value]="null">Any time</mat-option>
+      @for (d of expiryWindows; track d) {
+      <mat-option [value]="d">{{ d }} days</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Group</mat-label>
+    <mat-select
+      [value]="store.query().documentGroup ?? null"
+      (valueChange)="store.updateQuery({ documentGroup: $event ?? undefined, documentTypeId: undefined })"
+    >
+      <mat-option [value]="null">All groups</mat-option>
+      @for (g of groups; track g) {
+      <mat-option [value]="g">{{ g }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Type</mat-label>
+    <mat-select
+      [value]="store.query().documentTypeId ?? null"
+      (valueChange)="store.updateQuery({ documentTypeId: $event ?? undefined })"
+    >
+      <mat-option [value]="null">All types</mat-option>
+      @for (t of store.options()?.documentTypes ?? []; track t.id) {
+      @if (!store.query().documentGroup || t.documentGroup === store.query().documentGroup) {
+      <mat-option [value]="t.id">{{ t.name }}</mat-option>
+      } }
+    </mat-select>
+  </mat-form-field>
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Branch</mat-label>
+    <mat-select
+      [value]="store.query().branchId ?? null"
+      (valueChange)="store.updateQuery({ branchId: $event ?? undefined })"
+    >
+      <mat-option [value]="null">All branches</mat-option>
+      @for (b of store.options()?.branches ?? []; track b.id) {
+      <mat-option [value]="b.id">{{ b.name }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+  @if ((store.options()?.companies?.length ?? 0) > 1) {
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Company</mat-label>
+    <mat-select
+      [value]="store.query().companyId ?? null"
+      (valueChange)="store.updateQuery({ companyId: $event ?? undefined })"
+    >
+      <mat-option [value]="null">All companies</mat-option>
+      @for (c of store.options()?.companies ?? []; track c.id) {
+      <mat-option [value]="c.id">{{ c.name }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+  }
+  <mat-checkbox
+    class="toggle"
+    [checked]="!!store.query().includeSuperseded"
+    (change)="store.updateQuery({ includeSuperseded: $event.checked || undefined })"
+  >
+    Show renewed versions
+  </mat-checkbox>
+</div>
+
+<div class="table-card">
+  <div class="progress">
+    @if (store.loading()) {
+    <mat-progress-bar mode="indeterminate" />
+    }
+  </div>
+  <div class="table-scroll">
+    <table
+      mat-table
+      matSort
+      matSortActive="expiryDate"
+      matSortDirection="asc"
+      matSortDisableClear
+      [dataSource]="store.items()"
+      (matSortChange)="onSort($event)"
+    >
+      <ng-container matColumnDef="title">
+        <th mat-header-cell *matHeaderCellDef mat-sort-header>Document</th>
+        <td mat-cell *matCellDef="let d">
+          <a class="name" [routerLink]="['/compliance/documents', d.id]">{{ d.title }}</a>
+          @if (d.isConfidential) {
+          <mat-icon class="lock" matTooltip="Confidential" aria-label="Confidential">lock</mat-icon>
+          }
+          <div class="muted">{{ d.documentNumber ?? '—' }}</div>
+        </td>
+      </ng-container>
+
+      <ng-container matColumnDef="documentType">
+        <th mat-header-cell *matHeaderCellDef mat-sort-header>Type</th>
+        <td mat-cell *matCellDef="let d">
+          <div>{{ d.documentTypeName }}</div>
+          <div class="muted">{{ d.documentGroup }}</div>
+        </td>
+      </ng-container>
+
+      <ng-container matColumnDef="owner">
+        <th mat-header-cell *matHeaderCellDef mat-sort-header>Belongs to</th>
+        <td mat-cell *matCellDef="let d">
+          <div>{{ d.ownerLabel }}</div>
+          @if (d.appliesTo !== 'Company') {
+          <div class="muted">{{ d.companyName }}</div>
+          }
+        </td>
+      </ng-container>
+
+      <ng-container matColumnDef="expiryDate">
+        <th mat-header-cell *matHeaderCellDef mat-sort-header>Expiry</th>
+        <td mat-cell *matCellDef="let d">
+          <div>{{ d.expiryDate ? (d.expiryDate | date: 'dd MMM yyyy') : '—' }}</div>
+          <div class="muted">{{ daysText(d.daysLeft) }}</div>
+        </td>
+      </ng-container>
+
+      <ng-container matColumnDef="status">
+        <th mat-header-cell *matHeaderCellDef mat-sort-header>Status</th>
+        <td mat-cell *matCellDef="let d">
+          <trishul-status-badge [status]="d.status" [severities]="severities" />
+          @if (d.status === 'Due for renewal' && d.renewalDueDate) {
+          <div class="muted">Due {{ d.renewalDueDate | date: 'dd MMM' }}</div>
+          }
+        </td>
+      </ng-container>
+
+      <ng-container matColumnDef="responsible">
+        <th mat-header-cell *matHeaderCellDef>Responsible</th>
+        <td mat-cell *matCellDef="let d">{{ d.responsibleName ?? '—' }}</td>
+      </ng-container>
+
+      <ng-container matColumnDef="files">
+        <th mat-header-cell *matHeaderCellDef>Files</th>
+        <td mat-cell *matCellDef="let d">
+          @if (d.fileCount) {
+          <span class="files"><mat-icon aria-hidden="true">attach_file</mat-icon>{{ d.fileCount }}</span>
+          } @else {
+          <span class="missing" matTooltip="No scan uploaded yet">None</span>
+          }
+        </td>
+      </ng-container>
+
+      <tr mat-header-row *matHeaderRowDef="columns; sticky: true"></tr>
+      <tr mat-row *matRowDef="let row; columns: columns"></tr>
+      <tr class="mat-mdc-row" *matNoDataRow>
+        <td class="empty" [attr.colspan]="columns.length">
+          @if (store.loading()) { Loading… } @else if (store.failed()) { Could
+          not load the documents. Try again. } @else { No documents match these
+          filters. }
+        </td>
+      </tr>
+    </table>
+  </div>
+  <mat-paginator
+    [length]="store.total()"
+    [pageIndex]="store.query().page - 1"
+    [pageSize]="store.query().pageSize"
+    [pageSizeOptions]="[20, 50, 100]"
+    aria-label="Pages of documents"
+    (page)="onPage($event)"
+  />
+</div>

@@ -307,3 +307,27 @@ def test_a_caller_without_permission_is_rejected(settings: Settings, db: Engine)
     guest = next(_client(settings, db, frozenset()))
     assert guest.get(TEMPLATES).status_code == 403
     guest.close()
+
+
+def test_job_title_setting_for_service_calls(settings: Settings, db: Engine) -> None:
+    """Organization > Job titles: off for a new title, and a form that doesn't send it leaves it alone."""
+    url = "/api/v1/hr/designations"
+    permissions = frozenset({"hr.management.view", "hr.organization.view", "hr.organization.manage"})
+    for client in _client(settings, db, permissions):
+        created = client.post(url, json={"code": "SRSE", "name": "Sr. Service Engineer", "grade": "G4"})
+        assert created.status_code == 201, created.text
+        row = created.json()
+        assert row["canTakeServiceCalls"] is False
+
+        def change(body: dict[str, object], row: dict[str, object] = row) -> dict[str, object]:
+            current = client.get(f"{url}/{row['id']}").json()  # noqa: B023
+            response = client.patch(  # noqa: B023
+                f"{url}/{row['id']}", json=body, headers={"If-Match": f'"{current["rowVersion"]}"'}
+            )
+            assert response.status_code == 200, response.text
+            return dict(response.json())
+
+        assert change({"canTakeServiceCalls": True})["canTakeServiceCalls"] is True
+        for body in ({"name": "Senior Service Engineer"}, {"canTakeServiceCalls": None}):
+            assert change(body)["canTakeServiceCalls"] is True
+        assert change({"canTakeServiceCalls": False})["canTakeServiceCalls"] is False

@@ -9,6 +9,15 @@ export interface NavItem {
   /** Query kept on this link, such as the candidate drawer tab. */
   query?: Record<string, string>;
   permissions?: string[];
+  /** Must be held as well as one of `permissions`. Hides the entry and everything under it. */
+  requires?: string;
+  /**
+   * Role names that do not see this entry, whatever their permissions. A user who also holds a role not
+   * listed here keeps it. Menu only: the pages still follow permissions.
+   */
+  hiddenForRoles?: string[];
+  /** Shown only when the selected brand uses the inspection report (Configuration > Inspection report). */
+  needsInspectionReport?: boolean;
   /** Hide this entry when the user already has one of these (a wider role). */
   excludePermissions?: string[];
   /**
@@ -27,6 +36,12 @@ export interface NavItem {
   /** Key for an approval count, shown only when it is greater than zero. */
   alertKey?: string;
   children?: NavItem[];
+}
+
+/** True when every role the user holds is one this entry is hidden for. */
+export function isHiddenForRoles(item: NavItem, roleNames: readonly string[]): boolean {
+  const hidden = item.hiddenForRoles;
+  return !!hidden && roleNames.length > 0 && roleNames.every((role) => hidden.includes(role));
 }
 
 /** The candidate currently open in recruitment, so the sidebar pipeline can follow their stage. */

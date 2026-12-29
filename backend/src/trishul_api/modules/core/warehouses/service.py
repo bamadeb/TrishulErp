@@ -15,6 +15,8 @@ from trishul_api.common.concurrency import check_row_version
 from trishul_api.common.errors import AlreadyExists, ApiError, NotFound
 from trishul_api.db.models import Branch, Company
 from trishul_api.modules.core.warehouses.schemas import (
+    BranchPremises,
+    BranchPremisesUpdate,
     BranchWarehouseUpdate,
     WarehouseBranch,
     WarehouseBranchCreate,
@@ -145,6 +147,28 @@ class WarehouseService:
         self._save(row)
         return self._branch(row, self._names())
 
+    def update_premises(self, branch_id: int, expected: bytes, data: BranchPremisesUpdate) -> BranchPremises:
+        """Owned, rented, leased or shared, for a warehouse, branch, service point or the head office."""
+        row = self._db.get(Branch, branch_id)
+        if row is None:
+            raise NotFound("Branch not found.")
+        check_row_version(row.row_version, expected)
+        if data.lease_start and data.lease_end and data.lease_start > data.lease_end:
+            raise ApiError("The lease starts after it ends.", errors={"leaseStart": ["After the lease end."]})
+        rented = data.tenure in ("Rented", "Leased")
+        if not rented and (data.owner_name or data.lease_start or data.lease_end):
+            raise ApiError(
+                "Landlord and lease dates are for rented or leased premises.",
+                errors={"tenure": ["Choose Rented or Leased to record a lease."]},
+            )
+        row.premises_tenure = data.tenure  # type: ignore[attr-defined]
+        row.premises_owner_name = data.owner_name or None  # type: ignore[attr-defined]
+        row.lease_start = data.lease_start  # type: ignore[attr-defined]
+        row.lease_end = data.lease_end  # type: ignore[attr-defined]
+        self._touch(row)
+        self._save(row)
+        return _premises(row)
+
     def _company(self, company_id: int) -> Company:
         company = self._db.get(Company, company_id)
         if company is None or not company.is_active:
@@ -210,6 +234,7 @@ class WarehouseService:
             company_name=names.get(row.company_id),
             is_active=row.is_active,
             branch_count=branch_count,
+            premises=_premises(row),
             row_version=row.row_version,
         )
 
@@ -224,5 +249,15 @@ class WarehouseService:
             company_name=names.get(row.company_id),
             warehouse_id=row.parent_warehouse_id,
             is_active=row.is_active,
+            premises=_premises(row),
             row_version=row.row_version,
         )
+
+
+def _premises(row: Branch) -> BranchPremises:
+    return BranchPremises(
+        tenure=row.premises_tenure,  # type: ignore[attr-defined]
+        owner_name=row.premises_owner_name,  # type: ignore[attr-defined]
+        lease_start=row.lease_start,  # type: ignore[attr-defined]
+        lease_end=row.lease_end,  # type: ignore[attr-defined]
+    )

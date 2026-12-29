@@ -2,7 +2,12 @@ import { Injectable, inject } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { EMPTY, Observable, filter, switchMap, tap } from 'rxjs';
-import { UserDetail, UserRow, UsersApi } from '@trishul/admin-data-access';
+import {
+  AccessReviewItem,
+  UserDetail,
+  UserRow,
+  UsersApi,
+} from '@trishul/admin-data-access';
 import { confirmAction } from '@trishul/shared-ui';
 import {
   choosePasswordDelivery,
@@ -51,6 +56,20 @@ export class UserActions {
         this.notify(`Password reset email sent to ${user.username}`);
         return EMPTY;
       }),
+    );
+  }
+
+  /** Marks a login's present access as intended; its roles stay as they are. */
+  keepAccess(item: AccessReviewItem): Observable<unknown> {
+    const roles = item.roles.map((grant) => grant.roleName).join(', ');
+    return confirmAction(this.dialog, {
+      title: 'Keep this access?',
+      message: `${item.displayName} keeps ${roles || 'no role'}. It will not be listed again unless the job title, branch, role or suggestion changes.`,
+      confirmText: 'Keep as is',
+    }).pipe(
+      filter(Boolean),
+      switchMap(() => this.api.keepAccess(item)),
+      tap(() => this.notify(`${item.displayName}: access kept as it is`)),
     );
   }
 

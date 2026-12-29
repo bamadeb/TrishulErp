@@ -7,6 +7,11 @@ export interface TeamEmployeeOption {
    * Names of the active teams this employee already belongs to, as member or lead.
    */
   assignedTeams: Array<string>;
+
+  /**
+   * From the job title; the form lists these people first.
+   */
+  canTakeServiceCalls: boolean;
   designation: (string | null);
   designationCode: (string | null);
   employeeCode: string;

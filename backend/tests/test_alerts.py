@@ -679,10 +679,18 @@ def test_alert_types_catalogue(admin: TestClient) -> None:
         "PRE_FOLLOW_UP_OVERDUE",
         "PRE_DEAL_LATE",
         "PRE_QUOTE_EXPIRING",
+        "DOC_EXPIRY",
+        "DOC_MISSING",
+        "ASSET_WARRANTY_EXPIRY",
+        "ASSET_AMC_EXPIRY",
+        "ASSET_SERVICE_DUE",
+        "ASSET_REPLACEMENT_DUE",
         "SAL_LOAN_ENDING",
         "CUSTOMER_OCCASION",
     }
+    assert types["DOC_MISSING"]["recipientTypes"] == ["Role", "User", "Responsible person"]
     assert "Assigned engineer" in types["CUSTOMER_OCCASION"]["recipientTypes"]
+
     assert types["SVC_CALL_REOPENED"]["trigger"] == "Event"
     assert types["SVC_PART_REQUEST"]["trigger"] == "Event"
     assert "Assigned engineer" not in types["MACHINE_COVERAGE_EXPIRY"]["recipientTypes"]
@@ -852,19 +860,22 @@ def test_rules_of_a_module_not_in_this_version_are_skipped(admin: TestClient, db
     """Another module's migration can add rules (with its own recipient kinds) before its code is merged:
     the rule list and the scheduled run leave them alone instead of failing."""
     new_rule(admin)
-    add_rule(db, "DOC_EXPIRY", {}, [{"recipient_type": "Responsible person"}], code="DOC_EXPIRY")
-    unknown_recipient = add_rule(db, "SVC_CALL_UNASSIGNED", {"afterMinutes": 30}, [TEAM_LEADS], code="MIXED")
+    add_rule(db, "NOT_BUILT_YET", {}, [{"recipient_type": "Not built yet"}], code="NOT_BUILT_YET")
+    responsible = {"recipient_type": "Responsible person"}  # known, though not among the generated kinds
+    unknown_recipient = add_rule(
+        db, "SVC_CALL_UNASSIGNED", {"afterMinutes": 30}, [TEAM_LEADS, responsible], code="MIXED"
+    )
     insert_row(
         db,
         "core.alert_rule_recipient",
         alert_rule_id=unknown_recipient,
         channel="In-app",
-        recipient_type="Responsible person",
+        recipient_type="Not built yet",
     )
 
     listed = admin.get(f"{URL}/alert-rules", params={"pageSize": 50})
     assert listed.status_code == 200, listed.text
     rules = {r["code"]: r for r in listed.json()["items"]}
     assert set(rules) == {"UNASSIGNED_30", "MIXED"}
-    assert rules["MIXED"]["recipientSummary"] == "Team Lead"
+    assert rules["MIXED"]["recipientSummary"] == "Team Lead, Responsible person"
     run(db)  # asserts no rule failed

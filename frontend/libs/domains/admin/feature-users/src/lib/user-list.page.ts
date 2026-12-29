@@ -28,6 +28,7 @@ import {
   catchError,
   debounceTime,
   distinctUntilChanged,
+  map,
   of,
 } from 'rxjs';
 import {
@@ -108,6 +109,17 @@ export class UserListPage {
       .roles()
       .pipe(catchError(() => of([]))),
     { initialValue: [] },
+  );
+
+  /** Logins whose access should be checked; the page shows a reminder when there are any. */
+  protected readonly toReview = toSignal(
+    inject(UsersApi)
+      .accessReviews()
+      .pipe(
+        map((items) => items.length),
+        catchError(() => of(0)),
+      ),
+    { initialValue: 0 },
   );
 
   /** ?roleId= from the role screens: start filtered to that role's users. */

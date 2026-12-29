@@ -1,8 +1,27 @@
+import datetime as dt
 from typing import Literal
 
 from pydantic import Field
 
 from trishul_api.common.schemas import ApiModel, InputModel, RowVersion
+
+PremisesTenure = Literal["Owned", "Rented", "Leased", "Shared"]
+
+
+class BranchPremises(ApiModel):
+    """Whether the premises are owned or rented, and the lease: what the document rules ask about."""
+
+    tenure: PremisesTenure | None = Field(description="Blank: not recorded yet.")
+    owner_name: str | None = Field(description="Landlord, for rented or leased premises.")
+    lease_start: dt.date | None
+    lease_end: dt.date | None
+
+
+class BranchPremisesUpdate(InputModel):
+    tenure: PremisesTenure | None = Field(description="Blank: not recorded.")
+    owner_name: str | None = Field(None, max_length=120)
+    lease_start: dt.date | None = None
+    lease_end: dt.date | None = None
 
 
 class WarehouseCompany(ApiModel):
@@ -23,6 +42,7 @@ class WarehouseOut(ApiModel):
     company_name: str | None
     is_active: bool
     branch_count: int = Field(description="Active branches this warehouse supplies.")
+    premises: BranchPremises
     row_version: RowVersion
 
 
@@ -37,6 +57,7 @@ class WarehouseBranch(ApiModel):
     company_name: str | None
     warehouse_id: int | None
     is_active: bool
+    premises: BranchPremises
     row_version: RowVersion
 
 

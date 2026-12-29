@@ -48,6 +48,8 @@ const amount = (v: string | number | null | undefined) =>
  */
 @Component({
   selector: 'trishul-quotation-print-page',
+  // Printed documents show text exactly as stored (no Title Case recasing).
+  host: { class: 'keep-case' },
   imports: [DatePipe, DecimalPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `

@@ -91,6 +91,7 @@ class TeamMembershipItem(ApiModel):
 
 class TeamEmployeeOptionQuery(ApiModel):
     branch_id: int = Field(gt=0)
+    department_id: int | None = Field(None, gt=0, description="Only employees of this department.")
     search: str | None = Field(None, max_length=100)
     limit: int = Field(200, ge=1, le=500)
 
@@ -101,6 +102,7 @@ class TeamEmployeeOption(ApiModel):
     name: str
     designation: str | None
     designation_code: str | None
+    can_take_service_calls: bool = Field(False, description="From the job title; the form lists these people first.")
     assigned_teams: list[str] = Field(
         default_factory=list,
         description="Names of the active teams this employee already belongs to, as member or lead.",

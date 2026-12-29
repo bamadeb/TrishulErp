@@ -18,6 +18,7 @@ import {
   WAREHOUSE_VIEW_PERMISSIONS,
 } from '@trishul/admin-data-access';
 import { permissionGuard } from '@trishul/core-auth';
+import { AccessReviewPage } from './access-review.page';
 import { AlertRuleFormPage } from './alert-rule-form.page';
 import { AlertRuleListPage } from './alert-rule-list.page';
 import { BrandListPage } from './brand-list.page';
@@ -25,6 +26,7 @@ import { ConfigurationPage } from './configuration.page';
 import { CustomerFormPage } from './customer-form.page';
 import { CustomerListPage } from './customer-list.page';
 import { DocumentListPage } from './document-list.page';
+import { JobTitleAccessPage } from './job-title-access.page';
 import { RoleFormPage } from './role-form.page';
 import { RoleListPage } from './role-list.page';
 import { TeamFormPage } from './team-form.page';
@@ -54,6 +56,12 @@ export const adminRoutes: Route[] = [
     title: 'User',
     canActivate: [permissionGuard(...USER_VIEW_PERMISSIONS)],
     component: UserFormPage,
+  },
+  {
+    path: 'access-review',
+    title: 'Access review',
+    canActivate: [permissionGuard(...USER_VIEW_PERMISSIONS)],
+    component: AccessReviewPage,
   },
   {
     path: 'configuration',
@@ -109,6 +117,12 @@ export const adminRoutes: Route[] = [
     title: 'Role',
     canActivate: [permissionGuard(...ROLE_VIEW_PERMISSIONS)],
     component: RoleFormPage,
+  },
+  {
+    path: 'job-title-access',
+    title: 'Suggested access by job title',
+    canActivate: [permissionGuard(...ROLE_VIEW_PERMISSIONS)],
+    component: JobTitleAccessPage,
   },
   {
     path: 'teams',

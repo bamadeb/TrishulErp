@@ -7,7 +7,7 @@ export interface AlertRecipientIn {
    * For 'User'.
    */
   appUserId?: (number | null);
-  recipientType: 'Role' | 'User' | 'Assigned engineer' | 'Call logged by';
+  recipientType: ('Role' | 'User' | 'Assigned engineer' | 'Call logged by' | 'Responsible person');
 
   /**
    * For 'Role'.

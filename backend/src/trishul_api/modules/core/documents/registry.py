@@ -8,6 +8,7 @@ Adding documents to a new module is one register_target() call plus the shared U
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from sqlalchemy import ColumnElement
 from sqlalchemy.orm import Session
 
 from trishul_api.auth import CurrentUser
@@ -18,6 +19,8 @@ Check = Callable[[Session, CurrentUser, int], bool]
 Describe = Callable[[Session, list[int]], dict[int, str]]
 # (session, user, text typed by the person) -> up to `limit` (id, label) pairs the user may attach documents to.
 Search = Callable[[Session, CurrentUser, str, int], list[tuple[int, str]]]
+# (user) -> SQL condition on core.attachment.entity_id: the records whose documents the library may list to this user.
+LibraryFilter = Callable[[CurrentUser], ColumnElement[bool]]
 
 
 @dataclass(frozen=True)
@@ -37,6 +40,9 @@ class DocumentTarget:
     hidden_key_prefixes: tuple[str, ...] = ()
     """Storage keys that share the attachment table but are managed on the record's own screen."""
     max_documents: int = 20
+    library_filter: LibraryFilter | None = None
+    """Narrows the administration library for this record type (e.g. confidential company documents). Without it
+    the library lists every document of the type to its administrators."""
 
 
 _TARGETS: dict[str, DocumentTarget] = {}

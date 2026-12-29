@@ -6,6 +6,8 @@ import {
 import { allOf } from '@trishul/shared-util';
 
 export type {
+  JobTitleAccess,
+  JobTitleAccessUpdate,
   PermissionItem,
   RoleCreate,
   RoleDetail,

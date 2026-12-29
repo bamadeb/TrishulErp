@@ -1,6 +1,9 @@
 import { HttpErrorResponse, HttpRequest } from '@angular/common/http';
 import {
+  AccessReviewItem,
   EmployeeOption,
+  JobTitleAccess,
+  JobTitleAccessUpdate,
   PageUserListItem,
   RoleGrant,
   RoleListItem,
@@ -52,7 +55,10 @@ function grant(roleId: number, branchId: number | null): RoleGrant {
   };
 }
 
-type MockEmployee = Omit<EmployeeOption, 'linkedUserId'>;
+type MockEmployee = Omit<
+  EmployeeOption,
+  'linkedUserId' | 'suggestedAccess' | 'suggestedRoleId'
+>;
 
 const employees: MockEmployee[] = [
   {
@@ -64,7 +70,9 @@ const employees: MockEmployee[] = [
     email: 'rahul.patil@trishul.co',
     designation: 'Team Lead',
     department: 'Service',
+    branchId: 1,
     branchName: 'Pune',
+    isDepartmentHead: false,
   },
   {
     id: 11,
@@ -75,7 +83,9 @@ const employees: MockEmployee[] = [
     email: 'sneha.k@trishul.co',
     designation: 'Back office executive',
     department: 'Service',
+    branchId: 1,
     branchName: 'Pune',
+    isDepartmentHead: false,
   },
   {
     id: 12,
@@ -86,9 +96,36 @@ const employees: MockEmployee[] = [
     email: null,
     designation: 'Service engineer',
     department: 'Service',
+    branchId: 2,
     branchName: 'Mumbai',
+    isDepartmentHead: false,
   },
 ];
+
+const jobTitles: JobTitleAccess[] = [
+  ['Back office executive', 'Manual', null],
+  ['Driver', 'NoLogin', null],
+  ['Service engineer', 'Role', 4],
+  ['Team Lead', 'Role', 3],
+].map(([designation, access, roleId], index) => ({
+  designationId: index + 1,
+  designation: designation as string,
+  grade: null,
+  employeeCount: 1,
+  access: access as JobTitleAccess['access'],
+  roleId: roleId as number | null,
+  roleName: roles.find((r) => r.id === roleId)?.name ?? null,
+}));
+
+function suggestionFor(
+  designation: string | null,
+): Pick<EmployeeOption, 'suggestedAccess' | 'suggestedRoleId'> {
+  const row = jobTitles.find((t) => t.designation === designation);
+  return {
+    suggestedAccess: row?.access ?? 'Manual',
+    suggestedRoleId: row?.roleId ?? null,
+  };
+}
 
 const NOT_LINKED = {
   employeeId: null,
@@ -162,6 +199,50 @@ const users: UserDetail[] = [
     rowVersion: rowVersion(),
   },
 ];
+
+/** Logins marked as intended, by user id, with the key they were marked for. */
+const kept = new Map<number, string>();
+
+/** The mock has no history of job titles, so it reports only roles that differ from the suggestion. */
+function accessReviews(): AccessReviewItem[] {
+  return users.flatMap((user): AccessReviewItem[] => {
+    const employee = employees.find((e) => e.id === user.employeeId);
+    if (!employee || !user.isActive) return [];
+    const { suggestedAccess, suggestedRoleId } = suggestionFor(
+      employee.designation,
+    );
+    const matches =
+      user.roles.length > 0 &&
+      user.roles.every((g) => g.roleId === suggestedRoleId);
+    if (suggestedAccess === 'Manual' || matches) return [];
+    const reviewKey = `${suggestedRoleId}/${user.roles.map((g) => g.roleId)}`;
+    return [
+      {
+        userId: user.id,
+        username: user.username,
+        displayName: user.displayName,
+        employeeId: employee.id,
+        employeeCode: employee.employeeCode,
+        designation: employee.designation,
+        previousDesignation: null,
+        branchName: employee.branchName,
+        previousBranchName: null,
+        roles: user.roles,
+        suggestedAccess: suggestedAccess ?? 'Manual',
+        suggestedRoleId: suggestedRoleId ?? null,
+        suggestedRoleName:
+          roles.find((r) => r.id === suggestedRoleId)?.name ?? null,
+        reasons: [
+          suggestedAccess === 'NoLogin' ? 'NoLoginNeeded' : 'RoleDiffers',
+        ],
+        kept: kept.get(user.id) === reviewKey,
+        reviewedAt: kept.has(user.id) ? now() : null,
+        reviewedBy: kept.has(user.id) ? 'Demo Admin' : null,
+        reviewKey,
+      },
+    ];
+  });
+}
 
 function checkEmployee(
   req: HttpRequest<unknown>,
@@ -251,8 +332,14 @@ export const mockUserRoutes: MockRoute[] = [
             e.email,
           ].some((v) => !search || v?.toLowerCase().includes(search)),
         )
+        .filter(
+          (e) =>
+            !req.params.get('employeeId') ||
+            e.id === Number(req.params.get('employeeId')),
+        )
         .map((e) => ({
           ...e,
+          ...suggestionFor(e.designation),
           linkedUserId: users.find((u) => u.employeeId === e.id)?.id ?? null,
         }));
     },
@@ -379,5 +466,42 @@ export const mockUserRoutes: MockRoute[] = [
       };
     },
   },
+  {
+    method: 'GET',
+    path: '/core/access-reviews',
+    handle: (req): AccessReviewItem[] =>
+      accessReviews().filter(
+        (item) =>
+          item.kept === (req.params.get('status') === 'kept') &&
+          (!req.params.get('userId') ||
+            item.userId === Number(req.params.get('userId'))),
+      ),
+  },
+  {
+    method: 'POST',
+    path: '/core/access-reviews/:userId/keep',
+    handle: (req, params) => {
+      const { reviewKey } = req.body as { reviewKey: string };
+      kept.set(Number(params['userId']), reviewKey);
+      return null;
+    },
+  },
   { method: 'GET', path: '/core/roles', handle: () => roles },
+  { method: 'GET', path: '/core/job-title-access', handle: () => jobTitles },
+  {
+    method: 'PUT',
+    path: '/core/job-title-access/:designationId',
+    handle: (req, params): JobTitleAccess => {
+      const row = jobTitles.find(
+        (t) => t.designationId === Number(params['designationId']),
+      );
+      if (!row) return problem(req, 404, 'Not found', 'Job title not found.');
+      const body = req.body as JobTitleAccessUpdate;
+      const role = roles.find((r) => r.id === body.roleId);
+      row.access = body.access;
+      row.roleId = body.access === 'Role' ? (role?.id ?? null) : null;
+      row.roleName = body.access === 'Role' ? (role?.name ?? null) : null;
+      return { ...row };
+    },
+  },
 ];

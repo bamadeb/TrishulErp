@@ -42,7 +42,7 @@ def db() -> Engine:
     insert_row(engine, "core.company", id=COMPANY, code="TRISHUL", legal_name="Trishul", trade_name="Trishul")
     insert_row(engine, "core.branch", id=BRANCH, company_id=COMPANY, code="BBSR", name="Bhubaneswar")
     insert_row(engine, "core.branch", id=OTHER_BRANCH, company_id=COMPANY, code="CTC", name="Cuttack")
-    insert_row(engine, "hr.designation", id=1, code="SERVICE_ENG", name="Service Engineer")
+    insert_row(engine, "hr.designation", id=1, code="SERVICE_ENG", name="Service Engineer", can_take_service_calls=True)
     insert_row(engine, "hr.designation", id=2, code="TEAM_LEAD", name="Service Team Lead")
     insert_row(engine, "hr.department", id=SERVICE, code="SERVICE", name="Service")
     insert_row(engine, "hr.department", id=HR, code="HR", name="HR")
@@ -162,6 +162,25 @@ def test_employee_options_are_the_branchs_active_employees(client: TestClient) -
     rows = client.get(f"{URL}/employee-options", params={"branchId": BRANCH}).json()
     assert [r["employeeCode"] for r in rows] == ["E11", "E12", "E10"]
     assert rows[0]["designationCode"] == "SERVICE_ENG"
+    assert [r["canTakeServiceCalls"] for r in rows] == [True, True, False]
+
+
+def test_employee_options_can_be_limited_to_a_department(client: TestClient, db: Engine) -> None:
+    from trishul_api.db.models import Employee
+
+    with Session(db) as session:  # Bina stays without a department
+        session.get_one(Employee, ENG_A).department_id = SERVICE
+        session.get_one(Employee, ELSEWHERE).department_id = SERVICE  # another branch
+        session.get_one(Employee, LEAD).department_id = HR
+        session.commit()
+
+    def codes(department: int) -> list[str]:
+        params = {"branchId": BRANCH, "departmentId": department}
+        return [r["employeeCode"] for r in client.get(f"{URL}/employee-options", params=params).json()]
+
+    assert codes(SERVICE) == ["E11"]
+    assert codes(HR) == ["E10"]
+    assert codes(CLOSED_DEPT) == []
 
 
 def test_a_team_needs_an_active_department(client: TestClient) -> None:

@@ -8,7 +8,7 @@ alerts are resolved once the call is finished again.
 Every query is narrowed to the rule's company and, if set, its brand and branch. Times are naive UTC, as stored.
 """
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -68,6 +68,7 @@ class Candidate:
     logged_by_user_id: int | None = None
     sla_rule_id: int | None = None
     sla_event_type: str | None = None  # svc.sla_event: Warning / Breached
+    responsible_employee_id: int | None = None  # the "Responsible person" recipient (company documents)
 
 
 # ------------------------------------------------------------------ service calls
@@ -803,6 +804,37 @@ def quote_expiring(db: Session, scope: Scope, params: dict[str, Any], now: datet
     return out
 
 
+# ------------------------------------------------------------------ company documents (core.compliance.alerts)
+
+
+def document_expiry(db: Session, scope: Scope, params: dict[str, Any], now: datetime) -> list[Candidate]:
+    from trishul_api.modules.core.compliance.alerts import document_expiry as condition  # avoids an import cycle
+
+    return condition(db, scope, params, now)
+
+
+def document_missing(db: Session, scope: Scope, params: dict[str, Any], now: datetime) -> list[Candidate]:
+    from trishul_api.modules.core.compliance.alerts import document_missing as condition  # avoids an import cycle
+
+    return condition(db, scope, params, now)
+
+
+# ------------------------------------------------------------------ company assets (hr.assets.alerts)
+
+
+Condition = Callable[[Session, Scope, dict[str, Any], datetime], list[Candidate]]
+
+
+def _asset_condition(name: str) -> Condition:
+    def condition(db: Session, scope: Scope, params: dict[str, Any], now: datetime) -> list[Candidate]:
+        from trishul_api.modules.hr.assets import alerts  # avoids an import cycle
+
+        result: list[Candidate] = getattr(alerts, name)(db, scope, params, now)
+        return result
+
+    return condition
+
+
 def _salesperson() -> Any:
     """The machine's salesperson: the customer's owner for the machine's brand, else the customer's salesperson."""
     brand_owner = (
@@ -978,6 +1010,12 @@ _SCHEDULED = {
     "PRE_FOLLOW_UP_OVERDUE": follow_up_overdue,
     "PRE_DEAL_LATE": deal_late,
     "PRE_QUOTE_EXPIRING": quote_expiring,
+    "DOC_EXPIRY": document_expiry,
+    "DOC_MISSING": document_missing,
+    "ASSET_WARRANTY_EXPIRY": _asset_condition("warranty_expiry"),
+    "ASSET_AMC_EXPIRY": _asset_condition("amc_expiry"),
+    "ASSET_SERVICE_DUE": _asset_condition("service_due"),
+    "ASSET_REPLACEMENT_DUE": _asset_condition("replacement"),
     "SAL_LOAN_ENDING": sales_loan_ending,
     "CUSTOMER_OCCASION": customer_occasion,
 }

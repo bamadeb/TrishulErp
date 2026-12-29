@@ -9,6 +9,7 @@ the SQL (a migration) or scripts/model_options.toml and re-run the generator.
 
 # Hand-written until the generator is re-run against the migrated DB (see trk.py).
 from trishul_api.db.models import presales as _presales_columns  # noqa: F401  (extends generated tables)
+from trishul_api.db.models.access_review import AccessReview
 from trishul_api.db.models.accounting import (
     ACCOUNT_ROLES,
     AccountRole,
@@ -32,6 +33,14 @@ from trishul_api.db.models.accounting import (
     VoucherVoucherType,
 )
 from trishul_api.db.models.asc import ContractVisitDay
+from trishul_api.db.models.asset import (
+    AssetAmc,
+    AssetCategory,
+    AssetMaintenance,
+    AssetMovement,
+    AssetVerification,
+    AssetVerificationLine,
+)
 from trishul_api.db.models.awards import (
     AwardCategory,
     AwardCommittee,
@@ -51,7 +60,17 @@ from trishul_api.db.models.biometric import (
     BiometricPunchLog,
     BiometricSyncLog,
 )
+from trishul_api.db.models.company_document import (
+    CompanyDocument,
+    DocumentExemption,
+    DocumentRequirement,
+    DocumentType,
+)
 from trishul_api.db.models.complaint import Complaint, ComplaintHistory, ComplaintIssueType
+from trishul_api.db.models.customer_site import MachineSiteHistory
+from trishul_api.db.models.designation_access import DesignationAccess, DesignationAccessKind
+from trishul_api.db.models.employee_code import EmployeeCodeSequence
+from trishul_api.db.models.employee_transfer import EmployeeTransfer, EmployeeTransferApproval
 from trishul_api.db.models.face_attendance import (
     AttendanceAudit,
     AttendanceChallenge,
@@ -63,11 +82,9 @@ from trishul_api.db.models.face_attendance import (
     FaceModel,
     WorkLocation,
 )
-from trishul_api.db.models.employee_code import EmployeeCodeSequence
+from trishul_api.db.models.former_employees import ExitReason, RehireApproval, RehireRequest
 from trishul_api.db.models.generated import *  # noqa: F403
 from trishul_api.db.models.generated import __all__ as _generated
-from trishul_api.db.models.employee_transfer import EmployeeTransfer, EmployeeTransferApproval
-from trishul_api.db.models.former_employees import ExitReason, RehireApproval, RehireRequest
 from trishul_api.db.models.item_import import ItemImport, ItemImportLine
 from trishul_api.db.models.leave import (
     CompOffAuthorization,
@@ -83,13 +100,11 @@ from trishul_api.db.models.leave import (
     LeaveWeeklyRestGrant,
 )
 from trishul_api.db.models.loan import LoanApplication
-from trishul_api.db.models.customer_site import MachineSiteHistory
 from trishul_api.db.models.machine import MachineEngineer
 from trishul_api.db.models.machine_cover import MachineFinance, MachineInsurance
 from trishul_api.db.models.payroll_payment import PayrollPayment, PayrollPaymentBatch
 from trishul_api.db.models.presales import LeadFeedback, OpportunityItem
 from trishul_api.db.models.price_import import ItemPriceHistory, PriceImport, PriceImportLine
-from trishul_api.db.models.tada_rate import TadaRate
 from trishul_api.db.models.rating import (
     EntityRating,
     PerformanceRating,
@@ -119,6 +134,7 @@ from trishul_api.db.models.storage import (
     StorageRack,
     StorageRackType,
 )
+from trishul_api.db.models.tada_rate import TadaRate
 from trishul_api.db.models.trk import (
     TrackableActivity,
     TrackableActivityModule,
@@ -135,6 +151,7 @@ from trishul_api.db.models.trk import (
 )
 
 __all__ = [
+    "AccessReview",
     "ACCOUNT_ROLES",
     "AccountRole",
     "BankMatch",
@@ -194,6 +211,16 @@ __all__ = [
     "AwardNotice",
     "AwardNomination",
     "AwardPolicy",
+    "AssetAmc",
+    "AssetCategory",
+    "AssetMaintenance",
+    "AssetMovement",
+    "AssetVerification",
+    "AssetVerificationLine",
+    "CompanyDocument",
+    "DocumentExemption",
+    "DocumentRequirement",
+    "DocumentType",
     "LoanApplication",
     "ItemImport",
     "ItemImportLine",
@@ -208,6 +235,8 @@ __all__ = [
     "PriceImport",
     "PriceImportLine",
     "ReportingAssignment",
+    "DesignationAccess",
+    "DesignationAccessKind",
     "SalaryTemplate",
     "BinMove",
     "BinMoveLine",

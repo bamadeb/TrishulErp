@@ -8,6 +8,7 @@ import {
   MatDialogRef,
   MatDialogTitle,
 } from '@angular/material/dialog';
+import { MatCheckbox } from '@angular/material/checkbox';
 import { MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { MatProgressBar } from '@angular/material/progress-bar';
@@ -40,6 +41,7 @@ interface OrgForm {
   headEmployeeId: number | null;
   grade: string;
   hierarchyRank: number | null;
+  canTakeServiceCalls: boolean;
   isActive: boolean;
   departmentId: number | null;
   designationId: number | null;
@@ -86,6 +88,7 @@ function blankForm(): OrgForm {
     headEmployeeId: null,
     grade: '',
     hierarchyRank: null,
+    canTakeServiceCalls: false,
     isActive: true,
     departmentId: null,
     designationId: null,
@@ -123,6 +126,7 @@ function shown(value: string | number | null | undefined): string {
   selector: 'trishul-organization-record-dialog',
   imports: [
     MatButton,
+    MatCheckbox,
     MatDialogTitle,
     MatDialogContent,
     MatDialogActions,
@@ -215,6 +219,10 @@ export class OrganizationRecordDialog {
     this.form.update((form) => ({ ...form, [field]: value }));
   }
 
+  protected setCanTakeServiceCalls(value: boolean): void {
+    this.form.update((form) => ({ ...form, canTakeServiceCalls: value }));
+  }
+
   protected setActive(value: boolean): void {
     this.form.update((form) => ({ ...form, isActive: value }));
   }
@@ -305,6 +313,7 @@ export class OrganizationRecordDialog {
               name: row.name,
               grade: row.grade ?? '',
               hierarchyRank: row.hierarchyRank,
+              canTakeServiceCalls: row.canTakeServiceCalls ?? false,
               isActive: row.isActive,
               departmentId: row.departmentId,
             }));
@@ -313,6 +322,7 @@ export class OrganizationRecordDialog {
               { label: 'Name', value: row.name },
               { label: 'Grade', value: shown(row.grade) },
               { label: 'Hierarchy rank', value: shown(row.hierarchyRank) },
+              { label: 'Can take service calls', value: row.canTakeServiceCalls ? 'Yes' : 'No' },
               { label: 'Department', value: shown(row.departmentName) },
               { label: 'Employees', value: String(row.employeeCount) },
               { label: 'Status', value: row.isActive ? 'Active' : 'Inactive' },
@@ -469,6 +479,7 @@ export class OrganizationRecordDialog {
           name: form.name.trim(),
           grade: text(form.grade),
           hierarchyRank: form.hierarchyRank,
+          canTakeServiceCalls: form.canTakeServiceCalls,
           departmentId: form.departmentId,
           ...(this.data.mode === 'edit' ? { isActive: form.isActive } : {}),
         };

@@ -197,6 +197,7 @@ export class ConfigurationPage {
           this.brands.update((list) =>
             list.map((b) => (b.id === saved.id ? saved : b)),
           );
+          this.auth.setInspectionReportRequired(saved.id, required);
           this.snackBar.open(
             `${saved.name}: inspection report ${required ? 'required' : 'not required'}`,
             'OK',

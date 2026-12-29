@@ -13,7 +13,7 @@ from trishul_api.auth import get_current_user, get_db
 from trishul_api.auth.user_repository import UserRepository
 from trishul_api.config import Settings
 from trishul_api.db import set_audit_context
-from trishul_api.db.models import RolePermission
+from trishul_api.db.models import RolePermission, UserRole
 from trishul_api.main import create_app
 
 from .conftest import make_user
@@ -25,6 +25,9 @@ TABLES = [
     "core.role_permission",
     "core.user_role",
     "core.app_user",
+    "core.employee",
+    "hr.designation",
+    "core.designation_access",
     "core.audit_log",
 ]
 ADMIN, TEAM_LEAD = 1, 2
@@ -188,3 +191,41 @@ def test_get_unknown_is_404_and_permissions_are_listed(client: TestClient) -> No
     permissions = client.get("/api/v1/core/permissions").json()
     assert [p["code"] for p in permissions] == ["core.role.manage", "svc.call.assign", "svc.call.view"]
     assert permissions[0]["module"] == "Core"
+
+
+JOB_TITLES = "/api/v1/core/job-title-access"
+
+
+def test_job_title_access_is_a_suggestion_that_can_be_changed_and_cleared(client: TestClient, db: Engine) -> None:
+    insert_row(db, "hr.designation", id=1, code="TL", name="Team Lead", grade="G5")
+    insert_row(db, "hr.designation", id=2, code="DRVR", name="Driver")
+    insert_row(db, "hr.designation", id=3, code="OLD", name="Old title", is_active=False)
+    employee = {"company_id": 1, "branch_id": 1, "employee_type": "Permanent", "designation_id": 1}
+    insert_row(db, "core.employee", id=1, employee_code="E1", first_name="A", **employee)
+    insert_row(db, "core.employee", id=2, employee_code="E2", first_name="B", is_active=False, **employee)
+
+    rows = client.get(JOB_TITLES).json()
+    assert [(r["designation"], r["employeeCount"], r["access"]) for r in rows] == [
+        ("Driver", 0, "Manual"),
+        ("Team Lead", 1, "Manual"),
+    ]
+    saved = client.put(f"{JOB_TITLES}/1", json={"access": "Role", "roleId": TEAM_LEAD})
+    assert saved.status_code == 200, saved.text
+    assert (saved.json()["access"], saved.json()["roleName"]) == ("Role", "Service Team Lead")
+
+    no_login = client.put(f"{JOB_TITLES}/1", json={"access": "NoLogin", "roleId": TEAM_LEAD}).json()
+    assert (no_login["access"], no_login["roleId"]) == ("NoLogin", None)
+    for _ in range(2):  # clearing twice is fine
+        assert client.put(f"{JOB_TITLES}/1", json={"access": "Manual"}).json()["access"] == "Manual"
+
+    with Session(db) as session:  # nobody's access moved
+        assert [(row.app_user_id, row.role_id) for row in session.scalars(select(UserRole))] == [(ACTOR_ID, ADMIN)]
+
+
+def test_job_title_access_refuses_bad_roles_and_unknown_titles(client: TestClient, db: Engine) -> None:
+    insert_row(db, "hr.designation", id=1, code="TL", name="Team Lead")
+    for role_id in (ADMIN, 999, None):
+        response = client.put(f"{JOB_TITLES}/1", json={"access": "Role", "roleId": role_id})
+        assert response.status_code == 400, response.text
+        assert "roleId" in response.json()["errors"]
+    assert client.put(f"{JOB_TITLES}/99", json={"access": "NoLogin"}).status_code == 404

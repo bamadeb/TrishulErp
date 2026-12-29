@@ -5,6 +5,8 @@ from pydantic import Field
 from trishul_api.common.schemas import ApiModel, InputModel, RowVersion, UtcDateTime
 
 RoleStatusFilter = Literal["active", "inactive", "all"]
+SuggestedAccess = Literal["Role", "NoLogin", "Manual"]
+"""What the user form suggests for a job title: a role, no login, or nothing (choose manually)."""
 
 # Upper-case letters, digits and underscores, like the built-in codes (TEAM_LEAD). The column holds 40.
 ROLE_CODE_PATTERN = r"^[A-Z][A-Z0-9_]{1,39}$"
@@ -59,3 +61,20 @@ class PermissionItem(ApiModel):
     code: str
     module: str
     description: str | None
+
+
+class JobTitleAccess(ApiModel):
+    """A job title (hr.designation) and the access suggested for it. A suggestion grants nothing."""
+
+    designation_id: int
+    designation: str
+    grade: str | None
+    employee_count: int = Field(description="Active employees with this job title.")
+    access: SuggestedAccess
+    role_id: int | None = Field(description="Set when access is Role.")
+    role_name: str | None
+
+
+class JobTitleAccessUpdate(InputModel):
+    access: SuggestedAccess
+    role_id: int | None = Field(None, description="Required when access is Role.")

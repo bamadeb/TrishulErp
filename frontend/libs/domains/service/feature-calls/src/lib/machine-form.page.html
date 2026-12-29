@@ -127,7 +127,7 @@
             navigate to it. }
           </mat-hint>
         </mat-form-field>
-        @if (canManage && sites() !== null) {
+        @if (canManage() && sites() !== null) {
         <div class="site-actions wide">
           <button mat-stroked-button type="button" (click)="addSite()">
             <mat-icon>add_location_alt</mat-icon>New site for this customer
@@ -204,7 +204,7 @@
       </div>
     </section>
 
-    @if (canManage) {
+    @if (canManage()) {
     <div class="buttons">
       <button
         mat-flat-button
@@ -229,7 +229,7 @@
     </div>
     @if (!current.isActive) {
     <p class="muted">Not offered for new service calls.</p>
-    } @if (canManage) { @if (current.isActive) {
+    } @if (canManage()) { @if (current.isActive) {
     <button
       mat-stroked-button
       type="button"
@@ -277,12 +277,12 @@
 <trishul-machine-cover-panel
   [machineId]="current.id"
   [serialNumber]="current.serialNumber"
-  [canManage]="canManage"
+  [canManage]="canManage()"
   [financers]="financers()"
 />
 <trishul-machine-maintenance-panel
   [machineId]="current.id"
   [serialNumber]="current.serialNumber"
-  [canManage]="canManage"
+  [canManage]="canManage()"
 />
 }

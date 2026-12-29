@@ -117,7 +117,7 @@ def db() -> Engine:
     insert_row(engine, "core.lookup_value", id=11, lookup_type_id=1, code="PHONE", label="Phone", sort_order=1)
     insert_row(engine, "core.lookup_type", id=2, code="CALL_TYPE", name="Call Type", module="Service")
     insert_row(engine, "core.lookup_value", id=21, lookup_type_id=2, code="BREAKDOWN", label="Breakdown", sort_order=1)
-    insert_row(engine, "hr.designation", id=1, code="SERVICE_ENG", name="Service Engineer")
+    insert_row(engine, "hr.designation", id=1, code="SERVICE_ENG", name="Service Engineer", can_take_service_calls=True)
     insert_row(engine, "core.employee", id=300, company_id=COMPANY, branch_id=BRANCH, employee_code="E300",
                first_name="Bidyadhar", last_name="Jena", designation_id=1, employee_type="Permanent", status="Active")
     insert_row(engine, "core.app_user", id=ACTOR_ID, username="admin@trishul.co", cognito_sub="sub-admin")

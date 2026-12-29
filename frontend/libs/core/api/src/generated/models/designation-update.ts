@@ -6,6 +6,7 @@
  * Only the fields sent are changed.
  */
 export interface DesignationUpdate {
+  canTakeServiceCalls?: (boolean | null);
   code?: (string | null);
   departmentId?: (number | null);
   grade?: (string | null);

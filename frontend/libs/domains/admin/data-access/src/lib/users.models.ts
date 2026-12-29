@@ -1,7 +1,13 @@
-import { ListUsers$Params, UserDetail, UserListItem } from '@trishul/core-api';
+import {
+  ListAccessReviews$Params,
+  ListUsers$Params,
+  UserDetail,
+  UserListItem,
+} from '@trishul/core-api';
 import { allOf } from '@trishul/shared-util';
 
 export type {
+  AccessReviewItem,
   EmployeeOption,
   PasswordResetResult,
   RoleGrant,
@@ -13,6 +19,9 @@ export type {
 } from '@trishul/core-api';
 
 export type SignInStatus = UserDetail['signInStatus'];
+export type AccessReviewStatus = NonNullable<
+  ListAccessReviews$Params['status']
+>;
 export type UserStatusFilter = NonNullable<ListUsers$Params['status']>;
 export type PasswordDelivery = 'email' | 'show';
 

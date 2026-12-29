@@ -72,7 +72,7 @@ export const appRoutes: Route[] = [
       },
       {
         path: 'data-freshness',
-        title: 'Data freshness',
+        title: 'Pending follow-up',
         canActivate: [permissionGuard(...DATA_FRESHNESS_PERMISSIONS)],
         component: DataFreshnessPage,
       },
@@ -110,6 +110,11 @@ export const appRoutes: Route[] = [
         path: 'presales',
         loadChildren: () =>
           import('@trishul/presales-feature').then((m) => m.presalesRoutes),
+      },
+      {
+        path: 'compliance',
+        loadChildren: () =>
+          import('@trishul/compliance-feature').then((m) => m.complianceRoutes),
       },
       {
         path: 'accounts',
