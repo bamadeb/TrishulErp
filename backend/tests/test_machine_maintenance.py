@@ -196,6 +196,20 @@ def test_earlier_open_steps_are_missed_once_a_later_one_is_done() -> None:
     assert [s.status for s in out] == ["Overdue", "Skipped", "Due"]
 
 
+def test_only_the_latest_overdue_step_is_due_the_earlier_ones_are_missed() -> None:
+    # Commissioned 200 days ago, nothing marked, no readings: the 30- and 90-day services have both passed.
+    steps = [step(1, 50, days=30), step(2, 250, days=90), step(3, 500, days=180), step(4, 1000, days=365)]
+    out = step_statuses(steps, {}, None, TODAY - dt.timedelta(days=200), TODAY)
+    assert [s.status for s in out] == ["Missed", "Missed", "Overdue", "Upcoming"]
+    assert out[0].reason == "A later service is already due (S3)."
+    # The hour meter says the same: 600 h is past 50, 250 and 500 h.
+    out = step_statuses(steps, {}, Decimal("600"), TODAY - dt.timedelta(days=10), TODAY)
+    assert [s.status for s in out] == ["Missed", "Missed", "Overdue", "Upcoming"]
+    # A done step still makes the open steps before it missed; after it, only the latest overdue one is due.
+    out = step_statuses(steps, {1: _Mark("Done", TODAY, None, None)}, None, TODAY - dt.timedelta(days=200), TODAY)
+    assert [s.status for s in out] == ["Done", "Missed", "Overdue", "Upcoming"]
+
+
 # ---------------------------------------------------------------- schedules per model
 
 
@@ -336,6 +350,13 @@ def test_due_list_has_each_machines_next_service_overdue_first(manager: TestClie
     assert first["customerName"] == "Blue Earth Movers" and first["currentHmr"] == "240.0"
     # Machine 3's model has no schedule, so it never shows.
     assert "SN-3" not in {r["serialNumber"] for r in response.json()}
+
+    # Machine 2 past its whole schedule (500 h): finished, nothing next to plan, so it leaves the list.
+    with Session(db) as session:
+        session.get(MachineUnit, OTHER_MACHINE).current_hmr = Decimal("900")  # type: ignore[union-attr]
+        session.commit()
+    rows = [(r["serialNumber"], r["serviceName"], r["status"]) for r in manager.get(f"{URL}/maintenance-due").json()]
+    assert rows == [("SN-1", "250 Hr service", "Due")]
 
     # Another brand selected: nothing.
     insert_row(db, "core.principal", id=PRINCIPAL + 1, code="BYD", name="BYD")

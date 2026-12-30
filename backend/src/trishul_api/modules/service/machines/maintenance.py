@@ -6,11 +6,13 @@
                                     (core.machine_unit.current_hmr). Service reports add one when submitted.
   * svc.planned_service             a step marked Done or Skipped on a machine (optionally with its service call).
 
-A step's status is worked out, not stored: Done / Skipped when marked; Missed when a later step is done;
-otherwise Overdue (hours past due + tolerance, or the due day passed), Due (within the tolerance / DUE_SOON_HOURS
-or DUE_SOON_DAYS of it) or Upcoming. "Whichever comes first": a step is due by hours or by date. The next step is
-the first that is not Done, Skipped or Missed. The due list and the maintenance alert use only each machine's
-next step, so a machine with several old steps open is one line, not many.
+A step's status is worked out, not stored: Done / Skipped when marked; Missed when a later step is done, or when
+a later step is overdue too (only the latest overdue step is the service due now, so a machine with years of
+unmarked history shows one due service, not all of them); otherwise Overdue (hours past due + tolerance, or the
+due day passed), Due (within the tolerance / DUE_SOON_HOURS or DUE_SOON_DAYS of it) or Upcoming. "Whichever comes
+first": a step is due by hours or by date. The next step is the first that is not Done, Skipped or Missed. The due
+list and the maintenance alert use only each machine's next step, so a machine is one line, not many; and they
+leave out machines whose schedule is finished (its last step overdue: every service has passed, none is next).
 """
 
 import datetime as dt
@@ -217,7 +219,18 @@ def step_statuses(
                 call_no=mark.call_no if mark else None,
             )
         )
+    # Of several overdue steps nobody marked, only the latest is the service due now; the earlier ones were missed.
+    overdue = [i for i, s in enumerate(out) if s.status == "Overdue"]
+    for i in overdue[:-1]:
+        out[i] = out[i].model_copy(
+            update={"status": "Missed", "reason": f"A later service is already due ({out[overdue[-1]].service_name})."}
+        )
     return out
+
+
+def schedule_finished(steps: Sequence[MachineServiceStep]) -> bool:
+    """Every service of the schedule has passed: the last step is overdue, so there is no next one to plan."""
+    return bool(steps) and steps[-1].status == "Overdue"
 
 
 def next_step(steps: Sequence[MachineServiceStep]) -> MachineServiceStep | None:
@@ -537,10 +550,11 @@ class Maintenance:
         found: list[MaintenanceDueItem] = []
         for m in machines:
             start, _ = start_date(m)
-            step = next_step(
-                step_statuses(steps[m.model_id], marks.get(m.id, {}), m.current_hmr, start, self._today, due_soon_days)
+            statuses = step_statuses(
+                steps[m.model_id], marks.get(m.id, {}), m.current_hmr, start, self._today, due_soon_days
             )
-            if step is None or step.status not in ("Due", "Overdue"):
+            step = next_step(statuses)
+            if step is None or step.status not in ("Due", "Overdue") or schedule_finished(statuses):
                 continue
             found.append(
                 MaintenanceDueItem(
