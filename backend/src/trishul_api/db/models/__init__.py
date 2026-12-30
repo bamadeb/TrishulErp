@@ -69,6 +69,7 @@ from trishul_api.db.models.company_document import (
 from trishul_api.db.models.complaint import Complaint, ComplaintHistory, ComplaintIssueType
 from trishul_api.db.models.customer_site import MachineSiteHistory
 from trishul_api.db.models.designation_access import DesignationAccess, DesignationAccessKind
+from trishul_api.db.models.designation_duty import DesignationDuty
 from trishul_api.db.models.employee_code import EmployeeCodeSequence
 from trishul_api.db.models.employee_transfer import EmployeeTransfer, EmployeeTransferApproval
 from trishul_api.db.models.face_attendance import (
@@ -237,6 +238,7 @@ __all__ = [
     "ReportingAssignment",
     "DesignationAccess",
     "DesignationAccessKind",
+    "DesignationDuty",
     "SalaryTemplate",
     "BinMove",
     "BinMoveLine",

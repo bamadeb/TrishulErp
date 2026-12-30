@@ -365,6 +365,7 @@
             <mat-error>Pick a manager from the list, or clear the field.</mat-error>
           </mat-form-field>
         </div>
+        <trishul-job-duties [designationId]="form.controls.designationId.value" />
       </section>
     }
     @case (2) {

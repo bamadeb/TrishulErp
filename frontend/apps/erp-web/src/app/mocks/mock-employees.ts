@@ -518,4 +518,12 @@ export const mockEmployeeRoutes: MockRoute[] = [
   { method: 'GET', path: '/core/companies', handle: () => companies },
   { method: 'GET', path: '/core/departments', handle: () => departments },
   { method: 'GET', path: '/core/designations', handle: () => designations },
+  {
+    method: 'GET',
+    path: '/core/designations/:designationId/duties',
+    handle: (_req, params) =>
+      params['designationId'] === '1'
+        ? ['Assign the calls of the branch', 'Check the service reports']
+        : [],
+  },
 ];

@@ -7,7 +7,7 @@ omit server-generated id, timestamps and row version.
 """
 
 from decimal import Decimal
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import EmailStr, Field, computed_field, model_validator
 
@@ -61,6 +61,9 @@ class DepartmentUpdate(InputModel):
     is_active: bool | None = None
 
 
+Duty = Annotated[str, Field(min_length=1, max_length=500)]
+
+
 class DesignationListItem(ApiModel):
     id: int
     code: str
@@ -81,6 +84,9 @@ class DesignationListItem(ApiModel):
 
 
 class DesignationDetail(DesignationListItem):
+    duties: list[str] = Field(
+        default_factory=list, description="The work of this job title, in order. Shown on the employee page."
+    )
     updated_at: UtcDateTime | None
     row_version: RowVersion
 
@@ -92,6 +98,7 @@ class DesignationCreate(InputModel):
     hierarchy_rank: int | None = Field(None, ge=1, le=999)
     can_take_service_calls: bool = False
     department_id: int | None = None
+    duties: list[Duty] = Field(default_factory=list, max_length=30)
 
 
 class DesignationUpdate(InputModel):
@@ -103,6 +110,9 @@ class DesignationUpdate(InputModel):
     hierarchy_rank: int | None = Field(None, ge=1, le=999)
     can_take_service_calls: bool | None = None
     department_id: int | None = None
+    duties: list[Duty] | None = Field(
+        None, max_length=30, description="Replaces the whole list. Leave out to keep it; send [] to clear it."
+    )
     is_active: bool | None = None
 
 

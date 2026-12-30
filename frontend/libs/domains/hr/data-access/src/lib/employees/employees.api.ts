@@ -11,11 +11,13 @@ import {
   getEmployee,
   listCompanies,
   listDepartments,
+  listDesignationDuties,
   listDesignations,
   listEmployees,
   listEmploymentHistory,
   updateEmployee,
   withRowVersion,
+  withoutErrorToast,
 } from '@trishul/core-api';
 import {
   CompanyOption,
@@ -122,5 +124,10 @@ export class EmployeesApi {
 
   designations(): Observable<DesignationChoice[]> {
     return this.api.call(listDesignations) as Observable<DesignationChoice[]>;
+  }
+
+  /** The work of a job title, in order; empty when HR has not written it. */
+  duties(designationId: number): Observable<string[]> {
+    return this.api.call(listDesignationDuties, { designationId }, withoutErrorToast()); // the panel says it itself
   }
 }

@@ -42,6 +42,8 @@ interface OrgForm {
   grade: string;
   hierarchyRank: number | null;
   canTakeServiceCalls: boolean;
+  /** One duty per line, as typed. */
+  duties: string;
   isActive: boolean;
   departmentId: number | null;
   designationId: number | null;
@@ -89,6 +91,7 @@ function blankForm(): OrgForm {
     grade: '',
     hierarchyRank: null,
     canTakeServiceCalls: false,
+    duties: '',
     isActive: true,
     departmentId: null,
     designationId: null,
@@ -114,6 +117,17 @@ function blankForm(): OrgForm {
 function text(value: string): string | null {
   const trimmed = value.trim();
   return trimmed ? trimmed : null;
+}
+
+/** The limits of the API: 30 duties of 500 characters. */
+const MAX_DUTIES = 30;
+const MAX_DUTY_LENGTH = 500;
+
+function dutyLines(value: string): string[] {
+  return value
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
 }
 
 function shown(value: string | number | null | undefined): string {
@@ -162,6 +176,12 @@ export class OrganizationRecordDialog {
   protected readonly states = signal<StateOption[]>([]);
   protected readonly employees = signal<EmployeeListItem[]>([]);
   protected readonly branches = signal<BranchListItem[]>([]);
+  protected readonly duties = computed(() => dutyLines(this.form().duties));
+  protected readonly dutyProblem = computed(() => {
+    if (this.duties().length > MAX_DUTIES) return `Write at most ${MAX_DUTIES} duties. There are ${this.duties().length} now.`;
+    const long = this.duties().findIndex((duty) => duty.length > MAX_DUTY_LENGTH);
+    return long < 0 ? '' : `Duty ${long + 1} is longer than ${MAX_DUTY_LENGTH} characters.`;
+  });
   private rowVersion = '';
 
   protected readonly title = computed(() => {
@@ -178,7 +198,12 @@ export class OrganizationRecordDialog {
       case 'departments':
         return form.code.trim().length > 0 && form.name.trim().length > 0;
       case 'designations':
-        return form.code.trim().length > 0 && form.name.trim().length > 0 && this.grades.includes(form.grade as (typeof GRADES)[number]);
+        return (
+          form.code.trim().length > 0 &&
+          form.name.trim().length > 0 &&
+          this.grades.includes(form.grade as (typeof GRADES)[number]) &&
+          !this.dutyProblem()
+        );
       case 'grades':
         return this.grades.includes(form.grade as (typeof GRADES)[number]) && (this.data.mode === 'edit' || form.designationId !== null);
       case 'locations':
@@ -221,6 +246,11 @@ export class OrganizationRecordDialog {
 
   protected setCanTakeServiceCalls(value: boolean): void {
     this.form.update((form) => ({ ...form, canTakeServiceCalls: value }));
+  }
+
+  protected setDuties(event: Event): void {
+    const value = (event.target as HTMLTextAreaElement).value;
+    this.form.update((form) => ({ ...form, duties: value }));
   }
 
   protected setActive(value: boolean): void {
@@ -314,6 +344,7 @@ export class OrganizationRecordDialog {
               grade: row.grade ?? '',
               hierarchyRank: row.hierarchyRank,
               canTakeServiceCalls: row.canTakeServiceCalls ?? false,
+              duties: row.duties.join('\n'),
               isActive: row.isActive,
               departmentId: row.departmentId,
             }));
@@ -480,6 +511,7 @@ export class OrganizationRecordDialog {
           grade: text(form.grade),
           hierarchyRank: form.hierarchyRank,
           canTakeServiceCalls: form.canTakeServiceCalls,
+          duties: this.duties(),
           departmentId: form.departmentId,
           ...(this.data.mode === 'edit' ? { isActive: form.isActive } : {}),
         };

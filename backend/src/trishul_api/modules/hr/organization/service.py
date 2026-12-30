@@ -1,6 +1,7 @@
 """Organization masters on the existing department, designation, branch, company and employee tables."""
 
 import re
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -100,7 +101,9 @@ class OrganizationService:
         return self._repo.search_designations(query)
 
     def get_designation(self, designation_id: int) -> DesignationDetail:
-        return DesignationDetail.model_validate(self._row(self._repo.designation(designation_id), "Designation"))
+        row = self._row(self._repo.designation(designation_id), "Designation")
+        duties = [saved.duty for saved in self._repo.duties(designation_id)]
+        return DesignationDetail.model_validate({**row, "duties": duties})
 
     def create_designation(self, actor: CurrentUser, data: DesignationCreate) -> DesignationDetail:
         require_grade(data.grade)
@@ -116,7 +119,9 @@ class OrganizationService:
             department_id=data.department_id,
             created_by_user_id=actor.id,
         )
-        designation_id = self._save(row, "Designation")
+        designation_id = self._save(
+            row, "Designation", lambda new_id: self._repo.replace_duties(new_id, data.duties, actor.id)
+        )
         self._ensure_salary_template(actor, designation_id)
         return self.get_designation(designation_id)
 
@@ -135,8 +140,12 @@ class OrganizationService:
         if data.can_take_service_calls is not None:  # null means unchanged: the column is required
             row.can_take_service_calls = data.can_take_service_calls
         self._refs({"departmentId": (Department, row.department_id)})
-        self._touch(row, actor)
-        self._save(row, "Designation")
+        self._touch(row, actor)  # also when only the duties change, so the row version covers them
+        duties = data.duties
+        if duties is None:
+            self._save(row, "Designation")
+        else:
+            self._save(row, "Designation", lambda _: self._repo.replace_duties(designation_id, duties, actor.id))
         self._ensure_salary_template(actor, designation_id)
         return self.get_designation(designation_id)
 
@@ -406,11 +415,14 @@ class OrganizationService:
 
         SalaryTemplateService(self._db).ensure_for_designation(actor, designation_id)
 
-    def _save(self, row: Any, label: str) -> int:
+    def _save(self, row: Any, label: str, also: Callable[[int], None] | None = None) -> int:
+        """Save the record, and in the same transaction whatever `also` adds to it."""
         self._repo.add(row)
         try:
             self._repo.flush()
             row_id = int(row.id)
+            if also is not None:
+                also(row_id)
             self._db.commit()
         except IntegrityError as error:
             self._db.rollback()

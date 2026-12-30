@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, aliased
 
 from trishul_api.common.paging import SortColumns, order_by_sort, paginate
 from trishul_api.common.schemas import Page
-from trishul_api.db.models import Branch, Company, Department, Designation, Employee, State
+from trishul_api.db.models import Branch, Company, Department, Designation, DesignationDuty, Employee, State
 from trishul_api.modules.hr.organization.schemas import (
     BranchListItem,
     CompanyListItem,
@@ -78,6 +78,25 @@ class OrganizationRepository:
             self._designation_select(detail=True).where(Designation.id == designation_id)
         ).mappings().first()
         return dict(row) if row else None
+
+    def duties(self, designation_id: int) -> list[DesignationDuty]:
+        statement = select(DesignationDuty).where(DesignationDuty.designation_id == designation_id)
+        return list(self._session.scalars(statement.order_by(DesignationDuty.sort_order)))
+
+    def replace_duties(self, designation_id: int, duties: list[str], actor_id: int) -> None:
+        saved = self.duties(designation_id)
+        if [row.duty for row in saved] == duties:
+            return
+        for row in saved:
+            self._session.delete(row)
+        self._session.flush()  # before the new rows: a title has one duty per position
+        for position, duty in enumerate(duties, start=1):
+            self._session.add(
+                DesignationDuty(
+                    designation_id=designation_id, sort_order=position, duty=duty, created_by_user_id=actor_id
+                )
+            )
+        self._session.flush()
 
     def designation_code_owner(self, code: str) -> int | None:
         return self._session.scalar(select(Designation.id).where(Designation.code == code).limit(1))

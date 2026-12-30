@@ -13,6 +13,7 @@ from trishul_api.db.models import (
     Company,
     Department,
     Designation,
+    DesignationDuty,
     Employee,
     EmployeeProfile,
     EmploymentHistory,
@@ -373,6 +374,13 @@ class EmployeeRepository:
             .order_by(Designation.name)
         ).mappings()
         return [DesignationOption.model_validate(row) for row in rows]
+
+    def designation_duties(self, designation_id: int) -> list[str] | None:
+        """The duties in order, or None when there is no such job title."""
+        if self._session.get(Designation, designation_id) is None:
+            return None
+        statement = select(DesignationDuty.duty).where(DesignationDuty.designation_id == designation_id)
+        return list(self._session.scalars(statement.order_by(DesignationDuty.sort_order)))
 
     def designation_grade(self, designation_id: int | None) -> str | None:
         if designation_id is None:

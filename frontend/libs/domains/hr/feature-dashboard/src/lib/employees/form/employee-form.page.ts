@@ -91,6 +91,7 @@ import { StatusBadge, StatusSeverity } from '@trishul/shared-ui';
 import { TrishulValidators } from '@trishul/shared-util';
 import { EmployeeActions } from '../employee-actions';
 import { EmployeeAssetsPanel } from '../employee-assets.panel';
+import { JobDutiesPanel } from '../job-duties.panel';
 import { EmployeeHistoryDialog } from '../list/employee-history.dialog';
 
 /** A manager chosen from the picker (not just typed text). */
@@ -161,6 +162,7 @@ function pickedOrEmpty(control: AbstractControl): ValidationErrors | null {
   selector: 'trishul-employee-form-page',
   imports: [
     EmployeeAssetsPanel,
+    JobDutiesPanel,
     ReactiveFormsModule,
     RouterLink,
     MatFormField,

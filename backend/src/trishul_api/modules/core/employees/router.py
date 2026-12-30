@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Path, Query, Response
 
 from trishul_api.auth import CurrentUserDep, DbSession, require_permission
 from trishul_api.common.concurrency import if_match_row_version
-from trishul_api.common.errors import CONCURRENCY_RESPONSES, NOT_FOUND_RESPONSE
+from trishul_api.common.errors import CONCURRENCY_RESPONSES, NOT_FOUND_RESPONSE, NotFound
 from trishul_api.modules.core.employees.repository import EmployeeRepository
 from trishul_api.modules.core.employees.schemas import (
     CompanyOption,
@@ -29,6 +29,7 @@ router = APIRouter(prefix="/core", tags=["employees"])
 CAN_VIEW = Depends(require_permission("core.employee.view", "core.employee.manage"))
 CAN_MANAGE = Depends(require_permission("core.employee.manage"))
 
+DesignationId = Annotated[int, Path(alias="designationId", gt=0)]
 EmployeeId = Annotated[int, Path(alias="employeeId")]
 
 
@@ -153,3 +154,16 @@ def list_departments(repo: EmployeeRepo) -> list[DepartmentOption]:
 @router.get("/designations", summary="Designations, for the employee form", dependencies=[CAN_VIEW])
 def list_designations(repo: EmployeeRepo) -> list[DesignationOption]:
     return repo.designations()
+
+
+@router.get(
+    "/designations/{designationId}/duties",
+    summary="The duties of a job title, for the employee page",
+    dependencies=[CAN_VIEW],
+    responses=NOT_FOUND_RESPONSE,
+)
+def list_designation_duties(designation_id: DesignationId, repo: EmployeeRepo) -> list[str]:
+    duties = repo.designation_duties(designation_id)
+    if duties is None:
+        raise NotFound("Designation not found.")
+    return duties

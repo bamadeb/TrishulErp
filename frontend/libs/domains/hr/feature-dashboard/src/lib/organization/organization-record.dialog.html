@@ -14,6 +14,18 @@
         </div>
       }
     </dl>
+    @if (data.tab === 'designations' && !loading()) {
+      <h3>Duties</h3>
+      @if (duties().length) {
+        <ol>
+          @for (duty of duties(); track $index) {
+            <li>{{ duty }}</li>
+          }
+        </ol>
+      } @else {
+        <p>No duties written for this designation yet.</p>
+      }
+    }
     @if (data.tab === 'grades' && gradeDesignations().length) {
       <h3>Designations</h3>
       <ul>
@@ -96,6 +108,18 @@
               It does not change anyone's system access.
             </p>
           </div>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Duties</mat-label>
+            <textarea
+              matInput
+              rows="6"
+              aria-describedby="duties-problem"
+              [value]="form().duties"
+              (input)="setDuties($event)"
+            ></textarea>
+            <mat-hint>Write one duty on each line. They are shown on the page of every employee with this job title.</mat-hint>
+          </mat-form-field>
+          <p id="duties-problem" class="problem" role="alert">{{ dutyProblem() }}</p>
           @if (data.mode === 'edit') {
             <mat-form-field appearance="outline" subscriptSizing="dynamic">
               <mat-label>Status</mat-label>

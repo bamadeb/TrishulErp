@@ -121,3 +121,25 @@ test('deactivate and reactivate an employee', async ({ page }) => {
   await page.getByRole('menuitem', { name: 'Activate' }).click();
   await expect(page.getByText('Amit Joshi is active again')).toBeVisible();
 });
+
+test('the employee page shows the work details of the job title', async ({
+  page,
+}) => {
+  await page.goto('/hr/employees/new');
+  await signIn(page);
+  await page
+    .getByRole('navigation', { name: 'Add employee steps' })
+    .getByRole('button', { name: /Organization/ })
+    .click();
+  const details = page.getByRole('region', { name: 'Work details' });
+  await expect(details).toHaveCount(0);
+
+  const form = page.locator('form');
+  await selectFromForm(page, form, 'Job title', 'Team Lead');
+  await expect(details.getByRole('listitem')).toHaveText([
+    'Assign the calls of the branch',
+    'Check the service reports',
+  ]);
+  await selectFromForm(page, form, 'Job title', 'Service Engineer');
+  await expect(details).toContainText('No duties written');
+});
