@@ -1,0 +1,41 @@
+<p class="crumb">My ESS / Performance Management / My Performance History</p>
+<trishul-page-header
+  title="My Performance History"
+  subtitle="Review your appraisal cycles, confirmation status and submitted assessments."
+/>
+
+@if (loading()) {
+  <mat-progress-bar class="page-loader" mode="indeterminate" />
+}
+@if (error()) { <p class="error">{{ error() }}</p> }
+
+<section class="card">
+  <table>
+    <thead>
+      <tr>
+        <th>Cycle</th>
+        <th>Period</th>
+        <th>Goal status</th>
+        <th>Stage</th>
+        <th>Self assessment</th>
+        <th>Final rating</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (row of rows(); track row['id']) {
+        <tr>
+          <td>{{ row['cycleName'] }}<small>{{ row['financialYear'] || '' }}</small></td>
+          <td>{{ dateText(row['periodStart']) }} – {{ dateText(row['periodEnd']) }}</td>
+          <td><trishul-status-badge [status]="'' + (row['goalStatus'] || '—')" [severities]="statusMap" /></td>
+          <td><trishul-status-badge [status]="'' + (row['stage'] || '—')" [severities]="statusMap" /></td>
+          <td>{{ row['selfStatus'] || 'Not started' }}</td>
+          <td>{{ row['finalRating'] || row['finalScore'] || '—' }}</td>
+          <td><a mat-button [routerLink]="['/hr/performance/mine/self']" [queryParams]="{ cycleId: row['cycleId'] }">Open</a></td>
+        </tr>
+      } @empty {
+        <tr><td class="empty" colspan="7">No performance history is available yet.</td></tr>
+      }
+    </tbody>
+  </table>
+</section>

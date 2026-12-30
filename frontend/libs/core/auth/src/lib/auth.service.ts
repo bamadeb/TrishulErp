@@ -20,6 +20,14 @@ export class AuthService {
 
   /** At startup: resume a session from earlier in this tab, if it is still valid. */
   async restore(): Promise<void> {
+    try {
+      await withTimeout(this.resume(), 20000);
+    } catch {
+      await this.discard();
+    }
+  }
+
+  private async resume(): Promise<void> {
     if (!(await this.session.restore())) return;
     try {
       await this.store.loadCurrentUser();
@@ -89,6 +97,22 @@ export class AuthService {
       clearLastActivity();
     }
   }
+}
+
+function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Session restore timed out.')), ms);
+    work.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
 }
 
 function describeUserLoadError(error: unknown): AuthError {

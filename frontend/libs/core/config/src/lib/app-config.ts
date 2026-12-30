@@ -30,7 +30,10 @@ export interface AppConfig {
 export const APP_CONFIG = new InjectionToken<AppConfig>('APP_CONFIG');
 
 export async function loadAppConfig(url = '/config.json'): Promise<AppConfig> {
-  const response = await fetch(url, { cache: 'no-store' });
+  const response = await fetch(url, {
+    cache: 'no-store',
+    signal: AbortSignal.timeout(15000),
+  });
   if (!response.ok) {
     throw new Error(`Cannot load ${url} (HTTP ${response.status})`);
   }

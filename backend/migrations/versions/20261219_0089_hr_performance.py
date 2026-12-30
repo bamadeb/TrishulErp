@@ -405,6 +405,16 @@ CREATE TABLE hr.performance_cycle_audit (
     created_by_user_id BIGINT NULL
 );
 
+IF COL_LENGTH(N'hr.performance_development_plan', N'category') IS NULL
+ALTER TABLE hr.performance_development_plan ADD
+    category NVARCHAR(80) NULL,
+    start_on DATE NULL,
+    end_on DATE NULL,
+    hours DECIMAL(6, 1) NULL,
+    cost DECIMAL(12, 2) NULL,
+    attendance NVARCHAR(20) NULL,
+    feedback_score DECIMAL(4, 2) NULL;
+
 IF COL_LENGTH(N'hr.performance_rating_config', N'category_id') IS NULL
 ALTER TABLE hr.performance_rating_config ADD
     category_id BIGINT NULL,

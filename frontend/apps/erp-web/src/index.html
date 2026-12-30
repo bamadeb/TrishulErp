@@ -15,8 +15,30 @@
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0..1,0&display=block"
     />
+    <style>
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+        background: #f4f7fb;
+        color: #1f2937;
+        font-family: Inter, 'Segoe UI', sans-serif;
+      }
+      .boot {
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .boot p {
+        margin: 0;
+        font-size: 16px;
+      }
+    </style>
   </head>
   <body>
-    <trishul-root></trishul-root>
+    <trishul-root>
+      <div class="boot"><p>Loading Trishul ERP…</p></div>
+    </trishul-root>
   </body>
 </html>

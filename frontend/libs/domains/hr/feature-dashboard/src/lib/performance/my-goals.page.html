@@ -1,0 +1,76 @@
+<p class="crumb">My ESS / Performance Management / My Goals</p>
+<trishul-page-header
+  title="My Goals"
+  [subtitle]="subtitle()"
+>
+  @if (status()) {
+    <trishul-status-badge [status]="status()" [severities]="statusMap" />
+  }
+</trishul-page-header>
+
+@if (loading()) {
+  <mat-progress-bar class="page-loader" mode="indeterminate" />
+}
+@if (error()) { <p class="error">{{ error() }}</p> }
+@if (message()) { <p class="note">{{ message() }}</p> }
+
+@if (!loading() && !goals().length) {
+  <section class="card empty">
+    {{ board()?.['goalStatus'] === 'Draft' || !board()?.['memberId']
+      ? 'No published goals are available yet.'
+      : 'No published goals are available yet.' }}
+  </section>
+}
+
+@for (goal of goals(); track goal['id']) {
+  <section class="card">
+    <header>
+      <div>
+        <h2>{{ goal['name'] }}</h2>
+        <p>{{ goal['description'] || '—' }}</p>
+      </div>
+      <strong>{{ goal['weightage'] }}%</strong>
+    </header>
+    <dl>
+      <div><dt>Perspective</dt><dd>{{ goal['perspective'] || '—' }}</dd></div>
+      <div><dt>Category</dt><dd>{{ goal['categoryName'] || '—' }}</dd></div>
+      <div><dt>Start date</dt><dd>{{ dateText(goal['periodStart']) }}</dd></div>
+      <div><dt>Due date</dt><dd>{{ dateText(goal['dueOn']) }}</dd></div>
+    </dl>
+    <table>
+      <thead>
+        <tr>
+          <th>KPI</th>
+          <th>Measurement</th>
+          <th>Target</th>
+          <th>Direction</th>
+          <th>Weightage</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (kpi of kpis(goal); track kpi['id']) {
+          <tr>
+            <td>{{ kpi['name'] }}<small>{{ kpi['description'] || '' }}</small></td>
+            <td>{{ kpi['measureType'] || '—' }}</td>
+            <td>{{ kpi['targetText'] || kpi['targetValue'] || '—' }} {{ kpi['unit'] || '' }}</td>
+            <td>{{ kpi['direction'] || 'Higher is Better' }}</td>
+            <td>{{ kpi['weightage'] }}%</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </section>
+}
+
+@if (canConfirm()) {
+  <section class="card actions">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Revision comments</mat-label>
+      <textarea matInput rows="3" [(ngModel)]="revisionComments" name="revisionComments" placeholder="Required to request a revision"></textarea>
+    </mat-form-field>
+    <div class="buttons">
+      <button mat-stroked-button type="button" [disabled]="busy()" (click)="confirm(false)">Request Revision</button>
+      <button mat-flat-button color="primary" type="button" [disabled]="busy()" (click)="confirm(true)">Confirm Goal</button>
+    </div>
+  </section>
+}

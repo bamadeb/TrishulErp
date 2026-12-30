@@ -1,0 +1,22 @@
+:host { display: block; color: #1b2a4a; }
+.crumb { margin: 0 0 0.35rem; color: #64748b; font-size: 0.72rem; font-weight: 500; }
+.page-loader {
+  display: block;
+  height: 4px;
+  margin: 0 0 0.75rem;
+  --mdc-linear-progress-active-indicator-color: #2563eb;
+  --mat-progress-bar-active-indicator-color: #2563eb;
+  --mdc-linear-progress-track-color: #dbeafe;
+  --mat-progress-bar-track-color: #dbeafe;
+}
+.card {
+  padding: 0.4rem 0.8rem 0.8rem;
+  background: #fff;
+  border: 1px solid #e6edf5;
+  border-radius: 12px;
+}
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 0.6rem 0.35rem; text-align: left; border-bottom: 1px solid #e6edf5; vertical-align: top; }
+td small { display: block; color: #64748b; }
+.error, .empty { color: #64748b; }
+.error { color: #b91c1c; }

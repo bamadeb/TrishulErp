@@ -1,0 +1,106 @@
+<p class="crumb">My ESS / Performance Management / My Self Assessment</p>
+<trishul-page-header title="My Self Assessment" [subtitle]="subtitle()">
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Appraisal cycle</mat-label>
+    <mat-select [ngModel]="cycleId()" (ngModelChange)="chooseCycle($event)" name="cycleId">
+      @for (cycle of cycles(); track cycle['cycleId']) {
+        <mat-option [value]="cycle['cycleId']">{{ cycle['cycleName'] }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+  @if (status()) {
+    <trishul-status-badge [status]="status()" [severities]="statusMap" />
+  }
+</trishul-page-header>
+
+@if (loading()) {
+  <mat-progress-bar class="page-loader" mode="indeterminate" />
+}
+@if (error()) { <p class="error">{{ error() }}</p> }
+@if (message()) { <p class="note">{{ message() }}</p> }
+
+@if (!loading() && board()?.['cycleName']) {
+  <section class="card meta">
+    <dl>
+      <div>
+        <dt>Reporting manager</dt>
+        <dd>{{ managerLabel() }}</dd>
+      </div>
+    </dl>
+  </section>
+}
+
+@if (!loading() && !goals.length) {
+  <section class="card empty">Confirm your goals before starting the self assessment.</section>
+}
+
+@for (goal of goals; track goal['id']) {
+  <section class="card">
+    <header>
+      <div>
+        <h2>{{ goal['name'] }}</h2>
+        <p>{{ goal['perspective'] || '—' }} · {{ goal['weightage'] }}%</p>
+      </div>
+    </header>
+    @for (kpi of kpis(goal); track kpi['id']) {
+      <div class="kpi">
+        <div class="kpi-head">
+          <strong>{{ kpi['name'] }}</strong>
+          <span>{{ kpi['weightage'] }}%</span>
+        </div>
+        <dl>
+          <div><dt>Target</dt><dd>{{ kpi['targetText'] || kpi['targetValue'] || '—' }} {{ kpi['unit'] || '' }}</dd></div>
+          <div><dt>Measurement</dt><dd>{{ kpi['measureType'] || '—' }}</dd></div>
+          <div><dt>Direction</dt><dd>{{ kpi['direction'] || 'Higher is Better' }}</dd></div>
+          <div><dt>Weightage</dt><dd>{{ kpi['weightage'] }}%</dd></div>
+        </dl>
+        <div class="fields">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Actual achievement</mat-label>
+            <input matInput [(ngModel)]="kpi['actualValue']" [name]="'actual' + kpi['id']" [readonly]="!canEdit()" />
+          </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="wide">
+            <mat-label>Employee comments</mat-label>
+            <textarea matInput rows="2" [(ngModel)]="kpi['selfComment']" [name]="'comment' + kpi['id']" [readonly]="!canEdit()"></textarea>
+          </mat-form-field>
+        </div>
+        <div class="evidence">
+          <span>{{ evidenceName(kpi) || 'No evidence uploaded' }}</span>
+          @if (kpi['evidence']) {
+            <button mat-stroked-button type="button" (click)="download(kpi)">Download</button>
+          }
+          @if (canEdit()) {
+            <label class="upload">
+              <mat-icon>upload_file</mat-icon>
+              Upload evidence
+              <input type="file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx" (change)="upload(kpi, $event)" />
+            </label>
+          }
+        </div>
+      </div>
+    }
+  </section>
+}
+
+@if (goals.length) {
+  <section class="card">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="wide">
+      <mat-label>Overall comments</mat-label>
+      <textarea matInput rows="3" [(ngModel)]="comments" name="overallComments" [readonly]="!canEdit()"></textarea>
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="wide">
+      <mat-label>Achievements</mat-label>
+      <textarea matInput rows="2" [(ngModel)]="achievements" name="achievements" [readonly]="!canEdit()"></textarea>
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="wide">
+      <mat-label>Challenges</mat-label>
+      <textarea matInput rows="2" [(ngModel)]="challenges" name="challenges" [readonly]="!canEdit()"></textarea>
+    </mat-form-field>
+    @if (canEdit()) {
+      <div class="buttons">
+        <button mat-stroked-button type="button" [disabled]="busy()" (click)="save(false)">Save Draft</button>
+        <button mat-flat-button color="primary" type="button" [disabled]="busy()" (click)="save(true)">Submit Assessment</button>
+      </div>
+    }
+  </section>
+}

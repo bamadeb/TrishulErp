@@ -351,7 +351,7 @@ export const hrRoutes: Route[] = [
   },
   {
     path: 'performance',
-    canActivate: [permissionGuard(...PERFORMANCE_ACCESS)],
+    canActivate: [permissionGuard(...PERFORMANCE_ACCESS, 'ess.dashboard.view')],
     children: performanceRoutes,
   },
   {

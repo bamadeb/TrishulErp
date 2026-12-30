@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
+import { MatProgressBar } from '@angular/material/progress-bar';
 import { MatDialog } from '@angular/material/dialog';
 import {
   ConfirmDialogData,
@@ -194,19 +195,20 @@ export class PerformanceFormSection {
 /** Right-hand detail drawer used by every appraisal screen. */
 @Component({
   selector: 'trishul-performance-detail-drawer',
-  imports: [MatIcon],
+  imports: [MatIcon, MatProgressBar],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (open()) {
-      <div class="backdrop" (click)="closed.emit()"></div>
+      <div class="backdrop" (click)="!busy() && closed.emit()"></div>
       <aside>
         <header>
           <div>
             <h2>{{ title() }}</h2>
             @if (subtitle()) { <p>{{ subtitle() }}</p> }
           </div>
-          <button mat-icon-button type="button" aria-label="Close" (click)="closed.emit()"><mat-icon>close</mat-icon></button>
+          <button mat-icon-button type="button" aria-label="Close" [disabled]="busy()" (click)="closed.emit()"><mat-icon>close</mat-icon></button>
         </header>
+        @if (busy()) { <mat-progress-bar class="drawer-loader" mode="indeterminate" /> }
         <div class="body"><ng-content /></div>
         <footer><ng-content select="[drawerActions]" /></footer>
       </aside>
@@ -219,6 +221,13 @@ export class PerformanceFormSection {
       display: flex; flex-direction: column; background: var(--mat-sys-surface);
       box-shadow: -8px 0 24px rgba(15, 23, 42, 0.12);
     }
+    .drawer-loader {
+      flex: 0 0 auto; height: 4px;
+      --mdc-linear-progress-active-indicator-color: #2563eb;
+      --mat-progress-bar-active-indicator-color: #2563eb;
+      --mdc-linear-progress-track-color: #dbeafe;
+      --mat-progress-bar-track-color: #dbeafe;
+    }
     header, footer { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem; padding: 0.9rem 1rem; border-bottom: 1px solid var(--mat-sys-outline-variant); }
     footer { border-bottom: 0; border-top: 1px solid var(--mat-sys-outline-variant); justify-content: flex-end; flex-wrap: wrap; }
     h2 { margin: 0; font-size: 1.05rem; }
@@ -228,6 +237,7 @@ export class PerformanceFormSection {
 })
 export class PerformanceDetailDrawer {
   readonly open = input(false);
+  readonly busy = input(false);
   readonly title = input('');
   readonly subtitle = input('');
   readonly closed = output<void>();
