@@ -86,6 +86,8 @@ export const appRoutes: Route[] = [
             ...FACE_ATTENDANCE_VIEW_PERMISSIONS,
             'hr.attendance.mark',
             'hr.attendance.view.team',
+            'hr.performance.self',
+            'ess.dashboard.view',
           ),
         ],
         loadChildren: () =>

@@ -92,6 +92,9 @@ import {
 
 import { DATA_FRESHNESS_PERMISSIONS } from './data-freshness.page';
 
+/** HR Performance menu. Employee self-service uses My ESS / My Goals. */
+const PERFORMANCE_HR_ACCESS = PERFORMANCE_ACCESS.filter((code) => code !== 'hr.performance.self');
+
 /** Payroll menu and the payroll API accept the same codes. */
 const PAYROLL_MENU_PERMISSIONS = [
   'hr.salary_component.view',
@@ -790,6 +793,58 @@ export const navItems: NavItem[] = [
     ],
   },
   {
+    label: 'Recruitment Management',
+    icon: 'work',
+    route: '/hr/recruitment/dashboard',
+    permissions: [...RECRUITMENT_ACCESS],
+    children: [
+      { label: 'Recruitment Dashboard', icon: 'insights', route: '/hr/recruitment/dashboard', permissions: ['hr.recruitment.dashboard.view'] },
+      { label: 'Manpower Planning', icon: 'event_note', route: '/hr/recruitment/plans', permissions: ['hr.manpower.view', 'hr.manpower.manage'] },
+      { label: 'Manpower Requests', icon: 'assignment', route: '/hr/recruitment/requests', permissions: ['hr.manpower.request.view', 'hr.manpower.request.manage'] },
+      { label: 'Job Requisitions', icon: 'work_outline', route: '/hr/recruitment/requisitions', permissions: ['hr.job_requisition.view', 'hr.job_requisition.manage'] },
+      { label: 'Job Postings', icon: 'campaign', route: '/hr/recruitment/postings', permissions: ['hr.job_posting.view', 'hr.job_posting.manage'] },
+      { label: 'Candidates', icon: 'people', route: '/hr/recruitment/candidates', permissions: ['hr.candidate.view', 'hr.candidate.manage'] },
+      { label: 'Offer Management', icon: 'description', route: '/hr/recruitment/offers', permissions: ['hr.offer.view', 'hr.offer.manage', 'hr.recruitment.approve'] },
+      { label: 'Background Verification', icon: 'verified_user', route: '/hr/recruitment/background', permissions: ['hr.background.view', 'hr.background.manage'] },
+      { label: 'Pre-Joining', icon: 'event_available', route: '/hr/recruitment/prejoining', permissions: ['hr.prejoining.view', 'hr.prejoining.manage'] },
+      { label: 'Onboarding', icon: 'how_to_reg', route: '/hr/recruitment/onboarding', permissions: ['hr.onboarding.view', 'hr.onboarding.manage'] },
+      { label: 'Induction', icon: 'school', route: '/hr/recruitment/induction', permissions: ['hr.induction.view', 'hr.induction.manage', 'hr.onboarding.view', 'hr.onboarding.manage'] },
+      { label: 'Recruitment Reports', icon: 'assessment', route: '/hr/recruitment/reports', permissions: ['hr.recruitment.report.view'] },
+      { label: 'Recruitment Configuration', icon: 'tune', route: '/hr/recruitment/configuration', permissions: [RECRUITMENT_CONFIGURE] },
+    ],
+  },
+  {
+    label: 'Performance Management',
+    icon: 'leaderboard',
+    route: '/hr/performance/dashboard',
+    permissions: [...PERFORMANCE_HR_ACCESS],
+    children: [
+      { label: 'Performance Dashboard', icon: 'insights', route: '/hr/performance/dashboard', permissions: [...PERFORMANCE_HR_ACCESS] },
+      { label: 'Appraisal Cycles', icon: 'event_repeat', route: '/hr/performance/cycles', permissions: [...PERFORMANCE_HR_ACCESS] },
+      {
+        label: 'Goals & KPIs',
+        icon: 'flag',
+        route: '/hr/performance/goals',
+        permissions: [...PERFORMANCE_HR_ACCESS],
+        children: [
+          { label: 'Goals Management', icon: 'flag', route: '/hr/performance/goals', permissions: [...PERFORMANCE_HR_ACCESS] },
+          { label: 'KPI Management', icon: 'bar_chart', route: '/hr/performance/kpis', permissions: [...PERFORMANCE_HR_ACCESS] },
+          { label: 'Balanced Scorecard', icon: 'dashboard', route: '/hr/performance/scorecard', permissions: [...PERFORMANCE_HR_ACCESS] },
+        ],
+      },
+      { label: 'Employee Performance', icon: 'groups', route: '/hr/performance/employees', permissions: [...PERFORMANCE_HR_ACCESS] },
+      { label: 'My Self Assessment', icon: 'fact_check', route: '/hr/performance/self', permissions: [...PERFORMANCE_HR_ACCESS] },
+      { label: 'Manager Reviews', icon: 'rate_review', route: '/hr/performance/manager', permissions: [...PERFORMANCE_HR_ACCESS] },
+      { label: 'HOD Reviews', icon: 'apartment', route: '/hr/performance/hod', permissions: [...PERFORMANCE_HR_ACCESS] },
+      { label: 'Rating Calibration', icon: 'tune', route: '/hr/performance/calibration', permissions: [...PERFORMANCE_HR_ACCESS] },
+      { label: 'Final Approval', icon: 'verified', route: '/hr/performance/approval', permissions: [...PERFORMANCE_HR_ACCESS] },
+      { label: 'Appraisal Letters', icon: 'description', route: '/hr/performance/letters', permissions: [...PERFORMANCE_HR_ACCESS] },
+      { label: 'Training & Development', icon: 'school', route: '/hr/performance/development', permissions: [...PERFORMANCE_HR_ACCESS] },
+      { label: 'Performance Reports', icon: 'assessment', route: '/hr/performance/reports', permissions: [...PERFORMANCE_HR_ACCESS] },
+      { label: 'Performance Settings', icon: 'settings', route: '/hr/performance/settings', permissions: [...PERFORMANCE_HR_ACCESS] },
+    ],
+  },
+  {
     label: 'HR Management',
     icon: 'diversity_3',
     // Shown when any section below is. The HR sections each require the explicit HR grant, so an
@@ -1215,7 +1270,17 @@ export const navItems: NavItem[] = [
         children: [
           { label: 'Performance Dashboard', icon: 'insights', route: '/hr/performance/dashboard', permissions: [...PERFORMANCE_ACCESS] },
           { label: 'Appraisal Cycles', icon: 'event_repeat', route: '/hr/performance/cycles', permissions: [...PERFORMANCE_ACCESS] },
-          { label: 'Goals & KPIs', icon: 'flag', route: '/hr/performance/goals', permissions: [...PERFORMANCE_ACCESS] },
+          {
+            label: 'Goals & KPIs',
+            icon: 'flag',
+            route: '/hr/performance/goals',
+            permissions: [...PERFORMANCE_ACCESS],
+            children: [
+              { label: 'Goals Management', icon: 'flag', route: '/hr/performance/goals', permissions: [...PERFORMANCE_ACCESS] },
+              { label: 'KPI Management', icon: 'bar_chart', route: '/hr/performance/kpis', permissions: [...PERFORMANCE_ACCESS] },
+              { label: 'Balanced Scorecard', icon: 'dashboard', route: '/hr/performance/scorecard', permissions: [...PERFORMANCE_ACCESS] },
+            ],
+          },
           { label: 'Employee Performance', icon: 'groups', route: '/hr/performance/employees', permissions: [...PERFORMANCE_ACCESS] },
           { label: 'My Self Assessment', icon: 'fact_check', route: '/hr/performance/self', permissions: [...PERFORMANCE_ACCESS] },
           { label: 'Manager Reviews', icon: 'rate_review', route: '/hr/performance/manager', permissions: [...PERFORMANCE_ACCESS] },
@@ -1430,6 +1495,31 @@ export const navItems: NavItem[] = [
         icon: 'flight',
         route: '/hr/leave/mine',
         permissions: ['ess.dashboard.view'],
+      },
+      {
+        label: 'Performance Management',
+        icon: 'leaderboard',
+        permissions: ['ess.dashboard.view', 'hr.performance.self'],
+        children: [
+          {
+            label: 'My Goals',
+            icon: 'flag',
+            route: '/hr/performance/mine',
+            permissions: ['ess.dashboard.view', 'hr.performance.self'],
+          },
+          {
+            label: 'My Self Assessment',
+            icon: 'fact_check',
+            route: '/hr/performance/mine/self',
+            permissions: ['ess.dashboard.view', 'hr.performance.self'],
+          },
+          {
+            label: 'My Performance History',
+            icon: 'history',
+            route: '/hr/performance/mine/history',
+            permissions: ['ess.dashboard.view', 'hr.performance.self'],
+          },
+        ],
       },
       {
         label: 'Loan & Salary Advances',

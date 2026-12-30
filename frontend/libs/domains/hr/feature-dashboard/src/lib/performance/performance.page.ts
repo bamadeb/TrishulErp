@@ -1,10 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Injectable, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButton, MatIconButton } from '@angular/material/button';
+import { MatCheckbox } from '@angular/material/checkbox';
 import { MatDialog } from '@angular/material/dialog';
-import { provideNativeDateAdapter } from '@angular/material/core';
+import { DateAdapter, MAT_DATE_FORMATS, MAT_DATE_LOCALE, MAT_NATIVE_DATE_FORMATS, NativeDateAdapter, provideNativeDateAdapter } from '@angular/material/core';
 import { MatDatepicker, MatDatepickerInput, MatDatepickerToggle } from '@angular/material/datepicker';
-import { MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatFormField, MatLabel, MatSuffix } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
 import { MatProgressBar } from '@angular/material/progress-bar';
@@ -12,6 +13,7 @@ import { MatRadioButton, MatRadioGroup } from '@angular/material/radio';
 import { MatOption, MatSelect, MatSelectTrigger } from '@angular/material/select';
 import { MatSlideToggle } from '@angular/material/slide-toggle';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { Observable } from 'rxjs';
 import { AuthStore } from '@trishul/core-auth';
 import { PerformanceApi } from '@trishul/hr-data-access';
 import {
@@ -26,6 +28,36 @@ import {
 } from './performance.ui';
 
 interface Row { [key: string]: unknown }
+
+const PERFORMANCE_DATE_FORMATS = {
+  parse: { ...MAT_NATIVE_DATE_FORMATS.parse, dateInput: 'DD/MM/YYYY' },
+  display: { ...MAT_NATIVE_DATE_FORMATS.display, dateInput: 'DD/MM/YYYY' },
+};
+
+@Injectable()
+class PerformanceDateAdapter extends NativeDateAdapter {
+  override format(date: Date, displayFormat: object): string {
+    if (String(displayFormat) !== 'DD/MM/YYYY') return super.format(date, displayFormat);
+    const day = String(date.getDate()).padStart(2, '0');
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    return `${day}/${month}/${date.getFullYear()}`;
+  }
+
+  override parse(value: unknown): Date | null {
+    if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
+    if (typeof value !== 'string') return super.parse(value);
+    const text = value.trim();
+    if (!text) return null;
+    const match = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/.exec(text);
+    if (!match) return super.parse(value);
+    const day = Number(match[1]);
+    const month = Number(match[2]);
+    const year = Number(match[3]);
+    const date = new Date(year, month - 1, day);
+    if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) return null;
+    return date;
+  }
+}
 
 const STAGES: Record<string, string> = {
   goals: 'GOAL',
@@ -43,6 +75,7 @@ const STAGES: Record<string, string> = {
   imports: [
     FormsModule,
     MatButton,
+    MatCheckbox,
     MatIconButton,
     MatFormField,
     MatLabel,
@@ -66,8 +99,14 @@ const STAGES: Record<string, string> = {
     MatDatepickerInput,
     MatDatepickerToggle,
     MatSelectTrigger,
+    MatSuffix,
   ],
-  providers: [provideNativeDateAdapter()],
+  providers: [
+    provideNativeDateAdapter(),
+    { provide: MAT_DATE_LOCALE, useValue: 'en-IN' },
+    { provide: DateAdapter, useClass: PerformanceDateAdapter },
+    { provide: MAT_DATE_FORMATS, useValue: PERFORMANCE_DATE_FORMATS },
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './performance.page.html',
   styleUrl: './performance.page.scss',
@@ -79,13 +118,21 @@ export class PerformancePage {
   private readonly auth = inject(AuthStore);
   private readonly dialog = inject(MatDialog);
   protected readonly section = signal('dashboard');
+  protected readonly designationId = signal<number | ''>('');
   protected readonly loading = signal(true);
+  protected readonly drawerBusy = signal(false);
   protected readonly error = signal('');
   protected readonly message = signal('');
   protected readonly dashboard = signal<Row>({});
   protected readonly rows = signal<Row[]>([]);
   protected readonly detail = signal<Row | null>(null);
   protected readonly settings = signal<Row[]>([]);
+  protected readonly weightProfiles = signal<Row[]>([]);
+  protected readonly departmentApprovers = signal<Row[]>([]);
+  protected readonly settingEmployees = signal<Row[]>([]);
+  protected readonly goalMasters = signal<Row>({ categories: [], kpis: [], competencies: [] });
+  protected weightProfileForm: Row = { appraisalType: '', departmentId: '', designationId: '', items: [] };
+  protected approverForm: Row = { departmentId: '', stageCode: 'HOD', employeeId: '' };
   protected readonly report = signal<Row>({});
   protected readonly cycleId = signal<number | ''>('');
   protected readonly departmentId = signal<number | ''>('');
@@ -99,11 +146,12 @@ export class PerformancePage {
   protected draft: Row = {};
   protected readonly settingTabs = [
     { key: 'type', label: 'Appraisal Types', icon: 'calendar_today', singular: 'Appraisal Type', add: 'Add Appraisal Type', nameLabel: 'Type Name', blurb: 'Define the types of appraisal cycles (e.g., Annual, Half-Yearly, Quarterly) used in the organization.', showDescription: true, showFrequency: true, showRange: false, showWeight: false, showScore: false, showCategory: false, locked: false },
-    { key: 'band', label: 'Rating Scale', icon: 'star', singular: 'Rating Band', add: '', nameLabel: 'Rating', blurb: 'The 1 to 5 scale used to name the appraisal result.', showDescription: false, showFrequency: false, showRange: true, showWeight: false, showScore: true, showCategory: false, locked: true },
-    { key: 'category', label: 'Goal Categories', icon: 'track_changes', singular: 'Goal Category', add: 'Add Goal Category', nameLabel: 'Category', blurb: 'Categories used when goals and KPIs are assigned.', showDescription: true, showFrequency: false, showRange: false, showWeight: false, showScore: false, showCategory: false, locked: false },
-    { key: 'kpi', label: 'KPI Library', icon: 'bar_chart', singular: 'KPI', add: 'Add KPI', nameLabel: 'KPI', blurb: 'Measurable KPIs linked to a goal category.', showDescription: true, showFrequency: false, showRange: false, showWeight: false, showScore: false, showCategory: true, locked: false },
-    { key: 'competency', label: 'Competency Library', icon: 'groups', singular: 'Competency', add: 'Add Competency', nameLabel: 'Competency', blurb: 'Competencies reviewed during the appraisal.', showDescription: true, showFrequency: false, showRange: false, showWeight: false, showScore: false, showCategory: false, locked: false },
+    { key: 'band', label: 'Rating Scale', icon: 'star', singular: 'Rating', add: 'Add Rating', nameLabel: 'Rating', blurb: 'The scale used to name the appraisal result. Add a rating, edit its range, or mark it inactive.', showDescription: false, showFrequency: false, showRange: true, showWeight: false, showScore: true, showCategory: false, locked: false },
+    { key: 'category', label: 'Goal Categories', icon: 'track_changes', singular: 'Goal Category', add: 'Add Goal Category', nameLabel: 'Category', blurb: 'Department-wise categories used when goals and KPIs are assigned.', showDescription: true, showFrequency: false, showRange: false, showWeight: false, showScore: false, showCategory: false, locked: false },
+    { key: 'kpi', label: 'KPI Library', icon: 'bar_chart', singular: 'KPI', add: 'Add KPI', nameLabel: 'KPI', blurb: 'Reusable KPIs mapped to a department, designation and goal category.', showDescription: true, showFrequency: false, showRange: false, showWeight: false, showScore: false, showCategory: true, locked: false },
+    { key: 'competency', label: 'Competency Library', icon: 'groups', singular: 'Competency', add: 'Add Competency', nameLabel: 'Competency', blurb: 'Technical, Behavioural and Leadership competencies mapped to department and designation.', showDescription: true, showFrequency: false, showRange: false, showWeight: false, showScore: false, showCategory: false, locked: false },
     { key: 'weight', label: 'Weightage', icon: 'scale', singular: 'Weight', add: '', nameLabel: 'Component', blurb: 'Weights used to calculate the appraisal score. They must total 100%.', showDescription: false, showFrequency: false, showRange: false, showWeight: true, showScore: false, showCategory: false, locked: true },
+    { key: 'perspective', label: 'Scorecard Perspectives', icon: 'dashboard', singular: 'Perspective', add: '', nameLabel: 'Perspective', blurb: 'Balanced scorecard perspectives. Weights must total 100%.', showDescription: true, showFrequency: false, showRange: false, showWeight: true, showScore: false, showCategory: false, locked: true },
     { key: 'workflow', label: 'Workflow', icon: 'account_tree', singular: 'Workflow Stage', add: '', nameLabel: 'Stage', blurb: 'Suggested appraisal flow. HR can rename a stage before the first cycle is published.', showDescription: true, showFrequency: false, showRange: false, showWeight: false, showScore: false, showCategory: false, locked: true },
     { key: 'eligibility', label: 'Eligibility Rules', icon: 'verified_user', singular: 'Eligibility Rule', add: 'Add Eligibility Rule', nameLabel: 'Rule', blurb: 'Suggested rules for who is included in a cycle. HR can change them.', showDescription: true, showFrequency: false, showRange: false, showWeight: false, showScore: false, showCategory: false, locked: false },
     { key: 'notification', label: 'Notifications', icon: 'notifications', singular: 'Notification', add: 'Add Notification', nameLabel: 'Event', blurb: 'Notification events for the appraisal process. HR can turn each one on or off.', showDescription: true, showFrequency: false, showRange: false, showWeight: false, showScore: false, showCategory: false, locked: false },
@@ -119,6 +167,12 @@ export class PerformancePage {
     return this.filteredRows().slice(start, start + this.pageSize);
   });
   protected review: Row = {};
+  protected selfDraft: Row = {};
+  protected managerDraft: Row = {};
+  protected hodDraft: Row = {};
+  protected readonly recommendationOptions = ['Recommend', 'Recommend with Improvement', 'Not Recommend'];
+  protected readonly managerInvalid = signal<Record<string, boolean>>({});
+  protected readonly hodInvalid = signal<Record<string, boolean>>({});
   protected goalDraft: Row[] = [];
   protected cycleForm: Row = this.blankCycle();
   protected goalForm: Row = {};
@@ -135,19 +189,34 @@ export class PerformancePage {
   protected readonly cycleTypeFilter = signal('');
   protected readonly cycleDepartment = signal<number | ''>('');
   protected readonly cycleStatus = signal('');
+  protected readonly cycleSearch = signal('');
   protected readonly cyclePage = signal(1);
   protected readonly departmentIds = signal<number[]>([0]);
   protected readonly designationIds = signal<number[]>([0]);
   protected readonly preview = signal<Row>({});
-  protected readonly goalTab = signal<'employee' | 'mine'>('employee');
+  protected readonly goalTab = signal<'employee' | 'mine' | 'tracker'>('employee');
   protected readonly goalStatus = signal('');
   protected readonly goalSearch = signal('');
   protected readonly goalPage = signal(1);
   protected readonly goalTotal = signal(0);
   protected readonly goalSummary = signal<Row>({});
+  protected readonly trackerStage = signal('');
+  protected readonly trackerPendingWith = signal('');
+  protected readonly trackerStatus = signal('');
+  protected readonly trackerApprovers = signal<string[]>([]);
+  protected readonly kpiRows = signal<Row[]>([]);
+  protected readonly scorecards = signal<Row[]>([]);
+  protected readonly scorecardTab = signal('master');
+  protected readonly perspectiveOpen = signal(false);
+  protected readonly perspectiveView = signal(false);
+  protected readonly perspectiveError = signal('');
+  protected perspectiveForm: Row = this.blankPerspective();
+  protected readonly employeeTab = signal<'appraisal' | 'scorecard'>('appraisal');
+  protected readonly scorecardDraft = signal<Row>({});
   protected readonly goalOpen = signal(false);
   protected readonly goalView = signal(false);
   protected readonly goalTried = signal(false);
+  protected readonly goalBusy = signal(false);
   protected readonly cycleSteps = [
     { n: 1, label: 'Details' },
     { n: 2, label: 'Eligibility' },
@@ -167,6 +236,12 @@ export class PerformancePage {
   protected readonly canManage = this.auth.hasPermission('hr.performance.manage');
   protected readonly canApprove = this.auth.hasPermission('hr.performance.approve');
   protected readonly canConfigure = this.auth.hasPermission('hr.performance.configure');
+  protected readonly canSeeApprovalTracker = this.auth.hasAnyPermission([
+    'hr.performance.manage',
+    'hr.performance.configure',
+    'hr.performance.approve',
+    'hr.performance.view',
+  ]);
 
   constructor() {
     this.route.data.subscribe((data) => {
@@ -179,19 +254,46 @@ export class PerformancePage {
   }
 
   protected kpis(): { label: string; key: string; icon: string }[] {
+    const cycle = this.cycles().find((item) => item['id'] === this.cycleId());
+    const completed = cycle?.['displayStatus'] === 'Completed' || cycle?.['financialYear'] === '2025-26';
+    if (completed) {
+      return [
+        { label: 'Total Eligible Employees', key: 'totalEligible', icon: 'groups' },
+        { label: 'Completed Appraisals', key: 'completedAppraisals', icon: 'task_alt' },
+        { label: 'Pending Appraisals', key: 'pendingAppraisals', icon: 'pending_actions' },
+        { label: 'Approved Appraisals', key: 'approvedAppraisals', icon: 'verified' },
+        { label: 'Average Performance Score', key: 'averageScore', icon: 'star' },
+      ];
+    }
     return [
       { label: 'Total Eligible Employees', key: 'totalEligible', icon: 'groups' },
-      { label: 'Goal Setting Completed', key: 'goalSetting', icon: 'flag' },
-      { label: 'Self Assessment Completed', key: 'selfDone', icon: 'fact_check' },
+      { label: 'Completed Appraisals', key: 'completedAppraisals', icon: 'task_alt' },
+      { label: 'Pending Appraisals', key: 'pendingAppraisals', icon: 'pending_actions' },
+      { label: 'Employees Yet to Start', key: 'yetToStart', icon: 'hourglass_empty' },
+      { label: 'Self-Assessment Pending', key: 'selfPending', icon: 'edit_note' },
       { label: 'Manager Review Pending', key: 'managerPending', icon: 'rate_review' },
       { label: 'HOD Review Pending', key: 'hodPending', icon: 'apartment' },
-      { label: 'Final Approved', key: 'finalApproved', icon: 'verified' },
+      { label: 'Final Approval Pending', key: 'approvalPending', icon: 'verified' },
     ];
   }
 
   protected kpi(key: string): number {
     const kpis = (this.dashboard()['kpis'] as Row) || {};
     return Number(kpis[key] || 0);
+  }
+
+  protected chartRows(key: string): Row[] {
+    const kpis = (this.dashboard()['kpis'] as Row) || {};
+    return (kpis[key] as Row[]) || [];
+  }
+
+  protected barWidth(value: unknown, max: number): number {
+    const number = Number(value || 0);
+    return max ? Math.max(4, Math.min(100, (number / max) * 100)) : 0;
+  }
+
+  protected percent(value: unknown): string {
+    return `${Math.round(Number(value) || 0)}%`;
   }
 
   protected cycles(): Row[] {
@@ -209,12 +311,12 @@ export class PerformancePage {
   protected reload(): void {
     this.loading.set(true);
     this.error.set('');
-    const filters = { cycleId: this.cycleId(), departmentId: this.departmentId() };
+    const filters = { cycleId: this.cycleId(), departmentId: this.departmentId(), designationId: this.designationId() };
     this.api.get('/dashboard', filters).subscribe({
       next: (data) => {
         this.dashboard.set(data);
-        this.loading.set(false);
         this.loadSection();
+        if (this.section() !== 'goals') this.loading.set(false);
       },
       error: () => {
         this.loading.set(false);
@@ -225,13 +327,29 @@ export class PerformancePage {
 
   protected loadSection(): void {
     const section = this.section();
-    const filters = { cycleId: this.cycleId(), departmentId: this.departmentId(), stage: STAGES[section] || '', pageSize: 50 };
-    if (['goals', 'employees', 'self', 'manager', 'hod', 'calibration', 'approval', 'letters', 'development'].includes(section)) {
+    const filters = {
+      cycleId: this.cycleId(),
+      departmentId: this.departmentId(),
+      designationId: this.designationId(),
+      stage: STAGES[section] || '',
+      search: this.search(),
+      page: 1,
+      pageSize: 100,
+    };
+    if (['employees', 'self', 'manager', 'hod', 'calibration', 'approval', 'letters', 'development'].includes(section)) {
       this.api.get('/employees', filters).subscribe((data) => this.rows.set((data['items'] as Row[]) || []));
     }
     if (section === 'reports') this.api.get('/reports', filters).subscribe((data) => this.report.set(data));
-    if (section === 'goals') this.loadGoalBoard();
-    if (section === 'settings' || section === 'cycles' || section === 'goals') this.api.get('/settings').subscribe((data) => this.settings.set((data['items'] as Row[]) || []));
+    if (section === 'goals') {
+      if (this.goalTab() === 'tracker' && this.canSeeApprovalTracker) this.loadApprovalTracker();
+      else this.loadGoalBoard();
+    }
+    if (section === 'kpis') this.api.get('/kpis', filters).subscribe((data) => this.kpiRows.set((data['items'] as Row[]) || []));
+    if (section === 'scorecard' || section === 'goals') {
+      this.loadScorecards();
+      if (section === 'scorecard') this.api.get('/kpis', filters).subscribe((data) => this.kpiRows.set((data['items'] as Row[]) || []));
+    }
+    if (section === 'settings' || section === 'cycles' || section === 'goals' || section === 'scorecard' || section === 'manager') this.api.get('/settings').subscribe((data) => this.applySettings(data));
   }
 
   protected open(row: Row): void {
@@ -240,14 +358,79 @@ export class PerformancePage {
       const selfReview = (data['selfReview'] as Row) || {};
       const manager = (data['managerReview'] as Row) || {};
       const hod = (data['hodReview'] as Row) || {};
-      this.review = { ...selfReview, ...manager, ...hod, rating: manager['rating'] || hod['rating'] || '' };
-      this.goalDraft = ((data['goals'] as Row[]) || []).map((goal) => ({ ...goal }));
+      const calibration = this.latestRow(data['calibration']);
+      const devList = (data['development'] as Row[]) || [];
+      const dev = devList[0] || {};
+      this.review = {
+        ...dev,
+        incrementPercent: ((data['employee'] as Row) || {})['incrementPercent'] || '',
+        comments: '',
+        adjustedRating: calibration['adjustedRating'] ?? '',
+        reason: calibration['reason'] || '',
+        potential: calibration['potential'] || 'Medium',
+        originalRating: calibration['originalRating'] ?? '',
+        skillGap: dev['skillGap'] || '',
+        training: dev['training'] || '',
+        category: dev['category'] || 'Technical',
+        startOn: dev['startOn'] || '',
+        dueOn: dev['dueOn'] || dev['endOn'] || '',
+        hours: dev['hours'] ?? '',
+        progress: dev['progress'] ?? 0,
+        trainingStatus: dev['status'] || 'Open',
+        feedbackScore: dev['feedbackScore'] ?? '',
+      };
+      this.selfDraft = {
+        ...selfReview,
+        overallComments: selfReview['overallComments'] || selfReview['goalsComment'] || '',
+      };
+      this.managerDraft = {
+        ...manager,
+        qualityScore: this.ratingValue(manager['qualityScore']),
+        productivityScore: this.ratingValue(manager['productivityScore']),
+        behaviourScore: this.ratingValue(manager['behaviourScore']),
+        attendanceScore: this.ratingValue(manager['attendanceScore']),
+        recommendation: manager['recommendation'] || '',
+      };
+      this.hodDraft = { ...hod, recommendedRating: this.ratingValue(hod['rating']) ?? '' };
+      this.goalDraft = ((data['goals'] as Row[]) || []).map((goal) => ({
+        ...goal,
+        managerRating: this.ratingValue(goal['managerRating']),
+        kpis: ((goal['kpis'] as Row[]) || []).map((kpi) => ({
+          ...kpi,
+          managerRating: this.ratingValue(kpi['managerRating']),
+        })),
+      }));
       if (!this.goalDraft.length) this.goalDraft = [{ name: '', weightage: 100, targetValue: 100 }];
+      this.managerInvalid.set({});
+      this.hodInvalid.set({});
+      this.error.set('');
+      this.employeeTab.set(this.section() === 'employees' ? 'scorecard' : 'appraisal');
+      this.goalMasters.set((data['applicableMasters'] as Row) || { categories: [], kpis: [], competencies: [] });
     });
   }
 
   protected close(): void {
+    if (this.drawerBusy()) return;
     this.detail.set(null);
+    this.managerInvalid.set({});
+    this.hodInvalid.set({});
+    this.error.set('');
+  }
+
+  private runDrawerSave<T>(request: Observable<T>, done: (value: T) => void, failed: string): void {
+    if (this.drawerBusy()) return;
+    this.drawerBusy.set(true);
+    this.message.set('');
+    request.subscribe({
+      next: (value) => {
+        done(value);
+        this.drawerBusy.set(false);
+      },
+      error: (err) => {
+        this.error.set(err?.error?.detail || failed);
+        this.drawerBusy.set(false);
+      },
+    });
   }
 
   protected publish(id: number): void {
@@ -284,53 +467,88 @@ export class PerformancePage {
   protected saveGoals(submit: boolean): void {
     const id = this.memberId();
     if (!id) return;
-    this.api.post(`/employees/${id}/goals`, { goals: this.goalDraft, submit }).subscribe({
-      next: () => { this.message.set(submit ? 'Goals assigned.' : 'Goals saved.'); this.reload(); },
-      error: (err) => this.error.set(err?.error?.detail || 'Goals were not saved.'),
-    });
+    this.runDrawerSave(this.api.post(`/employees/${id}/goals`, { goals: this.goalDraft, submit: false }), () => {
+      this.message.set(submit ? 'Goals saved as draft.' : 'Goals saved.');
+      this.reload();
+    }, 'Goals were not saved.');
+  }
+
+  protected publishMemberGoals(): void {
+    const id = this.memberId();
+    if (!id) return;
+    this.publishGoals([id]);
   }
 
   protected confirm(accept: boolean): void {
     const id = this.memberId();
     if (!id) return;
-    this.api.post(`/employees/${id}/confirm`, { accept, comments: this.review['comments'] || '' }).subscribe({
-      next: () => { this.message.set(accept ? 'Goals confirmed.' : 'Change requested.'); this.reload(); },
-      error: (err) => this.error.set(err?.error?.detail || 'Goals were not confirmed.'),
-    });
+    if (!accept && !String(this.review['comments'] || '').trim()) {
+      this.error.set('Enter comments before requesting a revision.');
+      return;
+    }
+    this.runDrawerSave(this.api.post(`/employees/${id}/confirm`, { accept, comments: this.review['comments'] || '' }), () => {
+      this.message.set(accept ? 'Goals confirmed.' : 'Revision requested.');
+      this.reload();
+    }, 'Goals were not confirmed.');
   }
 
   protected saveSelf(submit: boolean): void {
     const id = this.memberId();
     if (!id) return;
-    this.api.post(`/employees/${id}/self`, { ...this.review, goals: this.goalDraft, submit }).subscribe({
-      next: () => { this.message.set(submit ? 'Self assessment submitted.' : 'Draft saved.'); this.reload(); },
-      error: (err) => this.error.set(err?.error?.detail || 'The self assessment was not saved.'),
-    });
+    this.runDrawerSave(this.api.post(`/employees/${id}/self`, { ...this.selfDraft, goals: this.goalDraft, submit }), () => {
+      this.message.set(submit ? 'Self assessment submitted.' : 'Draft saved.');
+      this.reload();
+    }, 'The self assessment was not saved.');
   }
 
   protected saveReview(kind: 'manager' | 'hod', submit: boolean): void {
     const id = this.memberId();
     if (!id) return;
-    this.api.post(`/employees/${id}/${kind}`, { ...this.review, goals: this.goalDraft, submit }).subscribe({
-      next: () => { this.message.set(submit ? 'Review submitted.' : 'Draft saved.'); this.reload(); },
-      error: (err) => this.error.set(err?.error?.detail || 'The review was not saved.'),
-    });
+    if (kind === 'manager') {
+      const invalid = this.managerInvalidFields(submit);
+      this.managerInvalid.set(invalid);
+      const problem = this.managerValidation(submit);
+      if (problem) {
+        this.error.set(problem);
+        this.message.set('');
+        return;
+      }
+    }
+    if (kind === 'hod') {
+      const invalid = this.hodInvalidFields(submit);
+      this.hodInvalid.set(invalid);
+      if (Object.keys(invalid).length) {
+        this.error.set('');
+        this.message.set('');
+        return;
+      }
+    }
+    const body = kind === 'manager'
+      ? { ...this.managerDraft, rating: this.managerScore(), goals: this.goalDraft, submit }
+      : { ...this.hodDraft, rating: this.hodDraft['recommendedRating'] || this.hodDraft['rating'], submit };
+    this.runDrawerSave(this.api.post(`/employees/${id}/${kind}`, body), () => {
+      this.message.set(submit ? 'Review submitted.' : 'Draft saved.');
+      this.error.set('');
+      this.reload();
+      this.open({ id });
+    }, 'The review was not saved.');
   }
 
   protected calibrate(): void {
     const id = this.memberId();
     const score = (this.detail()?.['score'] as Row) || {};
     if (!id) return;
-    this.api.post(`/employees/${id}/calibrate`, {
+    this.runDrawerSave(this.api.post(`/employees/${id}/calibrate`, {
       originalRating: score['score'],
       adjustedRating: this.review['adjustedRating'] || score['score'],
       reason: this.review['reason'] || '',
       potential: this.review['potential'] || 'Medium',
       submit: true,
-    }).subscribe({
-      next: () => { this.message.set('Calibration saved.'); this.reload(); },
-      error: (err) => this.error.set(err?.error?.detail || 'Calibration was not saved.'),
-    });
+    }), () => {
+      this.message.set('Calibration saved.');
+      this.reload();
+      this.open({ id });
+    }, 'Calibration was not saved.');
   }
 
   protected decide(decision: string): void {
@@ -347,10 +565,11 @@ export class PerformancePage {
   }
 
   private decideNow(id: number, decision: string): void {
-    this.api.post(`/employees/${id}/approve`, { decision, comments: this.review['comments'] || '', incrementPercent: this.review['incrementPercent'] || null }).subscribe({
-      next: () => { this.message.set(decision); this.reload(); },
-      error: (err) => this.error.set(err?.error?.detail || 'The decision was not saved.'),
-    });
+    this.runDrawerSave(this.api.post(`/employees/${id}/approve`, { decision, comments: this.review['comments'] || '', incrementPercent: this.review['incrementPercent'] || null }), () => {
+      this.message.set(`Appraisal ${decision.toLowerCase()}.`);
+      this.reload();
+      this.open({ id });
+    }, 'The decision was not saved.');
   }
 
   protected bulkApprove(): void {
@@ -373,23 +592,24 @@ export class PerformancePage {
   protected publishLetter(): void {
     const id = this.memberId();
     if (!id) return;
-    this.api.post(`/employees/${id}/letter`).subscribe({
-      next: () => { this.message.set('Appraisal letter published.'); this.reload(); },
-      error: (err) => this.error.set(err?.error?.detail || 'The letter was not published.'),
-    });
+    this.runDrawerSave(this.api.post(`/employees/${id}/letter`), () => {
+      this.message.set('Appraisal letter published.');
+      this.reload();
+      this.open({ id });
+    }, 'The letter was not published.');
   }
 
   protected downloadLetter(): void {
     const id = this.memberId();
     if (!id) return;
-    this.api.pdf(id).subscribe((blob) => {
+    this.runDrawerSave(this.api.pdf(id), (blob) => {
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
       link.download = `appraisal-${id}.pdf`;
       link.click();
       URL.revokeObjectURL(url);
-    });
+    }, 'The letter was not downloaded.');
   }
 
   protected saveDevelopment(completeCycle: boolean): void {
@@ -409,19 +629,21 @@ export class PerformancePage {
   }
 
   private saveDevelopmentNow(id: number, completeCycle: boolean): void {
-    this.api.post(`/employees/${id}/development`, { ...this.review, completeCycle }).subscribe({
-      next: () => { this.message.set(completeCycle ? 'Appraisal cycle closed for this employee.' : 'Development plan saved.'); this.reload(); },
-      error: (err) => this.error.set(err?.error?.detail || 'The development plan was not saved.'),
-    });
+    this.runDrawerSave(this.api.post(`/employees/${id}/development`, { ...this.review, completeCycle }), () => {
+      this.message.set(completeCycle ? 'Appraisal cycle closed for this employee.' : 'Development plan saved.');
+      this.reload();
+      this.open({ id });
+    }, 'The development plan was not saved.');
   }
 
   protected sendBack(): void {
     const id = this.memberId();
     if (!id) return;
-    this.api.post(`/employees/${id}/send-back`, { comments: this.review['comments'] || '' }).subscribe({
-      next: () => { this.message.set('Sent back to the previous stage.'); this.reload(); },
-      error: (err) => this.error.set(err?.error?.detail || 'The appraisal was not sent back.'),
-    });
+    this.runDrawerSave(this.api.post(`/employees/${id}/send-back`, { comments: this.review['comments'] || '' }), () => {
+      this.message.set('Sent back to the previous stage.');
+      this.reload();
+      this.open({ id });
+    }, 'The appraisal was not sent back.');
   }
 
   protected activeSetting(): (typeof this.settingTabs)[number] {
@@ -462,8 +684,52 @@ export class PerformancePage {
     return names;
   }
 
+  protected perspectives(): Row[] {
+    const configured = this.scorecardPerspectives().filter((item) => String(item['status'] || 'Active') === 'Active');
+    if (configured.length) return configured;
+    return this.settings().filter((item) => item['kind'] === 'perspective' && item['isActive'] !== false);
+  }
+
   protected goalCategories(): Row[] {
     return this.settings().filter((item) => item['kind'] === 'category' && item['isActive'] !== false);
+  }
+
+  protected applicableGoalCategories(): Row[] {
+    const loaded = (this.goalMasters()['categories'] as Row[]) || [];
+    if (loaded.length || this.goalForm['memberId']) return loaded;
+    const departmentId = Number(this.goalForm['departmentId'] || 0);
+    return this.goalCategories().filter((item) => Number(item['departmentId'] || 0) === departmentId);
+  }
+
+  protected applicableKpis(): Row[] {
+    const category = String(this.goalForm['category'] || '');
+    const rows = (this.goalMasters()['kpis'] as Row[]) || [];
+    if (!category) return rows;
+    return rows.filter((item) => !item['categoryName'] || item['categoryName'] === category || Number(item['categoryId'] || 0) === Number(this.goalCategories().find((row) => row['name'] === category)?.['id'] || 0));
+  }
+
+  protected applicableCompetencies(): Row[] {
+    return (this.goalMasters()['competencies'] as Row[]) || ((this.detail()?.['applicableMasters'] as Row)?.['competencies'] as Row[]) || [];
+  }
+
+  protected applySettings(data: Record<string, unknown>): void {
+    this.settings.set((data['items'] as Row[]) || []);
+    this.weightProfiles.set((data['weightProfiles'] as Row[]) || []);
+    this.departmentApprovers.set((data['departmentApprovers'] as Row[]) || []);
+    this.settingEmployees.set((data['employees'] as Row[]) || []);
+  }
+
+  protected kpiCategories(): Row[] {
+    const departmentId = Number(this.draft['departmentId'] || 0);
+    return this.goalCategories().filter((item) => !departmentId || Number(item['departmentId'] || 0) === departmentId);
+  }
+
+  protected departmentDesignations(): Row[] {
+    const departmentId = Number(this.draft['departmentId'] || this.weightProfileForm['departmentId'] || 0);
+    return this.designations().filter((item) => {
+      const mapped = Number(item['departmentId'] || 0);
+      return !mapped || !departmentId || mapped === departmentId;
+    });
   }
 
   protected frequencyClass(value: unknown): string {
@@ -479,8 +745,8 @@ export class PerformancePage {
   protected openSetting(row?: Row, view = false): void {
     this.settingsView.set(view);
     this.draft = row
-      ? { ...row }
-      : { kind: this.settingsTab(), isActive: true, frequency: this.settingsTab() === 'type' ? 'Yearly' : '' };
+      ? { ...row, departmentId: row['departmentId'] || '', designationIds: (row['designationIds'] as number[]) || [] }
+      : { kind: this.settingsTab(), isActive: true, frequency: this.settingsTab() === 'type' ? 'Yearly' : '', departmentId: '', designationIds: [], competencyType: '', defaultTarget: '', measureType: 'Percentage', direction: 'Higher is Better' };
     this.editorOpen.set(true);
   }
 
@@ -493,7 +759,7 @@ export class PerformancePage {
   protected toggleSetting(row: Row): void {
     this.api.post('/settings', { items: [{ ...row, kind: row['kind'], isActive: row['isActive'] === false }] }).subscribe({
       next: (data) => {
-        this.settings.set((data['items'] as Row[]) || []);
+        this.applySettings(data);
         this.message.set(row['isActive'] === false ? 'Setting activated.' : 'Setting deactivated.');
         this.error.set('');
       },
@@ -502,15 +768,76 @@ export class PerformancePage {
   }
 
   protected saveMaster(): void {
-    const item = { ...this.draft, kind: this.settingsTab(), isActive: this.draft['isActive'] !== false };
+    const tab = this.settingsTab();
+    if (['category', 'kpi', 'competency'].includes(tab) && !this.draft['departmentId']) {
+      this.error.set('Choose a department from Department Master.');
+      return;
+    }
+    if (tab === 'competency' && !this.draft['competencyType']) {
+      this.error.set('Choose Technical, Behavioural or Leadership.');
+      return;
+    }
+    if (tab === 'band') {
+      const name = String(this.draft['name'] || '').trim();
+      const score = Number(this.draft['sortOrder']);
+      const low = Number(this.draft['minScore']);
+      const high = Number(this.draft['maxScore']);
+      if (!name || !Number.isFinite(score) || !Number.isFinite(low) || !Number.isFinite(high)) {
+        this.error.set('Enter the rating name, score, and from/to range.');
+        return;
+      }
+      if (low > high) {
+        this.error.set('The From value cannot be higher than the To value.');
+        return;
+      }
+    }
+    const item = {
+      ...this.draft,
+      kind: tab,
+      isActive: this.draft['isActive'] !== false,
+      departmentId: ['category', 'kpi', 'competency', 'eligibility'].includes(tab) ? this.draft['departmentId'] || null : null,
+      designationIds: ['kpi', 'competency'].includes(tab) ? this.draft['designationIds'] || [] : [],
+    };
     this.api.post('/settings', { items: [item] }).subscribe({
       next: (data) => {
-        this.settings.set((data['items'] as Row[]) || []);
+        this.applySettings(data);
         this.message.set('Settings saved.');
         this.error.set('');
         this.closeSetting();
       },
       error: (err) => this.error.set(err?.error?.detail || 'Settings were not saved.'),
+    });
+  }
+
+  protected saveWeightProfile(): void {
+    const items = ((this.weightProfileForm['items'] as Row[]) || this.settingRows()).map((row) => ({
+      code: row['code'],
+      name: row['name'],
+      weight: Number(row['weight'] || 0),
+      sortOrder: row['sortOrder'],
+    }));
+    const total = items.reduce((sum, row) => sum + Number(row.weight || 0), 0);
+    if (Math.abs(total - 100) > 0.01) {
+      this.error.set('Weightage must total 100%.');
+      return;
+    }
+    if (!this.weightProfileForm['departmentId']) {
+      this.api.post('/settings', { items: this.settingRows().map((row) => ({ ...row, kind: 'weight' })) }).subscribe({
+        next: (data) => { this.applySettings(data); this.message.set('Organisation weightage saved.'); this.error.set(''); },
+        error: (err) => this.error.set(err?.error?.detail || 'Weightage was not saved.'),
+      });
+      return;
+    }
+    this.api.post('/settings', { weightProfile: { ...this.weightProfileForm, items } }).subscribe({
+      next: (data) => { this.applySettings(data); this.message.set('Department weightage saved.'); this.error.set(''); },
+      error: (err) => this.error.set(err?.error?.detail || 'Weightage was not saved.'),
+    });
+  }
+
+  protected saveDepartmentApprover(): void {
+    this.api.post('/settings', { departmentApprover: this.approverForm }).subscribe({
+      next: (data) => { this.applySettings(data); this.message.set('Department approver saved.'); this.error.set(''); },
+      error: (err) => this.error.set(err?.error?.detail || 'The department approver was not saved.'),
     });
   }
 
@@ -524,7 +851,7 @@ export class PerformancePage {
       if (!confirmed) return;
       this.api.post('/settings', { items: [{ id: row['id'], kind: row['kind'], remove: true }] }).subscribe({
         next: (data) => {
-          this.settings.set((data['items'] as Row[]) || []);
+          this.applySettings(data);
           this.message.set('Settings record removed.');
         },
         error: (err) => this.error.set(err?.error?.detail || 'The record was not removed.'),
@@ -532,12 +859,17 @@ export class PerformancePage {
     });
   }
 
-  protected exportReport(): void {
-    this.api.csv({ cycleId: this.cycleId(), departmentId: this.departmentId() }).subscribe((blob) => {
+  protected exportReport(format: 'csv' | 'xlsx' | 'pdf' = 'csv'): void {
+    this.api.export(format, {
+      cycleId: this.cycleId(),
+      departmentId: this.departmentId(),
+      designationId: this.designationId(),
+      search: this.search(),
+    }).subscribe((blob) => {
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = 'performance-report.csv';
+      link.download = `performance-report.${format === 'xlsx' ? 'xlsx' : format}`;
       link.click();
       URL.revokeObjectURL(url);
     });
@@ -568,6 +900,223 @@ export class PerformancePage {
     return (this.detail()?.['score'] as Row) || {};
   }
 
+  protected workflow(): Row {
+    return (this.detail()?.['workflow'] as Row) || {};
+  }
+
+  protected managerRated(): boolean {
+    return this.workflow()['managerRatingStatus'] === 'Submitted' && this.workflow()['managerScore'] != null && this.workflow()['managerScore'] !== '';
+  }
+
+  protected access(): Row {
+    return (this.detail()?.['access'] as Row) || {};
+  }
+
+  protected selfReview(): Row {
+    return (this.detail()?.['selfReview'] as Row) || {};
+  }
+
+  protected managerReview(): Row {
+    return (this.detail()?.['managerReview'] as Row) || {};
+  }
+
+  protected ratingChoices(): Row[] {
+    const fromDetail = (this.detail()?.['ratingChoices'] as Row[]) || [];
+    if (fromDetail.length) return fromDetail;
+    return this.settings()
+      .filter((row) => String(row['kind'] || '') === 'band' && row['isActive'] !== false)
+      .flatMap((band) => {
+        const low = Math.ceil(Number(band['minScore']));
+        const high = Math.floor(Number(band['maxScore']));
+        const choices: Row[] = [];
+        for (let value = low; value <= high; value += 1) {
+          choices.push({ value, name: band['name'], label: `${value} · ${band['name']}` });
+        }
+        return choices;
+      })
+      .sort((left, right) => Number(right['value']) - Number(left['value']));
+  }
+
+  protected ratingValue(value: unknown): number | null {
+    if (value == null || value === '') return null;
+    const number = Number(value);
+    return Number.isFinite(number) ? number : null;
+  }
+
+  private latestRow(value: unknown): Row {
+    if (Array.isArray(value)) {
+      return (value[0] as Row) || {};
+    }
+    return (value as Row) || {};
+  }
+
+  protected managerScore(): number | null {
+    if (!this.goalDraft.length) return null;
+    let weighted = 0;
+    let weightTotal = 0;
+    for (const goal of this.goalDraft) {
+      const goalWeight = Number(goal['weightage'] || 0);
+      if (goalWeight <= 0) return null;
+      const kpis = this.goalKpisOf(goal);
+      let goalScore = 0;
+      if (kpis.length) {
+        let kpiTotal = 0;
+        let kpiWeight = 0;
+        for (const kpi of kpis) {
+          const rating = this.ratingValue(kpi['managerRating']);
+          const weight = Number(kpi['weightage'] || 0);
+          if (rating == null || weight <= 0) return null;
+          kpiTotal += rating * weight;
+          kpiWeight += weight;
+        }
+        if (kpiWeight <= 0) return null;
+        goalScore = kpiTotal / kpiWeight;
+      } else {
+        const rating = this.ratingValue(goal['managerRating']);
+        if (rating == null) return null;
+        goalScore = rating;
+      }
+      weighted += goalScore * goalWeight;
+      weightTotal += goalWeight;
+    }
+    return weightTotal > 0 ? Math.round((weighted / weightTotal) * 100) / 100 : null;
+  }
+
+  protected managerScoreText(): string {
+    const score = this.managerScore();
+    return score == null ? 'Unrated' : String(score);
+  }
+
+  protected managerRatingText(): string {
+    const score = this.managerScore();
+    if (score == null) return 'Unrated';
+    const band = ((this.detail()?.['ratingScale'] as Row[]) || this.settings().filter((row) => String(row['kind'] || '') === 'band'))
+      .filter((row) => row['isActive'] !== false)
+      .find((row) => Number(row['minScore']) <= score && score <= Number(row['maxScore']));
+    return band ? `${score} · ${band['name']}` : String(score);
+  }
+
+  protected managerFieldInvalid(key: string): boolean {
+    return !!this.managerInvalid()[key];
+  }
+
+  protected clearManagerInvalid(key: string): void {
+    if (!this.managerInvalid()[key]) return;
+    const next = { ...this.managerInvalid() };
+    delete next[key];
+    this.managerInvalid.set(next);
+    if (!Object.keys(next).length) this.error.set('');
+  }
+
+  protected hodFieldInvalid(key: string): boolean {
+    return !!this.hodInvalid()[key];
+  }
+
+  protected clearHodInvalid(key: string): void {
+    if (!this.hodInvalid()[key]) return;
+    const next = { ...this.hodInvalid() };
+    delete next[key];
+    this.hodInvalid.set(next);
+  }
+
+  private hodInvalidFields(submit: boolean): Record<string, boolean> {
+    const invalid: Record<string, boolean> = {};
+    if (!submit) return invalid;
+    const rating = this.ratingValue(this.hodDraft['recommendedRating'] || this.hodDraft['rating']);
+    const choices = new Set(this.ratingChoices().map((row) => Number(row['value'])));
+    if (rating == null || (choices.size > 0 && !choices.has(rating))) invalid['recommendedRating'] = true;
+    return invalid;
+  }
+
+  private managerInvalidFields(submit: boolean): Record<string, boolean> {
+    const invalid: Record<string, boolean> = {};
+    if (!submit) return invalid;
+    for (const goal of this.goalDraft) {
+      const kpis = this.goalKpisOf(goal);
+      if (kpis.length) {
+        for (const kpi of kpis) {
+          if (this.ratingValue(kpi['managerRating']) == null) invalid['kpiRating' + kpi['id']] = true;
+        }
+      } else if (this.ratingValue(goal['managerRating']) == null) {
+        invalid['goalRating' + goal['id']] = true;
+      }
+    }
+    if (!String(this.managerDraft['achievements'] || '').trim()) invalid['achievements'] = true;
+    if (!String(this.managerDraft['competencies'] || '').trim()) invalid['competencies'] = true;
+    if (!String(this.managerDraft['strengths'] || '').trim()) invalid['strengths'] = true;
+    if (!String(this.managerDraft['improvements'] || '').trim()) invalid['improvements'] = true;
+    if (!String(this.managerDraft['comments'] || '').trim()) invalid['comments'] = true;
+    if (!this.recommendationOptions.includes(String(this.managerDraft['recommendation'] || '').trim())) invalid['recommendation'] = true;
+    if (this.managerScore() == null) invalid['rating'] = true;
+    return invalid;
+  }
+
+  private managerValidation(submit: boolean): string {
+    const choices = new Set(this.ratingChoices().map((row) => Number(row['value'])));
+    if (!choices.size) return 'Configure the rating scale in Performance Settings before saving a manager review.';
+    for (const goal of this.goalDraft) {
+      const kpis = this.goalKpisOf(goal);
+      if (kpis.length) {
+        for (const kpi of kpis) {
+          const rating = this.ratingValue(kpi['managerRating']);
+          if (rating != null && !choices.has(rating)) return `Manager KPI rating for ${kpi['name'] || 'KPI'} must use the configured rating scale.`;
+          if (submit && rating == null) return `Enter the manager KPI rating for ${kpi['name'] || 'each KPI'}.`;
+        }
+      } else {
+        const rating = this.ratingValue(goal['managerRating']);
+        if (rating != null && !choices.has(rating)) return `Manager rating for ${goal['name'] || 'goal'} must use the configured rating scale.`;
+        if (submit && rating == null) return `Enter the manager rating for ${goal['name'] || 'each goal'}.`;
+      }
+    }
+    for (const [key, label] of [['qualityScore', 'Quality rating'], ['productivityScore', 'Productivity rating'], ['behaviourScore', 'Behaviour rating'], ['attendanceScore', 'Attendance and discipline rating']] as const) {
+      const rating = this.ratingValue(this.managerDraft[key]);
+      if (rating != null && !choices.has(rating)) return `${label} must use the configured rating scale.`;
+    }
+    const recommendation = String(this.managerDraft['recommendation'] || '').trim();
+    if (recommendation && !this.recommendationOptions.includes(recommendation)) {
+      return 'Choose Recommend, Recommend with Improvement, or Not Recommend.';
+    }
+    if (!submit) return '';
+    if (!String(this.managerDraft['achievements'] || '').trim()) return 'Enter achievements before submitting.';
+    if (!String(this.managerDraft['competencies'] || '').trim()) return 'Enter competencies before submitting.';
+    if (!String(this.managerDraft['strengths'] || '').trim()) return 'Enter strengths before submitting.';
+    if (!String(this.managerDraft['improvements'] || '').trim()) return 'Enter improvements before submitting.';
+    if (!String(this.managerDraft['comments'] || '').trim()) return 'Enter manager comments before submitting.';
+    if (!this.recommendationOptions.includes(recommendation)) return 'Choose a manager recommendation before submitting.';
+    if (this.managerScore() == null) return 'Rate every KPI so the overall manager score can be calculated from the configured weightages.';
+    return '';
+  }
+
+  protected hodReview(): Row {
+    return (this.detail()?.['hodReview'] as Row) || {};
+  }
+
+  protected stage(): string {
+    return String(this.member()['stage'] || '');
+  }
+
+  protected evidenceName(kpi: Row): string {
+    const value = String(kpi['evidence'] || '');
+    if (value.startsWith('file:') && value.includes('|')) return value.split('|').slice(1).join('|');
+    return value;
+  }
+
+  protected downloadEvidence(kpi: Row): void {
+    const id = this.memberId();
+    if (!id || !kpi['id']) return;
+    this.api.file(`/employees/${id}/kpis/${kpi['id']}/evidence`).subscribe({
+      next: (blob) => {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = this.evidenceName(kpi) || 'evidence';
+        link.click();
+        URL.revokeObjectURL(url);
+      },
+      error: (err) => this.error.set(err?.error?.detail || 'The evidence file could not be downloaded.'),
+    });
+  }
+
   protected reportRows(key: string): Row[] {
     return (this.report()[key] as Row[]) || [];
   }
@@ -576,11 +1125,19 @@ export class PerformancePage {
     return value == null || value === '' ? '—' : String(value);
   }
 
+  protected num(value: unknown): string {
+    if (value == null || value === '') return '—';
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed.toFixed(2) : String(value);
+  }
+
   protected title(): string {
     const titles: Record<string, string> = {
       dashboard: 'Performance Dashboard',
       cycles: 'Appraisal Cycles',
-      goals: 'Goals & KPIs',
+      goals: 'Goals Management',
+      kpis: 'KPI Management',
+      scorecard: 'Balanced Scorecard',
       employees: 'Employee Performance',
       self: 'My Self Assessment',
       manager: 'Manager Reviews',
@@ -597,10 +1154,12 @@ export class PerformancePage {
 
   protected subtitle(): string {
     const notes: Record<string, string> = {
-      dashboard: 'Appraisal progress for the selected cycle and department.',
+      dashboard: 'Dashboard figures are calculated from stored appraisal records.',
       cycles: 'Create, manage and track performance appraisal cycles.',
-      goals: 'Assign goals and KPIs for employees in a published appraisal cycle.',
-      employees: 'Appraisal records for employees enrolled in a published cycle.',
+      goals: 'Assign goals and map each goal to a scorecard perspective.',
+      kpis: 'Existing KPIs stay on their goals. Targets and actuals feed the scorecard.',
+      scorecard: 'Configure perspective weights, objectives and KPIs for the selected cycle.',
+      employees: 'Appraisal records and balanced scorecard results for enrolled employees.',
       self: 'Review your goals and submit the self assessment.',
       manager: 'Review the employees who report to you.',
       hod: 'Review the employees in the department you head.',
@@ -608,7 +1167,7 @@ export class PerformancePage {
       approval: 'Approve, hold or reject. Increment is a recommendation and does not change payroll.',
       letters: 'Publish the appraisal letter after final approval.',
       development: 'Record the development plan, then close the employee appraisal.',
-      reports: 'Department, rating and stage figures from stored appraisals.',
+      reports: 'Reports are calculated from stored appraisals. Filter by cycle, department, designation or employee.',
       settings: 'Configure and manage master data for the performance appraisal process.',
     };
     return notes[this.section()] || '';
@@ -629,7 +1188,7 @@ export class PerformancePage {
   protected show(action: string): boolean {
     const stage = String(this.member()['stage'] || '');
     const allowed: Record<string, string[]> = {
-      GOAL: ['goals-save', 'goals-assign', 'confirm-yes', 'confirm-no'],
+      GOAL: ['goals-save', 'goals-publish'],
       CONFIRM: ['confirm-yes', 'confirm-no', 'send-back'],
       SELF: ['self-draft', 'self-submit', 'send-back'],
       MANAGER: ['manager', 'send-back'],
@@ -661,7 +1220,192 @@ export class PerformancePage {
     return this.cycles().filter((cycle) => cycle['status'] === 'Published' || cycle['displayStatus'] === 'Published' || cycle['displayStatus'] === 'In Progress');
   }
 
+  protected loadScorecards(): void {
+    this.api.get('/scorecards', { cycleId: this.cycleId() }).subscribe({
+      next: (data) => {
+        const items = (data['items'] as Row[]) || [];
+        this.scorecards.set(items);
+        const cycleId = Number(this.cycleId() || 0);
+        const current = items.find((item) => Number(item['cycleId']) === cycleId) || items[0] || {};
+        this.scorecardDraft.set({
+          ...current,
+          perspectives: ((current['perspectives'] as Row[]) || []).map((item) => ({ ...item })),
+        });
+      },
+      error: (err) => this.error.set(err?.error?.detail || 'Scorecards could not be loaded.'),
+    });
+  }
+
+  protected saveScorecard(): void {
+    const draft = this.scorecardDraft();
+    const cycleId = Number(draft['cycleId'] || this.cycleId() || 0);
+    if (!cycleId) {
+      this.error.set('Choose an appraisal cycle.');
+      return;
+    }
+    this.api.post('/scorecards', {
+      cycleId,
+      name: draft['name'],
+      status: draft['status'] || 'Active',
+      perspectives: draft['perspectives'] || [],
+    }).subscribe({
+      next: () => { this.message.set('Scorecard saved.'); this.loadScorecards(); },
+      error: (err) => this.error.set(err?.error?.detail || 'The scorecard was not saved.'),
+    });
+  }
+
+  protected scorecard(): Row {
+    return (this.detail()?.['scorecard'] as Row) || {};
+  }
+
+  protected scorecardPerspectives(): Row[] {
+    return (this.scorecardDraft()['perspectives'] as Row[]) || [];
+  }
+
+  protected perspectiveWeightTotal(): number {
+    return this.scorecardPerspectives()
+      .filter((item) => String(item['status'] || 'Active') === 'Active')
+      .reduce((sum, item) => sum + Number(item['weight'] || 0), 0);
+  }
+
+  protected scorecardTabs(): Row[] {
+    return this.scorecardPerspectives().filter((item) => String(item['status'] || 'Active') === 'Active');
+  }
+
+  protected tabPerspectives(): Row[] {
+    const tab = this.scorecardTab();
+    if (tab === 'master') return this.scorecardPerspectives();
+    return this.scorecardPerspectives().filter((item) => String(item['perspectiveCode'] || item['code'] || item['id']) === tab);
+  }
+
+  protected tabKpis(): Row[] {
+    const current = this.tabPerspectives()[0];
+    const name = current ? String(current['name'] || '') : '';
+    return this.kpiRows().filter((item) => !name || item['perspective'] === name);
+  }
+
+  protected openPerspective(row?: Row, view = false): void {
+    this.perspectiveView.set(view);
+    this.perspectiveError.set('');
+    this.perspectiveForm = row ? { ...row, departmentId: row['departmentId'] || '' } : this.blankPerspective();
+    this.perspectiveOpen.set(true);
+  }
+
+  protected projectedActiveWeight(status: string, weight: number, current?: Row): number {
+    const others = this.scorecardPerspectives()
+      .filter((item) => String(item['status'] || 'Active') === 'Active' && Number(item['id'] || 0) !== Number(current?.['id'] || 0))
+      .reduce((sum, item) => sum + Number(item['weight'] || 0), 0);
+    return status === 'Active' ? others + weight : others;
+  }
+
+  protected savePerspective(): void {
+    const cycleId = Number(this.scorecardDraft()['cycleId'] || this.cycleId() || 0);
+    if (!cycleId) {
+      this.perspectiveError.set('Choose an appraisal cycle.');
+      return;
+    }
+    const id = Number(this.perspectiveForm['id'] || 0);
+    const status = String(this.perspectiveForm['status'] || 'Draft');
+    const weight = Number(this.perspectiveForm['weight'] || 0);
+    const projected = this.projectedActiveWeight(status, weight, id ? this.perspectiveForm : undefined);
+    let saveStatus = status;
+    if (status === 'Active' && Math.abs(projected - 100) > 0.01) {
+      if (!id) {
+        saveStatus = 'Draft';
+      } else {
+        this.perspectiveError.set(
+          `Active perspective weights must total 100%. Current active total would be ${projected}%. Save this perspective as Draft, adjust the active weights on Scorecard Master, then activate it.`,
+        );
+        return;
+      }
+    }
+    const body = {
+      cycleId,
+      name: this.perspectiveForm['name'],
+      description: this.perspectiveForm['description'],
+      weight,
+      departmentId: this.perspectiveForm['departmentId'] || null,
+      status: saveStatus,
+    };
+    const request = id ? this.api.post(`/scorecards/perspectives/${id}`, body) : this.api.post('/scorecards/perspectives', body);
+    request.subscribe({
+      next: () => {
+        this.perspectiveOpen.set(false);
+        this.perspectiveError.set('');
+        this.message.set(
+          !id && saveStatus === 'Draft' && status === 'Active'
+            ? 'Perspective saved as Draft. Active weights must total 100%. Adjust the weights on Scorecard Master, then activate it.'
+            : id ? 'Perspective saved.' : 'Perspective added.',
+        );
+        this.loadScorecards();
+      },
+      error: (err) => this.perspectiveError.set(err?.error?.detail || 'The perspective was not saved.'),
+    });
+  }
+
+  protected movePerspective(row: Row, direction: number): void {
+    const rows = [...this.scorecardPerspectives()];
+    const index = rows.findIndex((item) => item['id'] === row['id']);
+    const next = index + direction;
+    if (index < 0 || next < 0 || next >= rows.length) return;
+    [rows[index], rows[next]] = [rows[next], rows[index]];
+    this.api.post('/scorecards/perspectives/reorder', { ids: rows.map((item) => item['id']) }).subscribe({
+      next: () => this.loadScorecards(),
+      error: (err) => this.error.set(err?.error?.detail || 'The perspective order was not saved.'),
+    });
+  }
+
+  protected setPerspectiveStatus(row: Row, action: 'activate' | 'deactivate'): void {
+    if (action === 'activate') {
+      const projected = this.projectedActiveWeight('Active', Number(row['weight'] || 0), row);
+      if (Math.abs(projected - 100) > 0.01) {
+        this.error.set(
+          `Active perspective weights must total 100%. Current active total would be ${projected}%. Adjust the weights on Scorecard Master, then activate this perspective.`,
+        );
+        return;
+      }
+    }
+    this.api.post(`/scorecards/perspectives/${row['id']}/${action}`, {}).subscribe({
+      next: () => {
+        this.message.set(action === 'activate' ? 'Perspective activated.' : 'Perspective deactivated.');
+        this.loadScorecards();
+      },
+      error: (err) => this.error.set(err?.error?.detail || 'The perspective status was not changed.'),
+    });
+  }
+
+  protected deletePerspective(row: Row): void {
+    PerformanceConfirmationDialog.open(this.dialog, {
+      title: 'Delete perspective',
+      message: 'Delete this draft perspective? This is allowed only when no objectives or KPIs are mapped.',
+      confirmText: 'Delete',
+    }).subscribe((confirmed) => {
+      if (!confirmed) return;
+      this.api.post(`/scorecards/perspectives/${row['id']}/delete`, {}).subscribe({
+        next: () => {
+          this.message.set('Draft perspective deleted.');
+          this.loadScorecards();
+        },
+        error: (err) => this.error.set(err?.error?.detail || 'The perspective was not deleted.'),
+      });
+    });
+  }
+
+  protected canDeletePerspective(row: Row): boolean {
+    const code = String(row['perspectiveCode'] || row['code'] || '');
+    return String(row['status'] || '') === 'Draft' && !['FINANCIAL', 'CUSTOMER', 'INTERNAL', 'LEARNING'].includes(code);
+  }
+
+  private blankPerspective(): Row {
+    return { name: '', description: '', weight: 0, departmentId: '', status: 'Draft' };
+  }
+
+  protected goalKpisOf(goal: Row): Row[] {
+    return (goal['kpis'] as Row[]) || [];
+  }
+
   protected filteredCycles(): Row[] {
+    const term = this.cycleSearch().trim().toLowerCase();
     return this.cycles().filter((cycle) => {
       const year = !this.cycleYear() || cycle['financialYear'] === this.cycleYear();
       const type = !this.cycleTypeFilter() || cycle['cycleType'] === this.cycleTypeFilter();
@@ -669,7 +1413,8 @@ export class PerformancePage {
       const department = this.cycleDepartment();
       const ids = (cycle['departmentIds'] as number[]) || [];
       const departmentMatch = !department || !ids.length || ids.includes(Number(department));
-      return year && type && status && departmentMatch;
+      const nameMatch = !term || String(cycle['name'] || '').toLowerCase().includes(term);
+      return year && type && status && departmentMatch && nameMatch;
     });
   }
 
@@ -691,6 +1436,8 @@ export class PerformancePage {
   }
 
   protected cycleCount(status: string): number {
+    const counts = (this.dashboard()['cycleCounts'] as Row) || {};
+    if (status in counts) return Number(counts[status] || 0);
     if (status === 'total') return this.cycles().length;
     return this.cycles().filter((cycle) => cycle['displayStatus'] === status).length;
   }
@@ -711,7 +1458,7 @@ export class PerformancePage {
   }
 
   protected openCycle(cycle?: Row, view = false, step = 1): void {
-    this.cycleForm = cycle ? { ...cycle, employeeIds: [...((cycle['employeeIds'] as number[]) || [])] } : this.blankCycle();
+    this.cycleForm = cycle ? { ...cycle, employeeIds: [...((cycle['employeeIds'] as number[]) || [])], excludedEmployeeIds: [...((cycle['excludedEmployeeIds'] as number[]) || [])] } : this.blankCycle();
     const departments = (cycle?.['departmentIds'] as number[]) || [];
     const designations = (cycle?.['designationIds'] as number[]) || [];
     this.departmentIds.set(departments.length ? departments.map(Number) : [0]);
@@ -833,6 +1580,16 @@ export class PerformancePage {
     this.cycleForm['employeeIds'] = current.includes(value) ? current.filter((item) => item !== value) : [...current, value];
   }
 
+  protected isExcluded(id: unknown): boolean {
+    return ((this.cycleForm['excludedEmployeeIds'] as number[]) || []).map(Number).includes(Number(id));
+  }
+
+  protected toggleExcluded(id: unknown): void {
+    const current = ((this.cycleForm['excludedEmployeeIds'] as number[]) || []).map(Number);
+    const value = Number(id);
+    this.cycleForm['excludedEmployeeIds'] = current.includes(value) ? current.filter((item) => item !== value) : [...current, value];
+  }
+
   protected masterNames(kind: string): string[] {
     return this.settings()
       .filter((item) => item['kind'] === kind && item['isActive'] !== false)
@@ -865,6 +1622,7 @@ export class PerformancePage {
   }
 
   protected loadGoalBoard(): void {
+    this.loading.set(true);
     this.api.get('/goals/board', {
       cycleId: this.cycleId(),
       departmentId: this.departmentId(),
@@ -878,9 +1636,68 @@ export class PerformancePage {
         this.rows.set((data['items'] as Row[]) || []);
         this.goalTotal.set(Number(data['total'] || 0));
         this.goalSummary.set((data['summary'] as Row) || {});
+        this.loading.set(false);
       },
-      error: (err) => this.error.set(err?.error?.detail || 'Goals could not be loaded.'),
+      error: (err) => {
+        this.loading.set(false);
+        this.error.set(err?.error?.detail || 'Goals could not be loaded.');
+      },
     });
+  }
+
+  protected openGoalTab(tab: 'employee' | 'mine' | 'tracker'): void {
+    if (tab === 'tracker' && !this.canSeeApprovalTracker) return;
+    this.goalTab.set(tab);
+    this.goalPage.set(1);
+    if (tab === 'tracker') this.loadApprovalTracker();
+    else this.loadGoalBoard();
+  }
+
+  protected loadApprovalTracker(): void {
+    if (!this.canSeeApprovalTracker) {
+      this.goalTab.set('employee');
+      this.loadGoalBoard();
+      return;
+    }
+    this.loading.set(true);
+    this.api.get('/approval-tracker', {
+      cycleId: this.cycleId(),
+      departmentId: this.departmentId(),
+      stage: this.trackerStage(),
+      pendingWith: this.trackerPendingWith(),
+      status: this.trackerStatus(),
+      search: this.goalSearch(),
+      page: this.goalPage(),
+      pageSize: 10,
+    }).subscribe({
+      next: (data) => {
+        this.rows.set((data['items'] as Row[]) || []);
+        this.goalTotal.set(Number(data['total'] || 0));
+        this.trackerApprovers.set(((data['approvers'] as string[]) || []).filter(Boolean));
+        this.loading.set(false);
+      },
+      error: (err) => {
+        this.loading.set(false);
+        this.error.set(err?.error?.detail || 'The approval tracker could not be loaded.');
+      },
+    });
+  }
+
+  protected trackerStatusClass(status: unknown): string {
+    const value = String(status || '');
+    if (value === 'Completed' || value === 'Published') return 'state on';
+    if (value === 'Pending') return 'state draft';
+    return 'state info';
+  }
+
+  protected trackerPendingLabel(row: Row): string {
+    const names = ((row['pendingApprovers'] as string[]) || []).filter(Boolean);
+    if (!names.length) return this.text(row['pendingWith']);
+    if (names.length === 1) return names[0];
+    const stage = String(row['stage'] || '');
+    if (['GOAL', 'CALIBRATION', 'LETTER', 'DEVELOPMENT'].includes(stage)) return 'HR';
+    if (stage === 'APPROVAL') return 'HR Approvers';
+    return `${names[0]} +${names.length - 1}`;
   }
 
   protected goalPages(): number {
@@ -895,9 +1712,12 @@ export class PerformancePage {
       employeeName: row?.['employeeName'] || '',
       employeeCode: row?.['employeeCode'] || '',
       departmentName: row?.['departmentName'] || '',
+      departmentId: row?.['departmentId'] || '',
       designationName: row?.['designationName'] || '',
       cycleName: row?.['cycleName'] || '',
+      goalStatus: row?.['goalStatus'] || '',
       category: '',
+      perspective: '',
       name: '',
       description: '',
       periodStart: '',
@@ -906,22 +1726,36 @@ export class PerformancePage {
     };
     this.goalStartDate = null;
     this.goalDueDate = null;
-    this.goalKpis = [{ name: '', targetText: '', measureType: 'Percentage', weightage: '' }];
+    this.goalKpis = [this.blankKpi()];
     this.goalTried.set(false);
     this.goalView.set(view);
+    this.goalBusy.set(false);
     this.goalOpen.set(true);
+    this.goalMasters.set({ categories: [], kpis: [], competencies: [] });
     if (!memberId) return;
-    this.api.get(`/employees/${memberId}`).subscribe((data) => {
-      const employee = (data['employee'] as Row) || {};
-      const goals = (data['goals'] as Row[]) || [];
-      this.goalForm['employeeName'] = employee['employeeName'];
-      this.goalForm['employeeCode'] = employee['employeeCode'];
-      this.goalForm['departmentName'] = employee['departmentName'];
-      this.goalForm['designationName'] = employee['designationName'];
-      this.goalForm['cycleName'] = employee['cycleName'];
-      this.goalForm['existing'] = goals;
-      const first = goals[0];
-      if ((view || editExisting) && first) this.editGoal(first);
+    this.goalBusy.set(true);
+    this.api.get(`/employees/${memberId}/masters`).subscribe({
+      next: (masters) => this.goalMasters.set(masters),
+      error: () => this.goalMasters.set({ categories: [], kpis: [], competencies: [] }),
+    });
+    this.api.get(`/employees/${memberId}`).subscribe({
+      next: (data) => {
+        const employee = (data['employee'] as Row) || {};
+        const goals = (data['goals'] as Row[]) || [];
+        this.goalForm['employeeName'] = employee['employeeName'];
+        this.goalForm['employeeCode'] = employee['employeeCode'];
+        this.goalForm['departmentName'] = employee['departmentName'];
+        this.goalForm['departmentId'] = employee['departmentId'] || '';
+        this.goalForm['designationName'] = employee['designationName'];
+        this.goalForm['designationId'] = employee['designationId'] || '';
+        this.goalForm['cycleName'] = employee['cycleName'];
+        this.goalForm['goalStatus'] = employee['goalStatus'] || data['goalStatus'] || this.goalForm['goalStatus'];
+        this.goalForm['existing'] = goals;
+        const first = goals[0];
+        if ((view || editExisting) && first) this.editGoal(first);
+        this.goalBusy.set(false);
+      },
+      error: () => this.goalBusy.set(false),
     });
   }
 
@@ -932,10 +1766,12 @@ export class PerformancePage {
       employeeName: this.goalForm['employeeName'],
       employeeCode: this.goalForm['employeeCode'],
       departmentName: this.goalForm['departmentName'],
+      departmentId: this.goalForm['departmentId'],
       designationName: this.goalForm['designationName'],
       cycleName: this.goalForm['cycleName'],
       existing: this.goalForm['existing'],
       category: '',
+      perspective: '',
       name: '',
       description: '',
       periodStart: '',
@@ -944,7 +1780,7 @@ export class PerformancePage {
     };
     this.goalStartDate = null;
     this.goalDueDate = null;
-    this.goalKpis = [{ name: '', targetText: '', measureType: 'Percentage', weightage: '' }];
+    this.goalKpis = [this.blankKpi()];
     this.goalTried.set(false);
     this.goalView.set(false);
   }
@@ -954,6 +1790,7 @@ export class PerformancePage {
       ...this.goalForm,
       id: goal['id'],
       category: goal['categoryName'] || '',
+      perspective: goal['perspective'] || '',
       name: goal['name'] || '',
       description: goal['description'] || '',
       periodStart: String(goal['periodStart'] || '').slice(0, 10),
@@ -964,12 +1801,54 @@ export class PerformancePage {
     this.goalDueDate = this.parseDate(goal['dueOn']);
     const kpis = (goal['kpis'] as Row[]) || [];
     this.goalKpis = kpis.length
-      ? kpis.map((item) => ({ ...item, measureType: item['measureType'] || 'Percentage' }))
-      : [{ name: '', targetText: '', measureType: 'Percentage', weightage: '' }];
+      ? kpis.map((item) => ({
+          ...item,
+          libraryKpiId: item['libraryKpiId'] || this.libraryMatch(item)?.['id'] || '',
+          measureType: item['measureType'] || 'Percentage',
+          direction: item['direction'] || 'Higher is Better',
+        }))
+      : [this.blankKpi()];
+  }
+
+  protected libraryMatch(kpi: Row): Row | undefined {
+    const libraryId = Number(kpi['libraryKpiId'] || 0);
+    const name = String(kpi['name'] || '').trim().toLowerCase();
+    return ((this.goalMasters()['kpis'] as Row[]) || []).find((item) =>
+      (libraryId && Number(item['id']) === libraryId) || (!!name && String(item['name'] || '').trim().toLowerCase() === name),
+    );
+  }
+
+  protected kpiUsesLibrary(kpi: Row): boolean {
+    if (!this.applicableKpis().length) return false;
+    if (!String(kpi['name'] || '').trim()) return true;
+    const match = this.libraryMatch(kpi);
+    return !!match && this.applicableKpis().some((item) => Number(item['id']) === Number(match['id']));
+  }
+
+  protected kpiLibraryValue(kpi: Row): string | number {
+    const match = this.libraryMatch(kpi);
+    return match ? (match['id'] as number) : '';
   }
 
   protected addKpi(): void {
-    this.goalKpis = [...this.goalKpis, { name: '', targetText: '', measureType: 'Percentage', weightage: '' }];
+    this.goalKpis = [...this.goalKpis, this.blankKpi()];
+  }
+
+  private blankKpi(): Row {
+    return { name: '', targetText: '', measureType: 'Percentage', direction: 'Higher is Better', weightage: '', libraryKpiId: '' };
+  }
+
+  protected applyLibraryKpi(index: number, libraryId: unknown): void {
+    const kpi = this.applicableKpis().find((item) => Number(item['id']) === Number(libraryId));
+    if (!kpi) return;
+    this.goalKpis[index] = {
+      ...this.goalKpis[index],
+      libraryKpiId: kpi['id'],
+      name: kpi['name'],
+      targetText: this.goalKpis[index]['targetText'] || kpi['defaultTarget'] || '',
+      measureType: kpi['measureType'] || this.goalKpis[index]['measureType'] || 'Percentage',
+      direction: kpi['direction'] || this.goalKpis[index]['direction'] || 'Higher is Better',
+    };
   }
 
   protected removeKpi(index: number): void {
@@ -1007,6 +1886,7 @@ export class PerformancePage {
   }
 
   protected saveGoal(submit: boolean): void {
+    if (this.goalBusy()) return;
     this.goalTried.set(true);
     const memberId = Number(this.goalForm['memberId'] || 0);
     if (!memberId || !this.goalForm['category'] || !this.goalForm['name'] || !this.goalForm['periodStart'] || !this.goalForm['dueOn'] || !this.goalForm['weightage']) {
@@ -1017,36 +1897,107 @@ export class PerformancePage {
       this.error.set('KPI weightage must total 100%.');
       return;
     }
+    this.goalBusy.set(true);
     this.api.post(`/employees/${memberId}/goal`, {
       id: this.goalForm['id'],
       category: this.goalForm['category'],
+      perspective: this.goalForm['perspective'],
       name: this.goalForm['name'],
       description: this.goalForm['description'],
       periodStart: this.goalForm['periodStart'],
       dueOn: this.goalForm['dueOn'],
       weightage: Number(this.goalForm['weightage'] || 0),
       submit,
-      kpis: this.goalKpis,
+      kpis: this.goalKpis.map((item) => ({
+        ...item,
+        direction: item['direction'] || 'Higher is Better',
+        unit: item['measureType'] === 'Hours' ? 'Hours' : item['unit'] || '',
+      })),
     }).subscribe({
       next: () => {
+        this.goalBusy.set(false);
         this.message.set(submit ? 'Goals sent for confirmation.' : 'Goal saved.');
         this.goalOpen.set(false);
         this.loadGoalBoard();
       },
-      error: (err) => this.error.set(err?.error?.detail || 'The goal was not saved.'),
+      error: (err) => {
+        this.goalBusy.set(false);
+        this.error.set(err?.error?.detail || 'The goal was not saved.');
+      },
     });
   }
 
   protected confirmMine(accept: boolean): void {
     const memberId = Number(this.goalForm['memberId'] || 0);
     if (!memberId) return;
-    this.api.post(`/employees/${memberId}/confirm`, { accept }).subscribe({
+    if (String(this.goalForm['goalStatus'] || '') !== 'Pending Confirmation') {
+      this.error.set('Goals can be confirmed only after HR publishes them.');
+      return;
+    }
+    if (!accept && !String(this.goalForm['revisionComments'] || '').trim()) {
+      this.error.set('Enter comments before requesting a revision.');
+      return;
+    }
+    this.api.post(`/employees/${memberId}/confirm`, { accept, comments: this.goalForm['revisionComments'] || '' }).subscribe({
       next: () => {
-        this.message.set(accept ? 'Goals confirmed.' : 'Changes requested.');
+        this.message.set(accept ? 'Goals confirmed.' : 'Revision requested.');
         this.goalOpen.set(false);
         this.loadGoalBoard();
       },
       error: (err) => this.error.set(err?.error?.detail || 'The goals were not confirmed.'),
+    });
+  }
+
+  protected canEditGoal(row: Row): boolean {
+    const status = String(row['goalStatus'] || 'Draft');
+    return status === 'Draft' || status === 'Revision Requested';
+  }
+
+  protected goalStatusClass(status: unknown): string {
+    const value = String(status || '');
+    if (value === 'Confirmed') return 'state on';
+    if (value === 'Pending Confirmation' || value === 'Pending') return 'state draft';
+    if (value === 'Revision Requested') return 'state revise';
+    return 'state info';
+  }
+
+  protected publishGoals(ids?: number[]): void {
+    const memberIds = (ids && ids.length ? ids : this.selected()).filter((id) => id > 0);
+    if (!memberIds.length) {
+      this.error.set('Select at least one employee to publish.');
+      return;
+    }
+    PerformanceConfirmationDialog.open(this.dialog, {
+      title: 'Publish goals',
+      message: memberIds.length === 1
+        ? 'Publish this employee’s goals for confirmation? Goal and KPI weightage must total 100%.'
+        : `Publish goals for ${memberIds.length} selected employees? Incomplete assignments will be rejected.`,
+      confirmText: 'Publish',
+    }).subscribe((confirmed) => {
+      if (!confirmed) return;
+      const request = memberIds.length === 1
+        ? this.api.post(`/employees/${memberIds[0]}/goals/publish`, {})
+        : this.api.post('/goals/publish', { ids: memberIds });
+      const done = () => {
+        this.selected.set([]);
+        this.message.set(memberIds.length === 1 ? 'Goals published for confirmation.' : 'Selected goals published for confirmation.');
+        this.loadGoalBoard();
+      };
+      if (this.detail()) {
+        this.runDrawerSave(request, done, 'Goals were not published.');
+        return;
+      }
+      this.loading.set(true);
+      request.subscribe({
+        next: () => {
+          this.loading.set(false);
+          done();
+        },
+        error: (err) => {
+          this.loading.set(false);
+          this.error.set(err?.error?.detail || 'Goals were not published.');
+        },
+      });
     });
   }
 
@@ -1063,6 +2014,7 @@ export class PerformancePage {
       departmentIds: [],
       designationIds: [],
       employeeIds: [],
+      excludedEmployeeIds: [],
       deadlines: {},
     };
   }

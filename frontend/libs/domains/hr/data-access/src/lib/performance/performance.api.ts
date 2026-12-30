@@ -34,12 +34,26 @@ export class PerformanceApi {
     return this.http.post<Record<string, unknown>>(this.url(path), body);
   }
 
+  upload(path: string, file: File): Observable<Record<string, unknown>> {
+    const body = new FormData();
+    body.append('file', file, file.name);
+    return this.http.post<Record<string, unknown>>(this.url(path), body);
+  }
+
+  file(path: string): Observable<Blob> {
+    return this.http.get(this.url(path), { responseType: 'blob' });
+  }
+
   pdf(memberId: number): Observable<Blob> {
     return this.http.get(this.url(`/employees/${memberId}/letter.pdf`), { responseType: 'blob' });
   }
 
   csv(filters: Record<string, unknown> = {}): Observable<Blob> {
-    let params = new HttpParams();
+    return this.export('csv', filters);
+  }
+
+  export(format: 'csv' | 'xlsx' | 'pdf', filters: Record<string, unknown> = {}): Observable<Blob> {
+    let params = new HttpParams().set('format', format);
     for (const [key, value] of Object.entries(filters)) {
       if (value !== undefined && value !== null && value !== '') params = params.set(key, String(value));
     }
