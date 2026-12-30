@@ -54,7 +54,8 @@ from trishul_api.modules.service.repository import ServiceCallRepository
 from trishul_api.modules.service.status_log import record_status_change
 
 ENTITY_TYPE = "svc.service_report"
-SIGN_PERMISSIONS = ("svc.report.submit", "svc.call.assign")
+CAN_WRITE_FOR_OTHERS = "svc.report.submit_on_behalf"
+SIGN_PERMISSIONS = ("svc.report.submit", CAN_WRITE_FOR_OTHERS)
 MAX_SIGNATURE_BYTES = 1024 * 1024
 # Brands whose service report is only notes (findings) and attachments - no checklist, root cause or sign-off.
 _NEXT_STATUS: dict[str, ServiceCallCurrentStatus] = {
@@ -70,10 +71,10 @@ def _now() -> datetime:
 
 
 def can_write(db: Session, user: CurrentUser, call: ServiceCall) -> bool:
-    """The engineers on the call, and the team lead who assigns it."""
+    """The engineers on the call, and whoever may write reports for them (team lead, service manager)."""
     if not user.can(*SIGN_PERMISSIONS):
         return False
-    return user.can("svc.call.assign") or (user.employee_id is not None and user.employee_id in assignees(db, call))
+    return user.can(CAN_WRITE_FOR_OTHERS) or (user.employee_id is not None and user.employee_id in assignees(db, call))
 
 
 def can_read(db: Session, user: CurrentUser, call: ServiceCall) -> bool:

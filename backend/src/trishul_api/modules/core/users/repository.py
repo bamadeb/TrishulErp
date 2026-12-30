@@ -5,6 +5,7 @@ from typing import Any
 from sqlalchemy import ColumnElement, Select, and_, case, exists, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
+from trishul_api.auth.access import PROTECTED_ROLES
 from trishul_api.common.paging import SortColumns, order_by_sort, paginate
 from trishul_api.common.schemas import Page
 from trishul_api.db.models import (
@@ -14,8 +15,10 @@ from trishul_api.db.models import (
     Designation,
     DesignationAccess,
     Employee,
+    Permission,
     Principal,
     Role,
+    RolePermission,
     UserPrincipalAccess,
     UserRole,
 )
@@ -104,6 +107,21 @@ class UserRepository:
                 )
             )
         return order_by_sort(statement, query.sort, _SORT_COLUMNS, default="username", tiebreaker=AppUser.id.asc())
+
+    def protected_role_ids(self, role_ids: Collection[int]) -> set[int]:
+        """Which of these roles only an Administrator may give (auth.access.PROTECTED_ROLES, or any role
+        that can itself change roles)."""
+        manages_roles = exists().where(
+            RolePermission.role_id == Role.id,
+            RolePermission.is_active,
+            RolePermission.permission_id == Permission.id,
+            Permission.code == "core.role.manage",
+        )
+        return set(
+            self._session.scalars(
+                select(Role.id).where(Role.id.in_(role_ids), or_(Role.code.in_(PROTECTED_ROLES), manages_roles))
+            )
+        )
 
     def get(self, user_id: int) -> AppUser | None:
         return self._session.get(AppUser, user_id)

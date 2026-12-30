@@ -79,7 +79,7 @@ COMPANY, BRANCH, OTHER_BRANCH, PRINCIPAL = 1, 1, 2, 1
 CUSTOMER_ID, MACHINE_ID, PLAN_6M, PLAN_12M, ACTOR_ID = 100, 200, 10, 11, 1
 URL = "/api/v1/svc/service-contracts"
 PLANS = "/api/v1/svc/contract-plans"
-MANAGE = {"svc.contract.view", "svc.contract.manage", "svc.contract.import"}
+MANAGE = {"svc.contract.view", "svc.contract.manage", "svc.contract.plan.manage", "svc.contract.import"}
 TODAY = dt.date.today()
 
 

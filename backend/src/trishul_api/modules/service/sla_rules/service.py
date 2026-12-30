@@ -145,10 +145,23 @@ class SlaRuleService:
         return branch.company_id
 
     def _require(self, rule_id: int) -> SlaRule:
+        """A rule of one of the user's companies, for one of their brands or for every brand."""
         rule = self._db.get(SlaRule, rule_id)
-        if rule is None:
+        if (
+            rule is None
+            or not (rule.principal_id is None or self._actor.can_see_principal(rule.principal_id))
+            or not self._sees_company(rule.company_id)
+        ):
             raise NotFound("SLA rule not found.")
         return rule
+
+    def _sees_company(self, company_id: int) -> bool:
+        """The company has a branch the user may work in."""
+        branches = self._actor.branch_ids
+        if branches is None:
+            return True
+        found = select(Branch.id).where(Branch.company_id == company_id, Branch.id.in_(sorted(branches))).limit(1)
+        return self._db.scalar(found) is not None
 
     def _check(self, company_id: int, data: SlaRuleCreate, rule_id: int | None) -> None:
         self._check_references(data)
@@ -160,6 +173,8 @@ class SlaRuleService:
             brand = self._db.get(Principal, data.principal_id)
             if brand is None or not brand.is_active:
                 errors["principalId"] = ["Unknown brand."]
+            elif not self._actor.can_see_principal(brand.id):
+                errors["principalId"] = ["Not one of your brands."]
         if data.call_type_lookup_id is not None and not self._is_call_type(data.call_type_lookup_id):
             errors["callTypeLookupId"] = ["Unknown call type."]
         if data.alert_before_minutes is not None and data.alert_before_minutes >= data.resolution_hours * 60:

@@ -28,6 +28,7 @@ import {
   JobTitleAccess,
   JobTitleAccessUpdate,
   ROLE_MANAGE_PERMISSION,
+  USER_MANAGE_PERMISSION,
   RolesApi,
 } from '@trishul/admin-data-access';
 import { AuthStore } from '@trishul/core-auth';
@@ -66,9 +67,11 @@ function choiceOf(row: JobTitleAccess): Choice {
 export class JobTitleAccessPage {
   private readonly api = inject(RolesApi);
   private readonly actions = inject(RoleActions);
-  protected readonly canManage = inject(AuthStore).hasPermission(
+  /** A suggestion gives nobody access, so those who add logins keep it up to date too. */
+  protected readonly canManage = inject(AuthStore).hasAnyPermission([
     ROLE_MANAGE_PERMISSION,
-  );
+    USER_MANAGE_PERMISSION,
+  ]);
 
   protected readonly columns = ['title', 'employees', 'access'];
   protected readonly choiceOf = choiceOf;

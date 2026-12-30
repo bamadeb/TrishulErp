@@ -108,7 +108,7 @@ export const ASC_COUNT_TILES: readonly AscCountTile[] = [
 ];
 
 /**
- * Who may open the ASC screens / change contracts and plans / upload the register / count visits
+ * Who may open the ASC screens / change contracts / change plans and prices / upload the register / count visits
  * from service calls. The API checks the same codes:
  * backend/src/trishul_api/modules/service/contracts/router.py.
  */
@@ -117,5 +117,6 @@ export const ASC_VIEW_PERMISSIONS = [
   'svc.contract.manage',
 ] as const;
 export const ASC_MANAGE_PERMISSION = 'svc.contract.manage';
+export const ASC_PLAN_MANAGE_PERMISSION = 'svc.contract.plan.manage';
 export const ASC_IMPORT_PERMISSION = 'svc.contract.import';
 export const ASC_VISIT_PERMISSION = 'svc.contract.visit';

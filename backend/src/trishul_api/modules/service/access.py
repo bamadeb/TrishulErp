@@ -16,6 +16,9 @@ from trishul_api.db.models.generated.svc import ServiceCallCurrentStatus
 CAN_VIEW_ALL_CALLS = "svc.call.view"
 CAN_VIEW_TEAM_CALLS = "svc.call.view.team"
 CAN_VIEW_OWN_CALLS = "svc.call.view.assigned"
+# Changing a call's site and documents needs its own permission: seeing a call is not enough.
+CAN_SET_CALL_SITE = "svc.call.site.update"
+CAN_MANAGE_CALL_DOCUMENTS = "svc.call.document.manage"
 CAN_VIEW_CALLS = (CAN_VIEW_ALL_CALLS, CAN_VIEW_TEAM_CALLS, CAN_VIEW_OWN_CALLS)
 
 ALL_STATUSES: tuple[str, ...] = get_args(ServiceCallCurrentStatus)  # in workflow order

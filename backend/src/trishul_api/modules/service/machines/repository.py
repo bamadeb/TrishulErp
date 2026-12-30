@@ -9,6 +9,7 @@ from trishul_api.common.paging import SortColumns, order_by_sort, paginate
 from trishul_api.common.schemas import Page
 from trishul_api.common.scoping import scope_conditions
 from trishul_api.db.models import (
+    AppUser,
     Branch,
     Customer,
     CustomerSite,
@@ -16,6 +17,7 @@ from trishul_api.db.models import (
     Employee,
     MachineEngineer,
     MachineModel,
+    MachineOwnership,
     MachineUnit,
     Principal,
 )
@@ -23,6 +25,7 @@ from trishul_api.modules.service.machines.schemas import (
     MachineEngineerOption,
     MachineListItem,
     MachineModelOption,
+    MachineOwnershipHistoryItem,
     MachineQuery,
 )
 
@@ -131,6 +134,38 @@ class MachineRepository:
             .where(MachineUnit.id == machine_id)
         )
         return dict(self._session.execute(statement).mappings().one())
+
+    def ownership_history(self, machine_id: int) -> list[MachineOwnershipHistoryItem]:
+        """Each change of owner with the owner before it, latest first."""
+        rows = self._session.execute(
+            select(
+                MachineOwnership.id,
+                Customer.code,
+                Customer.name,
+                MachineOwnership.from_date,
+                MachineOwnership.transfer_reason,
+                func.coalesce(func.nullif(_ENGINEER_NAME, ""), AppUser.username).label("changed_by_name"),
+            )
+            .join(Customer, Customer.id == MachineOwnership.customer_id)
+            .outerjoin(AppUser, AppUser.id == MachineOwnership.created_by_user_id)
+            .outerjoin(Employee, Employee.id == AppUser.employee_id)
+            .where(MachineOwnership.machine_unit_id == machine_id, MachineOwnership.is_active)
+            .order_by(MachineOwnership.from_date, MachineOwnership.id)
+        ).all()
+        history = [
+            MachineOwnershipHistoryItem(
+                id=row.id,
+                previous_owner_code=previous.code if previous else None,
+                previous_owner_name=previous.name if previous else None,
+                new_owner_code=row.code,
+                new_owner_name=row.name,
+                changed_on=row.from_date,
+                changed_by_name=row.changed_by_name,
+                reason=row.transfer_reason,
+            )
+            for previous, row in zip([None, *rows], rows, strict=False)
+        ]
+        return history[::-1]
 
     def models(self, scope: RequestScope) -> list[MachineModelOption]:
         statement = select(

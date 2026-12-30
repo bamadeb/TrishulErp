@@ -67,6 +67,7 @@ def client(settings: Settings, db: Engine) -> Iterator[TestClient]:
     api = app.state.api_v1
     actor = make_user(
         id=ACTOR_ID,
+        roles=frozenset({"ADMIN"}),
         permissions=frozenset({"core.role.view", "core.role.manage"}),
         branch_ids=None,
         principal_ids=None,
@@ -229,3 +230,14 @@ def test_job_title_access_refuses_bad_roles_and_unknown_titles(client: TestClien
         assert response.status_code == 400, response.text
         assert "roleId" in response.json()["errors"]
     assert client.put(f"{JOB_TITLES}/99", json={"access": "NoLogin"}).status_code == 404
+
+
+def test_only_an_administrator_changes_roles(client: TestClient) -> None:
+    """Even with core.role.manage: otherwise its holder could add any permission to their own role."""
+    actor = make_user(id=ENGINEER, roles=frozenset({"HOD"}), permissions=frozenset({"core.role.manage"}))
+    client.app.state.api_v1.dependency_overrides[get_current_user] = lambda: actor  # type: ignore[attr-defined]
+    role = client.get(f"{URL}/{TEAM_LEAD}").json()
+    changed = client.patch(f"{URL}/{TEAM_LEAD}", json={"permissionCodes": ["core.role.manage"]}, headers=if_match(role))
+    assert changed.status_code == 403
+    assert create(client).status_code == 403
+    assert client.post(f"{URL}/{TEAM_LEAD}/activate").status_code == 403

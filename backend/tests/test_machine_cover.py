@@ -36,7 +36,7 @@ SBI, OLD_BANK = 2, 3
 TODAY = dt.date.today()
 
 MANAGER = {"core.machine.view", "core.machine.manage"}
-VIEWER = {"core.machine.view"}
+VIEWER = {"core.machine.view", "core.machine.cover.view"}
 
 
 @pytest.fixture

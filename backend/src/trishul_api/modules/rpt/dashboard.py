@@ -23,6 +23,7 @@ from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from trishul_api.auth import CurrentUser, RequestScope
+from trishul_api.common.scoping import scope_conditions
 from trishul_api.db.models import (
     CallAssignment,
     ContractVisit,
@@ -105,13 +106,8 @@ class _Figures:
     # ------------------------------------------------------------------ shared pieces
 
     def _in_scope(self) -> list[Condition]:
-        """The selected branch and brand (row-level security limits the rest)."""
-        conditions: list[Condition] = []
-        if self._scope.branch_id is not None:
-            conditions.append(ServiceCall.branch_id == self._scope.branch_id)
-        if self._scope.principal_id is not None:
-            conditions.append(ServiceCall.principal_id == self._scope.principal_id)
-        return conditions
+        """The selected branch and brand, or else every branch and brand the user may see."""
+        return [*scope_conditions(self._scope, ServiceCall.branch_id, ServiceCall.principal_id)]
 
     def _count_calls(self, *where: Condition) -> int:
         return self._db.scalar(select(func.count(ServiceCall.id)).where(*self._in_scope(), *where)) or 0
@@ -300,6 +296,8 @@ class _Figures:
             allowed.append(ServiceContract.branch_id == self._scope.branch_id)
         if self._scope.principal_id is not None:
             allowed.append(ServiceContract.principal_id == self._scope.principal_id)
+        elif actor.principal_ids is not None:
+            allowed.append(ServiceContract.principal_id.in_(sorted(actor.principal_ids) or [0]))
         active = and_(*allowed, ServiceContract.start_date <= today, ServiceContract.end_date >= today)
         live = and_(*allowed, ServiceContract.end_date >= today)
 

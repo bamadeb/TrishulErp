@@ -41,6 +41,16 @@ export const MACHINE_VIEW_PERMISSIONS = [
   'core.machine.manage',
 ] as const;
 export const MACHINE_MANAGE_PERMISSION = 'core.machine.manage';
+/** Add a machine (Team Leads do, while booking a call); changing one needs MACHINE_MANAGE_PERMISSION. */
+export const MACHINE_ADD_PERMISSIONS = [
+  'core.machine.create',
+  'core.machine.manage',
+] as const;
+/** See a machine's insurance and loans. */
+export const MACHINE_COVER_PERMISSIONS = [
+  'core.machine.cover.view',
+  'core.machine.manage',
+] as const;
 
 /** Same row shape whether it came from the list or the detail endpoint. */
 export type MachineRow = MachineListItem;

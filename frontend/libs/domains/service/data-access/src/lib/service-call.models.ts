@@ -30,6 +30,8 @@ export type EngineerAvailability = EngineerWorkload['availability'];
 export const SERVICE_CALL_CREATE_PERMISSION = 'svc.call.create';
 /** Assign an engineer and set priority from the register (team lead). */
 export const SERVICE_CALL_ASSIGN_PERMISSION = 'svc.call.assign';
+/** Set a call's site (and place its machine there). */
+export const SERVICE_CALL_SITE_PERMISSION = 'svc.call.site.update';
 
 /** Query of the call register; page and page size are always set. */
 export type ServiceCallQuery = ListServiceCalls$Params &

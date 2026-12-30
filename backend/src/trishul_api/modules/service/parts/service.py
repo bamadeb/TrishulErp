@@ -216,6 +216,8 @@ class PartRequestService:
         call = self._db.get(ServiceCall, call_id)
         if call is None or not (self._actor.can(CAN_REVIEW_PARTS) or can_read(self._db, self._actor, call)):
             raise NotFound("Service call not found.")
+        if not self._sees(call):
+            raise NotFound("Service call not found.")
         wanted = list(dict.fromkeys(item_ids))
         items = {
             i.id: i

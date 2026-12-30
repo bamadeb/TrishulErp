@@ -11,9 +11,9 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTableModule } from '@angular/material/table';
 import { RouterLink } from '@angular/router';
 import { EMPTY, catchError, filter, finalize } from 'rxjs';
-import { AuthStore, HasPermission } from '@trishul/core-auth';
+import { AuthStore, SERVICE_TEAM_LEAD_ROLE } from '@trishul/core-auth';
 import {
-  ASC_MANAGE_PERMISSION,
+  ASC_PLAN_MANAGE_PERMISSION,
   AscApi,
   ContractPlanItem,
 } from '@trishul/service-data-access';
@@ -44,7 +44,6 @@ const ACTIVE_SEVERITY: Record<string, StatusSeverity> = {
     MatMenu,
     MatMenuItem,
     MatMenuTrigger,
-    HasPermission,
     PageHeader,
     StatusBadge,
   ],
@@ -56,11 +55,14 @@ export class AscPlansPage {
   private readonly api = inject(AscApi);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
-  protected readonly canManage = inject(AuthStore).hasPermission(
-    ASC_MANAGE_PERMISSION,
+  private readonly auth = inject(AuthStore);
+  protected readonly canChange = this.auth.hasPermission(
+    ASC_PLAN_MANAGE_PERMISSION,
   );
-  protected readonly managePermission = ASC_MANAGE_PERMISSION;
   protected readonly activeSeverity = ACTIVE_SEVERITY;
+
+  /** Service Team Leads see active (offered) plans only (the starting filter), with no status to choose. */
+  protected readonly activeOnly = this.auth.hasOnlyRole(SERVICE_TEAM_LEAD_ROLE);
 
   protected readonly status = signal<PlanFilter>('active');
   protected readonly plans = signal<ContractPlanItem[]>([]);
@@ -72,8 +74,8 @@ export class AscPlansPage {
     'price',
     'total',
     'benefits',
-    'status',
-    'actions',
+    ...(this.activeOnly ? [] : ['status']),
+    ...(this.canChange ? ['actions'] : []),
   ];
 
   constructor() {

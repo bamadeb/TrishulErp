@@ -21,6 +21,7 @@ from trishul_api.modules.trk.router import get_trip_master_service, get_trip_ser
 from trishul_api.modules.trk.schemas import (
     AdjustDistanceInput,
     CallTripHistoryItem,
+    ForceStopTripInput,
     GpsBatchInput,
     GpsDiagnosticBatchInput,
     GpsDiagnosticUploadResult,
@@ -131,7 +132,7 @@ class FakeTripService:
     def get(self, user: Any, trip_id: int) -> TripOut:
         return _trip_out()
 
-    def review(self, scope: RequestScope, query: TripListQuery) -> Page[TripListItem]:
+    def review(self, user: Any, scope: RequestScope, query: TripListQuery) -> Page[TripListItem]:
         return Page(items=[], total=0, page=query.page, page_size=query.page_size)
 
     def my_trips(self, user: Any, query: MyTripListQuery) -> Page[TripListItem]:
@@ -1035,21 +1036,53 @@ def test_review_my_trips_sql_filters_only_by_employee() -> None:
 def test_reviewer_cannot_read_adjustment_trail_outside_their_branches() -> None:
     # The trip's engineer is in branch 9; the Team Lead only covers 1 and 2.
     service = _service_with(_FakeRepo(trip=_completed_trip(), branch_id=9))
-    lead = make_user(permissions=frozenset({"trk.trip.view.team"}), branch_ids=frozenset({1, 2}))
+    lead = make_user(permissions=frozenset({"trk.trip.view.team", "svc.call.view"}), branch_ids=frozenset({1, 2}))
     with pytest.raises(NotFound):
         service.adjustments(lead, 5501)
 
 
 def test_reviewer_reads_adjustment_trail_in_their_branch() -> None:
     service = _service_with(_FakeRepo(trip=_completed_trip(), branch_id=1))
-    lead = make_user(permissions=frozenset({"trk.trip.view.team"}), branch_ids=frozenset({1, 2}))
+    lead = make_user(permissions=frozenset({"trk.trip.view.team", "svc.call.view"}), branch_ids=frozenset({1, 2}))
     assert service.adjustments(lead, 5501) == []
 
 
 def test_admin_reads_any_adjustment_trail() -> None:
     service = _service_with(_FakeRepo(trip=_completed_trip(), branch_id=9))
-    admin = make_user(permissions=frozenset({"trk.trip.adjust"}), branch_ids=None)
+    admin = make_user(permissions=frozenset({"trk.trip.adjust", "svc.call.view"}), branch_ids=None)
     assert service.adjustments(admin, 5501) == []
+
+
+# ---------------------------------------------------------------- departments: service and sales trips apart
+
+_SERVICE_REVIEWER = frozenset({"trk.trip.view.team", "trk.trip.adjust", "svc.call.view"})
+_SALES_REVIEWER = frozenset({"trk.trip.manage", "trk.trip.view.team", "trk.trip.adjust", "pre.tracking.view.team"})
+
+
+@pytest.mark.parametrize(("module", "permissions"), [("SVC", _SALES_REVIEWER), ("PRE", _SERVICE_REVIEWER)])
+def test_reviewer_cannot_touch_the_other_departments_trips(module: str, permissions: frozenset[str]) -> None:
+    repo = _FakeRepo(trip=_completed_trip())
+    repo.activity.module_code = module
+    service = _service_with(repo)
+    reviewer = make_user(permissions=permissions)
+    with pytest.raises(NotFound):
+        service.adjustments(reviewer, 5501)
+    with pytest.raises(NotFound):
+        service.adjust_distance(reviewer, 5501, _ROW_VERSION, _adjust_input())
+    with pytest.raises(NotFound):
+        service.force_stop(reviewer, 5501, _ROW_VERSION, ForceStopTripInput(reason="Forgot to stop it"))
+    assert repo.added == []
+
+
+def test_nobody_adjusts_their_own_trip_but_may_read_it() -> None:
+    repo = _FakeRepo(trip=_completed_trip())  # employee 5
+    repo.activity.module_code = "PRE"
+    service = _service_with(repo)
+    manager = make_user(permissions=_SALES_REVIEWER, employee_id=5)
+    assert service.adjustments(manager, 5501) == []
+    with pytest.raises(ApiError, match="your own trip"):
+        service.adjust_distance(manager, 5501, _ROW_VERSION, _adjust_input())
+    assert repo.added == []
 
 
 # ---------------------------------------------------------------- master data

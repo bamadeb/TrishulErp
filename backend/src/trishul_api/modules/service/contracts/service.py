@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 
 from trishul_api.auth import CurrentUser, RequestScope
 from trishul_api.common.concurrency import check_row_version
-from trishul_api.common.errors import AlreadyExists, ApiError, NotFound
+from trishul_api.common.errors import AlreadyExists, ApiError, Forbidden, NotFound
 from trishul_api.common.numbering import next_document_no
 from trishul_api.db.models import (
     ContractCoverage,
@@ -320,6 +320,8 @@ class ContractService:
             )
         if principal_id is None:
             raise ApiError("Choose a brand first: plans belong to a brand.")
+        if not self._actor.can_see_principal(principal_id):
+            raise Forbidden("You do not have access to this brand.")
         self._check_plan_code(data.code, None)
         plan = ContractPlan(
             code=data.code,
@@ -372,13 +374,22 @@ class ContractService:
 
     def _require(self, contract_id: int) -> ServiceContract:
         contract = self._repo.get(contract_id)
-        if contract is None or (contract.branch_id is not None and not self._actor.can_use_branch(contract.branch_id)):
+        if (
+            contract is None
+            or not self._actor.can_see_principal(contract.principal_id)
+            or not self._sees_branch(contract.branch_id)
+        ):
             raise NotFound("ASC not found.")
         return contract
 
+    def _sees_branch(self, branch_id: int | None) -> bool:
+        """A contract without a branch is only for users of every branch, as in the list."""
+        return self._actor.branch_ids is None if branch_id is None else self._actor.can_use_branch(branch_id)
+
     def _require_plan(self, plan_id: int) -> ContractPlan:
+        """A plan of one of the user's brands, or one that is for every brand."""
         plan = self._repo.get_plan(plan_id)
-        if plan is None:
+        if plan is None or not (plan.principal_id is None or self._actor.can_see_principal(plan.principal_id)):
             raise NotFound("Plan not found.")
         return plan
 

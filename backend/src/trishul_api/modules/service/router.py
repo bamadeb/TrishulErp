@@ -15,7 +15,7 @@ from trishul_api.common.errors import (
 from trishul_api.common.schemas import Page
 from trishul_api.common.uploads import check_workbook_archive, read_upload
 from trishul_api.modules.core.customers.sites import CustomerSiteOut
-from trishul_api.modules.service.access import CAN_VIEW_CALLS, CAN_VIEW_OWN_CALLS, call_visibility
+from trishul_api.modules.service.access import CAN_SET_CALL_SITE, CAN_VIEW_CALLS, CAN_VIEW_OWN_CALLS, call_visibility
 from trishul_api.modules.service.imports.log_repository import ImportLogRepository
 from trishul_api.modules.service.imports.schemas import (
     BydImportLogDetail,
@@ -349,7 +349,7 @@ def list_service_call_sites(call_id: CallId, actor: CurrentUserDep, db: DbSessio
 @router.post(
     "/service-calls/{callId}/site",
     summary="Set the call's site (pick or add one), save the phone's position as its location, move the machine there",
-    dependencies=[CAN_OPEN_CALL],
+    dependencies=[Depends(require_permission(CAN_SET_CALL_SITE))],
     responses=NOT_FOUND_RESPONSE,
 )
 def set_service_call_site(

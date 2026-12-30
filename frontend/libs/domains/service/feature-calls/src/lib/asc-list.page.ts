@@ -92,7 +92,7 @@ export class AscListPage {
   protected readonly statusFilters = ASC_STATUS_FILTERS;
   protected readonly statusLabels = ASC_STATUS_LABELS;
   protected readonly stateSeverity = ASC_STATE_SEVERITY;
-  protected readonly managePermission = ASC_MANAGE_PERMISSION;
+  protected readonly canManage = this.auth.hasPermission(ASC_MANAGE_PERMISSION);
   protected readonly importPermission = ASC_IMPORT_PERMISSION;
   protected readonly branches = computed(
     () => this.auth.user()?.branches ?? [],

@@ -93,6 +93,19 @@ class MachineUpdate(InputModel):
     engineer_employee_id: int | None = Field(None, description="null takes the attached engineer off.")
 
 
+class MachineOwnershipHistoryItem(ApiModel):
+    """A change of owner: who had the machine before, and who has had it since."""
+
+    id: int
+    previous_owner_code: str | None
+    previous_owner_name: str | None = Field(description="Null: the first owner recorded for the machine.")
+    new_owner_code: str
+    new_owner_name: str
+    changed_on: dt.date = Field(description="The day the new owner's ownership starts.")
+    changed_by_name: str | None = Field(description="Null when it came with older data.")
+    reason: str | None
+
+
 class MachineModelOption(ApiModel):
     id: int
     model_code: str

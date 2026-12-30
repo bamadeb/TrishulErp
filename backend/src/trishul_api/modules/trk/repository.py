@@ -1,3 +1,4 @@
+from collections.abc import Collection
 from datetime import datetime
 from typing import Any
 from uuid import UUID
@@ -376,8 +377,14 @@ class TripRepository:
             for at, lat, lon, acc, mock in rows
         ]
 
-    def list(self, scope: RequestScope, query: TripListQuery) -> Page[TripListItem]:
-        return paginate(self._session, self.list_statement(scope, query), query, TripListItem)
+    def list(
+        self, scope: RequestScope, query: TripListQuery, modules: Collection[str] | None = None
+    ) -> Page[TripListItem]:
+        """modules: only trips for these departments (SVC, PRE); None for all, e.g. the caller's own trips."""
+        statement = self.list_statement(scope, query)
+        if modules is not None:
+            statement = statement.where(TrackableActivity.module_code.in_(sorted(modules)))
+        return paginate(self._session, statement, query, TripListItem)
 
     @staticmethod
     def list_statement(scope: RequestScope, query: TripListQuery) -> Select[*tuple[Any, ...]]:

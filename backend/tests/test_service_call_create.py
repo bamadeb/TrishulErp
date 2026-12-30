@@ -146,9 +146,13 @@ def make_client(
     return TestClient(app, raise_server_exceptions=False)
 
 
+# As the Team Lead role: writing reports for the engineers has its own permission.
+CLIENT_PERMISSIONS = {"svc.call.create", "svc.call.view", "svc.call.assign", "svc.report.submit_on_behalf"}
+
+
 @pytest.fixture
 def client(settings: Settings, db: Engine) -> Iterator[TestClient]:
-    with make_client(settings, db, {"svc.call.create", "svc.call.view", "svc.call.assign"}) as test_client:
+    with make_client(settings, db, CLIENT_PERMISSIONS) as test_client:
         yield test_client
 
 

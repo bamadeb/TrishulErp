@@ -11,6 +11,11 @@ export interface DesignationDetail {
   createdAt: string;
   departmentId: (number | null);
   departmentName: (string | null);
+
+  /**
+   * The work of this job title, in order. Shown on the employee page.
+   */
+  duties: Array<string>;
   employeeCount: number;
   grade: (string | null);
 

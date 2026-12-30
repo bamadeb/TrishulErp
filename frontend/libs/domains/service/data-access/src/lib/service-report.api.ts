@@ -49,10 +49,10 @@ export type {
   ServiceReportUpdate,
 } from '@trishul/core-api';
 
-/** Engineers on the call (and the team lead) write the report; the same codes as backend reports/service.py. */
+/** Engineers on the call (and whoever writes reports for them) write the report; the same codes as backend reports/service.py. */
 export const SERVICE_REPORT_WRITE_PERMISSIONS = [
   'svc.report.submit',
-  'svc.call.assign',
+  'svc.report.submit_on_behalf',
 ] as const;
 
 /** Inspection checklists: who may open the list (engineers read them for their reports), and who may change them. */

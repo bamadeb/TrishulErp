@@ -35,6 +35,7 @@ router = APIRouter(prefix="/svc", tags=["contracts"])
 
 CAN_VIEW = Depends(require_permission("svc.contract.view", "svc.contract.manage"))
 CAN_MANAGE = Depends(require_permission("svc.contract.manage"))
+CAN_MANAGE_PLANS = Depends(require_permission("svc.contract.plan.manage"))
 CAN_IMPORT = Depends(require_permission("svc.contract.import"))
 CAN_COUNT_VISITS = Depends(require_permission("svc.contract.visit"))
 
@@ -64,7 +65,7 @@ def list_contract_plans(
     return repo.plans(scope, query)
 
 
-@router.post("/contract-plans", summary="Add an ASC plan", status_code=201, dependencies=[CAN_MANAGE])
+@router.post("/contract-plans", summary="Add an ASC plan", status_code=201, dependencies=[CAN_MANAGE_PLANS])
 def create_contract_plan(
     data: ContractPlanCreate, actor: CurrentUserDep, scope: ScopeDep, db: DbSession
 ) -> ContractPlanItem:
@@ -74,7 +75,7 @@ def create_contract_plan(
 @router.patch(
     "/contract-plans/{planId}",
     summary="Change an ASC plan (contracts already sold keep their own values)",
-    dependencies=[CAN_MANAGE],
+    dependencies=[CAN_MANAGE_PLANS],
     responses={**NOT_FOUND_RESPONSE, **CONCURRENCY_RESPONSES},
 )
 def update_contract_plan(
@@ -86,7 +87,7 @@ def update_contract_plan(
 @router.post(
     "/contract-plans/{planId}/deactivate",
     summary="Stop offering an ASC plan",
-    dependencies=[CAN_MANAGE],
+    dependencies=[CAN_MANAGE_PLANS],
     responses=NOT_FOUND_RESPONSE,
 )
 def deactivate_contract_plan(plan_id: PlanId, actor: CurrentUserDep, db: DbSession) -> ContractPlanItem:
@@ -96,7 +97,7 @@ def deactivate_contract_plan(plan_id: PlanId, actor: CurrentUserDep, db: DbSessi
 @router.post(
     "/contract-plans/{planId}/activate",
     summary="Offer an ASC plan again",
-    dependencies=[CAN_MANAGE],
+    dependencies=[CAN_MANAGE_PLANS],
     responses=NOT_FOUND_RESPONSE,
 )
 def activate_contract_plan(plan_id: PlanId, actor: CurrentUserDep, db: DbSession) -> ContractPlanItem:

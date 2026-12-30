@@ -51,7 +51,10 @@ import {
   startWith,
   switchMap,
 } from 'rxjs';
-import { AuthStore, BranchGroupsPipe } from '@trishul/core-auth';
+import {
+  AuthStore,
+  BranchGroupsPipe,
+} from '@trishul/core-auth';
 import {
   ASC_MANAGE_PERMISSION,
   AscApi,
@@ -152,7 +155,9 @@ export class AscFormPage {
   readonly contractId = input<string>();
 
   protected readonly isNew = computed(() => !this.contractId());
-  protected readonly canManage = this.auth.hasPermission(ASC_MANAGE_PERMISSION);
+  protected readonly canManage = this.auth.hasPermission(
+    ASC_MANAGE_PERMISSION,
+  );
   protected readonly contract = signal<ServiceContractDetail | null>(null);
   protected readonly loading = signal(false);
   protected readonly saving = signal(false);

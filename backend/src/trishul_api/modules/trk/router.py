@@ -218,9 +218,9 @@ def get_trip(trip_id: TripId, user: CurrentUserDep, service: TripServiceDep) -> 
     dependencies=[Depends(require_permission("trk.trip.view.team"))],
 )
 def list_trips(
-    query: Annotated[TripListQuery, Query()], scope: ScopeDep, service: TripServiceDep
+    query: Annotated[TripListQuery, Query()], user: CurrentUserDep, scope: ScopeDep, service: TripServiceDep
 ) -> Page[TripListItem]:
-    return service.review(scope, query)
+    return service.review(user, scope, query)
 
 
 @router.post(

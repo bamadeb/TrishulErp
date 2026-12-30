@@ -245,6 +245,36 @@
       Activate
     </button>
     } }
+    <h2 class="history-title">Ownership history</h2>
+    @if (ownershipHistory().length === 0) {
+    <p class="muted">No owner recorded yet.</p>
+    } @else {
+    <ol class="history">
+      @for (o of ownershipHistory(); track o.id) {
+      <li>
+        @if (o.previousOwnerName) {
+        <div>
+          <span class="muted">Previous owner:</span> {{ o.previousOwnerName }}
+        </div>
+        <div class="site">
+          <span class="muted">New owner:</span> {{ o.newOwnerName }}
+        </div>
+        } @else {
+        <div class="site">
+          <span class="muted">First owner:</span> {{ o.newOwnerName }}
+        </div>
+        }
+        <div class="muted">
+          {{ o.changedOn | date: 'd MMM y' }} @if (o.changedByName) { · by {{
+          o.changedByName }} }
+        </div>
+        @if (o.reason) {
+        <div class="muted">{{ o.reason }}</div>
+        }
+      </li>
+      }
+    </ol>
+    }
     <h2 class="history-title">Site history</h2>
     @if (siteHistory().length === 0) {
     <p class="muted">No moves recorded yet.</p>
@@ -273,13 +303,14 @@
   }
 </div>
 
-@if (machine(); as current) {
+@if (machine(); as current) { @if (canSeeCover) {
 <trishul-machine-cover-panel
   [machineId]="current.id"
   [serialNumber]="current.serialNumber"
   [canManage]="canManage()"
   [financers]="financers()"
 />
+}
 <trishul-machine-maintenance-panel
   [machineId]="current.id"
   [serialNumber]="current.serialNumber"

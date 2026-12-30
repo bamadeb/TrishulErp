@@ -426,6 +426,13 @@ class ContractRepository:
             statement = statement.where(
                 or_(ContractPlan.principal_id == scope.principal_id, ContractPlan.principal_id.is_(None))
             )
+        elif scope.allowed_principal_ids is not None:
+            statement = statement.where(
+                or_(
+                    ContractPlan.principal_id.in_(sorted(scope.allowed_principal_ids)),
+                    ContractPlan.principal_id.is_(None),
+                )
+            )
         if query.status != "all":
             statement = statement.where(ContractPlan.is_active == (query.status == "active"))
         statement = statement.order_by(ContractPlan.duration_months.desc(), ContractPlan.price, ContractPlan.code)

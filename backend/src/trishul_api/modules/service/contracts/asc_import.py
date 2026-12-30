@@ -32,7 +32,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from trishul_api.auth import CurrentUser
-from trishul_api.common.errors import ApiError, NotFound
+from trishul_api.common.errors import ApiError, Forbidden, NotFound
 from trishul_api.common.numbering import next_document_no
 from trishul_api.db.models import (
     Branch,
@@ -741,6 +741,12 @@ class AscImportService:
         return ctx
 
     def _principal(self, principal_id: int | None) -> Principal:
+        principal = self._requested_principal(principal_id)
+        if not self._actor.can_see_principal(principal.id):
+            raise Forbidden("You do not have access to this brand.")
+        return principal
+
+    def _requested_principal(self, principal_id: int | None) -> Principal:
         if principal_id is not None:
             principal = self._db.get(Principal, principal_id)
             if principal is None or not principal.is_active:

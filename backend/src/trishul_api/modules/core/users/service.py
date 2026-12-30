@@ -2,6 +2,10 @@
 
 The sign-in account is changed first; if saving to the database then fails, a newly created account is
 deleted again, so the two never drift apart.
+
+Nobody changes their own roles, and only an Administrator gives a protected role (auth.access.PROTECTED_ROLES)
+or changes the login of someone who holds one. Otherwise whoever manages logins could make themselves
+Administrator, or take over an Administrator's login by resetting its password.
 """
 
 import logging
@@ -15,7 +19,7 @@ from trishul_api.auth import CurrentUser
 from trishul_api.auth.identity import AccountExists, CreatedAccount, Delivery, IdentityProvider, SignInStatus
 from trishul_api.auth.users import UserDirectory
 from trishul_api.common.concurrency import check_row_version
-from trishul_api.common.errors import AlreadyExists, ApiError, NotFound
+from trishul_api.common.errors import AlreadyExists, ApiError, Forbidden, NotFound
 from trishul_api.db.models import AppUser, UserPrincipalAccess, UserRole
 from trishul_api.modules.core.users.access_review import record_review
 from trishul_api.modules.core.users.repository import UserRepository
@@ -50,6 +54,7 @@ class UserService:
             raise AlreadyExists("A user with this email already exists.")
         roles = _unique_grants(data.roles)
         self._check_references(roles, data.principal_ids, data.default_branch_id)
+        self._check_may_grant(actor, {grant.role_id for grant in roles})
         if data.employee_id is not None:
             self._check_employee(data.employee_id)
 
@@ -83,7 +88,7 @@ class UserService:
         return UserCreated(**dict(detail), temporary_password=account.temporary_password)
 
     def update(self, actor: CurrentUser, user_id: int, expected_row_version: bytes, data: UserUpdate) -> UserDetail:
-        user = self._require(user_id)
+        user = self._require_changeable(actor, user_id)
         check_row_version(user.row_version, expected_row_version)
         changed = data.model_fields_set
         roles = _unique_grants(data.roles) if data.roles is not None else None
@@ -92,6 +97,7 @@ class UserService:
             data.principal_ids or [],
             data.default_branch_id if "default_branch_id" in changed else None,
         )
+        self._check_access_change(actor, user, roles, data)
         relinked = "employee_id" in changed and data.employee_id != user.employee_id
         if "employee_id" in changed:
             if data.employee_id is not None:
@@ -116,7 +122,7 @@ class UserService:
         return self._detail(user)
 
     def deactivate(self, actor: CurrentUser, user_id: int) -> UserDetail:
-        user = self._require(user_id)
+        user = self._require_changeable(actor, user_id)
         if user.id == actor.id:
             raise ApiError("You can't deactivate your own account.")
         if user.is_active:
@@ -129,7 +135,7 @@ class UserService:
         return self._detail(user)
 
     def activate(self, actor: CurrentUser, user_id: int) -> UserDetail:
-        user = self._require(user_id)
+        user = self._require_changeable(actor, user_id)
         if not user.is_active:
             if _has_account(user):
                 self._identity.enable(user.username)
@@ -140,7 +146,7 @@ class UserService:
         return self._detail(user)
 
     def reset_password(self, actor: CurrentUser, user_id: int, delivery: Delivery) -> PasswordResetResult:
-        user = self._require(user_id)
+        user = self._require_changeable(actor, user_id)
         if not user.is_active:
             raise ApiError("Activate the user before resetting the password.")
         if not _has_account(user):
@@ -158,6 +164,38 @@ class UserService:
         if user is None:
             raise NotFound("User not found.")
         return user
+
+    def _require_changeable(self, actor: CurrentUser, user_id: int) -> AppUser:
+        """The user, unless they hold a protected role and the actor is not an Administrator."""
+        user = self._require(user_id)
+        if not actor.is_admin and user.id != actor.id:
+            held = {row.role_id for row in self._repo.role_rows(user.id)}
+            if self._repo.protected_role_ids(held):
+                raise Forbidden("Only an Administrator can change this user: they hold a protected role.")
+        return user
+
+    def _check_may_grant(self, actor: CurrentUser, role_ids: set[int]) -> None:
+        if not actor.is_admin and role_ids and self._repo.protected_role_ids(role_ids):
+            raise Forbidden("Only an Administrator can give one of these roles.")
+
+    def _check_access_change(
+        self, actor: CurrentUser, user: AppUser, roles: Collection[RoleGrantInput] | None, data: UserUpdate
+    ) -> None:
+        """The form re-sends unchanged values, so only real changes are refused."""
+        current = {(row.role_id, row.branch_id) for row in self._repo.role_rows(user.id)}
+        wanted = current if roles is None else {(grant.role_id, grant.branch_id) for grant in roles}
+        if user.id != actor.id:
+            self._check_may_grant(actor, {role_id for role_id, _ in wanted - current})
+            return
+        if wanted != current:
+            raise Forbidden("You can't change your own roles. Ask another Administrator.")
+        if actor.is_admin:
+            return
+        brands = {row.principal_id for row in self._repo.principal_rows(user.id)}
+        if data.principal_ids is not None and set(data.principal_ids) != brands:
+            raise Forbidden("You can't change your own brands. Ask an Administrator.")
+        if "employee_id" in data.model_fields_set and data.employee_id != user.employee_id:
+            raise Forbidden("You can't link your own login to another employee. Ask an Administrator.")
 
     def _detail(self, user: AppUser) -> UserDetail:
         status: SignInStatus = self._identity.status(user.username) if _has_account(user) else "development"

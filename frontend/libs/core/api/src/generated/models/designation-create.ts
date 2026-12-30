@@ -5,6 +5,7 @@ export interface DesignationCreate {
   canTakeServiceCalls?: boolean;
   code: string;
   departmentId?: (number | null);
+  duties?: Array<string>;
   grade?: (string | null);
   hierarchyRank?: (number | null);
   name: string;

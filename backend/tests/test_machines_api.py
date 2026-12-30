@@ -26,6 +26,7 @@ TABLES = [
     "core.machine_unit",
     "svc.machine_engineer",
     "core.employee",
+    "core.app_user",
     "core.branch",
     "hr.designation",
     "core.machine_ownership",
@@ -214,11 +215,38 @@ def test_update_changes_owner_with_row_version_check_and_keeps_history(client: T
     body = updated.json()
     assert (body["customerId"], body["registrationNumber"]) == (ACME, "OD02AB1234")
     assert body["serialNumber"] == "SN-100"  # not sent, unchanged
-    assert owners(db, EXISTING) == [(ACME, True)]  # no earlier ownership row for this machine
+    # The machine had an owner but no ownership row: that owner is recorded too.
+    assert owners(db, EXISTING) == [(BLUE, False), (ACME, True)]
 
     again = client.patch(url, json={"customerId": BLUE}, headers=if_match(body)).json()
     assert again["customerId"] == BLUE
-    assert owners(db, EXISTING) == [(ACME, False), (BLUE, True)]  # previous owner closed
+    assert owners(db, EXISTING) == [(BLUE, False), (ACME, False), (BLUE, True)]  # previous owner closed
+
+
+def test_ownership_history_names_the_previous_and_new_owner(client: TestClient) -> None:
+    machine = create(client, customerId=BLUE).json()
+    url = f"{URL}/{machine['id']}"
+    assert client.patch(url, json={"customerId": ACME}, headers=if_match(machine)).status_code == 200
+
+    history = client.get(f"{url}/ownership-history").json()
+
+    assert [(h["previousOwnerName"], h["newOwnerName"]) for h in history] == [
+        ("Blue Earth Movers", "Acme Constructions"),
+        (None, "Blue Earth Movers"),
+    ]
+    assert client.get(f"{URL}/999/ownership-history").status_code == 404
+
+
+def test_a_previous_owner_who_was_never_recorded_is_still_named(client: TestClient) -> None:
+    url = f"{URL}/{EXISTING}"  # has an owner but no ownership row
+    assert client.get(f"{url}/ownership-history").json() == []
+    machine = client.get(url).json()
+    assert client.patch(url, json={"customerId": ACME}, headers=if_match(machine)).status_code == 200
+
+    latest, first = client.get(f"{url}/ownership-history").json()
+
+    assert (latest["previousOwnerName"], latest["newOwnerName"]) == ("Blue Earth Movers", "Acme Constructions")
+    assert first["changedByName"] is None  # nobody made this change: it was filled in
 
 
 def test_update_cannot_unlink_the_customer(client: TestClient) -> None:

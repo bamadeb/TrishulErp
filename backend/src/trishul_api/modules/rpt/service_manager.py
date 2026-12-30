@@ -22,6 +22,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from trishul_api.auth import CurrentUser, RequestScope
+from trishul_api.common.scoping import scope_conditions
 from trishul_api.db.models import Branch, CallStatusLog, Customer, Employee, Region, ServiceCall, ServiceVisit
 from trishul_api.modules.rpt.freshness import NO_PROGRESS_HOURS, UNASSIGNED_HOURS
 from trishul_api.modules.rpt.service_manager_schemas import (
@@ -116,11 +117,11 @@ def build_service_manager(
     label, start, end = month_window(month, today)
     visibility = call_visibility(actor, ServiceCallRepository(db).team_members)
     seen = visible_calls(visibility)
-    in_scope: list[Any] = [ServiceCall.is_active, seen]
-    if scope.branch_id is not None:
-        in_scope.append(ServiceCall.branch_id == scope.branch_id)
-    if scope.principal_id is not None:
-        in_scope.append(ServiceCall.principal_id == scope.principal_id)
+    in_scope: list[Any] = [
+        ServiceCall.is_active,
+        seen,
+        *scope_conditions(scope, ServiceCall.branch_id, ServiceCall.principal_id),
+    ]
 
     total = _Tally()
     branches: dict[int, _Tally] = defaultdict(_Tally)

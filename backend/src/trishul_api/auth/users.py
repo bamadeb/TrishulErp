@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
-from trishul_api.auth.access import resolve_scope
+from trishul_api.auth.access import ADMIN_ROLE, resolve_scope
 from trishul_api.auth.tokens import Identity
 from trishul_api.auth.user_repository import UserRepository
 
@@ -29,6 +29,10 @@ class CurrentUser:
 
     def can(self, *codes: str) -> bool:
         return any(code in self.permissions for code in codes)
+
+    @property
+    def is_admin(self) -> bool:
+        return ADMIN_ROLE in self.roles
 
     def can_use_branch(self, branch_id: int) -> bool:
         return self.branch_ids is None or branch_id in self.branch_ids

@@ -9,6 +9,11 @@ export interface DesignationUpdate {
   canTakeServiceCalls?: (boolean | null);
   code?: (string | null);
   departmentId?: (number | null);
+
+  /**
+   * Replaces the whole list. Leave out to keep it; send [] to clear it.
+   */
+  duties?: (Array<string> | null);
   grade?: (string | null);
   hierarchyRank?: (number | null);
   isActive?: (boolean | null);

@@ -378,3 +378,14 @@ def test_converting_needs_the_quotation_permission(settings: Settings, db: Engin
     with client_for(settings, db, ADMIN_USER, None, {"svc.part_request.review"}) as reviewer:
         assert draft_status(reviewer, [parts[0]["id"]]) == 403
         assert save(reviewer, d).status_code == 403
+
+
+def test_stock_for_a_call_follows_the_reviewers_brands(settings: Settings, db: Engine) -> None:
+    """Checking stock against a call's number obeys the same branch and brand rule as the parts list."""
+    client = client_for(settings, db, ADMIN_USER, None, REVIEW)
+    url = f"{SVC}/service-calls/{CALL}/part-availability"
+    assert client.get(url, params={"itemIds": FILTER}).status_code == 200
+    other = make_user(id=ADMIN_USER, employee_id=None, permissions=frozenset(REVIEW), branch_ids=None,
+                      principal_ids=frozenset({OTHER_BRAND}))  # fmt: skip
+    client.app.state.api_v1.dependency_overrides[get_current_user] = lambda: other  # type: ignore[attr-defined]
+    assert client.get(url, params={"itemIds": FILTER}).status_code == 404

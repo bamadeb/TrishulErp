@@ -307,6 +307,8 @@ export type { ListDepartments$Params as ListDepartments$Params } from './fn/empl
 export { listDepartments as listDepartments } from './fn/employees/list-departments';
 export type { ListDesignations$Params as ListDesignations$Params } from './fn/employees/list-designations';
 export { listDesignations as listDesignations } from './fn/employees/list-designations';
+export type { ListDesignationDuties$Params as ListDesignationDuties$Params } from './fn/employees/list-designation-duties';
+export { listDesignationDuties as listDesignationDuties } from './fn/employees/list-designation-duties';
 export type { ListCustomers$Params as ListCustomers$Params } from './fn/customers/list-customers';
 export { listCustomers as listCustomers } from './fn/customers/list-customers';
 export type { CreateCustomer$Params as CreateCustomer$Params } from './fn/customers/create-customer';
@@ -639,6 +641,8 @@ export type { UpdateMachine$Params as UpdateMachine$Params } from './fn/machines
 export { updateMachine as updateMachine } from './fn/machines/update-machine';
 export type { ListMachineSiteHistory$Params as ListMachineSiteHistory$Params } from './fn/machines/list-machine-site-history';
 export { listMachineSiteHistory as listMachineSiteHistory } from './fn/machines/list-machine-site-history';
+export type { ListMachineOwnershipHistory$Params as ListMachineOwnershipHistory$Params } from './fn/machines/list-machine-ownership-history';
+export { listMachineOwnershipHistory as listMachineOwnershipHistory } from './fn/machines/list-machine-ownership-history';
 export type { DeactivateMachine$Params as DeactivateMachine$Params } from './fn/machines/deactivate-machine';
 export { deactivateMachine as deactivateMachine } from './fn/machines/deactivate-machine';
 export type { ActivateMachine$Params as ActivateMachine$Params } from './fn/machines/activate-machine';

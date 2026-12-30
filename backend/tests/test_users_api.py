@@ -541,3 +541,68 @@ def test_nobody_reviews_their_own_access(client: TestClient) -> None:
     response = client.post(f"{REVIEWS}/{ACTOR_ID}/keep", json={"reviewKey": "x"})
     assert response.status_code == 400
     assert "your own access" in response.json()["detail"]
+
+
+# ---------------------------------------------------------------- who may give which role
+
+
+HOD = 3
+
+
+@pytest.fixture
+def hod(client: TestClient, db: Engine) -> TestClient:
+    """The same client, signed in as a HOD (user 50) who manages logins but is not an Administrator."""
+    insert_row(db, "core.role", id=HOD, code="HOD", name="HOD")
+    insert_row(db, "core.app_user", id=50, username="hod@trishul.co", cognito_sub="sub-hod")
+    insert_row(db, "core.user_role", app_user_id=50, role_id=HOD, branch_id=PUNE)
+    insert_row(db, "core.user_role", app_user_id=ACTOR_ID, role_id=ADMIN)
+    insert_row(db, "core.user_principal_access", app_user_id=50, principal_id=ATLAS)
+    sign_in(client, id=50, roles=frozenset({"HOD"}))
+    return client
+
+
+def sign_in(client: TestClient, **user: Any) -> None:
+    actor = make_user(
+        permissions=frozenset({"core.user.view", "core.user.manage"}), branch_ids=None, principal_ids=None, **user
+    )
+    client.app.state.api_v1.dependency_overrides[get_current_user] = lambda: actor  # type: ignore[attr-defined]
+
+
+def test_hod_cannot_give_a_protected_role(hod: TestClient) -> None:
+    refused = create(hod, roles=[{"roleId": ADMIN}])
+    assert refused.status_code == 403, refused.text
+    user = create(hod).json()  # an ordinary role is fine
+    promoted = hod.patch(f"{URL}/{user['id']}", json={"roles": [{"roleId": ADMIN}]}, headers=if_match(user))
+    assert promoted.status_code == 403
+
+
+def test_a_role_that_can_change_roles_is_protected_too(hod: TestClient, db: Engine) -> None:
+    insert_row(db, "core.permission", id=1, code="core.role.manage", module="Core")
+    insert_row(db, "core.role", id=9, code="CUSTOM", name="Custom")
+    insert_row(db, "core.role_permission", role_id=9, permission_id=1)
+    assert create(hod, roles=[{"roleId": 9}]).status_code == 403
+
+
+def test_hod_cannot_take_over_an_administrators_login(hod: TestClient, identity: FakeIdentity) -> None:
+    admin = f"{URL}/{ACTOR_ID}"
+    assert hod.post(f"{admin}/reset-password", json={"delivery": "show"}).status_code == 403
+    assert hod.post(f"{admin}/deactivate").status_code == 403
+    row = hod.get(admin).json()
+    assert hod.patch(admin, json={"mobile": "9876543210"}, headers=if_match(row)).status_code == 403
+    assert identity.calls == []
+
+
+def test_nobody_changes_their_own_roles(hod: TestClient) -> None:
+    me = hod.get(f"{URL}/50").json()
+    raised = hod.patch(f"{URL}/50", json={"roles": [{"roleId": TEAM_LEAD}]}, headers=if_match(me))
+    assert raised.status_code == 403
+    more_brands = hod.patch(f"{URL}/50", json={"principalIds": [ATLAS, TATA]}, headers=if_match(me))
+    assert more_brands.status_code == 403
+    # The form sends the unchanged roles and brands with every save.
+    same = {"mobile": "9876543210", "roles": [{"roleId": HOD, "branchId": PUNE}], "principalIds": [ATLAS]}
+    assert hod.patch(f"{URL}/50", json=same, headers=if_match(me)).status_code == 200
+
+    sign_in(hod, id=ACTOR_ID, roles=frozenset({"ADMIN"}))
+    admin = hod.get(f"{URL}/{ACTOR_ID}").json()
+    own = hod.patch(f"{URL}/{ACTOR_ID}", json={"roles": [{"roleId": TEAM_LEAD}]}, headers=if_match(admin))
+    assert own.status_code == 403

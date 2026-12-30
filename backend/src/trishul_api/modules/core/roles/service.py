@@ -2,6 +2,7 @@
 
 A role's code cannot change after it is created. Built-in roles (is_system) cannot be deactivated:
 their codes are used by row-level security (rls.fn_can_see, auth.access) and by the alert rules.
+Only an Administrator changes roles: anyone else could add permissions to a role they hold themselves.
 ADMIN always keeps core.role.manage, so there is always someone who can undo a mistake here.
 
 core.role_permission rows are switched off rather than deleted (UX_core_role_permission_k1 keeps one
@@ -15,9 +16,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from trishul_api.auth import CurrentUser
+from trishul_api.auth.access import ADMIN_ROLE
 from trishul_api.auth.users import UserDirectory
 from trishul_api.common.concurrency import check_row_version
-from trishul_api.common.errors import AlreadyExists, ApiError, NotFound
+from trishul_api.common.errors import AlreadyExists, ApiError, Forbidden, NotFound
 from trishul_api.db.models import DesignationAccess, Role, RolePermission
 from trishul_api.modules.core.roles.repository import RoleRepository
 from trishul_api.modules.core.roles.schemas import (
@@ -28,7 +30,6 @@ from trishul_api.modules.core.roles.schemas import (
     RoleUpdate,
 )
 
-ADMIN_ROLE = "ADMIN"
 # Permissions the ADMIN role never loses.
 ADMIN_KEEPS = frozenset({"core.role.manage"})
 _DUPLICATE = "Another role already has this code."
@@ -45,6 +46,7 @@ class RoleService:
         return self._detail(role_id)
 
     def create(self, actor: CurrentUser, data: RoleCreate) -> RoleDetail:
+        _require_admin(actor)
         code = data.code.strip()
         owner = self._repo.code_owner(code)
         if owner is not None:
@@ -72,6 +74,7 @@ class RoleService:
         return self._detail(role_id)
 
     def update(self, actor: CurrentUser, role_id: int, expected_row_version: bytes, data: RoleUpdate) -> RoleDetail:
+        _require_admin(actor)
         role = self._require(role_id)
         check_row_version(role.row_version, expected_row_version)
         changed = data.model_fields_set
@@ -95,6 +98,7 @@ class RoleService:
         return self._detail(role_id)
 
     def deactivate(self, actor: CurrentUser, role_id: int) -> RoleDetail:
+        _require_admin(actor)
         role = self._require(role_id)
         if role.is_system:
             raise ApiError("Built-in roles can't be deactivated. Remove their permissions instead.")
@@ -106,6 +110,7 @@ class RoleService:
         return self._detail(role_id)
 
     def activate(self, actor: CurrentUser, role_id: int) -> RoleDetail:
+        _require_admin(actor)
         role = self._require(role_id)
         if not role.is_active:
             role.is_active = True
@@ -190,6 +195,11 @@ class RoleService:
                 row.updated_by_user_id = actor.id
         for permission_id in wanted_ids - existing.keys():
             self._repo.add(RolePermission(role_id=role.id, permission_id=permission_id, created_by_user_id=actor.id))
+
+
+def _require_admin(actor: CurrentUser) -> None:
+    if not actor.is_admin:
+        raise Forbidden("Only an Administrator can change roles.")
 
 
 def _clean(text: str | None) -> str | None:

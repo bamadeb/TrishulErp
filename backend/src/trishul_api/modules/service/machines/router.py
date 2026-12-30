@@ -31,6 +31,7 @@ from trishul_api.modules.service.machines.schemas import (
     MachineDetail,
     MachineFormOptions,
     MachineListItem,
+    MachineOwnershipHistoryItem,
     MachineQuery,
     MachineUpdate,
 )
@@ -40,6 +41,10 @@ router = APIRouter(prefix="/svc", tags=["machines"])
 
 CAN_VIEW = Depends(require_permission("core.machine.view", "core.machine.manage"))
 CAN_MANAGE = Depends(require_permission("core.machine.manage"))
+# Team leads add a machine while booking a call, but do not change existing ones.
+CAN_ADD = Depends(require_permission("core.machine.create", "core.machine.manage"))
+# Insurance and loans are not for everyone who may look a machine up.
+CAN_VIEW_COVER = Depends(require_permission("core.machine.cover.view", "core.machine.manage"))
 
 MachineId = Annotated[int, Path(alias="machineId", gt=0)]
 InsuranceId = Annotated[int, Path(alias="insuranceId", gt=0)]
@@ -119,7 +124,7 @@ def list_machines(query: Annotated[MachineQuery, Query()], scope: ScopeDep, repo
 
 
 # Declared before /machines/{machineId} so "form-options" is not parsed as a machine id.
-@router.get("/machines/form-options", summary="Dropdown values for the machine form", dependencies=[CAN_MANAGE])
+@router.get("/machines/form-options", summary="Dropdown values for the machine form", dependencies=[CAN_ADD])
 def get_machine_form_options(
     actor: CurrentUserDep, scope: ScopeDep, repo: MachineRepo, db: DbSession
 ) -> MachineFormOptions:
@@ -147,7 +152,19 @@ def list_machine_site_history(
     return MachineService(db, actor).site_history(machine_id)
 
 
-@router.post("/machines", summary="Add a machine for a customer", status_code=201, dependencies=[CAN_MANAGE])
+@router.get(
+    "/machines/{machineId}/ownership-history",
+    summary="Each change of the machine's owner: previous and new owner, when, and who changed it",
+    dependencies=[CAN_VIEW],
+    responses=NOT_FOUND_RESPONSE,
+)
+def list_machine_ownership_history(
+    machine_id: MachineId, actor: CurrentUserDep, db: DbSession
+) -> list[MachineOwnershipHistoryItem]:
+    return MachineService(db, actor).ownership_history(machine_id)
+
+
+@router.post("/machines", summary="Add a machine for a customer", status_code=201, dependencies=[CAN_ADD])
 def create_machine(data: MachineCreate, actor: CurrentUserDep, db: DbSession, response: Response) -> MachineDetail:
     created = MachineService(db, actor).create(data)
     response.headers["Location"] = f"machines/{created.id}"
@@ -194,7 +211,7 @@ def activate_machine(machine_id: MachineId, actor: CurrentUserDep, db: DbSession
 @router.get(
     "/machines/{machineId}/cover",
     summary="The machine's insurance policies and loans, latest first, with their status",
-    dependencies=[CAN_VIEW],
+    dependencies=[CAN_VIEW_COVER],
     responses=NOT_FOUND_RESPONSE,
 )
 def get_machine_cover(machine_id: MachineId, actor: CurrentUserDep, db: DbSession) -> MachineCover:
@@ -344,6 +361,7 @@ def remove_service_schedule_step(step_id: StepId, actor: CurrentUserDep, db: DbS
     responses=NOT_FOUND_RESPONSE,
 )
 def get_machine_maintenance(machine_id: MachineId, actor: CurrentUserDep, db: DbSession) -> MachineMaintenance:
+    MachineService(db, actor).require(machine_id)
     return Maintenance(db, actor.id).machine(machine_id)
 
 
@@ -356,6 +374,7 @@ def get_machine_maintenance(machine_id: MachineId, actor: CurrentUserDep, db: Db
 def add_machine_meter_reading(
     machine_id: MachineId, data: MeterReadingIn, actor: CurrentUserDep, db: DbSession
 ) -> MachineMaintenance:
+    MachineService(db, actor).require(machine_id)
     return Maintenance(db, actor.id).add_reading(machine_id, data)
 
 
@@ -368,6 +387,7 @@ def add_machine_meter_reading(
 def decide_machine_service_step(
     machine_id: MachineId, step_id: StepId, data: StepDecisionIn, actor: CurrentUserDep, db: DbSession
 ) -> MachineMaintenance:
+    MachineService(db, actor).require(machine_id)
     return Maintenance(db, actor.id).decide_step(machine_id, step_id, data)
 
 
@@ -380,6 +400,7 @@ def decide_machine_service_step(
 def reopen_machine_service_step(
     machine_id: MachineId, step_id: StepId, actor: CurrentUserDep, db: DbSession
 ) -> MachineMaintenance:
+    MachineService(db, actor).require(machine_id)
     return Maintenance(db, actor.id).reopen_step(machine_id, step_id)
 
 

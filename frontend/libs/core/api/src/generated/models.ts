@@ -714,6 +714,7 @@ export type { MachineModelFormOptions } from './models/machine-model-form-option
 export type { MachineModelIn } from './models/machine-model-in';
 export type { MachineModelItem } from './models/machine-model-item';
 export type { MachineModelOption } from './models/machine-model-option';
+export type { MachineOwnershipHistoryItem } from './models/machine-ownership-history-item';
 export type { MachineServiceStep } from './models/machine-service-step';
 export type { MachineSiteHistoryItem } from './models/machine-site-history-item';
 export type { MachineUnitOption } from './models/machine-unit-option';

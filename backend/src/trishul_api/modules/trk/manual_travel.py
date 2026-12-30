@@ -16,7 +16,7 @@ from trishul_api.common.errors import ApiError, Forbidden, NotFound
 from trishul_api.db.models import Attachment, Employee, ServiceCall, TrkManualTravel
 from trishul_api.modules.core.documents import storage
 from trishul_api.modules.core.documents.registry import DocumentTarget, register_target
-from trishul_api.modules.service.access import in_scope
+from trishul_api.modules.service.access import CAN_VIEW_ALL_CALLS, CAN_VIEW_TEAM_CALLS, in_scope
 from trishul_api.modules.service.assignment import assignees
 from trishul_api.modules.trk.master_service import InvalidMasterValue, TripMasterService
 from trishul_api.modules.trk.schemas import (
@@ -34,7 +34,8 @@ _MAX_AGE = timedelta(days=90)
 
 
 def _reviews(user: CurrentUser) -> bool:
-    return user.can(*REVIEW_PERMISSIONS)
+    """Manual travel is only for service calls, so its reviewers are those who oversee service."""
+    return user.can(*REVIEW_PERMISSIONS) and user.can(CAN_VIEW_ALL_CALLS, CAN_VIEW_TEAM_CALLS)
 
 
 def _visible(db: Session, user: CurrentUser, travel_id: int) -> TrkManualTravel | None:

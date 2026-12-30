@@ -52,7 +52,7 @@ import {
   CALL_PRIORITIES,
   CallPriority,
   CustomerListItem,
-  MACHINE_MANAGE_PERMISSION,
+  MACHINE_ADD_PERMISSIONS,
   MachineUnitOption,
   SERVICE_CALL_CREATE_PERMISSION,
   ServiceCallApi,
@@ -135,8 +135,8 @@ export class CallFormPage {
   );
   protected readonly customerLabel = customerLabel;
   protected readonly machineLabel = machineLabel;
-  protected readonly canAddMachine = this.auth.hasPermission(
-    MACHINE_MANAGE_PERMISSION,
+  protected readonly canAddMachine = this.auth.hasAnyPermission(
+    MACHINE_ADD_PERMISSIONS,
   );
 
   protected readonly callTypes = toSignal(

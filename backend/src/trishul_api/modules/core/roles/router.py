@@ -24,6 +24,8 @@ router = APIRouter(prefix="/core", tags=["roles"])
 
 CAN_VIEW = Depends(require_permission("core.role.view", "core.role.manage"))
 CAN_MANAGE = Depends(require_permission("core.role.manage"))
+# A suggestion gives nobody access, so those who add logins keep it up to date too.
+CAN_SUGGEST = Depends(require_permission("core.role.manage", "core.user.manage"))
 # The user form picks roles from the same list.
 CAN_LIST = Depends(require_permission("core.role.view", "core.role.manage", "core.user.view", "core.user.manage"))
 
@@ -115,7 +117,7 @@ def list_job_title_access(repo: RoleRepo) -> list[JobTitleAccess]:
 @router.put(
     "/job-title-access/{designationId}",
     summary="Change the role suggested for a job title (no user's access changes)",
-    dependencies=[CAN_MANAGE],
+    dependencies=[CAN_SUGGEST],
     responses=NOT_FOUND_RESPONSE,
 )
 def set_job_title_access(

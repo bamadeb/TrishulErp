@@ -14,10 +14,12 @@
     <mat-icon>upload_file</mat-icon>
     Import register
   </a>
-  <a mat-flat-button routerLink="new" *trishulHasPermission="managePermission">
+  @if (canManage) {
+  <a mat-flat-button routerLink="new">
     <mat-icon>add</mat-icon>
     Add ASC
   </a>
+  }
 </trishul-page-header>
 
 <div class="tiles" role="group" aria-label="ASC counts">

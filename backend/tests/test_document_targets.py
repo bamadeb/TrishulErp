@@ -158,7 +158,7 @@ def admin(settings: Settings, db: Engine) -> Iterator[TestClient]:
 
 @pytest.fixture
 def engineer(settings: Settings, db: Engine) -> Iterator[TestClient]:
-    with client_for(settings, db, 2, ENGINEER, {"svc.call.view.assigned"}) as c:
+    with client_for(settings, db, 2, ENGINEER, {"svc.call.view.assigned", "svc.call.document.manage"}) as c:
         yield c
 
 

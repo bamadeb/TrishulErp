@@ -5,7 +5,7 @@ import {
   CHECKLIST_VIEW_PERMISSIONS,
   ASC_MANAGE_PERMISSION,
   ASC_VIEW_PERMISSIONS,
-  MACHINE_MANAGE_PERMISSION,
+  MACHINE_ADD_PERMISSIONS,
   MACHINE_VIEW_PERMISSIONS,
   MY_TRIPS_PERMISSION,
   SERVICE_CALL_ASSIGN_PERMISSION,
@@ -114,7 +114,7 @@ export const serviceRoutes: Route[] = [
   {
     path: 'machines/new',
     title: 'Add machine',
-    canActivate: [permissionGuard(MACHINE_MANAGE_PERMISSION)],
+    canActivate: [permissionGuard(...MACHINE_ADD_PERMISSIONS)],
     component: MachineFormPage,
   },
   {

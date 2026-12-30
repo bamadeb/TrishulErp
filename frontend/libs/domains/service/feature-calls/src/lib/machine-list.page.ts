@@ -21,7 +21,7 @@ import { MatSort, MatSortHeader, Sort } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subject, debounceTime, distinctUntilChanged } from 'rxjs';
-import { AuthStore, SERVICE_TEAM_LEAD_ROLE } from '@trishul/core-auth';
+import { AuthStore } from '@trishul/core-auth';
 import {
   MACHINE_MANAGE_PERMISSION,
   MACHINE_STATUS_FILTERS,
@@ -75,10 +75,9 @@ export class MachineListPage {
   private readonly auth = inject(AuthStore);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
-  /** Service Team Leads only view machines here; their permission is for adding one while booking a call. */
-  protected readonly canManage =
-    this.auth.hasPermission(MACHINE_MANAGE_PERMISSION) &&
-    !this.auth.hasOnlyRole(SERVICE_TEAM_LEAD_ROLE);
+  protected readonly canManage = this.auth.hasPermission(
+    MACHINE_MANAGE_PERMISSION,
+  );
 
   protected readonly columns = [
     'serialNumber',

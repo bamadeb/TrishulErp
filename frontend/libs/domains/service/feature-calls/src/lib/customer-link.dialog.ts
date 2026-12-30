@@ -32,7 +32,7 @@ import {
 import { AuthStore } from '@trishul/core-auth';
 import {
   CustomerListItem,
-  MACHINE_MANAGE_PERMISSION,
+  MACHINE_ADD_PERMISSIONS,
   MachineUnitOption,
   ServiceCallApi,
   ServiceCallTriageUpdate,
@@ -160,8 +160,8 @@ export class CustomerLinkDialog {
     inject<MatDialogRef<CustomerLinkDialog, CustomerLinkResult>>(MatDialogRef);
   protected readonly data = inject<CustomerLinkData>(MAT_DIALOG_DATA);
 
-  protected readonly canAddMachine = inject(AuthStore).hasPermission(
-    MACHINE_MANAGE_PERMISSION,
+  protected readonly canAddMachine = inject(AuthStore).hasAnyPermission(
+    MACHINE_ADD_PERMISSIONS,
   );
 
   protected readonly control = new FormControl<Value>(

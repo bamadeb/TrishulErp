@@ -37,7 +37,7 @@ MACHINES = "/api/v1/svc/machines"
 
 OFFICE = {"core.customer.view", "core.customer.manage", "core.machine.view", "core.machine.manage"}
 CALL_DESK = {"svc.call.create", "svc.call.view", "svc.call.assign"}
-ENGINEER = {"svc.call.view.assigned"}
+ENGINEER = {"svc.call.view.assigned", "svc.call.site.update"}
 
 
 @pytest.fixture

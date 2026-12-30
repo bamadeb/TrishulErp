@@ -16,7 +16,7 @@ from trishul_api.db.models import (
     TrkTripGpsDiagnostic,
     TrkTripGpsPoint,
 )
-from trishul_api.modules.service.access import in_scope
+from trishul_api.modules.service.access import CAN_VIEW_ALL_CALLS, CAN_VIEW_TEAM_CALLS
 from trishul_api.modules.trk.constants import AUTO_CLOSED, COMPLETED, IN_PROGRESS, LATE_UPLOAD_GRACE_DAYS
 from trishul_api.modules.trk.distance import (
     REVIEW_UNTRACKED_KM,
@@ -52,6 +52,17 @@ from trishul_api.modules.trk.schemas import (
     TripSyncQuery,
     TripSyncStatus,
 )
+
+# Reviewers of trips see those of the departments whose records they oversee: service calls for SVC,
+# leads and deals for PRE. trk.trip.view.team / trk.trip.adjust alone do not say which.
+_REVIEWS_MODULE: dict[str, tuple[str, ...]] = {
+    "SVC": (CAN_VIEW_ALL_CALLS, CAN_VIEW_TEAM_CALLS),
+    "PRE": ("pre.tracking.view.team", "pre.activity.view.team", "pre.lead.view.team", "pre.opportunity.view.team"),
+}
+
+
+def reviewed_modules(user: CurrentUser) -> frozenset[str]:
+    return frozenset(module for module, codes in _REVIEWS_MODULE.items() if user.can(*codes))
 
 
 def _utcnow() -> datetime:
@@ -288,9 +299,9 @@ class TripService:
     def get(self, user: CurrentUser, trip_id: int) -> TripOut:
         return self._to_out(self._own_trip(user, trip_id))
 
-    def review(self, scope: RequestScope, query: TripListQuery) -> Page[TripListItem]:
+    def review(self, user: CurrentUser, scope: RequestScope, query: TripListQuery) -> Page[TripListItem]:
         self._master.require_known_statuses(query.status)
-        return self._repo.list(scope, query)
+        return self._repo.list(scope, query, reviewed_modules(user))
 
     def my_trips(self, user: CurrentUser, query: MyTripListQuery) -> Page[TripListItem]:
         """The caller's own trips, whichever branch they were made in; never anyone else's."""
@@ -304,9 +315,9 @@ class TripService:
     ) -> TripOut:
         """A Team Lead overrides the distance where GPS is unreliable. The GPS value is preserved;
         the manual value becomes effective and every change is appended to the audit trail."""
-        trip = self._repo.get_trip(trip_id)
-        if trip is None or not trip.is_active or not self._in_user_branch(user, trip.employee_id):
-            raise NotFound("Trip not found.")
+        trip = self._reviewed_trip(user, trip_id)
+        if trip.employee_id == user.employee_id:
+            raise ApiError("You can't adjust the distance of your own trip. Ask another reviewer.")
         if trip.status == IN_PROGRESS:
             raise ApiError("This trip is still in progress; adjust its distance once it is completed.")
         check_row_version(trip.row_version, expected_row_version)
@@ -338,9 +349,7 @@ class TripService:
         self, user: CurrentUser, trip_id: int, expected_row_version: bytes, data: ForceStopTripInput
     ) -> TripOut:
         """A Team Lead closes a trip the engineer forgot to stop, so the engineer can start the next one."""
-        trip = self._repo.get_trip(trip_id)
-        if trip is None or not trip.is_active or not self._in_user_branch(user, trip.employee_id):
-            raise NotFound("Trip not found.")
+        trip = self._reviewed_trip(user, trip_id)
         check_row_version(trip.row_version, expected_row_version)
         if trip.status != IN_PROGRESS:
             raise ApiError(f"This trip is already {trip.status.lower()}.")
@@ -399,8 +408,11 @@ class TripService:
         return self._repo.adjustments_for_trip(trip_id)
 
     def trips_for_service_call(self, user: CurrentUser, call_id: int) -> list[CallTripHistoryItem]:
+        """Only for a call the user may open: the same rule as the call itself."""
+        from trishul_api.modules.service.reports.service import can_read  # imports trk: a cycle at the top
+
         call = self._db.get(ServiceCall, call_id)
-        if call is None or not call.is_active or not in_scope(user, call):
+        if call is None or not can_read(self._db, user, call):
             raise NotFound("Service call not found.")
         return [self._with_gps_gaps(item) for item in self._repo.trips_for_service_call(call_id)]
 
@@ -440,11 +452,26 @@ class TripService:
         return branch_id is not None and branch_id in user.branch_ids
 
     def _viewable_trip(self, user: CurrentUser, trip_id: int) -> TrkTrip:
-        """Reviewers see trips of their branches; an engineer only their own trip."""
+        """Your own trip, or for a reviewer one of their branches and department (_reviewed_trip)."""
         if not user.can("trk.trip.view.team", "trk.trip.adjust"):
             return self._own_trip(user, trip_id)
         trip = self._repo.get_trip(trip_id)
+        if (
+            trip is not None
+            and trip.is_active
+            and user.employee_id is not None
+            and trip.employee_id == user.employee_id
+        ):
+            return trip
+        return self._reviewed_trip(user, trip_id)
+
+    def _reviewed_trip(self, user: CurrentUser, trip_id: int) -> TrkTrip:
+        """A trip made by someone of the reviewer's branches, for a department they oversee."""
+        trip = self._repo.get_trip(trip_id)
         if trip is None or not trip.is_active or not self._in_user_branch(user, trip.employee_id):
+            raise NotFound("Trip not found.")
+        activity = self._repo.get_activity(trip.trackable_activity_id)
+        if activity is None or activity.module_code not in reviewed_modules(user):
             raise NotFound("Trip not found.")
         return trip
 

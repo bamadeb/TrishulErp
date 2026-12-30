@@ -33,8 +33,7 @@ import {
   CallVisit,
   ServiceCallApi,
   ServiceCallDetail,
-  SERVICE_CALL_ASSIGN_PERMISSION,
-  SERVICE_CALL_CREATE_PERMISSION,
+  SERVICE_CALL_SITE_PERMISSION,
   ServiceReportApi,
 } from '@trishul/service-data-access';
 import { AuthStore } from '@trishul/core-auth';
@@ -110,9 +109,9 @@ export class CallDetailPage {
   private readonly dialog = inject(MatDialog);
   private readonly auth = inject(AuthStore);
   /** The office can set the call's site (engineers do it from the phone). */
-  protected readonly canSetSite =
-    this.auth.hasPermission(SERVICE_CALL_ASSIGN_PERMISSION) ||
-    this.auth.hasPermission(SERVICE_CALL_CREATE_PERMISSION);
+  protected readonly canSetSite = this.auth.hasPermission(
+    SERVICE_CALL_SITE_PERMISSION,
+  );
   protected readonly maps = mapsUrl;
 
   readonly callId = input<string>();

@@ -14946,6 +14946,98 @@
         ]
       }
     },
+    "/core/designations/{designationId}/duties": {
+      "get": {
+        "operationId": "list_designation_duties",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "designationId",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Designationid",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "title": "Response List Designation Duties",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in, or the session has expired."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "No permission for this action, or outside the user's branches / brands."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "No such record, or the user may not see it."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Invalid input; `errors` lists the messages per field."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Server error; quote `traceId` when reporting it."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "The duties of a job title, for the employee page",
+        "tags": [
+          "employees"
+        ]
+      }
+    },
     "/core/customers": {
       "get": {
         "tags": [
@@ -32158,6 +32250,98 @@
                     "$ref": "#/components/schemas/MachineSiteHistoryItem"
                   },
                   "title": "Response List Machine Site History"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/svc/machines/{machineId}/ownership-history": {
+      "get": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "Each change of the machine's owner: previous and new owner, when, and who changed it",
+        "operationId": "list_machine_ownership_history",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "machineId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Machineid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MachineOwnershipHistoryItem"
+                  },
+                  "title": "Response List Machine Ownership History"
                 }
               }
             }
@@ -157036,6 +157220,16 @@
               }
             ],
             "title": "Departmentid"
+          },
+          "duties": {
+            "items": {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 30,
+            "title": "Duties",
+            "type": "array"
           }
         },
         "additionalProperties": false,
@@ -157139,6 +157333,14 @@
           "rowVersion": {
             "type": "string",
             "title": "Rowversion"
+          },
+          "duties": {
+            "description": "The work of this job title, in order. Shown on the employee page.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Duties",
+            "type": "array"
           }
         },
         "type": "object",
@@ -157154,6 +157356,7 @@
           "employeeCount",
           "isActive",
           "createdAt",
+          "duties",
           "updatedAt",
           "rowVersion"
         ],
@@ -157387,6 +157590,24 @@
               }
             ],
             "title": "Isactive"
+          },
+          "duties": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 500,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 30,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Replaces the whole list. Leave out to keep it; send [] to clear it.",
+            "title": "Duties"
           }
         },
         "additionalProperties": false,
@@ -181026,6 +181247,87 @@
           "productLine"
         ],
         "title": "MachineModelOption"
+      },
+      "MachineOwnershipHistoryItem": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "previousOwnerCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previousownercode"
+          },
+          "previousOwnerName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previousownername",
+            "description": "Null: the first owner recorded for the machine."
+          },
+          "newOwnerCode": {
+            "type": "string",
+            "title": "Newownercode"
+          },
+          "newOwnerName": {
+            "type": "string",
+            "title": "Newownername"
+          },
+          "changedOn": {
+            "type": "string",
+            "format": "date",
+            "title": "Changedon",
+            "description": "The day the new owner's ownership starts."
+          },
+          "changedByName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changedbyname",
+            "description": "Null when it came with older data."
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "previousOwnerCode",
+          "previousOwnerName",
+          "newOwnerCode",
+          "newOwnerName",
+          "changedOn",
+          "changedByName",
+          "reason"
+        ],
+        "title": "MachineOwnershipHistoryItem",
+        "description": "A change of owner: who had the machine before, and who has had it since."
       },
       "MachineServiceStep": {
         "properties": {

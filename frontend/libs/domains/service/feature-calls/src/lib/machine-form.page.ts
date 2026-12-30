@@ -50,14 +50,18 @@ import { DatePipe } from '@angular/common';
 import {
   ApiClient,
   CustomerSiteOut,
+  MachineOwnershipHistoryItem,
   MachineSiteHistoryItem,
   listCustomerSites,
+  listMachineOwnershipHistory,
   listMachineSiteHistory,
 } from '@trishul/core-api';
-import { AuthStore, SERVICE_TEAM_LEAD_ROLE } from '@trishul/core-auth';
+import { AuthStore } from '@trishul/core-auth';
 import { mapsUrl, openCustomerSiteDialog } from '@trishul/shared-data-access';
 import {
   CustomerListItem,
+  MACHINE_ADD_PERMISSIONS,
+  MACHINE_COVER_PERMISSIONS,
   MACHINE_MANAGE_PERMISSION,
   MACHINE_STATUSES,
   MachineApi,
@@ -135,11 +139,14 @@ export class MachineFormPage {
   readonly machineId = input<string>();
 
   protected readonly isNew = computed(() => !this.machineId());
-  /** Service Team Leads may add a machine (while booking a call) but only view an existing one. */
-  protected readonly canManage = computed(
-    () =>
-      this.auth.hasPermission(MACHINE_MANAGE_PERMISSION) &&
-      (this.isNew() || !this.auth.hasOnlyRole(SERVICE_TEAM_LEAD_ROLE)),
+  /** Adding a machine and changing an existing one are separate permissions. */
+  protected readonly canManage = computed(() =>
+    this.isNew()
+      ? this.auth.hasAnyPermission(MACHINE_ADD_PERMISSIONS)
+      : this.auth.hasPermission(MACHINE_MANAGE_PERMISSION),
+  );
+  protected readonly canSeeCover = this.auth.hasAnyPermission(
+    MACHINE_COVER_PERMISSIONS,
   );
   protected readonly machine = signal<MachineDetail | null>(null);
   protected readonly loading = signal(false);
@@ -151,6 +158,10 @@ export class MachineFormPage {
   /** Sites of the picked owner; null while none is picked or they are loading. */
   protected readonly sites = signal<CustomerSiteOut[] | null>(null);
   protected readonly siteHistory = signal<MachineSiteHistoryItem[]>([]);
+  /** Changes of owner, latest first; the last one is the first owner recorded. */
+  protected readonly ownershipHistory = signal<MachineOwnershipHistoryItem[]>(
+    [],
+  );
   protected readonly pickedSite = computed(() => {
     this.siteValue();
     return (
@@ -360,6 +371,7 @@ export class MachineFormPage {
       siteMoveReason: null,
     });
     this.siteHistory.set([]);
+    this.ownershipHistory.set([]);
     this.form.markAsPristine();
   }
 
@@ -382,6 +394,10 @@ export class MachineFormPage {
       .call(listMachineSiteHistory, { machineId })
       .pipe(catchError(() => of([] as MachineSiteHistoryItem[])))
       .subscribe((rows) => this.siteHistory.set(rows));
+    this.client
+      .call(listMachineOwnershipHistory, { machineId })
+      .pipe(catchError(() => of([] as MachineOwnershipHistoryItem[])))
+      .subscribe((rows) => this.ownershipHistory.set(rows));
   }
 
   private load(id: number): void {

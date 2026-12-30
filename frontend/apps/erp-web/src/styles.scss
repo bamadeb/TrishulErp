@@ -161,3 +161,10 @@ body {
   min-width: 0;
   box-sizing: border-box;
 }
+
+/* Material hides the calendar icon of date fields; without it nothing shows that a date can be picked.
+   Clicking it (or anywhere in the field) opens the calendar of installDatePickers. */
+input:is([type='date'], [type='month'], [type='datetime-local'], [type='time']).mdc-text-field__input::-webkit-calendar-picker-indicator {
+  display: block;
+  cursor: pointer;
+}

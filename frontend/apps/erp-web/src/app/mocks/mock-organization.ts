@@ -13,6 +13,7 @@ const titles: DesignationDetail[] = [
   grade: grade as string,
   hierarchyRank: null,
   canTakeServiceCalls: canTakeServiceCalls as boolean,
+  duties: [],
   departmentId: null,
   departmentName: null,
   employeeCount: 1,

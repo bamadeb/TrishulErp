@@ -2,8 +2,8 @@
 
 Each target says what the record is called, who may see and change its documents, how to find it by name
 and how to describe it in the library. Access mirrors the module's own screens: whoever can open a service
-call can attach documents to it; customers and employees follow their manage permissions. Holders of
-core.document.manage (Administration > Documents) can add to any of them.
+call sees its documents, and changing them needs svc.call.document.manage; customers and employees follow
+their manage permissions. Holders of core.document.manage (Administration > Documents) can add to any of them.
 
 To add a module: write a target here (or next to the module) and register it; no other file changes.
 """
@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from trishul_api.auth import CurrentUser
 from trishul_api.db.models import ChecklistTemplate, Customer, Employee, ServiceCall, ServiceReport, ServiceVisit
 from trishul_api.modules.core.documents.registry import DocumentTarget, register_target
-from trishul_api.modules.service.access import call_visibility, in_scope
+from trishul_api.modules.service.access import CAN_MANAGE_CALL_DOCUMENTS, call_visibility, in_scope
 from trishul_api.modules.service.assignment import assignees
 from trishul_api.modules.service.repository import ServiceCallRepository
 
@@ -32,6 +32,10 @@ def _call_visible(db: Session, user: CurrentUser, call_id: int) -> bool:
         return False
     visibility = call_visibility(user, ServiceCallRepository(db).team_members)
     return visibility.allows(assignees(db, call))
+
+
+def _call_edit(db: Session, user: CurrentUser, call_id: int) -> bool:
+    return user.can(CAN_MANAGE_CALL_DOCUMENTS) and _call_visible(db, user, call_id)
 
 
 def _call_exists(db: Session, _user: CurrentUser, call_id: int) -> bool:
@@ -70,7 +74,7 @@ register_target(
         entity_type="svc.service_call",
         label="Service call",
         can_view=_call_visible,
-        can_edit=_call_visible,
+        can_edit=_call_edit,
         exists=_call_exists,
         describe=_call_labels,
         search=_call_search,

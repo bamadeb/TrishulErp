@@ -9,6 +9,11 @@ from dataclasses import dataclass
 # These roles see every brand and branch.
 UNRESTRICTED_ROLES = frozenset({"ADMIN", "MANAGEMENT", "ACCOUNTS"})
 
+ADMIN_ROLE = "ADMIN"
+# Only an Administrator may give these roles, or change the login of someone who holds one: they see every
+# branch and brand, or manage logins themselves. A role that can manage roles counts as well (core/users).
+PROTECTED_ROLES = UNRESTRICTED_ROLES | {"HOD", "HR_ADMIN"}
+
 
 @dataclass(frozen=True)
 class RoleGrant:

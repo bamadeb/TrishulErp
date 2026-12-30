@@ -158,7 +158,13 @@ def other(settings: Settings, db: Engine) -> Iterator[TestClient]:
 
 @pytest.fixture
 def lead(settings: Settings, db: Engine) -> Iterator[TestClient]:
-    permissions = {"svc.call.view", "svc.call.assign", "svc.call.close", "svc.checklist.manage"}
+    permissions = {
+        "svc.call.view",
+        "svc.call.assign",
+        "svc.call.close",
+        "svc.checklist.manage",
+        "svc.report.submit_on_behalf",
+    }
     with client_for(settings, db, 3, LEAD, permissions) as c:
         yield c
 

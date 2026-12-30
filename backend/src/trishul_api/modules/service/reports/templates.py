@@ -7,7 +7,7 @@ deleted, so reports that already used them keep their link.
 
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from trishul_api.auth import CurrentUser
@@ -44,15 +44,22 @@ class ChecklistTemplateService:
         statement = select(ChecklistTemplate).order_by(ChecklistTemplate.name, ChecklistTemplate.id)
         if not include_inactive:
             statement = statement.where(ChecklistTemplate.is_active)
+        brands = self._actor.principal_ids
+        if brands is not None:
+            statement = statement.where(
+                or_(ChecklistTemplate.principal_id.is_(None), ChecklistTemplate.principal_id.in_(sorted(brands)))
+            )
         return [self._out(t) for t in self._db.scalars(statement).all()]
 
     def brands(self) -> "list[ChecklistBrandOption]":
         rows = self._db.execute(
-            select(Principal.id, Principal.name, BRAND_COMPANY_NAME)
-            .where(Principal.is_active)
-            .order_by(Principal.name)
+            select(Principal.id, Principal.name, BRAND_COMPANY_NAME).where(Principal.is_active).order_by(Principal.name)
         )
-        return [ChecklistBrandOption(id=r.id, name=r.name, company_name=r.company_name) for r in rows]
+        return [
+            ChecklistBrandOption(id=r.id, name=r.name, company_name=r.company_name)
+            for r in rows
+            if self._actor.can_see_principal(r.id)
+        ]
 
     def get(self, template_id: int) -> ChecklistTemplateOut:
         return self._out(self._template(template_id))
@@ -134,6 +141,8 @@ class ChecklistTemplateService:
         errors: dict[str, list[str]] = {}
         if data.principal_id is not None and self._db.get(Principal, data.principal_id) is None:
             errors["principalId"] = ["Unknown brand."]
+        elif data.principal_id is not None and not self._actor.can_see_principal(data.principal_id):
+            errors["principalId"] = ["Not one of your brands."]
         if data.machine_model_id is not None and self._db.get(MachineModel, data.machine_model_id) is None:
             errors["machineModelId"] = ["Unknown machine model."]
         if data.call_type_lookup_id is not None:
@@ -150,7 +159,9 @@ class ChecklistTemplateService:
 
     def _template(self, template_id: int) -> ChecklistTemplate:
         template = self._db.get(ChecklistTemplate, template_id)
-        if template is None:
+        if template is None or not (
+            template.principal_id is None or self._actor.can_see_principal(template.principal_id)
+        ):
             raise NotFound("Checklist not found.")
         return template
 
