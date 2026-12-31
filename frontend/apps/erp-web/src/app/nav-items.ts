@@ -836,6 +836,8 @@ export const navItems: NavItem[] = [
         permissions: [...PERFORMANCE_HR_ACCESS],
         children: [
           { label: 'Goals Management', icon: 'flag', route: '/hr/performance/goals', permissions: [...PERFORMANCE_HR_ACCESS] },
+          { label: 'KRA Master', icon: 'account_tree', route: '/hr/performance/kras', permissions: [...PERFORMANCE_HR_ACCESS] },
+          { label: 'Goal Templates', icon: 'assignment', route: '/hr/performance/goal-templates', permissions: [...PERFORMANCE_HR_ACCESS] },
           { label: 'KPI Management', icon: 'bar_chart', route: '/hr/performance/kpis', permissions: [...PERFORMANCE_HR_ACCESS] },
           { label: 'Balanced Scorecard', icon: 'dashboard', route: '/hr/performance/scorecard', permissions: [...PERFORMANCE_HR_ACCESS] },
         ],
@@ -1286,6 +1288,8 @@ export const navItems: NavItem[] = [
             permissions: [...PERFORMANCE_ACCESS],
             children: [
               { label: 'Goals Management', icon: 'flag', route: '/hr/performance/goals', permissions: [...PERFORMANCE_ACCESS] },
+              { label: 'KRA Master', icon: 'account_tree', route: '/hr/performance/kras', permissions: [...PERFORMANCE_ACCESS] },
+              { label: 'Goal Templates', icon: 'assignment', route: '/hr/performance/goal-templates', permissions: [...PERFORMANCE_ACCESS] },
               { label: 'KPI Management', icon: 'bar_chart', route: '/hr/performance/kpis', permissions: [...PERFORMANCE_ACCESS] },
               { label: 'Balanced Scorecard', icon: 'dashboard', route: '/hr/performance/scorecard', permissions: [...PERFORMANCE_ACCESS] },
             ],

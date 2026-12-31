@@ -1,0 +1,659 @@
+@if (editorOpen()) {
+  <section class="wizard-head">
+    <div>
+      <p class="crumb">HR Management / Performance Management / Goal Templates</p>
+      <h1>{{ wizardTitle() }}</h1>
+      <p>Build the template from existing KRA, KPA and KPI master records. A quarterly template applies to Q1, Q2, Q3 and Q4 of the selected financial year.</p>
+    </div>
+  </section>
+
+  <nav class="stepper">
+    <button type="button" [class.active]="wizardStep() === 1" [class.done]="wizardStep() > 1" (click)="goStep(1)"><span>1</span> Template Details</button>
+    <i></i>
+    <button type="button" [class.active]="wizardStep() === 2" [class.done]="wizardStep() > 2" (click)="goStep(2)"><span>2</span> KRA / KPA / KPI</button>
+    <i></i>
+    <button type="button" [class.active]="wizardStep() === 3" [class.done]="wizardStep() > 3" (click)="goStep(3)"><span>3</span> Scoring & Weightage</button>
+    <i></i>
+    <button type="button" [class.active]="wizardStep() === 4" (click)="goStep(4)"><span>4</span> Review & Save</button>
+  </nav>
+
+  @if (loading()) { <mat-progress-bar class="page-loader" mode="indeterminate" /> }
+  @if (error()) { <p class="error">{{ error() }}</p> }
+  @if (!schemaReady()) { <p class="note">Apply the Goal Template database script before saving. You can still review masters and configure the builder.</p> }
+
+  @if (wizardStep() === 1) {
+    <section class="panel">
+      <h2>Basic Details</h2>
+      <div class="wizard-fields">
+        <label>
+          <span>Template Name *</span>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <input matInput [(ngModel)]="draft['name']" name="templateName" [disabled]="viewOnly()" />
+          </mat-form-field>
+        </label>
+        <label>
+          <span>Financial Year *</span>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-select [ngModel]="draft['financialYear']" (ngModelChange)="onDraftYear($event)" name="draftYear" [disabled]="viewOnly()">
+              @for (year of financialYears(); track year) { <mat-option [value]="year">FY {{ yearLabel(year) }}</mat-option> }
+            </mat-select>
+          </mat-form-field>
+        </label>
+        <label>
+          <span>Appraisal Type *</span>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-select [(ngModel)]="draft['appraisalType']" (ngModelChange)="onAppraisalTypeChange()" name="draftType" [disabled]="viewOnly()">
+              <mat-option value="Quarterly">Quarterly</mat-option>
+              <mat-option value="Annual">Annual</mat-option>
+            </mat-select>
+          </mat-form-field>
+        </label>
+        <label>
+          <span>Department *</span>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-select [(ngModel)]="draft['departmentId']" (ngModelChange)="onScopeChange()" name="draftDepartment" [disabled]="viewOnly() || !draft['appraisalType']">
+              @for (item of departments(); track item['id']) { <mat-option [value]="item['id']">{{ item['name'] }}</mat-option> }
+            </mat-select>
+          </mat-form-field>
+        </label>
+        <label>
+          <span>Designation *</span>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-select [(ngModel)]="draft['designationId']" (ngModelChange)="onDesignationChange()" name="draftDesignation" [disabled]="viewOnly() || !draft['departmentId']">
+              @for (item of departmentDesignations(); track item['id']) { <mat-option [value]="item['id']">{{ item['name'] }}</mat-option> }
+            </mat-select>
+          </mat-form-field>
+        </label>
+        <label>
+          <span>Status</span>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-select [(ngModel)]="draft['status']" name="draftStatus" [disabled]="viewOnly()">
+              <mat-option value="Draft">Draft</mat-option>
+              <mat-option value="Active">Active</mat-option>
+              <mat-option value="Inactive">Inactive</mat-option>
+            </mat-select>
+          </mat-form-field>
+        </label>
+        <label class="wide">
+          <span>Description</span>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <input matInput [(ngModel)]="draft['description']" name="templateDescription" [disabled]="viewOnly()" />
+          </mat-form-field>
+        </label>
+      </div>
+      <h3>Applicable Employees</h3>
+      <p class="hint">Employees matching the selected department and designation. The same quarterly template is reused for Q1–Q4. Actuals stay separate for each quarter.</p>
+      <div class="employee-list">
+        @for (employee of departmentEmployees(); track employee['id']) {
+          <label>
+            <input type="checkbox" [checked]="employeeChecked(employee['id'])" (change)="toggleEmployee(+$any(employee['id']), $any($event.target).checked)" [disabled]="viewOnly()" />
+            {{ employee['employeeCode'] }} · {{ employee['name'] }}
+          </label>
+        } @empty {
+          <p class="empty">Choose department and designation to load applicable employees.</p>
+        }
+      </div>
+      @if (draft['appraisalType'] === 'Quarterly') {
+        <p class="banner"><mat-icon>info</mat-icon> This template will be applied to Q1 (Apr – Jun), Q2 (Jul – Sep), Q3 (Oct – Dec) and Q4 (Jan – Mar) with the same structure.</p>
+      }
+    </section>
+  }
+
+  @if (wizardStep() === 2) {
+    <section class="panel">
+      <h2>Select from Master Records</h2>
+      @for (item of structureMessages(); track item) {
+        <p class="error">{{ item }}</p>
+      }
+      <p class="master-links">
+        <a [routerLink]="masterPath('kraMasterPath', '/hr/performance/kras')">Open KRA Master</a>
+        <a [routerLink]="masterPath('kpaMasterPath', '/hr/performance/kras')">Open KPA Master</a>
+        <a [routerLink]="masterPath('kpiMasterPath', '/hr/performance/kpis')">Open KPI Master</a>
+        <a [routerLink]="masterPath('behaviourMasterPath', '/hr/performance/settings')">Open Behavioural Assessment Master</a>
+      </p>
+      <div class="picker-row">
+        <label>
+          <span>KRA</span>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-select [(ngModel)]="pickerKraId" name="pickerKra" [disabled]="viewOnly()">
+              @for (item of departmentKras(); track item['id']) { <mat-option [value]="item['id']">{{ item['name'] }}</mat-option> }
+              @for (item of templateKras(); track item['kraId']) { <mat-option [value]="item['kraId']">{{ item['kraName'] }} (added)</mat-option> }
+            </mat-select>
+          </mat-form-field>
+        </label>
+        <label>
+          <span>KPA (optional)</span>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-select [(ngModel)]="pickerKpaId" name="pickerKpa" [disabled]="viewOnly() || !pickerKraId">
+              <mat-option value="">No KPA</mat-option>
+              @for (item of kpasForSelectedKra(); track item['id']) { <mat-option [value]="item['id']">{{ item['name'] }}</mat-option> }
+            </mat-select>
+          </mat-form-field>
+        </label>
+        <label>
+          <span>KPI</span>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-select [(ngModel)]="pickerKpiId" name="pickerKpi" [disabled]="viewOnly() || !pickerKraId">
+              @for (item of kpisForSelection(); track item['id']) { <mat-option [value]="item['id']">{{ item['description'] || item['name'] }}</mat-option> }
+            </mat-select>
+          </mat-form-field>
+        </label>
+      </div>
+      <div class="add-actions">
+        <button mat-stroked-button type="button" [disabled]="viewOnly()" (click)="addKra()">Add KRA</button>
+        <button mat-stroked-button type="button" [disabled]="viewOnly()" (click)="addKpa()">Add KPA</button>
+        <button mat-flat-button color="primary" type="button" [disabled]="viewOnly()" (click)="addKpi()">Add KPI</button>
+      </div>
+    </section>
+
+    <section class="panel structure">
+      <header><h2>Template Configuration</h2></header>
+      <table>
+        <thead>
+          <tr>
+            <th>Sr. No.</th>
+            <th>KRA</th>
+            <th>KRA Weightage</th>
+            <th>KPA</th>
+            <th>KPI</th>
+            <th>KPI Weightage</th>
+            <th>Measurement Type</th>
+            <th>Direction</th>
+            <th>Tracking Mechanism</th>
+            <th>Scoring Method</th>
+            <th>Scoring Slabs</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (item of structureRows(templateKras()); track item.kraIndex + '-' + item.kpaIndex + '-' + item.kpiIndex; let index = $index) {
+            <tr>
+              <td>{{ index + 1 }}</td>
+              @if (item.showKra) {
+                <td [attr.rowspan]="kraRowSpan(item.kra)">{{ item.kra['kraName'] }}</td>
+                <td [attr.rowspan]="kraRowSpan(item.kra)"><input class="weight" type="number" [(ngModel)]="item.kra['weight']" [name]="'kraWeight' + item.kraIndex" [disabled]="viewOnly()" /></td>
+              }
+              @if (item.showKpa) {
+                <td [attr.rowspan]="item.kpa ? kpaRowSpan(item.kpa) : 1">{{ item.kpa ? item.kpa['kpaName'] : '—' }}</td>
+              }
+              <td>{{ item.kpi ? (item.kpi['kpiName'] || item.kpi['description']) : '—' }}</td>
+              <td>@if (item.kpi) { <input class="weight" type="number" [(ngModel)]="item.kpi['weight']" [name]="'kpiWeight' + index" [disabled]="viewOnly()" /> } @else { — }</td>
+              <td>{{ item.kpi ? (item.kpi['measureType'] || 'Percentage') : '—' }}</td>
+              <td>{{ item.kpi ? (item.kpi['direction'] || 'Higher is Better') : '—' }}</td>
+              <td>{{ item.kpi ? (item.kpi['trackingMechanism'] || '—') : '—' }}</td>
+              <td>{{ item.kpi ? scoringLabel(item.kpi['scoringMethod']) : '—' }}</td>
+              <td>{{ slabText(item.kpi) }}</td>
+              <td class="row-actions">
+                @if (item.kpi) {
+                  <button mat-icon-button type="button" aria-label="Edit mapping" (click)="editKpi(item.kpi)"><mat-icon>edit</mat-icon></button>
+                  @if (!viewOnly()) {
+                    <button mat-icon-button type="button" aria-label="Remove KPI" (click)="removeKpi(item.direct ? item.kra : item.kpa!, item.kpiIndex)"><mat-icon>delete</mat-icon></button>
+                  }
+                }
+                @if (item.showKpa && item.kpa && !viewOnly()) {
+                  <button mat-icon-button type="button" aria-label="Remove KPA" (click)="removeKpa(item.kra, item.kpaIndex)"><mat-icon>playlist_remove</mat-icon></button>
+                }
+                @if (item.showKra && !viewOnly()) {
+                  <button mat-icon-button type="button" aria-label="Remove KRA" (click)="removeKra(item.kraIndex)"><mat-icon>delete_forever</mat-icon></button>
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr><td class="empty" colspan="12">Select Department and Designation, then add KRA, optional KPA, and KPI rows from the existing masters.</td></tr>
+          }
+        </tbody>
+      </table>
+    </section>
+  }
+
+  @if (wizardStep() === 3) {
+    <section class="panel">
+      <h2>KPI Scoring Configuration</h2>
+      @if (editingKpi(); as kpi) {
+        <div class="wizard-fields">
+          <label><span>KPI</span><strong>{{ kpi['kpiName'] }}</strong></label>
+          <label><span>Weightage</span><input class="weight" type="number" [(ngModel)]="kpi['weight']" name="editWeight" [disabled]="viewOnly()" /></label>
+          <label><span>Target</span><input [(ngModel)]="kpi['targetDefinition']" name="editTarget" [disabled]="viewOnly()" /></label>
+          <label>
+            <span>Measurement Type</span>
+            <select [(ngModel)]="kpi['measureType']" name="editMeasure" [disabled]="viewOnly()">
+              @for (type of measureTypes; track type) { <option [value]="type">{{ type }}</option> }
+            </select>
+          </label>
+          <label>
+            <span>Direction</span>
+            <select [(ngModel)]="kpi['direction']" name="editDirection" [disabled]="viewOnly()">
+              @for (direction of directions; track direction) { <option [value]="direction">{{ direction }}</option> }
+            </select>
+          </label>
+          <label><span>Tracking Mechanism</span><input [(ngModel)]="kpi['trackingMechanism']" name="editTracking" [disabled]="viewOnly()" /></label>
+          <label>
+            <span>Scoring Method</span>
+            <select [(ngModel)]="kpi['scoringMethod']" name="editMethod" [disabled]="viewOnly()">
+              @for (method of scoringMethods; track method.id) { <option [value]="method.id">{{ method.label }}</option> }
+            </select>
+          </label>
+          <label><span>Maximum Score</span><input class="weight" type="number" [(ngModel)]="kpi['maxScore']" name="editMax" [disabled]="viewOnly()" /></label>
+          <label class="wide"><span>Remarks</span><input [(ngModel)]="kpi['remarks']" name="editRemarks" [disabled]="viewOnly()" /></label>
+        </div>
+        @if (kpi['scoringMethod'] === 'prorata') {
+          <label><span>Pro-rata threshold</span><input class="weight" type="number" [(ngModel)]="kpi['prorataThreshold']" name="editProrata" [disabled]="viewOnly()" /></label>
+        }
+        @if (kpi['scoringMethod'] !== 'manual') {
+          <div class="add-actions">
+            <button mat-stroked-button type="button" [disabled]="viewOnly()" (click)="addSlab()">Add scoring slab</button>
+            <button mat-stroked-button type="button" [disabled]="viewOnly()" (click)="exampleSlabs()">Use 90 / 76 / 61 / 51 / 50 example slabs</button>
+          </div>
+          <table>
+            <thead><tr><th>Slab</th><th>Min</th><th>Max</th><th>Score</th><th></th></tr></thead>
+            <tbody>
+              @for (slab of $any(kpi['scoringSlabs'] || []); track $index; let index = $index) {
+                <tr>
+                  <td><input [(ngModel)]="slab['label']" [name]="'slabLabel' + index" [disabled]="viewOnly()" /></td>
+                  <td><input class="weight" type="number" [(ngModel)]="slab['min']" [name]="'slabMin' + index" [disabled]="viewOnly()" /></td>
+                  <td><input class="weight" type="number" [(ngModel)]="slab['max']" [name]="'slabMax' + index" [disabled]="viewOnly()" /></td>
+                  <td><input class="weight" type="number" [(ngModel)]="slab['score']" [name]="'slabScore' + index" [disabled]="viewOnly()" /></td>
+                  <td>@if (!viewOnly()) { <button mat-icon-button type="button" (click)="removeSlab(index)"><mat-icon>delete</mat-icon></button> }</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+        <h3>Quarter-wise target distribution</h3>
+        <p class="hint">Use this when the KPI has an annual target. The template structure stays the same for every quarter.</p>
+        <div class="quarter-grid">
+          @for (quarter of quarters; track quarter) {
+            <label>
+              <span>{{ quarter }}</span>
+              <input class="weight" type="number" [(ngModel)]="$any(kpi['quarterTargets'])[quarter]" [name]="'quarter' + quarter" [disabled]="viewOnly()" />%
+            </label>
+          }
+        </div>
+        <button mat-stroked-button type="button" [disabled]="viewOnly()" (click)="exampleQuarters()">Use 22 / 18 / 25 / 35 example distribution</button>
+      } @else {
+        <p class="empty">Choose Edit on a KPI row to configure scoring for that KPI only.</p>
+        <table>
+          <thead><tr><th>KPI</th><th>Scoring Method</th><th>Slabs</th><th></th></tr></thead>
+          <tbody>
+            @for (item of structureRows(templateKras()); track item.kraIndex + '-' + item.kpaIndex + '-' + item.kpiIndex) {
+              @if (item.kpi) {
+                <tr>
+                  <td>{{ item.kpi['kpiName'] }}</td>
+                  <td>{{ scoringLabel(item.kpi['scoringMethod']) }}</td>
+                  <td>{{ slabText(item.kpi) }}</td>
+                  <td><button mat-stroked-button type="button" (click)="editKpi(item.kpi)">Edit</button></td>
+                </tr>
+              }
+            }
+          </tbody>
+        </table>
+      }
+    </section>
+
+    <section class="panel">
+      <h2>Behavioural Assessment – {{ behaviourWeight() }} marks</h2>
+      @if (!competencies().length) {
+        <p class="error">No active behavioural assessment record is available. Configure Behavioural Assessment Master before publishing.</p>
+        <a [routerLink]="'/hr/performance/settings'">Open Behavioural Assessment Master</a>
+      }
+      <div class="picker-row">
+        <label>
+          <span>Assessment area</span>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-select name="behaviourPick" [disabled]="viewOnly()" (selectionChange)="addBehaviour($event.value)">
+              @for (item of availableBehaviours(); track item['id']) { <mat-option [value]="item['id']">{{ item['name'] }}</mat-option> }
+            </mat-select>
+          </mat-form-field>
+        </label>
+      </div>
+      <table>
+        <thead><tr><th>Area</th><th>Weightage</th><th></th></tr></thead>
+        <tbody>
+          @for (item of templateBehaviours(); track item['competencyId']; let index = $index) {
+            <tr>
+              <td>{{ item['name'] }}</td>
+              <td><input class="weight" type="number" [(ngModel)]="item['weight']" [name]="'behaviourWeight' + index" [disabled]="viewOnly()" /></td>
+              <td>@if (!viewOnly()) { <button mat-icon-button type="button" (click)="removeBehaviour(index)"><mat-icon>delete</mat-icon></button> }</td>
+            </tr>
+          } @empty {
+            <tr><td class="empty" colspan="3">Add behavioural assessment areas from the master.</td></tr>
+          }
+        </tbody>
+      </table>
+    </section>
+
+    <section class="panel totals">
+      <h2>Weightage Calculation</h2>
+      <article><span>A. Employee Performance</span><strong>{{ performanceWeight() }} marks</strong></article>
+      <article><span>KRA weightage total</span><strong>{{ kraWeightTotal() }}</strong></article>
+      <article><span>KPI weightage total</span><strong>{{ kpiWeightTotal() }}</strong></article>
+      <article><span>B. Behavioural Assessment</span><strong>{{ behaviourWeight() }} marks</strong></article>
+      <article><span>Behavioural total</span><strong>{{ behaviourTotal() }}</strong></article>
+      <article><span>Overall total</span><strong>{{ overallTotal() }}</strong></article>
+      @for (item of validationErrors(); track item) { <p class="error">{{ item }}</p> }
+    </section>
+  }
+
+  @if (wizardStep() === 4) {
+    <section class="panel">
+      <h2>Review & Save</h2>
+      <div class="review-grid">
+        <article><span>Template Name</span><strong>{{ draft['name'] || '—' }}</strong></article>
+        <article><span>Financial Year</span><strong>FY {{ yearLabel(draft['financialYear']) }}</strong></article>
+        <article><span>Appraisal Type</span><strong>{{ draft['appraisalType'] || 'Quarterly' }}</strong></article>
+        <article><span>Department</span><strong>{{ draftDepartmentName() }}</strong></article>
+        <article><span>Designation</span><strong>{{ draftDesignationName() }}</strong></article>
+        <article><span>Applicable Employees</span><strong>{{ selectedEmployeeIds().length }}</strong></article>
+        <article class="wide"><span>Description</span><strong>{{ draft['description'] || '—' }}</strong></article>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Sr. No.</th><th>KRA</th><th>KRA Weightage</th><th>KPA</th><th>KPI</th><th>KPI Weightage</th>
+            <th>Measurement Type</th><th>Direction</th><th>Tracking Mechanism</th><th>Scoring Method</th><th>Scoring Slabs</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (item of structureRows(templateKras()); track item.kraIndex + '-' + item.kpaIndex + '-' + item.kpiIndex; let index = $index) {
+            <tr>
+              <td>{{ index + 1 }}</td>
+              <td>{{ item.kra['kraName'] }}</td>
+              <td>{{ item.kra['weight'] }}</td>
+              <td>{{ item.kpa ? item.kpa['kpaName'] : '—' }}</td>
+              <td>{{ item.kpi ? item.kpi['kpiName'] : '—' }}</td>
+              <td>{{ item.kpi ? item.kpi['weight'] : '—' }}</td>
+              <td>{{ item.kpi ? item.kpi['measureType'] : '—' }}</td>
+              <td>{{ item.kpi ? item.kpi['direction'] : '—' }}</td>
+              <td>{{ item.kpi ? (item.kpi['trackingMechanism'] || '—') : '—' }}</td>
+              <td>{{ item.kpi ? scoringLabel(item.kpi['scoringMethod']) : '—' }}</td>
+              <td>{{ slabText(item.kpi) }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      <div class="totals">
+        <article><span>Performance total</span><strong>{{ kraWeightTotal() }} / {{ performanceWeight() }}</strong></article>
+        <article><span>Behavioural total</span><strong>{{ behaviourTotal() }} / {{ behaviourWeight() }}</strong></article>
+        <article><span>Overall total</span><strong>{{ overallTotal() }} / 100</strong></article>
+      </div>
+      @for (item of validationErrors(); track item) { <p class="error">{{ item }}</p> }
+    </section>
+  }
+
+  <footer class="wizard-actions">
+    <button mat-stroked-button type="button" (click)="close()">Cancel</button>
+    @if (wizardStep() > 1) {
+      <button mat-stroked-button type="button" (click)="goStep($any(wizardStep() - 1))">Back</button>
+    }
+    @if (wizardStep() < 4) {
+      <button mat-flat-button color="primary" type="button" (click)="goStep($any(wizardStep() + 1))">Next</button>
+    } @else if (!viewOnly()) {
+      <button mat-flat-button color="primary" type="button" [disabled]="!canConfigure || busy()" (click)="save()">Save Template</button>
+    }
+  </footer>
+} @else if (!selected()) {
+  <trishul-performance-page-header
+    title="Goal Templates"
+    subtitle="Create, edit, duplicate, activate and delete appraisal templates from existing KRA, KPA and KPI masters."
+    tone="primary"
+  >
+    @if (canConfigure) {
+      <button mat-flat-button color="primary" type="button" (click)="open()">
+        <mat-icon>add</mat-icon>
+        Create Template
+      </button>
+    }
+  </trishul-performance-page-header>
+}
+
+@if (!editorOpen() && loading()) {
+  <mat-progress-bar class="page-loader" mode="indeterminate" />
+}
+@if (!editorOpen() && error()) { <p class="error">{{ error() }}</p> }
+@if (message() && !selected() && !editorOpen()) { <p class="note">{{ message() }}</p> }
+
+@if (!editorOpen() && !selected()) {
+  <section class="filters">
+    <label>
+      <span>Financial Year</span>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-select [ngModel]="financialYear()" (ngModelChange)="setYear($event)" name="templateYear">
+          @for (year of financialYears(); track year) { <mat-option [value]="year">{{ yearLabel(year) }}</mat-option> }
+        </mat-select>
+      </mat-form-field>
+    </label>
+    <label>
+      <span>Department</span>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-select [ngModel]="departmentId()" (ngModelChange)="departmentId.set($event); designationId.set(''); applyFilters()" name="templateDepartment">
+          <mat-option value="">All Departments</mat-option>
+          @for (item of departments(); track item['id']) { <mat-option [value]="item['id']">{{ item['name'] }}</mat-option> }
+        </mat-select>
+      </mat-form-field>
+    </label>
+    <label>
+      <span>Designation</span>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-select [ngModel]="designationId()" (ngModelChange)="designationId.set($event); applyFilters()" name="templateDesignation">
+          <mat-option value="">All Designations</mat-option>
+          @for (item of filterDesignations(); track item['id']) { <mat-option [value]="item['id']">{{ item['name'] }}</mat-option> }
+        </mat-select>
+      </mat-form-field>
+    </label>
+    <label>
+      <span>Appraisal Type</span>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-select [ngModel]="appraisalType()" (ngModelChange)="appraisalType.set($event); page.set(1)" name="templateType">
+          <mat-option value="All">All</mat-option>
+          <mat-option value="Quarterly">Quarterly</mat-option>
+          <mat-option value="Annual">Annual</mat-option>
+        </mat-select>
+      </mat-form-field>
+    </label>
+    <label>
+      <span>Status</span>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-select [ngModel]="status()" (ngModelChange)="status.set($event); applyFilters()" name="templateStatus">
+          <mat-option value="">All</mat-option>
+          <mat-option value="Draft">Draft</mat-option>
+          <mat-option value="Active">Active</mat-option>
+          <mat-option value="Inactive">Inactive</mat-option>
+        </mat-select>
+      </mat-form-field>
+    </label>
+    <label class="search">
+      <span>Search</span>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-icon matPrefix>search</mat-icon>
+        <input matInput placeholder="Search template name..." [ngModel]="search()" (ngModelChange)="search.set($event); applyFilters()" name="templateSearch" />
+      </mat-form-field>
+    </label>
+  </section>
+
+  <section class="card">
+    <table>
+      <thead>
+        <tr>
+          <th>Template Name</th>
+          <th>Financial Year</th>
+          <th>Department</th>
+          <th>Designation</th>
+          <th>Appraisal Type</th>
+          <th>Total KRAs</th>
+          <th>Total KPAs</th>
+          <th>Total KPIs</th>
+          <th>Total Weightage</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of pagedRows(); track row['id']) {
+          <tr>
+            <td><button class="link" type="button" (click)="openDetails(row)">{{ row['name'] }}</button></td>
+            <td>{{ yearLabel(row['financialYear']) }}</td>
+            <td><span [class]="pillClass(row['departmentName'])">{{ row['departmentName'] }}</span></td>
+            <td><span [class]="pillClass(row['designationName'])">{{ row['designationName'] }}</span></td>
+            <td>{{ row['appraisalType'] || 'Quarterly' }}</td>
+            <td>{{ row['kraCount'] || 0 }}</td>
+            <td>{{ row['kpaCount'] || 0 }}</td>
+            <td>{{ row['kpiCount'] || 0 }}</td>
+            <td>{{ row['totalWeightage'] || 0 }}</td>
+            <td>
+              <span [class]="statusClass(row['status'])">
+                <mat-icon>{{ row['status'] === 'Active' ? 'check_circle' : row['status'] === 'Draft' ? 'schedule' : 'pause_circle' }}</mat-icon>
+                {{ row['status'] }}
+              </span>
+            </td>
+            <td class="row-actions">
+              <button mat-icon-button type="button" aria-label="View" (click)="open(row, true)"><mat-icon>visibility</mat-icon></button>
+              <button mat-icon-button type="button" aria-label="Edit" [disabled]="!canConfigure" (click)="open(row)"><mat-icon>edit</mat-icon></button>
+              <button mat-icon-button type="button" aria-label="Duplicate" [disabled]="!canConfigure" (click)="duplicate(row)"><mat-icon>content_copy</mat-icon></button>
+              @if (row['status'] === 'Active') {
+                <button mat-icon-button type="button" aria-label="Deactivate" [disabled]="!canConfigure" (click)="setStatus(row, 'Inactive')"><mat-icon>pause_circle</mat-icon></button>
+              } @else {
+                <button mat-icon-button type="button" aria-label="Activate" [disabled]="!canConfigure" (click)="setStatus(row, 'Active')"><mat-icon>check_circle</mat-icon></button>
+              }
+              <button mat-icon-button type="button" aria-label="Delete" [disabled]="!canConfigure" (click)="removeTemplate(row)"><mat-icon>delete</mat-icon></button>
+            </td>
+          </tr>
+        } @empty {
+          <tr><td class="empty" colspan="11">{{ schemaReady() ? 'No goal templates match this filter.' : 'Apply the Goal Template database script before using Goal Template Management.' }}</td></tr>
+        }
+      </tbody>
+    </table>
+    <footer class="pager">
+      <span>Showing {{ pageFrom() }} to {{ pageTo() }} of {{ filteredRows().length }} templates</span>
+      <span class="pages">
+        <button mat-icon-button type="button" [disabled]="page() <= 1" (click)="page.set(page() - 1)"><mat-icon>chevron_left</mat-icon></button>
+        <strong>{{ page() }}</strong>
+        <button mat-icon-button type="button" [disabled]="page() >= pageCount()" (click)="page.set(page() + 1)"><mat-icon>chevron_right</mat-icon></button>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-select [ngModel]="pageSize()" (ngModelChange)="pageSize.set($event); page.set(1)" name="templatePageSize">
+            <mat-option [value]="10">10 / page</mat-option>
+            <mat-option [value]="25">25 / page</mat-option>
+          </mat-select>
+        </mat-form-field>
+      </span>
+    </footer>
+  </section>
+} @else if (!editorOpen()) {
+  <section class="detail-head">
+    <div>
+      <p class="crumb">HR Management / Performance Management / Goal Templates</p>
+      <h1>Template Details – {{ selected()?.['name'] }}</h1>
+    </div>
+    <button mat-stroked-button type="button" (click)="backToList()">
+      <mat-icon>arrow_back</mat-icon>
+      Back to Templates
+    </button>
+  </section>
+
+  <section class="detail-tabs">
+    <nav>
+      <button type="button" [class.active]="detailTab() === 'details'" (click)="detailTab.set('details')"><mat-icon>description</mat-icon> Template Details</button>
+      <button type="button" [class.active]="detailTab() === 'employees'" (click)="detailTab.set('employees')"><mat-icon>groups</mat-icon> Applicable Employees</button>
+      <button type="button" [class.active]="detailTab() === 'history'" (click)="detailTab.set('history')"><mat-icon>history</mat-icon> Revision History</button>
+    </nav>
+    <span class="detail-actions">
+      <button mat-stroked-button type="button" (click)="open(selected() || undefined, true)"><mat-icon>visibility</mat-icon> View</button>
+      <button mat-stroked-button type="button" [disabled]="!canConfigure" (click)="open(selected() || undefined)"><mat-icon>edit</mat-icon> Edit Template</button>
+      <button mat-stroked-button type="button" [disabled]="!canConfigure" (click)="duplicate(selected() || {})"><mat-icon>content_copy</mat-icon> Duplicate</button>
+    </span>
+  </section>
+
+  @if (detailTab() === 'details') {
+    <section class="summary">
+      <div class="summary-title">
+        <mat-icon>layers</mat-icon>
+        <div>
+          <strong>{{ selected()?.['name'] }}</strong>
+          <p>Department: {{ selected()?.['departmentName'] }} <i></i> Designation: {{ selected()?.['designationName'] }}</p>
+        </div>
+        <span [class]="statusClass(selected()?.['status'])">{{ selected()?.['status'] }}</span>
+      </div>
+      <div class="summary-meta">
+        <article><mat-icon>calendar_month</mat-icon><span>Financial Year</span><strong>FY {{ yearLabel(selected()?.['financialYear']) }}</strong></article>
+        <article><mat-icon>layers</mat-icon><span>Appraisal Type</span><strong>{{ selected()?.['appraisalType'] || 'Quarterly' }}</strong></article>
+        <article><mat-icon>schedule</mat-icon><span>Total Weightage</span><strong>{{ selected()?.['totalWeightage'] || kraWeightTotal(selectedKras()) }}</strong></article>
+      </div>
+    </section>
+    <section class="card structure">
+      <header><h2>KRA / KPA / KPI Structure</h2></header>
+      <table>
+        <thead>
+          <tr>
+            <th>Sr. No.</th><th>KRA</th><th>KRA Weightage</th><th>KPA</th><th>KPI</th><th>KPI Weightage</th>
+            <th>Measurement Type</th><th>Direction</th><th>Tracking Mechanism</th><th>Scoring Method</th><th>Scoring Slabs</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (item of structureRows(selectedKras()); track item.kraIndex + '-' + item.kpaIndex + '-' + item.kpiIndex; let index = $index) {
+            <tr>
+              <td>{{ index + 1 }}</td>
+              <td>{{ item.kra['kraName'] }}</td>
+              <td>{{ item.kra['weight'] }}</td>
+              <td>{{ item.kpa ? item.kpa['kpaName'] : '—' }}</td>
+              <td>{{ item.kpi ? item.kpi['kpiName'] : '—' }}</td>
+              <td>{{ item.kpi ? item.kpi['weight'] : '—' }}</td>
+              <td>{{ item.kpi?.['measureType'] || '—' }}</td>
+              <td>{{ item.kpi?.['direction'] || '—' }}</td>
+              <td>{{ item.kpi?.['trackingMechanism'] || '—' }}</td>
+              <td>{{ scoringLabel(item.kpi?.['scoringMethod']) }}</td>
+              <td>{{ slabText(item.kpi) }}</td>
+            </tr>
+          } @empty {
+            <tr><td class="empty" colspan="11">No KRA, KPA or KPI rows are saved on this template.</td></tr>
+          }
+        </tbody>
+      </table>
+    </section>
+  }
+
+  @if (detailTab() === 'employees') {
+    <section class="card">
+      <header class="assign-head">
+        <h2>Applicable Employees</h2>
+        @if (canConfigure) {
+          <button mat-flat-button color="primary" type="button" [disabled]="busy() || selected()?.['status'] !== 'Active'" (click)="assignSelected()">Assign Template</button>
+        }
+      </header>
+      <table>
+        <thead><tr><th></th><th>Employee Code</th><th>Employee Name</th><th>Department</th><th>Designation</th></tr></thead>
+        <tbody>
+          @for (employee of selectedEmployees(); track employee['id']) {
+            <tr>
+              <td><input type="checkbox" [checked]="employeeChecked(employee['id'])" (change)="toggleEmployee(+$any(employee['id']), $any($event.target).checked)" /></td>
+              <td>{{ employee['employeeCode'] }}</td>
+              <td>{{ employee['name'] }}</td>
+              <td>{{ selected()?.['departmentName'] }}</td>
+              <td>{{ selected()?.['designationName'] }}</td>
+            </tr>
+          } @empty {
+            <tr><td class="empty" colspan="5">No active employees match this department and designation.</td></tr>
+          }
+        </tbody>
+      </table>
+    </section>
+  }
+
+  @if (detailTab() === 'history') {
+    <section class="card">
+      <table>
+        <thead><tr><th>Version</th><th>Status</th><th>Effective From</th><th>Effective To</th></tr></thead>
+        <tbody>
+          @for (item of selectedVersions(); track item['id']) {
+            <tr>
+              <td>{{ item['versionNo'] }}</td>
+              <td>{{ item['status'] }}</td>
+              <td>{{ item['effectiveFrom'] }}</td>
+              <td>{{ item['effectiveTo'] || '—' }}</td>
+            </tr>
+          } @empty {
+            <tr><td class="empty" colspan="4">No revision history is stored for this template.</td></tr>
+          }
+        </tbody>
+      </table>
+    </section>
+  }
+}

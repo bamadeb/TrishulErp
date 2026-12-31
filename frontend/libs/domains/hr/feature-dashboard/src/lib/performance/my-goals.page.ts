@@ -47,6 +47,7 @@ export class MyGoalsPage implements OnInit {
   protected readonly error = signal('');
   protected readonly message = signal('');
   protected readonly board = signal<Row | null>(null);
+  protected readonly kras = signal<Row[]>([]);
   protected revisionComments = '';
   protected readonly statusMap = STATUS_MAP;
 
@@ -64,6 +65,14 @@ export class MyGoalsPage implements OnInit {
 
   protected kpis(goal: Row): Row[] {
     return ((goal['kpis'] as Row[]) || []);
+  }
+
+  protected kraKpis(kra: Row): Row[] {
+    return ((kra['kpis'] as Row[]) || []);
+  }
+
+  protected kraKpas(kra: Row): Row[] {
+    return ((kra['kpas'] as Row[]) || []);
   }
 
   protected status(): string {
@@ -101,6 +110,10 @@ export class MyGoalsPage implements OnInit {
         }
         this.board.set(data);
         this.loading.set(false);
+        this.api.get('/kras/mine').subscribe({
+          next: (assigned) => this.kras.set((assigned['items'] as Row[]) || []),
+          error: () => this.kras.set([]),
+        });
       },
       error: (err) => {
         this.loading.set(false);

@@ -29,6 +29,27 @@ body {
   background: rgba(15, 23, 42, 0.35);
 }
 
+.cdk-overlay-pane .kpi-select-panel {
+  min-width: min(36rem, 90vw) !important;
+  max-height: 22rem;
+}
+
+.kpi-select-panel .mat-mdc-option {
+  min-height: 2.7rem;
+  white-space: normal;
+}
+
+.kpi-select-panel .kpi-option-name {
+  display: block;
+  line-height: 1.25;
+}
+
+.kpi-select-panel small {
+  display: block;
+  color: #64748b;
+  font-size: 0.72rem;
+}
+
 .cdk-overlay-pane.induction-side-panel {
   position: fixed !important;
   top: 0 !important;

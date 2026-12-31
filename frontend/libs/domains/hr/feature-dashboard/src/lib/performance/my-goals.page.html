@@ -14,6 +14,51 @@
 @if (error()) { <p class="error">{{ error() }}</p> }
 @if (message()) { <p class="note">{{ message() }}</p> }
 
+@if (!loading() && kras().length) {
+  @for (kra of kras(); track kra['id']) {
+    <section class="card">
+      <header>
+        <div>
+          <h2>{{ kra['code'] }} · {{ kra['name'] }}</h2>
+          <p>{{ kra['description'] || '—' }}</p>
+        </div>
+        <strong>{{ kra['weight'] }}%</strong>
+      </header>
+      <dl>
+        <div><dt>Department</dt><dd>{{ kra['departmentName'] || '—' }}</dd></div>
+        <div><dt>Designation</dt><dd>{{ kra['designationLabel'] || 'All designations' }}</dd></div>
+        <div><dt>Perspective</dt><dd>{{ kra['perspectiveName'] || '—' }}</dd></div>
+        <div><dt>KPIs</dt><dd>{{ kra['kpiCount'] || 0 }}</dd></div>
+      </dl>
+      @for (kpa of kraKpas(kra); track kpa['id']) {
+        <p class="note">{{ kpa['code'] }} · {{ kpa['name'] }}</p>
+      }
+      <table>
+        <thead>
+          <tr>
+            <th>KPI</th>
+            <th>Measurement</th>
+            <th>Target</th>
+            <th>Direction</th>
+            <th>Weightage</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (kpi of kraKpis(kra); track kpi['id']) {
+            <tr>
+              <td>{{ kpi['name'] }}<small>{{ kpi['description'] || '' }}</small></td>
+              <td>{{ kpi['measureType'] || '—' }}</td>
+              <td>{{ kpi['defaultTarget'] || '—' }} {{ kpi['measureUnit'] || '' }}</td>
+              <td>{{ kpi['direction'] || 'Higher is Better' }}</td>
+              <td>{{ kpi['weight'] || '—' }}%</td>
+            </tr>
+          } @empty { <tr><td colspan="5">No KPIs are mapped to this KRA yet.</td></tr> }
+        </tbody>
+      </table>
+    </section>
+  }
+}
+
 @if (!loading() && !goals().length) {
   <section class="card empty">
     {{ board()?.['goalStatus'] === 'Draft' || !board()?.['memberId']
@@ -33,7 +78,7 @@
     </header>
     <dl>
       <div><dt>Perspective</dt><dd>{{ goal['perspective'] || '—' }}</dd></div>
-      <div><dt>Category</dt><dd>{{ goal['categoryName'] || '—' }}</dd></div>
+      <div><dt>KRA</dt><dd>{{ goal['categoryName'] || '—' }}</dd></div>
       <div><dt>Start date</dt><dd>{{ dateText(goal['periodStart']) }}</dd></div>
       <div><dt>Due date</dt><dd>{{ dateText(goal['dueOn']) }}</dd></div>
     </dl>

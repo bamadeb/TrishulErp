@@ -15,6 +15,7 @@ from trishul_api.common.errors import ApiError, Forbidden, NotFound
 from trishul_api.modules.core.documents import storage
 from trishul_api.modules.hr.performance.masters import (
     applicable_masters,
+    enrich_assigned_goals,
     save_settings as save_department_settings,
     settings as department_settings,
     snapshot_cycle_weights,
@@ -635,6 +636,7 @@ def detail(self: Any, actor: CurrentUser, member_id: int) -> dict[str, Any]:
     payload["ratingScale"] = bands
     payload["ratingChoices"] = rating_choices(bands)
     payload["managerScore"] = manager_weighted_score(list(payload.get("goals") or []))
+    payload["goals"] = enrich_assigned_goals(self, list(payload.get("goals") or []))
     employee = payload.get("employee") or {}
     member_id = int(employee.get("id") or member_id)
     try:
@@ -645,6 +647,26 @@ def detail(self: Any, actor: CurrentUser, member_id: int) -> dict[str, Any]:
         )
     except Exception:
         payload["applicableMasters"] = {"categories": [], "kpis": [], "competencies": [], "weights": []}
+    try:
+        from trishul_api.modules.hr.performance.goal_template import schema_ready
+
+        if schema_ready(self):
+            payload["goalTemplateSnapshots"] = self._rows(
+                """
+                SELECT s.assignment_id, s.template_id, s.template_code, s.template_version,
+                       s.kra_id, s.kpa_id, s.library_kpi_id, s.kpi_code, s.kpi_name, s.weight,
+                       s.measure_type, s.direction, s.tracking_mechanism, s.target_definition
+                FROM hr.performance_goal_template_snapshot s
+                JOIN hr.performance_goal_assignment a ON a.id = s.assignment_id
+                WHERE a.cycle_employee_id=:id
+                ORDER BY s.id
+                """,
+                {"id": member_id},
+            )
+        else:
+            payload["goalTemplateSnapshots"] = []
+    except Exception:
+        payload["goalTemplateSnapshots"] = []
     return payload
 
 
@@ -1174,8 +1196,70 @@ _recovered_publish_cycle = PerformanceService.publish_cycle
 _recovered_eligibility = PerformanceService.eligibility
 
 
+def _ensure_goal_category(service: Any, member_id: int, name: str) -> None:
+    if not name:
+        return
+    member = service._one(
+        """
+        SELECT e.department_id
+        FROM hr.performance_cycle_employee m
+        JOIN core.employee e ON e.id = m.employee_id
+        WHERE m.id=:id
+        """,
+        {"id": member_id},
+    )
+    if not member:
+        return
+    existing = service._one(
+        """
+        SELECT id FROM hr.performance_rating_config
+        WHERE kind=N'category' AND is_active=1 AND name=:name
+          AND (department_id IS NULL OR department_id=:department_id)
+        """,
+        {"name": name, "department_id": member.get("departmentId")},
+    )
+    if existing:
+        return
+    from trishul_api.modules.hr.performance.masters import _unique_code
+
+    service._exec(
+        """
+        INSERT INTO hr.performance_rating_config
+            (kind, code, name, description, is_active, department_id, created_at, created_by_user_id)
+        VALUES
+            (N'category', :code, :name, :name, 1, :department_id, SYSUTCDATETIME(), NULL)
+        """,
+        {
+            "code": _unique_code(service, "category", name, member.get("departmentId"), None)[:40],
+            "name": name,
+            "department_id": member.get("departmentId"),
+        },
+    )
+    service._db.commit()
+
+
+def _scale_kpi_weights_for_save(kpis: list[dict[str, Any]]) -> list[float]:
+    originals = [float(item.get("weightage") or 0) for item in kpis]
+    total = sum(originals)
+    if not kpis or abs(total - 100) <= 0.01 or total <= 0:
+        return originals
+    running = 0.0
+    for index, item in enumerate(kpis):
+        if index == len(kpis) - 1:
+            item["weightage"] = round(100 - running, 2)
+        else:
+            scaled = round(originals[index] / total * 100, 2)
+            item["weightage"] = scaled
+            running += scaled
+    return originals
+
+
 def save_assigned_goal(self: Any, actor: CurrentUser, member_id: int, body: dict[str, Any]) -> dict[str, Any]:
     validate_assigned_goal(self, member_id, body)
+    _ensure_goal_category(self, member_id, str(body.get("category") or "").strip())
+    kpis = list(body.get("kpis") or [])
+    original_weights = _scale_kpi_weights_for_save(kpis)
+    body["kpis"] = kpis
     result = _recovered_save_assigned_goal(self, actor, member_id, body)
     assignment_id = body.get("id") or (result.get("id") if isinstance(result, dict) else None)
     if not assignment_id:
@@ -1189,7 +1273,11 @@ def save_assigned_goal(self: Any, actor: CurrentUser, member_id: int, body: dict
         )
         assignment_id = latest.get("id") if latest else None
     if assignment_id:
-        for kpi in body.get("kpis") or []:
+        stored = self._rows(
+            "SELECT id, name FROM hr.performance_goal_kpi WHERE assignment_id=:id ORDER BY id",
+            {"id": assignment_id},
+        )
+        for index, kpi in enumerate(kpis):
             if kpi.get("libraryKpiId") and kpi.get("name"):
                 self._exec(
                     """
@@ -1203,6 +1291,31 @@ def save_assigned_goal(self: Any, actor: CurrentUser, member_id: int, body: dict
                         "name": kpi.get("name"),
                     },
                 )
+            if index < len(original_weights) and index < len(stored):
+                self._exec(
+                    """
+                    UPDATE hr.performance_goal_kpi
+                    SET weightage=:weightage,
+                        measure_type=:measure_type,
+                        direction=:direction
+                    WHERE id=:id
+                    """,
+                    {
+                        "weightage": original_weights[index],
+                        "measure_type": kpi.get("measureType"),
+                        "direction": kpi.get("direction"),
+                        "id": stored[index]["id"],
+                    },
+                )
+        if body.get("weightage") is not None:
+            self._exec(
+                """
+                UPDATE hr.performance_goal_assignment
+                SET weightage=:weightage
+                WHERE id=:id
+                """,
+                {"weightage": body.get("weightage"), "id": assignment_id},
+            )
         self._db.commit()
     return result
 
@@ -1241,6 +1354,137 @@ def employee_masters(self: Any, actor: CurrentUser, member_id: int) -> dict[str,
     return applicable_masters(self, actor, member_id=member_id)
 
 
+def kras(self: Any, actor: CurrentUser, filters: dict[str, Any]) -> dict[str, Any]:
+    from trishul_api.modules.hr.performance.kra import list_kras
+
+    return list_kras(self, actor, filters)
+
+
+def kra_detail(self: Any, actor: CurrentUser, kra_id: int) -> dict[str, Any]:
+    from trishul_api.modules.hr.performance.kra import get_kra
+
+    return get_kra(self, actor, kra_id)
+
+
+def save_kra(self: Any, actor: CurrentUser, body: dict[str, Any]) -> dict[str, Any]:
+    from trishul_api.modules.hr.performance.kra import save_kra as persist_kra
+
+    return persist_kra(self, actor, body)
+
+
+def set_kra_status(self: Any, actor: CurrentUser, kra_id: int, active: bool) -> dict[str, Any]:
+    from trishul_api.modules.hr.performance.kra import set_kra_status as persist_status
+
+    return persist_status(self, actor, kra_id, active)
+
+
+def assigned_kras(self: Any, actor: CurrentUser, employee_id: int | None = None) -> dict[str, Any]:
+    from trishul_api.modules.hr.performance.kra import assigned_kras as load_assigned
+
+    return load_assigned(self, actor, employee_id)
+
+
+def kpas(self: Any, actor: CurrentUser, filters: dict[str, Any]) -> dict[str, Any]:
+    from trishul_api.modules.hr.performance.kpa import list_kpas
+
+    return list_kpas(self, actor, filters)
+
+
+def kpa_detail(self: Any, actor: CurrentUser, kpa_id: int) -> dict[str, Any]:
+    from trishul_api.modules.hr.performance.kpa import get_kpa
+
+    return get_kpa(self, actor, kpa_id)
+
+
+def save_kpa(self: Any, actor: CurrentUser, body: dict[str, Any]) -> dict[str, Any]:
+    from trishul_api.modules.hr.performance.kpa import save_kpa as persist_kpa
+
+    return persist_kpa(self, actor, body)
+
+
+def set_kpa_status(self: Any, actor: CurrentUser, kpa_id: int, active: bool) -> dict[str, Any]:
+    from trishul_api.modules.hr.performance.kpa import set_kpa_status as persist_status
+
+    return persist_status(self, actor, kpa_id, active)
+
+
+def kpi_hierarchy(self: Any, actor: CurrentUser) -> dict[str, Any]:
+    from trishul_api.modules.hr.performance.kpa import hierarchy_rows
+
+    return hierarchy_rows(self, actor)
+
+
+def goal_templates(self: Any, actor: CurrentUser, filters: dict[str, Any]) -> dict[str, Any]:
+    from trishul_api.modules.hr.performance.goal_template import list_templates
+
+    return list_templates(self, actor, filters)
+
+
+def goal_template_detail(self: Any, actor: CurrentUser, template_id: int) -> dict[str, Any]:
+    from trishul_api.modules.hr.performance.goal_template import get_template
+
+    return get_template(self, actor, template_id)
+
+
+def save_goal_template(self: Any, actor: CurrentUser, body: dict[str, Any]) -> dict[str, Any]:
+    from trishul_api.modules.hr.performance.goal_template import save_template
+
+    return save_template(self, actor, body)
+
+
+def set_goal_template_status(self: Any, actor: CurrentUser, template_id: int, status: str) -> dict[str, Any]:
+    from trishul_api.modules.hr.performance.goal_template import set_template_status
+
+    return set_template_status(self, actor, template_id, status)
+
+
+def duplicate_goal_template(self: Any, actor: CurrentUser, template_id: int) -> dict[str, Any]:
+    from trishul_api.modules.hr.performance.goal_template import duplicate_template
+
+    return duplicate_template(self, actor, template_id)
+
+
+def delete_goal_template(self: Any, actor: CurrentUser, template_id: int) -> dict[str, Any]:
+    from trishul_api.modules.hr.performance.goal_template import delete_template
+
+    return delete_template(self, actor, template_id)
+
+
+def goal_template_allocation(self: Any, actor: CurrentUser, department_id: int | None, designation_id: int | None) -> dict[str, Any]:
+    from trishul_api.modules.hr.performance.goal_template import allocation_for
+    from trishul_api.modules.hr.performance.kra import _need_view
+
+    _need_view(actor)
+    return allocation_for(self, department_id, designation_id)
+
+
+def applicable_goal_template(self: Any, actor: CurrentUser, member_id: int) -> dict[str, Any]:
+    from trishul_api.modules.hr.performance.goal_template import applicable_template
+
+    return applicable_template(self, actor, member_id)
+
+
+def apply_goal_template(self: Any, actor: CurrentUser, member_id: int, body: dict[str, Any]) -> dict[str, Any]:
+    from trishul_api.modules.hr.performance.goal_template import apply_template
+
+    return apply_template(self, actor, member_id, body)
+
+
+def assign_goal_template(self: Any, actor: CurrentUser, template_id: int, body: dict[str, Any]) -> dict[str, Any]:
+    from trishul_api.modules.hr.performance.goal_template import assign_template
+
+    return assign_template(self, actor, template_id, body)
+
+
+_recovered_kpi_board = PerformanceService.kpi_board
+
+
+def kpi_board(self: Any, actor: CurrentUser, filters: dict[str, Any]) -> dict[str, Any]:
+    from trishul_api.modules.hr.performance.kpa import enrich_kpi_board
+
+    return enrich_kpi_board(self, _recovered_kpi_board(self, actor, filters))
+
+
 def masters(self: Any, actor: CurrentUser, filters: dict[str, Any]) -> dict[str, Any]:
     employee_id = filters.get("employeeId")
     return applicable_masters(
@@ -1271,6 +1515,144 @@ PerformanceService.settings = settings
 PerformanceService.save_settings = save_settings
 PerformanceService.employee_masters = employee_masters
 PerformanceService.masters = masters
+PerformanceService.kras = kras
+PerformanceService.kra_detail = kra_detail
+PerformanceService.save_kra = save_kra
+PerformanceService.set_kra_status = set_kra_status
+PerformanceService.assigned_kras = assigned_kras
+PerformanceService.kpas = kpas
+PerformanceService.kpa_detail = kpa_detail
+PerformanceService.save_kpa = save_kpa
+PerformanceService.set_kpa_status = set_kpa_status
+PerformanceService.kpi_hierarchy = kpi_hierarchy
+PerformanceService.kpi_board = kpi_board
+PerformanceService.goal_templates = goal_templates
+PerformanceService.goal_template_detail = goal_template_detail
+PerformanceService.save_goal_template = save_goal_template
+PerformanceService.set_goal_template_status = set_goal_template_status
+PerformanceService.duplicate_goal_template = duplicate_goal_template
+PerformanceService.delete_goal_template = delete_goal_template
+PerformanceService.goal_template_allocation = goal_template_allocation
+PerformanceService.applicable_goal_template = applicable_goal_template
+PerformanceService.apply_goal_template = apply_goal_template
+PerformanceService.assign_goal_template = assign_goal_template
+
+_DEFAULT_APPRAISAL_TYPES = (
+    {"name": "Annual"},
+    {"name": "Half-Yearly"},
+    {"name": "Quarterly"},
+)
+_recovered_cycle_values = PerformanceService._cycle_values
+_recovered_dashboard = PerformanceService.dashboard
+
+
+def _cycle_values(
+    self: Any,
+    body: dict[str, Any],
+    require_deadlines: bool = True,
+    require_selection: bool = True,
+) -> dict[str, Any]:
+    types = self._rows(
+        "SELECT name FROM hr.performance_rating_config WHERE kind=N'type' AND is_active=1"
+    )
+    if types:
+        return _recovered_cycle_values(self, body, require_deadlines, require_selection)
+    original_rows = self._rows
+
+    def rows(sql: Any, params: Any = None) -> Any:
+        text = str(sql)
+        if "kind=N'type'" in text and "performance_rating_config" in text:
+            return [dict(item) for item in _DEFAULT_APPRAISAL_TYPES]
+        if params is None:
+            return original_rows(sql)
+        return original_rows(sql, params)
+
+    self._rows = rows
+    try:
+        return _recovered_cycle_values(self, body, require_deadlines, require_selection)
+    finally:
+        self._rows = original_rows
+
+
+def _default_annual_deadlines(start_year: int) -> dict[str, str]:
+    return {
+        "GOAL": f"{start_year}-04-30",
+        "CONFIRM": f"{start_year}-05-15",
+        "SELF": f"{start_year + 1}-02-15",
+        "MANAGER": f"{start_year + 1}-02-28",
+        "HOD": f"{start_year + 1}-03-07",
+        "CALIBRATION": f"{start_year + 1}-03-15",
+        "APPROVAL": f"{start_year + 1}-03-22",
+        "LETTER": f"{start_year + 1}-03-31",
+        "DEVELOPMENT": f"{start_year + 1}-03-31",
+        "CLOSED": f"{start_year + 1}-03-31",
+    }
+
+
+def ensure_default_annual_cycles(self: Any, actor: CurrentUser) -> None:
+    from trishul_api.modules.hr.performance.quarters import financial_years, parse_start_year, year_label
+
+    if not actor.can("hr.performance.manage"):
+        return
+    existing = {
+        str(row.get("financialYear") or "")
+        for row in self._rows(
+            """
+            SELECT financial_year
+            FROM hr.performance_cycle
+            WHERE cycle_type = N'Annual'
+            """
+        )
+    }
+    for year in financial_years(self):
+        label = year_label(parse_start_year(year))
+        if label in existing or year in existing:
+            continue
+        start_year = parse_start_year(label)
+        self.save_cycle(
+            actor,
+            {
+                "name": f"Annual Performance Appraisal {start_year}–{str(start_year + 1)[-2:]}",
+                "cycleType": "Annual",
+                "financialYear": label,
+                "periodStart": f"{start_year}-04-01",
+                "periodEnd": f"{start_year + 1}-03-31",
+                "selectionMode": "All",
+                "employmentStatus": "Active",
+                "excludeProbation": True,
+                "departmentIds": [],
+                "designationIds": [],
+                "employeeIds": [],
+                "deadlines": _default_annual_deadlines(start_year),
+            },
+        )
+        existing.add(label)
+
+
+def dashboard(self: Any, actor: CurrentUser, filters: dict[str, Any]) -> dict[str, Any]:
+    from trishul_api.modules.hr.performance.quarters import financial_years, quarters_for_years
+
+    ensure_default_annual_cycles(self, actor)
+    payload = _recovered_dashboard(self, actor, filters)
+    years = financial_years(self)
+    payload["financialYears"] = years
+    payload["quarters"] = quarters_for_years(years)
+    return payload
+
+
+def quarters(self: Any, actor: CurrentUser, financial_year: str | None = None) -> dict[str, Any]:
+    from trishul_api.modules.hr.performance.quarters import financial_years, quarters_for_year, quarters_for_years
+
+    self._need_any(actor)
+    years = financial_years(self)
+    if financial_year:
+        return {"financialYear": financial_year, "items": quarters_for_year(financial_year), "financialYears": years}
+    return {"items": quarters_for_years(years), "financialYears": years}
+
+
+PerformanceService._cycle_values = _cycle_values
+PerformanceService.dashboard = dashboard
+PerformanceService.quarters = quarters
 
 
 # Keep imported names visible for type checkers and the router.

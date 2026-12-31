@@ -148,7 +148,7 @@ export class PerformancePage {
     { key: 'type', label: 'Appraisal Types', icon: 'calendar_today', singular: 'Appraisal Type', add: 'Add Appraisal Type', nameLabel: 'Type Name', blurb: 'Define the types of appraisal cycles (e.g., Annual, Half-Yearly, Quarterly) used in the organization.', showDescription: true, showFrequency: true, showRange: false, showWeight: false, showScore: false, showCategory: false, locked: false },
     { key: 'band', label: 'Rating Scale', icon: 'star', singular: 'Rating', add: 'Add Rating', nameLabel: 'Rating', blurb: 'The scale used to name the appraisal result. Add a rating, edit its range, or mark it inactive.', showDescription: false, showFrequency: false, showRange: true, showWeight: false, showScore: true, showCategory: false, locked: false },
     { key: 'category', label: 'Goal Categories', icon: 'track_changes', singular: 'Goal Category', add: 'Add Goal Category', nameLabel: 'Category', blurb: 'Department-wise categories used when goals and KPIs are assigned.', showDescription: true, showFrequency: false, showRange: false, showWeight: false, showScore: false, showCategory: false, locked: false },
-    { key: 'kpi', label: 'KPI Library', icon: 'bar_chart', singular: 'KPI', add: 'Add KPI', nameLabel: 'KPI', blurb: 'Reusable KPIs mapped to a department, designation and goal category.', showDescription: true, showFrequency: false, showRange: false, showWeight: false, showScore: false, showCategory: true, locked: false },
+    { key: 'kpi', label: 'KPI Library', icon: 'bar_chart', singular: 'KPI', add: 'Add KPI', nameLabel: 'KPI', blurb: 'Reusable KPIs mapped to a KRA, KPA, department, designation and goal category.', showDescription: true, showFrequency: true, showRange: false, showWeight: true, showScore: false, showCategory: true, locked: false },
     { key: 'competency', label: 'Competency Library', icon: 'groups', singular: 'Competency', add: 'Add Competency', nameLabel: 'Competency', blurb: 'Technical, Behavioural and Leadership competencies mapped to department and designation.', showDescription: true, showFrequency: false, showRange: false, showWeight: false, showScore: false, showCategory: false, locked: false },
     { key: 'weight', label: 'Weightage', icon: 'scale', singular: 'Weight', add: '', nameLabel: 'Component', blurb: 'Weights used to calculate the appraisal score. They must total 100%.', showDescription: false, showFrequency: false, showRange: false, showWeight: true, showScore: false, showCategory: false, locked: true },
     { key: 'perspective', label: 'Scorecard Perspectives', icon: 'dashboard', singular: 'Perspective', add: '', nameLabel: 'Perspective', blurb: 'Balanced scorecard perspectives. Weights must total 100%.', showDescription: true, showFrequency: false, showRange: false, showWeight: true, showScore: false, showCategory: false, locked: true },
@@ -177,6 +177,7 @@ export class PerformancePage {
   protected cycleForm: Row = this.blankCycle();
   protected goalForm: Row = {};
   protected goalKpis: Row[] = [];
+  protected kpiSearch = '';
   protected periodStartDate: Date | null = null;
   protected periodEndDate: Date | null = null;
   protected deadlineDates: Record<string, Date | null> = {};
@@ -185,7 +186,7 @@ export class PerformancePage {
   protected readonly cycleOpen = signal(false);
   protected readonly cycleView = signal(false);
   protected readonly cycleStep = signal(1);
-  protected readonly cycleYear = signal('');
+  protected readonly cycleYear = signal(this.yearLabel(new Date()));
   protected readonly cycleTypeFilter = signal('');
   protected readonly cycleDepartment = signal<number | ''>('');
   protected readonly cycleStatus = signal('');
@@ -205,6 +206,9 @@ export class PerformancePage {
   protected readonly trackerStatus = signal('');
   protected readonly trackerApprovers = signal<string[]>([]);
   protected readonly kpiRows = signal<Row[]>([]);
+  protected readonly kraRows = signal<Row[]>([]);
+  protected readonly kpaRows = signal<Row[]>([]);
+  protected readonly kpiHierarchy = signal<Row[]>([]);
   protected readonly scorecards = signal<Row[]>([]);
   protected readonly scorecardTab = signal('master');
   protected readonly perspectiveOpen = signal(false);
@@ -217,6 +221,9 @@ export class PerformancePage {
   protected readonly goalView = signal(false);
   protected readonly goalTried = signal(false);
   protected readonly goalBusy = signal(false);
+  protected readonly goalTemplate = signal<Row | null>(null);
+  protected readonly goalTemplateReady = signal(false);
+  protected templateTargets: Record<number, string> = {};
   protected readonly cycleSteps = [
     { n: 1, label: 'Details' },
     { n: 2, label: 'Eligibility' },
@@ -344,12 +351,19 @@ export class PerformancePage {
       if (this.goalTab() === 'tracker' && this.canSeeApprovalTracker) this.loadApprovalTracker();
       else this.loadGoalBoard();
     }
-    if (section === 'kpis') this.api.get('/kpis', filters).subscribe((data) => this.kpiRows.set((data['items'] as Row[]) || []));
+    if (section === 'kpis') {
+      this.api.get('/kpis', filters).subscribe((data) => this.kpiRows.set((data['items'] as Row[]) || []));
+      this.api.get('/kpis/hierarchy').subscribe({ next: (data) => this.kpiHierarchy.set((data['items'] as Row[]) || []), error: () => this.kpiHierarchy.set([]) });
+    }
     if (section === 'scorecard' || section === 'goals') {
       this.loadScorecards();
       if (section === 'scorecard') this.api.get('/kpis', filters).subscribe((data) => this.kpiRows.set((data['items'] as Row[]) || []));
     }
     if (section === 'settings' || section === 'cycles' || section === 'goals' || section === 'scorecard' || section === 'manager') this.api.get('/settings').subscribe((data) => this.applySettings(data));
+    if (section === 'settings' || section === 'goals') {
+      this.api.get('/kras', { status: 'active' }).subscribe({ next: (data) => this.kraRows.set((data['items'] as Row[]) || []), error: () => this.kraRows.set([]) });
+      this.api.get('/kpas', { status: 'active' }).subscribe({ next: (data) => this.kpaRows.set((data['items'] as Row[]) || []), error: () => this.kpaRows.set([]) });
+    }
   }
 
   protected open(row: Row): void {
@@ -657,7 +671,12 @@ export class PerformancePage {
   }
 
   protected settingRows(): Row[] {
-    return this.settings().filter((item) => item['kind'] === this.settingsTab());
+    return this.settings().filter((item) => {
+      if (item['kind'] !== this.settingsTab()) return false;
+      if (this.settingsTab() !== 'kpi') return true;
+      if (!item['kpaId'] && !item['kraId']) return true;
+      return item['kraIsActive'] !== false && (!item['kpaId'] || item['kpaIsActive'] !== false);
+    });
   }
 
   protected pagedSettings(): Row[] {
@@ -681,7 +700,7 @@ export class PerformancePage {
     const names = this.settings()
       .filter((item) => item['kind'] === 'type' && item['isActive'] !== false)
       .map((item) => String(item['name']));
-    return names;
+    return names.length ? names : ['Annual', 'Half-Yearly', 'Quarterly'];
   }
 
   protected perspectives(): Row[] {
@@ -701,11 +720,98 @@ export class PerformancePage {
     return this.goalCategories().filter((item) => Number(item['departmentId'] || 0) === departmentId);
   }
 
+  protected applicableKras(): Row[] {
+    const loaded = (this.goalMasters()['kras'] as Row[]) || [];
+    const departmentId = Number(this.goalForm['departmentId'] || 0);
+    const designationId = Number(this.goalForm['designationId'] || 0);
+    const source = loaded.length ? loaded : this.kraRows();
+    return source.filter((item) => {
+      if (item['isActive'] === false) return false;
+      if (departmentId && item['departmentId'] && Number(item['departmentId']) !== departmentId) return false;
+      const mapped = (item['designationIds'] as number[]) || [];
+      return !designationId || !mapped.length || mapped.includes(designationId);
+    });
+  }
+
   protected applicableKpis(): Row[] {
-    const category = String(this.goalForm['category'] || '');
+    const kpaId = Number(this.goalForm['kpaId'] || 0);
     const rows = (this.goalMasters()['kpis'] as Row[]) || [];
-    if (!category) return rows;
-    return rows.filter((item) => !item['categoryName'] || item['categoryName'] === category || Number(item['categoryId'] || 0) === Number(this.goalCategories().find((row) => row['name'] === category)?.['id'] || 0));
+    if (!kpaId) return [];
+    const kpa = this.applicableGoalKpas().find((item) => Number(item['id']) === kpaId);
+    if (!kpa) return [];
+    return rows.filter((item) => Number(item['kpaId'] || 0) === kpaId && item['isActive'] !== false && item['kpaIsActive'] !== false && item['kraIsActive'] !== false);
+  }
+
+  protected applicableGoalKpas(): Row[] {
+    const kraName = String(this.goalForm['category'] || '');
+    const kra = this.applicableKras().find((item) => String(item['name']) === kraName);
+    const kraId = Number(kra?.['id'] || 0);
+    const loaded = (this.goalMasters()['kpas'] as Row[]) || [];
+    const source = loaded.length ? loaded : this.kpaRows();
+    const departmentId = Number(this.goalForm['departmentId'] || 0);
+    const designationId = Number(this.goalForm['designationId'] || 0);
+    return source.filter((item) => {
+      if (item['isActive'] === false || item['kraIsActive'] === false) return false;
+      if (kraId && Number(item['kraId'] || 0) !== kraId) return false;
+      if (!kraId && kraName && String(item['kraName'] || '') !== kraName) return false;
+      if (departmentId && item['departmentId'] && Number(item['departmentId']) !== departmentId) return false;
+      const mapped = (item['designationIds'] as number[]) || [];
+      return !designationId || !mapped.length || mapped.includes(designationId);
+    });
+  }
+
+  protected selectedKpaName(): string {
+    const kpaId = Number(this.goalForm['kpaId'] || 0);
+    return String(this.applicableGoalKpas().find((item) => Number(item['id']) === kpaId)?.['name'] || this.goalForm['kpaName'] || '');
+  }
+
+  protected selectedKraWeight(): number {
+    const kraName = String(this.goalForm['category'] || '');
+    const kra = this.applicableKras().find((item) => String(item['name']) === kraName);
+    return Number(kra?.['weight'] || this.goalForm['kraWeight'] || 0);
+  }
+
+  protected onGoalKra(name: unknown): void {
+    this.goalForm['category'] = name;
+    const current = Number(this.goalForm['kpaId'] || 0);
+    if (current && !this.applicableGoalKpas().some((item) => Number(item['id']) === current)) {
+      this.goalForm['kpaId'] = '';
+      this.goalForm['kpaName'] = '';
+      this.goalForm['perspective'] = '';
+      this.goalKpis = [this.blankKpi()];
+      this.syncGoalWeightage();
+    }
+  }
+
+  protected onGoalKpa(kpaId: unknown): void {
+    this.goalForm['kpaId'] = kpaId;
+    const kpa = this.applicableGoalKpas().find((item) => Number(item['id']) === Number(kpaId));
+    this.goalForm['kpaName'] = kpa?.['name'] || '';
+    this.applyMappedPerspective();
+    this.applyKpaTemplate();
+  }
+
+  protected applyMappedPerspective(): void {
+    if (this.goalView()) return;
+    const kpaId = Number(this.goalForm['kpaId'] || 0);
+    if (!kpaId) return;
+    const kpa = this.applicableGoalKpas().find((item) => Number(item['id']) === kpaId);
+    const kra = this.applicableKras().find((item) => Number(item['id']) === Number(kpa?.['kraId'] || 0));
+    this.goalForm['perspective'] = String(kpa?.['perspectiveName'] || kra?.['perspectiveName'] || '');
+  }
+
+  protected applyKpaTemplate(): void {
+    const mappedIds = new Set(this.applicableKpis().map((item) => Number(item['id'])));
+    const kept = this.goalKpis
+      .filter((item) => mappedIds.has(Number(item['libraryKpiId'] || this.libraryMatch(item)?.['id'] || 0)))
+      .map((item) => this.hydrateGoalKpi(item));
+    this.goalKpis = kept.length ? kept : [this.blankKpi()];
+    this.syncGoalWeightage();
+  }
+
+  protected syncGoalWeightage(): void {
+    const total = this.kpiTotal();
+    this.goalForm['weightage'] = total ? total : '';
   }
 
   protected applicableCompetencies(): Row[] {
@@ -722,6 +828,26 @@ export class PerformancePage {
   protected kpiCategories(): Row[] {
     const departmentId = Number(this.draft['departmentId'] || 0);
     return this.goalCategories().filter((item) => !departmentId || Number(item['departmentId'] || 0) === departmentId);
+  }
+
+  protected kpiKras(): Row[] {
+    const departmentId = Number(this.draft['departmentId'] || 0);
+    return this.kraRows().filter((item) => item['isActive'] !== false && (!departmentId || !item['departmentId'] || Number(item['departmentId']) === departmentId));
+  }
+
+  protected onKpiKpa(kpaId: unknown): void {
+    this.draft['kpaId'] = kpaId;
+    const kpa = this.kpaRows().find((item) => Number(item['id']) === Number(kpaId));
+    if (kpa?.['kraId']) this.draft['kraId'] = kpa['kraId'];
+  }
+
+  protected kpiKpas(): Row[] {
+    const kraId = Number(this.draft['kraId'] || 0);
+    const departmentId = Number(this.draft['departmentId'] || 0);
+    return this.kpaRows().filter((item) => item['isActive'] !== false
+      && item['kraIsActive'] !== false
+      && (!kraId || Number(item['kraId'] || 0) === kraId)
+      && (!departmentId || !item['departmentId'] || Number(item['departmentId']) === departmentId));
   }
 
   protected departmentDesignations(): Row[] {
@@ -746,7 +872,7 @@ export class PerformancePage {
     this.settingsView.set(view);
     this.draft = row
       ? { ...row, departmentId: row['departmentId'] || '', designationIds: (row['designationIds'] as number[]) || [] }
-      : { kind: this.settingsTab(), isActive: true, frequency: this.settingsTab() === 'type' ? 'Yearly' : '', departmentId: '', designationIds: [], competencyType: '', defaultTarget: '', measureType: 'Percentage', direction: 'Higher is Better' };
+      : { kind: this.settingsTab(), isActive: true, frequency: this.settingsTab() === 'type' ? 'Yearly' : this.settingsTab() === 'kpi' ? 'Monthly' : '', departmentId: '', designationIds: [], competencyType: '', defaultTarget: '', measureType: 'Percentage', measureUnit: '', direction: 'Higher is Better', dataSource: 'Manual', formula: '', kraId: '', kpaId: '', trackingMechanism: '', weight: '' };
     this.editorOpen.set(true);
   }
 
@@ -777,6 +903,18 @@ export class PerformancePage {
       this.error.set('Choose Technical, Behavioural or Leadership.');
       return;
     }
+    if (tab === 'kpi' && this.kraRows().length && !this.draft['kraId'] && !this.draft['id']) {
+      this.error.set('Choose a KRA for this KPI.');
+      return;
+    }
+    if (tab === 'kpi' && this.kpaRows().length && !this.draft['kpaId'] && !this.draft['id']) {
+      this.error.set('Choose a KPA for this KPI.');
+      return;
+    }
+    if (tab === 'kpi' && this.draft['kraId'] && !this.draft['weight']) {
+      this.error.set('KPI weightage is required.');
+      return;
+    }
     if (tab === 'band') {
       const name = String(this.draft['name'] || '').trim();
       const score = Number(this.draft['sortOrder']);
@@ -797,13 +935,16 @@ export class PerformancePage {
       isActive: this.draft['isActive'] !== false,
       departmentId: ['category', 'kpi', 'competency', 'eligibility'].includes(tab) ? this.draft['departmentId'] || null : null,
       designationIds: ['kpi', 'competency'].includes(tab) ? this.draft['designationIds'] || [] : [],
+      kraId: tab === 'kpi' ? this.draft['kraId'] || null : null,
+      kpaId: tab === 'kpi' ? this.draft['kpaId'] || null : null,
     };
     this.api.post('/settings', { items: [item] }).subscribe({
       next: (data) => {
         this.applySettings(data);
-        this.message.set('Settings saved.');
+        this.message.set(String(data['warning'] || 'Settings saved.'));
         this.error.set('');
         this.closeSetting();
+        if (tab === 'kpi') this.api.get('/kras', { status: 'active' }).subscribe({ next: (rows) => this.kraRows.set((rows['items'] as Row[]) || []) });
       },
       error: (err) => this.error.set(err?.error?.detail || 'Settings were not saved.'),
     });
@@ -1155,7 +1296,7 @@ export class PerformancePage {
   protected subtitle(): string {
     const notes: Record<string, string> = {
       dashboard: 'Dashboard figures are calculated from stored appraisal records.',
-      cycles: 'Create, manage and track performance appraisal cycles.',
+      cycles: '',
       goals: 'Assign goals and map each goal to a scorecard perspective.',
       kpis: 'Existing KPIs stay on their goals. Targets and actuals feed the scorecard.',
       scorecard: 'Configure perspective weights, objectives and KPIs for the selected cycle.',
@@ -1210,6 +1351,71 @@ export class PerformancePage {
     const stored = (this.dashboard()['financialYears'] as string[]) || [];
     const current = this.yearLabel(new Date());
     return stored.length ? stored : [current];
+  }
+
+  protected selectedFinancialYear(): string {
+    return this.cycleYear() || this.yearLabel(new Date());
+  }
+
+  protected setCycleYear(year: string): void {
+    this.cycleYear.set(year || this.yearLabel(new Date()));
+    this.cyclePage.set(1);
+    this.reload();
+  }
+
+  protected yearLabelDisplay(year: unknown): string {
+    const text = String(year || this.selectedFinancialYear());
+    const match = /^(\d{4})-(\d{2})$/.exec(text);
+    return match ? `${match[1]} – ${match[2]}` : text;
+  }
+
+  protected quarters(): Row[] {
+    return this.quartersForYear(this.selectedFinancialYear()).map((quarter) => ({
+      ...quarter,
+      status: this.quarterStatus(quarter),
+    }));
+  }
+
+  protected quartersForYear(year: unknown): Row[] {
+    const label = String(year || this.yearLabel(new Date()));
+    const rows = ((this.dashboard()['quarters'] as Row[]) || []).filter((item) => String(item['financialYear'] || '') === label);
+    return rows.length ? rows : this.defaultQuarters(label);
+  }
+
+  protected annualCycle(): Row | null {
+    const year = this.selectedFinancialYear();
+    const rows = this.cycles().filter((cycle) => String(cycle['financialYear'] || '') === year);
+    return rows.find((cycle) => String(cycle['cycleType'] || '').toLowerCase().includes('annual') && (cycle['displayStatus'] === 'In Progress' || cycle['status'] === 'Published'))
+      || rows.find((cycle) => String(cycle['cycleType'] || '').toLowerCase().includes('annual'))
+      || null;
+  }
+
+  protected annualPeriodLabel(): string {
+    const cycle = this.annualCycle();
+    const period = this.periodForYear(this.selectedFinancialYear());
+    const start = String(cycle?.['periodStart'] || period.start);
+    const end = String(cycle?.['periodEnd'] || period.end);
+    return `${this.mediumDate(start)} – ${this.mediumDate(end)}`;
+  }
+
+  protected annualCycleStatus(): string {
+    const cycle = this.annualCycle();
+    if (cycle) {
+      const status = String(cycle['displayStatus'] || cycle['status'] || '');
+      if (status === 'Completed' || status === 'Closed') return 'Completed';
+      if (status === 'In Progress' || status === 'Published') return 'Active';
+      if (status === 'Draft') return this.periodStatus(this.periodForYear(this.selectedFinancialYear()).start, this.periodForYear(this.selectedFinancialYear()).end);
+    }
+    const period = this.periodForYear(this.selectedFinancialYear());
+    return this.periodStatus(period.start, period.end);
+  }
+
+  protected quarterStatus(quarter: Row): string {
+    return this.periodStatus(quarter['periodStart'], quarter['periodEnd']);
+  }
+
+  protected cycleQuarters(): Row[] {
+    return this.quartersForYear(this.cycleForm['financialYear']);
   }
 
   protected designations(): Row[] {
@@ -1436,10 +1642,10 @@ export class PerformancePage {
   }
 
   protected cycleCount(status: string): number {
-    const counts = (this.dashboard()['cycleCounts'] as Row) || {};
-    if (status in counts) return Number(counts[status] || 0);
-    if (status === 'total') return this.cycles().length;
-    return this.cycles().filter((cycle) => cycle['displayStatus'] === status).length;
+    const year = this.selectedFinancialYear();
+    const rows = this.cycles().filter((cycle) => String(cycle['financialYear'] || '') === year);
+    if (status === 'total') return rows.length;
+    return rows.filter((cycle) => String(cycle['displayStatus'] || cycle['status'] || '') === status).length;
   }
 
   protected cycleChip(status: unknown): string {
@@ -1457,8 +1663,29 @@ export class PerformancePage {
     return `${day}-${month}-${year}`;
   }
 
+  protected mediumDate(value: unknown): string {
+    const text = String(value || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return text ? String(value) : '—';
+    const date = this.parseDate(text);
+    if (!date) return this.shortDate(text);
+    return date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  }
+
+  private periodStatus(startValue: unknown, endValue: unknown): string {
+    const start = String(startValue || '').slice(0, 10);
+    const end = String(endValue || '').slice(0, 10);
+    const today = this.isoDate(new Date());
+    if (today < start) return 'Upcoming';
+    if (today > end) return 'Completed';
+    return startValue && endValue && String(startValue).slice(0, 10) === this.periodForYear(this.selectedFinancialYear()).start && String(endValue).slice(0, 10) === this.periodForYear(this.selectedFinancialYear()).end
+      ? 'Active'
+      : 'In Progress';
+  }
+
   protected openCycle(cycle?: Row, view = false, step = 1): void {
     this.cycleForm = cycle ? { ...cycle, employeeIds: [...((cycle['employeeIds'] as number[]) || [])], excludedEmployeeIds: [...((cycle['excludedEmployeeIds'] as number[]) || [])] } : this.blankCycle();
+    const matched = this.defaultQuarters(String(this.cycleForm['financialYear'] || '')).find((item) => item['periodStart'] === String(this.cycleForm['periodStart'] || '').slice(0, 10) && item['periodEnd'] === String(this.cycleForm['periodEnd'] || '').slice(0, 10));
+    this.cycleForm['quarter'] = matched?.['code'] || this.cycleForm['quarter'] || '';
     const departments = (cycle?.['departmentIds'] as number[]) || [];
     const designations = (cycle?.['designationIds'] as number[]) || [];
     this.departmentIds.set(departments.length ? departments.map(Number) : [0]);
@@ -1494,11 +1721,38 @@ export class PerformancePage {
 
   protected setFinancialYear(year: string): void {
     this.cycleForm['financialYear'] = year;
+    if (this.cycleForm['quarter']) {
+      this.setQuarter(String(this.cycleForm['quarter']));
+      return;
+    }
     const period = this.periodForYear(year);
     this.cycleForm['periodStart'] = period.start;
     this.cycleForm['periodEnd'] = period.end;
     this.periodStartDate = this.parseDate(period.start);
     this.periodEndDate = this.parseDate(period.end);
+  }
+
+  protected setCycleType(type: string): void {
+    this.cycleForm['cycleType'] = type;
+    if (String(type).toLowerCase().includes('quarter')) {
+      this.setQuarter(String(this.cycleForm['quarter'] || this.currentQuarterCode()));
+      return;
+    }
+    this.cycleForm['quarter'] = '';
+    this.setFinancialYear(String(this.cycleForm['financialYear'] || this.yearLabel(new Date())));
+  }
+
+  protected setQuarter(code: string): void {
+    const quarter = this.cycleQuarters().find((item) => String(item['code']) === code);
+    this.cycleForm['quarter'] = quarter ? quarter['code'] : '';
+    if (!quarter) return;
+    this.cycleForm['periodStart'] = quarter['periodStart'];
+    this.cycleForm['periodEnd'] = quarter['periodEnd'];
+    this.periodStartDate = this.parseDate(quarter['periodStart']);
+    this.periodEndDate = this.parseDate(quarter['periodEnd']);
+    if (!this.cycleForm['name'] || String(this.cycleForm['name']).includes('Quarter')) {
+      this.cycleForm['name'] = `${quarter['code']} ${quarter['period']} ${this.cycleForm['financialYear']}`;
+    }
   }
 
   protected onPeriodStart(value: Date | null): void {
@@ -1717,6 +1971,8 @@ export class PerformancePage {
       cycleName: row?.['cycleName'] || '',
       goalStatus: row?.['goalStatus'] || '',
       category: '',
+      kpaId: '',
+      kpaName: '',
       perspective: '',
       name: '',
       description: '',
@@ -1731,12 +1987,20 @@ export class PerformancePage {
     this.goalView.set(view);
     this.goalBusy.set(false);
     this.goalOpen.set(true);
-    this.goalMasters.set({ categories: [], kpis: [], competencies: [] });
+    this.goalMasters.set({ categories: [], kras: [], kpas: [], kpis: [], competencies: [] });
+    this.goalTemplate.set(null);
+    this.goalTemplateReady.set(false);
+    this.templateTargets = {};
     if (!memberId) return;
+    this.loadGoalTemplate(Number(memberId));
     this.goalBusy.set(true);
     this.api.get(`/employees/${memberId}/masters`).subscribe({
-      next: (masters) => this.goalMasters.set(masters),
-      error: () => this.goalMasters.set({ categories: [], kpis: [], competencies: [] }),
+      next: (masters) => {
+        this.goalMasters.set(masters);
+        this.applyMappedPerspective();
+        this.refreshKpiMasters();
+      },
+      error: () => this.goalMasters.set({ categories: [], kras: [], kpas: [], kpis: [], competencies: [] }),
     });
     this.api.get(`/employees/${memberId}`).subscribe({
       next: (data) => {
@@ -1759,6 +2023,78 @@ export class PerformancePage {
     });
   }
 
+  protected templateRows(): Row[] {
+    const template = this.goalTemplate();
+    const rows: Row[] = [];
+    for (const kra of ((template?.['kras'] as Row[]) || [])) {
+      for (const kpa of ((kra['kpas'] as Row[]) || [])) {
+        for (const kpi of ((kpa['kpis'] as Row[]) || [])) {
+          rows.push({
+            kraName: kra['kraName'],
+            kpaName: kpa['kpaName'],
+            perspectiveName: kra['perspectiveName'],
+            kpiCode: kpi['kpiCode'],
+            kpiName: kpi['kpiName'] || kpi['description'],
+            weight: kpi['weight'],
+            measureType: kpi['measureType'],
+            direction: kpi['direction'],
+            trackingMechanism: kpi['trackingMechanism'],
+            libraryKpiId: kpi['libraryKpiId'],
+            targetDefinition: kpi['targetDefinition'],
+          });
+        }
+      }
+    }
+    return rows;
+  }
+
+  protected templateTarget(kpiId: unknown, fallback: unknown): string {
+    const id = Number(kpiId || 0);
+    return this.templateTargets[id] ?? String(fallback || '');
+  }
+
+  protected setTemplateTarget(kpiId: unknown, value: string): void {
+    this.templateTargets[Number(kpiId || 0)] = value;
+  }
+
+  protected applyGoalTemplate(): void {
+    const memberId = Number(this.goalForm['memberId'] || 0);
+    if (!memberId || this.goalBusy()) return;
+    this.goalBusy.set(true);
+    const kpis = this.templateRows().map((row) => ({
+      libraryKpiId: row['libraryKpiId'],
+      targetText: this.templateTarget(row['libraryKpiId'], row['targetDefinition']),
+    }));
+    this.api.post(`/employees/${memberId}/goal-template`, { kpis }).subscribe({
+      next: () => {
+        this.message.set('Template goals loaded for review. Existing goals were kept.');
+        this.openGoal(this.rows().find((item) => Number(item['id']) === memberId) || { id: memberId });
+      },
+      error: (err) => {
+        this.goalBusy.set(false);
+        this.error.set(err?.error?.detail || 'The designation template could not be applied.');
+      },
+    });
+  }
+
+  private loadGoalTemplate(memberId: number): void {
+    this.api.get(`/employees/${memberId}/goal-template`).subscribe({
+      next: (data) => {
+        this.goalTemplateReady.set(data['schemaReady'] !== false);
+        const template = (data['template'] as Row) || null;
+        this.goalTemplate.set(template);
+        this.templateTargets = {};
+        for (const row of this.templateRows()) {
+          this.templateTargets[Number(row['libraryKpiId'] || 0)] = String(row['targetDefinition'] || '');
+        }
+      },
+      error: () => {
+        this.goalTemplate.set(null);
+        this.goalTemplateReady.set(false);
+      },
+    });
+  }
+
   protected newGoal(): void {
     this.goalForm = {
       memberId: this.goalForm['memberId'],
@@ -1771,6 +2107,8 @@ export class PerformancePage {
       cycleName: this.goalForm['cycleName'],
       existing: this.goalForm['existing'],
       category: '',
+      kpaId: '',
+      kpaName: '',
       perspective: '',
       name: '',
       description: '',
@@ -1790,6 +2128,9 @@ export class PerformancePage {
       ...this.goalForm,
       id: goal['id'],
       category: goal['categoryName'] || '',
+      kpaId: goal['kpaId'] || this.inferredKpaId(goal) || '',
+      kpaName: goal['kpaName'] || '',
+      kraWeight: goal['kraWeight'] || '',
       perspective: goal['perspective'] || '',
       name: goal['name'] || '',
       description: goal['description'] || '',
@@ -1801,20 +2142,25 @@ export class PerformancePage {
     this.goalDueDate = this.parseDate(goal['dueOn']);
     const kpis = (goal['kpis'] as Row[]) || [];
     this.goalKpis = kpis.length
-      ? kpis.map((item) => ({
-          ...item,
-          libraryKpiId: item['libraryKpiId'] || this.libraryMatch(item)?.['id'] || '',
-          measureType: item['measureType'] || 'Percentage',
-          direction: item['direction'] || 'Higher is Better',
-        }))
+      ? kpis.map((item) => this.hydrateGoalKpi(item))
       : [this.blankKpi()];
+    if (this.goalForm['kpaId'] && !kpis.length) this.applyKpaTemplate();
+    else this.syncGoalWeightage();
+    if (!this.goalView()) this.applyMappedPerspective();
+  }
+
+  protected inferredKpaId(goal: Row): number | '' {
+    const ids = [...new Set(((goal['kpis'] as Row[]) || []).map((item) => Number(item['kpaId'] || this.libraryMatch(item)?.['kpaId'] || 0)).filter(Boolean))];
+    return ids.length === 1 ? ids[0] : '';
   }
 
   protected libraryMatch(kpi: Row): Row | undefined {
     const libraryId = Number(kpi['libraryKpiId'] || 0);
     const name = String(kpi['name'] || '').trim().toLowerCase();
     return ((this.goalMasters()['kpis'] as Row[]) || []).find((item) =>
-      (libraryId && Number(item['id']) === libraryId) || (!!name && String(item['name'] || '').trim().toLowerCase() === name),
+      (libraryId && Number(item['id']) === libraryId)
+      || (!!name && String(item['name'] || '').trim().toLowerCase() === name)
+      || (!!name && String(item['description'] || '').trim().toLowerCase() === name),
     );
   }
 
@@ -1827,33 +2173,105 @@ export class PerformancePage {
 
   protected kpiLibraryValue(kpi: Row): string | number {
     const match = this.libraryMatch(kpi);
-    return match ? (match['id'] as number) : '';
+    return match ? (match['id'] as number) : (kpi['libraryKpiId'] as number) || '';
+  }
+
+  protected kpiDisplayName(kpi: Row): string {
+    return String(kpi['name'] || 'Select KPI');
+  }
+
+  protected kpiChoices(index: number): Row[] {
+    const term = this.kpiSearch.trim().toLowerCase();
+    const taken = new Set(
+      this.goalKpis
+        .map((item, itemIndex) => (itemIndex === index ? 0 : Number(item['libraryKpiId'] || 0)))
+        .filter(Boolean),
+    );
+    return this.applicableKpis().filter((item) => {
+      if (taken.has(Number(item['id']))) return false;
+      const haystack = `${item['code'] || ''} ${item['name'] || ''} ${item['description'] || ''}`.toLowerCase();
+      return !term || haystack.includes(term);
+    });
+  }
+
+  protected canAddKpi(): boolean {
+    const selected = this.goalKpis.filter((item) => Number(item['libraryKpiId'] || 0)).length;
+    return !!this.goalForm['kpaId'] && selected < this.applicableKpis().length && this.goalKpis.every((item) => Number(item['libraryKpiId'] || 0));
+  }
+
+  protected hydrateGoalKpi(item: Row): Row {
+    const match = this.libraryMatch(item);
+    return {
+      ...item,
+      libraryKpiId: item['libraryKpiId'] || match?.['id'] || '',
+      name: item['name'] || match?.['description'] || match?.['name'] || '',
+      measureType: match?.['measureType'] || 'Percentage',
+      direction: match?.['direction'] || 'Higher is Better',
+      weightage: match?.['weight'] ?? item['weightage'] ?? '',
+      trackingMechanism: match?.['trackingMechanism'] || item['trackingMechanism'] || '',
+    };
+  }
+
+  protected refreshKpiMasters(): void {
+    if (this.goalView() || !this.goalKpis.length) return;
+    this.goalKpis = this.goalKpis.map((item) => (item['libraryKpiId'] || this.libraryMatch(item) ? this.hydrateGoalKpi(item) : item));
+    this.syncGoalWeightage();
+  }
+
+  protected targetPlaceholder(kpi: Row): string {
+    const measure = String(kpi['measureType'] || 'Percentage');
+    if (measure === 'Yes/No') return 'Yes or No';
+    if (measure === 'Percentage') return 'Target %';
+    return 'Employee target';
+  }
+
+  protected targetError(kpi: Row): string {
+    const target = String(kpi['targetText'] || '').trim();
+    const measure = String(kpi['measureType'] || 'Percentage');
+    if (!kpi['libraryKpiId']) return 'Choose a KPI from KPI Master.';
+    if (!target) return 'Enter the employee target.';
+    if (measure === 'Yes/No') return /^(yes|no)$/i.test(target) ? '' : 'Enter Yes or No for this KPI target.';
+    const numeric = Number(target.replace(/%/g, '').replace(/,/g, '').trim());
+    if (!Number.isFinite(numeric)) return `Enter a numeric target for ${measure}.`;
+    if (measure === 'Percentage' && (numeric < 0 || numeric > 100)) return 'Percentage target must be between 0 and 100.';
+    if (numeric < 0) return 'Enter a target of zero or greater for this KPI.';
+    return '';
   }
 
   protected addKpi(): void {
+    if (!this.canAddKpi()) return;
     this.goalKpis = [...this.goalKpis, this.blankKpi()];
   }
 
   private blankKpi(): Row {
-    return { name: '', targetText: '', measureType: 'Percentage', direction: 'Higher is Better', weightage: '', libraryKpiId: '' };
+    return { name: '', targetText: '', measureType: 'Percentage', direction: 'Higher is Better', weightage: '', libraryKpiId: '', trackingMechanism: '' };
   }
 
   protected applyLibraryKpi(index: number, libraryId: unknown): void {
+    if (this.goalKpis.some((item, itemIndex) => itemIndex !== index && Number(item['libraryKpiId'] || 0) === Number(libraryId))) {
+      this.error.set('This KPI is already assigned on this goal.');
+      return;
+    }
     const kpi = this.applicableKpis().find((item) => Number(item['id']) === Number(libraryId));
     if (!kpi) return;
     this.goalKpis[index] = {
       ...this.goalKpis[index],
       libraryKpiId: kpi['id'],
-      name: kpi['name'],
-      targetText: this.goalKpis[index]['targetText'] || kpi['defaultTarget'] || '',
-      measureType: kpi['measureType'] || this.goalKpis[index]['measureType'] || 'Percentage',
-      direction: kpi['direction'] || this.goalKpis[index]['direction'] || 'Higher is Better',
+      name: kpi['description'] || kpi['name'],
+      targetText: this.goalKpis[index]['targetText'] || '',
+      measureType: kpi['measureType'] || 'Percentage',
+      direction: kpi['direction'] || 'Higher is Better',
+      weightage: kpi['weight'] || '',
+      trackingMechanism: kpi['trackingMechanism'] || '',
     };
+    this.kpiSearch = '';
+    this.syncGoalWeightage();
   }
 
   protected removeKpi(index: number): void {
+    if (this.goalKpis.length < 2) return;
     this.goalKpis = this.goalKpis.filter((_, item) => item !== index);
-    if (!this.goalKpis.length) this.addKpi();
+    this.syncGoalWeightage();
   }
 
   protected kpiTotal(): number {
@@ -1867,7 +2285,7 @@ export class PerformancePage {
   }
 
   protected focusKpi(index: number): void {
-    document.getElementById(`kpi-name-${index}`)?.focus();
+    document.getElementById(`kpi-target-${index}`)?.focus();
   }
 
   protected initials(name: unknown): string {
@@ -1889,18 +2307,28 @@ export class PerformancePage {
     if (this.goalBusy()) return;
     this.goalTried.set(true);
     const memberId = Number(this.goalForm['memberId'] || 0);
-    if (!memberId || !this.goalForm['category'] || !this.goalForm['name'] || !this.goalForm['periodStart'] || !this.goalForm['dueOn'] || !this.goalForm['weightage']) {
+    if (!memberId || !this.goalForm['category'] || !this.goalForm['kpaId'] || !this.goalForm['name'] || !this.goalForm['periodStart'] || !this.goalForm['dueOn'] || !this.goalForm['weightage']) {
       this.error.set('Complete the required goal fields.');
       return;
     }
-    if (this.kpiTotal() !== 100) {
-      this.error.set('KPI weightage must total 100%.');
+    if (!this.kpiTotal()) {
+      this.error.set('Choose a KPA with mapped KPI weightages.');
+      return;
+    }
+    if (!this.goalForm['perspective']) {
+      this.error.set('This KPA has no Balanced Scorecard Perspective mapping.');
+      return;
+    }
+    const targetIssue = this.goalKpis.map((item) => this.targetError(item)).find(Boolean);
+    if (targetIssue) {
+      this.error.set(targetIssue);
       return;
     }
     this.goalBusy.set(true);
     this.api.post(`/employees/${memberId}/goal`, {
       id: this.goalForm['id'],
       category: this.goalForm['category'],
+      kpaId: this.goalForm['kpaId'],
       perspective: this.goalForm['perspective'],
       name: this.goalForm['name'],
       description: this.goalForm['description'],
@@ -2007,6 +2435,7 @@ export class PerformancePage {
       name: '',
       cycleType: '',
       financialYear: this.yearLabel(this.parseDate(period.start) || new Date()),
+      quarter: '',
       periodStart: period.start,
       periodEnd: period.end,
       description: '',
@@ -2074,6 +2503,26 @@ export class PerformancePage {
   private yearLabel(value: Date): string {
     const start = this.financialStartYear(value);
     return `${start}-${String(start + 1).slice(2)}`;
+  }
+
+  private defaultQuarters(label: string): Row[] {
+    const match = /^(\d{4})/.exec(label);
+    const startYear = match ? Number(match[1]) : this.financialStartYear(new Date());
+    const year = `${startYear}-${String(startYear + 1).slice(2)}`;
+    return [
+      { code: 'Q1', name: 'Q1', period: 'April – June', financialYear: year, periodStart: `${startYear}-04-01`, periodEnd: `${startYear}-06-30`, availability: 'Always available' },
+      { code: 'Q2', name: 'Q2', period: 'July – September', financialYear: year, periodStart: `${startYear}-07-01`, periodEnd: `${startYear}-09-30`, availability: 'Always available' },
+      { code: 'Q3', name: 'Q3', period: 'October – December', financialYear: year, periodStart: `${startYear}-10-01`, periodEnd: `${startYear}-12-31`, availability: 'Always available' },
+      { code: 'Q4', name: 'Q4', period: 'January – March', financialYear: year, periodStart: `${startYear + 1}-01-01`, periodEnd: `${startYear + 1}-03-31`, availability: 'Always available' },
+    ];
+  }
+
+  private currentQuarterCode(): string {
+    const month = new Date().getMonth() + 1;
+    if (month >= 4 && month <= 6) return 'Q1';
+    if (month >= 7 && month <= 9) return 'Q2';
+    if (month >= 10) return 'Q3';
+    return 'Q4';
   }
 
   private financialStartYear(value: Date): number {

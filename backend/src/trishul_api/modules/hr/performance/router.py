@@ -56,6 +56,15 @@ def performance_dashboard(actor: CurrentUserDep, service: Service, filters: Filt
     return service.dashboard(actor, filters)
 
 
+@router.get("/quarters")
+def performance_quarters(
+    actor: CurrentUserDep,
+    service: Service,
+    financial_year: Annotated[str | None, Query(alias="financialYear")] = None,
+) -> dict[str, Any]:
+    return service.quarters(actor, financial_year)
+
+
 @router.get("/cycles")
 def performance_cycles(actor: CurrentUserDep, service: Service) -> dict[str, Any]:
     return service.cycles(actor)
@@ -411,6 +420,134 @@ def _pdf(report: dict[str, Any]) -> bytes:
         for row in rows:
             lines.append(f"{row.get('label')}: {row.get('value')} {row.get('averageScore') or ''}".strip())
     return appraisal_pdf(lines)
+
+
+@router.get("/kras")
+def performance_kras(
+    actor: CurrentUserDep,
+    service: Service,
+    filters: Filters,
+    status: Annotated[str | None, Query()] = None,
+) -> dict[str, Any]:
+    return service.kras(actor, {**filters, "status": status})
+
+
+@router.get("/kras/mine")
+def performance_kras_mine(actor: CurrentUserDep, service: Service) -> dict[str, Any]:
+    return service.assigned_kras(actor)
+
+
+@router.get("/kras/assigned/{employee_id}")
+def performance_kras_assigned(actor: CurrentUserDep, service: Service, employee_id: int) -> dict[str, Any]:
+    return service.assigned_kras(actor, employee_id)
+
+
+@router.get("/kras/{kra_id}")
+def performance_kra_detail(actor: CurrentUserDep, service: Service, kra_id: int) -> dict[str, Any]:
+    return service.kra_detail(actor, kra_id)
+
+
+@router.post("/kras")
+def performance_save_kra(actor: CurrentUserDep, service: Service, body: dict[str, Any]) -> dict[str, Any]:
+    return service.save_kra(actor, body)
+
+
+@router.post("/kras/{kra_id}/status")
+def performance_kra_status(actor: CurrentUserDep, service: Service, kra_id: int, body: dict[str, Any]) -> dict[str, Any]:
+    return service.set_kra_status(actor, kra_id, body.get("isActive") is not False)
+
+
+@router.get("/kpas")
+def performance_kpas(
+    actor: CurrentUserDep,
+    service: Service,
+    filters: Filters,
+    status: Annotated[str | None, Query()] = None,
+    kra_id: Annotated[int | None, Query(alias="kraId")] = None,
+) -> dict[str, Any]:
+    return service.kpas(actor, {**filters, "status": status, "kraId": kra_id})
+
+
+@router.get("/kpas/{kpa_id}")
+def performance_kpa_detail(actor: CurrentUserDep, service: Service, kpa_id: int) -> dict[str, Any]:
+    return service.kpa_detail(actor, kpa_id)
+
+
+@router.post("/kpas")
+def performance_save_kpa(actor: CurrentUserDep, service: Service, body: dict[str, Any]) -> dict[str, Any]:
+    return service.save_kpa(actor, body)
+
+
+@router.post("/kpas/{kpa_id}/status")
+def performance_kpa_status(actor: CurrentUserDep, service: Service, kpa_id: int, body: dict[str, Any]) -> dict[str, Any]:
+    return service.set_kpa_status(actor, kpa_id, body.get("isActive") is not False)
+
+
+@router.get("/goal-templates")
+def performance_goal_templates(
+    actor: CurrentUserDep,
+    service: Service,
+    filters: Filters,
+    status: Annotated[str | None, Query()] = None,
+    financial_year: Annotated[str | None, Query(alias="financialYear")] = None,
+    appraisal_type: Annotated[str | None, Query(alias="appraisalType")] = None,
+) -> dict[str, Any]:
+    return service.goal_templates(actor, {**filters, "status": status, "financialYear": financial_year, "appraisalType": appraisal_type})
+
+
+@router.get("/goal-templates/allocation")
+def performance_goal_template_allocation(
+    actor: CurrentUserDep,
+    service: Service,
+    department_id: Annotated[int | None, Query(alias="departmentId")] = None,
+    designation_id: Annotated[int | None, Query(alias="designationId")] = None,
+) -> dict[str, Any]:
+    return service.goal_template_allocation(actor, department_id, designation_id)
+
+
+@router.get("/goal-templates/{template_id}")
+def performance_goal_template_detail(actor: CurrentUserDep, service: Service, template_id: int) -> dict[str, Any]:
+    return service.goal_template_detail(actor, template_id)
+
+
+@router.post("/goal-templates")
+def performance_save_goal_template(actor: CurrentUserDep, service: Service, body: dict[str, Any]) -> dict[str, Any]:
+    return service.save_goal_template(actor, body)
+
+
+@router.post("/goal-templates/{template_id}/status")
+def performance_goal_template_status(actor: CurrentUserDep, service: Service, template_id: int, body: dict[str, Any]) -> dict[str, Any]:
+    return service.set_goal_template_status(actor, template_id, str(body.get("status") or ""))
+
+
+@router.post("/goal-templates/{template_id}/duplicate")
+def performance_duplicate_goal_template(actor: CurrentUserDep, service: Service, template_id: int) -> dict[str, Any]:
+    return service.duplicate_goal_template(actor, template_id)
+
+
+@router.post("/goal-templates/{template_id}/delete")
+def performance_delete_goal_template(actor: CurrentUserDep, service: Service, template_id: int) -> dict[str, Any]:
+    return service.delete_goal_template(actor, template_id)
+
+
+@router.post("/goal-templates/{template_id}/assign")
+def performance_assign_goal_template(actor: CurrentUserDep, service: Service, template_id: int, body: dict[str, Any]) -> dict[str, Any]:
+    return service.assign_goal_template(actor, template_id, body)
+
+
+@router.get("/employees/{member_id}/goal-template")
+def performance_applicable_goal_template(actor: CurrentUserDep, service: Service, member_id: int) -> dict[str, Any]:
+    return service.applicable_goal_template(actor, member_id)
+
+
+@router.post("/employees/{member_id}/goal-template")
+def performance_apply_goal_template(actor: CurrentUserDep, service: Service, member_id: int, body: dict[str, Any]) -> dict[str, Any]:
+    return service.apply_goal_template(actor, member_id, body)
+
+
+@router.get("/kpis/hierarchy")
+def performance_kpi_hierarchy(actor: CurrentUserDep, service: Service) -> dict[str, Any]:
+    return service.kpi_hierarchy(actor)
 
 
 @router.get("/settings")

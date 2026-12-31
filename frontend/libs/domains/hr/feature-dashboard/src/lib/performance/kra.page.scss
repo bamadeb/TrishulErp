@@ -1,0 +1,39 @@
+:host { display: block; }
+.tabs { display: flex; gap: 0.15rem; border-bottom: 1px solid var(--mat-sys-outline-variant); margin-bottom: 0.85rem; }
+.tabs button { border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--mat-sys-on-surface-variant); padding: 0.55rem 0.7rem; cursor: pointer; }
+.tabs button.active { color: var(--mat-sys-primary); border-bottom-color: var(--mat-sys-primary); font-weight: 700; }
+
+.page-loader {
+  display: block;
+  height: 4px;
+  margin: 0 0 0.75rem;
+  --mdc-linear-progress-active-indicator-color: #2563eb;
+  --mat-progress-bar-active-indicator-color: #2563eb;
+  --mdc-linear-progress-track-color: #dbeafe;
+  --mat-progress-bar-track-color: #dbeafe;
+}
+
+.card {
+  background: var(--mat-sys-surface);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-medium);
+  overflow: auto;
+}
+
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 0.55rem 0.45rem; text-align: left; border-bottom: 1px solid var(--mat-sys-outline-variant); vertical-align: middle; }
+th { background: color-mix(in srgb, var(--mat-sys-primary) 10%, white); }
+.row-actions { white-space: nowrap; }
+.name-cell { display: flex; flex-direction: column; gap: 0.12rem; }
+.name-cell strong { font-weight: 700; }
+.name-cell small { color: #64748b; font-size: 0.75rem; font-weight: 500; }
+.state { display: inline-block; border-radius: 999px; padding: 0.12rem 0.55rem; font-size: 0.75rem; font-weight: 700; }
+.state.on { background: #dcfce7; color: #15803d; }
+.state.off { background: #e2e8f0; color: #475569; }
+.error { color: var(--mat-sys-error); font: var(--mat-sys-body-small); }
+.note, .empty, .hint { color: var(--mat-sys-on-surface-variant); font: var(--mat-sys-body-small); }
+.fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0.35rem 0.75rem; }
+.fields .wide { grid-column: 1 / -1; }
+.fields mat-form-field { width: 100%; }
+.status-row { display: flex; justify-content: space-between; align-items: center; margin: 0.4rem 0 0.8rem; }
+h3 { margin: 0.6rem 0 0.25rem; font-size: 0.95rem; }
