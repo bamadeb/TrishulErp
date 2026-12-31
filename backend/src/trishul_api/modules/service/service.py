@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from trishul_api.auth import CurrentUser, RequestScope
 from trishul_api.common.concurrency import check_row_version
-from trishul_api.common.errors import ApiError, Forbidden, NotFound
+from trishul_api.common.errors import ApiError, Conflict, Forbidden, NotFound
 from trishul_api.common.numbering import next_document_no
 from trishul_api.db.models import (
     Branch,
@@ -25,6 +25,7 @@ from trishul_api.db.models import (
     MachineUnit,
     Principal,
     ServiceCall,
+    ServiceContract,
     ServicePartRequest,
     ServiceReport,
     ServiceVisit,
@@ -47,6 +48,16 @@ from trishul_api.modules.service.assignment import assignees, plan_visit, set_en
 from trishul_api.modules.service.contracts.repository import ContractRepository
 from trishul_api.modules.service.machine_engineer import assign_machine_engineer
 from trishul_api.modules.service.repository import ServiceCallRepository
+from trishul_api.modules.service.scheduling.calls import (
+    check_can_raise,
+    engineer_problem,
+    follow_call,
+    link_call,
+    linked_service,
+)
+from trishul_api.modules.service.scheduling.generator import today_in_india
+from trishul_api.modules.service.scheduling.repository import CAN_MANAGE_SCHEDULE, ScheduleRepository
+from trishul_api.modules.service.scheduling.schemas import PlannedServiceItem
 from trishul_api.modules.service.schemas import (
     CallStatusLogItem,
     ServiceCallCreate,
@@ -83,6 +94,7 @@ class ServiceCallService:
         return self._visibility
 
     def create(self, scope: RequestScope, data: ServiceCallCreate) -> ServiceCallListItem:
+        planned = self._planned_service(scope, data)
         branch = self._resolve_branch(data.branch_id, scope)
         principal = self._resolve_principal(data.principal_id, scope)
         self._check_references(data, branch.company_id, principal.id)
@@ -101,6 +113,8 @@ class ServiceCallService:
             if data.machine_unit_id is not None
             else None
         )
+        if planned is not None and planned.service_contract_id is not None:
+            contract_id = planned.service_contract_id  # its own ASC, also when the call comes before the ASC starts
         # SLA due time comes from svc.sla_rule only (see sla.py); no matching rule leaves it blank.
         sla_target = sla.match_rule(
             sla.active_rules(self._db, branch.company_id),
@@ -131,7 +145,12 @@ class ServiceCallService:
             is_machine_down=data.is_machine_down,
             is_asc_priority=contract_id is not None,
             service_contract_id=contract_id,
-            coverage_type="Contract" if contract_id is not None else None,
+            planned_service_id=data.planned_service_id,
+            coverage_type="Warranty"
+            if planned is not None and planned.source == "Warranty"
+            else "Contract"
+            if contract_id is not None
+            else None,
             priority=data.priority,
             received_at=received_at,
             sla_due_at=sla.due_at(received_at, sla_target),
@@ -148,13 +167,56 @@ class ServiceCallService:
             sites.move_machine(
                 machine, site_id, "Office", reason="Site given when the call was logged", call_id=call_id
             )
+        if planned is not None:
+            self._start_planned(call, planned, data.visit_date)
         # By default the call goes to the engineer attached to its machine.
-        if assign_machine_engineer(self._db, call, self._actor.id, _now()):
+        elif assign_machine_engineer(self._db, call, self._actor.id, _now()):
             record_status_change(
                 self._db, call_id, "Logged", call.current_status, self._actor.id, "Assigned to the machine's engineer"
             )
         self._db.commit()
         return self._repo.get_list_item(call_id)
+
+    def _planned_service(self, scope: RequestScope, data: ServiceCallCreate) -> PlannedServiceItem | None:
+        """The planned service the call is for, checked; None for a normal call."""
+        if data.planned_service_id is None:
+            if data.visit_date is not None:
+                raise ApiError(
+                    "Assign an engineer before planning a visit.",
+                    errors={"visitDate": ["Only for the call of a planned service."]},
+                )
+            return None
+        if not self._actor.can(CAN_MANAGE_SCHEDULE):
+            raise Forbidden("Only someone who manages the service schedule can raise its calls.")
+        item = ScheduleRepository(self._db, today_in_india()).item(self._actor, scope, data.planned_service_id)
+        if item is None:
+            raise ApiError(
+                "That planned service doesn't exist.",
+                errors={"plannedServiceId": [f"Unknown planned service {data.planned_service_id}"]},
+            )
+        contract_id = item.service_contract_id
+        check_can_raise(item, self._db.get(ServiceContract, contract_id) if contract_id is not None else None)
+        if data.machine_unit_id != item.machine_id:
+            raise ApiError(
+                f"That service is planned for machine {item.serial_number}.",
+                errors={"machineUnitId": ["Not the machine of the planned service."]},
+            )
+        return item
+
+    def _start_planned(self, call: ServiceCall, planned: PlannedServiceItem, visit_date: date | None) -> None:
+        """Mark the service as raised; give the call to the planned engineer, or leave it for the team lead."""
+        if not link_call(self._db, planned.id, call, self._actor.id):
+            raise Conflict("Someone else just changed this planned service. Look at the schedule again.")
+        if planned.engineer_id is None or engineer_problem(self._db, planned.engineer_id) is not None:
+            return
+        set_engineers(self._db, call, planned.engineer_id, (), self._actor.id, _now())
+        call.current_status = "Assigned"
+        record_status_change(
+            self._db, call.id, "Logged", "Assigned", self._actor.id, "Assigned to the engineer of the planned service"
+        )
+        if visit_date is not None:
+            self._db.flush()
+            self._plan_visit(call, visit_date)
 
     def update_triage(
         self, call_id: int, expected_row_version: bytes, data: ServiceCallTriageUpdate
@@ -225,6 +287,11 @@ class ServiceCallService:
 
     def _link_machine(self, call: ServiceCall, machine_id: int | None) -> None:
         """Put the machine on the call (or take it off), and follow its ASC on the day the call came in."""
+        if linked_service(self._db, call) is not None:
+            raise ApiError(
+                "This call is for a planned service of its machine. Cancel it and log another call instead.",
+                errors={"machineUnitId": ["Can't be changed on the call of a planned service."]},
+            )
         contract_id = None
         if machine_id is not None:
             problem = self._machine_problem(machine_id, call.customer_id, call.principal_id)
@@ -303,7 +370,7 @@ class ServiceCallService:
 
     def detail(self, call_id: int) -> ServiceCallDetail:
         """One call in full, with the statuses this user may move it to."""
-        self._open(call_id)
+        call = self._open(call_id)
         detail = self._repo.detail(call_id)
         if detail is None:
             raise NotFound("Service call not found.")
@@ -319,6 +386,8 @@ class ServiceCallService:
             self._actor, detail.current_status, on_call
         )
         detail.open_part_requests = self._open_part_requests(call_id)
+        if call.planned_service_id is not None:
+            detail.planned_service = self._repo.planned_service(call_id)
         if detail.machine_unit_id is not None:
             detail.asc = (
                 ContractRepository(self._db)
@@ -376,6 +445,7 @@ class ServiceCallService:
         call.updated_at = now
         call.updated_by_user_id = self._actor.id
         record_status_change(self._db, call.id, previous, data.status, self._actor.id, remarks)
+        follow_call(self._db, call, self._actor.id)
         if data.status == "Reopened":
             self._raise_event_alerts("SVC_CALL_REOPENED", call.id)
         self._db.commit()

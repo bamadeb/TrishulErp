@@ -69,6 +69,7 @@ from trishul_api.modules.service.machines.router import router as machines_route
 from trishul_api.modules.service.parts.router import router as part_requests_router
 from trishul_api.modules.service.reports.router import router as reports_router
 from trishul_api.modules.service.router import router as service_router
+from trishul_api.modules.service.scheduling.router import router as schedule_router
 from trishul_api.modules.service.sla_rules.router import router as sla_rules_router
 from trishul_api.modules.trk.router import router as trk_router
 from trishul_api.secrets import SecretProvider, create_secret_provider
@@ -96,6 +97,7 @@ V1_ROUTERS: list[APIRouter] = [
     part_requests_router,
     machines_router,
     contracts_router,
+    schedule_router,
     sla_rules_router,
     presales_router,
     organization_router,

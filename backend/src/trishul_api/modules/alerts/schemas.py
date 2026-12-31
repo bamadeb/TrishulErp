@@ -19,8 +19,12 @@ AlertRuleAlertType = (
     _GeneratedAlertType
     | Literal["DOC_EXPIRY", "DOC_MISSING"]
     | Literal["ASSET_WARRANTY_EXPIRY", "ASSET_AMC_EXPIRY", "ASSET_SERVICE_DUE", "ASSET_REPLACEMENT_DUE"]
+    | Literal["SVC_SCHEDULE_DUE"]
 )
-AlertEntityType = _GeneratedEntityType | Literal["core.company_document", "core.document_requirement", "hr.asset"]
+AlertEntityType = (
+    _GeneratedEntityType
+    | Literal["core.company_document", "core.document_requirement", "hr.asset", "svc.planned_service"]
+)
 AlertRuleRecipientRecipientType = _GeneratedRecipientType | Literal["Responsible person"]
 
 # ------------------------------------------------------------------ catalogue

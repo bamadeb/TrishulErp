@@ -22187,6 +22187,10 @@
                   "type": "string"
                 },
                 {
+                  "const": "SVC_SCHEDULE_DUE",
+                  "type": "string"
+                },
+                {
                   "type": "null"
                 }
               ],
@@ -31945,6 +31949,179 @@
         }
       }
     },
+    "/svc/machines/warranty-preview": {
+      "get": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "Which machines would get their model's standard warranty; saves nothing",
+        "operationId": "get_warranty_fill_preview",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "modelId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only machines of this model; empty = every model.",
+              "title": "Modelid"
+            },
+            "description": "Only machines of this model; empty = every model."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WarrantyFill"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/svc/machines/warranties": {
+      "post": {
+        "tags": [
+          "machines"
+        ],
+        "summary": "Give machines without warranty dates their model's standard warranty",
+        "operationId": "create_machine_warranties",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WarrantyFillIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WarrantyFill"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Someone else changed one of the machines; preview again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/svc/machines/form-options": {
       "get": {
         "tags": [
@@ -35899,6 +36076,2288 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ServiceContractDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another user changed the record since it was loaded; reload and retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "The If-Match header with the record's rowVersion is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/svc/planned-services": {
+      "get": {
+        "tags": [
+          "service-schedule"
+        ],
+        "summary": "Planned services in the user's branches, soonest first (engineers: their own)",
+        "operationId": "list_planned_services",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 20,
+              "title": "Pagesize"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Field name; prefix with '-' for descending.",
+              "title": "Sort"
+            },
+            "description": "Field name; prefix with '-' for descending."
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Serial, model, customer, ASC no or site.",
+              "title": "Search"
+            },
+            "description": "Serial, model, customer, ASC no or site."
+          },
+          {
+            "name": "branchId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Branchid"
+            }
+          },
+          {
+            "name": "engineerId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "0 = services without an engineer.",
+              "title": "Engineerid"
+            },
+            "description": "0 = services without an engineer."
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "Model",
+                    "Warranty",
+                    "ASC"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source"
+            }
+          },
+          {
+            "name": "dueFrom",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Duefrom"
+            }
+          },
+          {
+            "name": "dueTo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dueto"
+            }
+          },
+          {
+            "name": "machineUnitId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Machineunitid"
+            }
+          },
+          {
+            "name": "serviceContractId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Servicecontractid"
+            }
+          },
+          {
+            "name": "serviceId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this one (an alert links to it).",
+              "title": "Serviceid"
+            },
+            "description": "Only this one (an alert links to it)."
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "open",
+                "Upcoming",
+                "Due",
+                "Overdue",
+                "Call raised",
+                "Done",
+                "Skipped",
+                "Cancelled",
+                "all"
+              ],
+              "type": "string",
+              "default": "open",
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_PlannedServiceItem_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/svc/planned-services/counts": {
+      "get": {
+        "tags": [
+          "service-schedule"
+        ],
+        "summary": "Planned services per status, with the list's filters",
+        "operationId": "get_planned_service_counts",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Serial, model, customer, ASC no or site.",
+              "title": "Search"
+            },
+            "description": "Serial, model, customer, ASC no or site."
+          },
+          {
+            "name": "branchId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Branchid"
+            }
+          },
+          {
+            "name": "engineerId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "0 = services without an engineer.",
+              "title": "Engineerid"
+            },
+            "description": "0 = services without an engineer."
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "Model",
+                    "Warranty",
+                    "ASC"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source"
+            }
+          },
+          {
+            "name": "dueFrom",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Duefrom"
+            }
+          },
+          {
+            "name": "dueTo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dueto"
+            }
+          },
+          {
+            "name": "machineUnitId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Machineunitid"
+            }
+          },
+          {
+            "name": "serviceContractId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Servicecontractid"
+            }
+          },
+          {
+            "name": "serviceId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this one (an alert links to it).",
+              "title": "Serviceid"
+            },
+            "description": "Only this one (an alert links to it)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannedServiceCounts"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/svc/planned-services/report": {
+      "get": {
+        "tags": [
+          "service-schedule"
+        ],
+        "summary": "Scheduled, completed, pending and overdue per branch, engineer, source and month (default: this month)",
+        "operationId": "get_schedule_report",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Serial, model, customer, ASC no or site.",
+              "title": "Search"
+            },
+            "description": "Serial, model, customer, ASC no or site."
+          },
+          {
+            "name": "branchId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Branchid"
+            }
+          },
+          {
+            "name": "engineerId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "0 = services without an engineer.",
+              "title": "Engineerid"
+            },
+            "description": "0 = services without an engineer."
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "Model",
+                    "Warranty",
+                    "ASC"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source"
+            }
+          },
+          {
+            "name": "dueFrom",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Duefrom"
+            }
+          },
+          {
+            "name": "dueTo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dueto"
+            }
+          },
+          {
+            "name": "machineUnitId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Machineunitid"
+            }
+          },
+          {
+            "name": "serviceContractId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Servicecontractid"
+            }
+          },
+          {
+            "name": "serviceId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this one (an alert links to it).",
+              "title": "Serviceid"
+            },
+            "description": "Only this one (an alert links to it)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/svc/planned-services/calendar": {
+      "get": {
+        "tags": [
+          "service-schedule"
+        ],
+        "summary": "A month's planned services per day and status",
+        "operationId": "get_schedule_calendar",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Serial, model, customer, ASC no or site.",
+              "title": "Search"
+            },
+            "description": "Serial, model, customer, ASC no or site."
+          },
+          {
+            "name": "branchId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Branchid"
+            }
+          },
+          {
+            "name": "engineerId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "0 = services without an engineer.",
+              "title": "Engineerid"
+            },
+            "description": "0 = services without an engineer."
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "Model",
+                    "Warranty",
+                    "ASC"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source"
+            }
+          },
+          {
+            "name": "dueFrom",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Duefrom"
+            }
+          },
+          {
+            "name": "dueTo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dueto"
+            }
+          },
+          {
+            "name": "machineUnitId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Machineunitid"
+            }
+          },
+          {
+            "name": "serviceContractId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Servicecontractid"
+            }
+          },
+          {
+            "name": "serviceId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this one (an alert links to it).",
+              "title": "Serviceid"
+            },
+            "description": "Only this one (an alert links to it)."
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^20\\d{2}-(0[1-9]|1[0-2])$",
+              "description": "yyyy-mm",
+              "title": "Month"
+            },
+            "description": "yyyy-mm"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleCalendar"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/svc/planned-services/export": {
+      "get": {
+        "tags": [
+          "service-schedule"
+        ],
+        "summary": "The planned services and their summary as an Excel workbook, with the list's filters",
+        "operationId": "get_schedule_export",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Serial, model, customer, ASC no or site.",
+              "title": "Search"
+            },
+            "description": "Serial, model, customer, ASC no or site."
+          },
+          {
+            "name": "branchId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Branchid"
+            }
+          },
+          {
+            "name": "engineerId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "0 = services without an engineer.",
+              "title": "Engineerid"
+            },
+            "description": "0 = services without an engineer."
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "Model",
+                    "Warranty",
+                    "ASC"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source"
+            }
+          },
+          {
+            "name": "dueFrom",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Duefrom"
+            }
+          },
+          {
+            "name": "dueTo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dueto"
+            }
+          },
+          {
+            "name": "machineUnitId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Machineunitid"
+            }
+          },
+          {
+            "name": "serviceContractId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Servicecontractid"
+            }
+          },
+          {
+            "name": "serviceId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this one (an alert links to it).",
+              "title": "Serviceid"
+            },
+            "description": "Only this one (an alert links to it)."
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "open",
+                "Upcoming",
+                "Due",
+                "Overdue",
+                "Call raised",
+                "Done",
+                "Skipped",
+                "Cancelled",
+                "all"
+              ],
+              "type": "string",
+              "default": "all",
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {}
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/svc/planned-services/engineers": {
+      "get": {
+        "tags": [
+          "service-schedule"
+        ],
+        "summary": "Engineers a planned service can go to",
+        "operationId": "list_schedule_engineers",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ScheduleEngineer"
+                  },
+                  "type": "array",
+                  "title": "Response List Schedule Engineers"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/svc/planned-services/settings": {
+      "get": {
+        "tags": [
+          "service-schedule"
+        ],
+        "summary": "Is the schedule kept up to date automatically?",
+        "operationId": "get_schedule_settings",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "service-schedule"
+        ],
+        "summary": "Switch automatic updates on or off",
+        "operationId": "update_schedule_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduleSettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another user changed the record since it was loaded; reload and retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "The If-Match header with the record's rowVersion is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/svc/planned-services/preview": {
+      "get": {
+        "tags": [
+          "service-schedule"
+        ],
+        "summary": "What creating the schedule from the warranties and ASCs would do; saves nothing",
+        "operationId": "get_schedule_preview",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "branchId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this branch's ASCs; empty = all your branches.",
+              "title": "Branchid"
+            },
+            "description": "Only this branch's ASCs; empty = all your branches."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchedulePlan"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/svc/planned-services/generate": {
+      "post": {
+        "tags": [
+          "service-schedule"
+        ],
+        "summary": "Create or update the schedule from the warranties and ASCs; running it twice changes nothing",
+        "operationId": "create_schedule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduleScopeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchedulePlan"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Someone else changed the schedule at the same moment; preview again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/svc/planned-services/{serviceId}/history": {
+      "get": {
+        "tags": [
+          "service-schedule"
+        ],
+        "summary": "What happened to a planned service, newest first",
+        "operationId": "list_planned_service_history",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "serviceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Serviceid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlannedServiceHistory"
+                  },
+                  "title": "Response List Planned Service History"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/svc/planned-services/{serviceId}/call": {
+      "get": {
+        "tags": [
+          "service-schedule"
+        ],
+        "summary": "A new call for this service, filled in; saves nothing (log it with POST /svc/service-calls)",
+        "operationId": "get_planned_service_call_draft",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "serviceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Serviceid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannedServiceCallDraft"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A call was already raised for it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/svc/planned-services/{serviceId}/reschedule": {
+      "post": {
+        "tags": [
+          "service-schedule"
+        ],
+        "summary": "Move a planned service to another date",
+        "operationId": "reschedule_planned_service",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "serviceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Serviceid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RescheduleIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannedServiceItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another user changed the record since it was loaded; reload and retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "The If-Match header with the record's rowVersion is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/svc/planned-services/{serviceId}/assign": {
+      "post": {
+        "tags": [
+          "service-schedule"
+        ],
+        "summary": "Give a planned service to an engineer, or to nobody",
+        "operationId": "assign_planned_service",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "serviceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Serviceid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannedServiceItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another user changed the record since it was loaded; reload and retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "The If-Match header with the record's rowVersion is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/svc/planned-services/{serviceId}/skip": {
+      "post": {
+        "tags": [
+          "service-schedule"
+        ],
+        "summary": "Skip a planned service: it won't be done",
+        "operationId": "skip_planned_service",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "serviceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Serviceid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SkipIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannedServiceItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission for this action, or outside the user's branches / brands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input; `errors` lists the messages per field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error; quote `traceId` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such record, or the user may not see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another user changed the record since it was loaded; reload and retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "The If-Match header with the record's rowVersion is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/svc/planned-services/{serviceId}/undo-skip": {
+      "post": {
+        "tags": [
+          "service-schedule"
+        ],
+        "summary": "Put a skipped service back on the schedule",
+        "operationId": "undo_skip_planned_service",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "serviceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Serviceid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannedServiceItem"
                 }
               }
             }
@@ -125786,6 +128245,10 @@
                   "ASSET_SERVICE_DUE",
                   "ASSET_REPLACEMENT_DUE"
                 ]
+              },
+              {
+                "type": "string",
+                "const": "SVC_SCHEDULE_DUE"
               }
             ],
             "title": "Alerttype"
@@ -125919,6 +128382,10 @@
                   "ASSET_SERVICE_DUE",
                   "ASSET_REPLACEMENT_DUE"
                 ]
+              },
+              {
+                "type": "string",
+                "const": "SVC_SCHEDULE_DUE"
               }
             ],
             "title": "Alerttype"
@@ -126177,6 +128644,10 @@
                   "ASSET_SERVICE_DUE",
                   "ASSET_REPLACEMENT_DUE"
                 ]
+              },
+              {
+                "type": "string",
+                "const": "SVC_SCHEDULE_DUE"
               }
             ],
             "title": "Alerttype"
@@ -126290,7 +128761,8 @@
                 "enum": [
                   "core.company_document",
                   "core.document_requirement",
-                  "hr.asset"
+                  "hr.asset",
+                  "svc.planned_service"
                 ]
               }
             ],
@@ -126539,6 +129011,10 @@
                   "ASSET_SERVICE_DUE",
                   "ASSET_REPLACEMENT_DUE"
                 ]
+              },
+              {
+                "type": "string",
+                "const": "SVC_SCHEDULE_DUE"
               }
             ],
             "title": "Code"
@@ -126584,7 +129060,8 @@
                 "enum": [
                   "core.company_document",
                   "core.document_requirement",
-                  "hr.asset"
+                  "hr.asset",
+                  "svc.planned_service"
                 ]
               }
             ],
@@ -130931,6 +133408,29 @@
           "branchId"
         ],
         "title": "AssetVerificationStart"
+      },
+      "AssignIn": {
+        "properties": {
+          "engineerId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engineerid",
+            "description": "null = nobody."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "engineerId"
+        ],
+        "title": "AssignIn"
       },
       "AssignedSalesActivityListItem": {
         "properties": {
@@ -139984,6 +142484,87 @@
         ],
         "title": "CallEngineer",
         "description": "An engineer on a call."
+      },
+      "CallPlannedService": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "dueDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duedate"
+          },
+          "periodNo": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Periodno",
+            "description": "Which visit of the ASC."
+          },
+          "visitsIncluded": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visitsincluded"
+          },
+          "contractNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contractno"
+          },
+          "serviceName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Servicename"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "dueDate",
+          "periodNo",
+          "visitsIncluded",
+          "contractNo",
+          "serviceName"
+        ],
+        "title": "CallPlannedService",
+        "description": "The planned service a call does."
       },
       "CallStatusLogItem": {
         "properties": {
@@ -179817,6 +182398,35 @@
             ],
             "title": "Warrantyenddate"
           },
+          "warrantyHoursLimit": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warrantyhourslimit",
+            "description": "Ends the warranty when reached."
+          },
+          "warrantyType": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "Standard",
+                  "Extended"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warrantytype"
+          },
           "oemRegisteredProductId": {
             "anyOf": [
               {
@@ -180088,6 +182698,32 @@
             ],
             "title": "Warrantystartdate"
           },
+          "warrantyHoursLimit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warrantyhourslimit"
+          },
+          "warrantyType": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "Standard",
+                  "Extended"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warrantytype"
+          },
           "oemRegisteredProductId": {
             "anyOf": [
               {
@@ -180132,6 +182768,8 @@
           "saleDate",
           "commissioningDate",
           "warrantyStartDate",
+          "warrantyHoursLimit",
+          "warrantyType",
           "oemRegisteredProductId",
           "rowVersion"
         ],
@@ -181237,6 +183875,28 @@
               "Other"
             ],
             "title": "Productline"
+          },
+          "defaultWarrantyMonths": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Defaultwarrantymonths"
+          },
+          "defaultWarrantyHours": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Defaultwarrantyhours"
           }
         },
         "type": "object",
@@ -181244,7 +183904,9 @@
           "id",
           "modelCode",
           "modelName",
-          "productLine"
+          "productLine",
+          "defaultWarrantyMonths",
+          "defaultWarrantyHours"
         ],
         "title": "MachineModelOption"
       },
@@ -181834,6 +184496,35 @@
               }
             ],
             "title": "Warrantyenddate"
+          },
+          "warrantyHoursLimit": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warrantyhourslimit",
+            "description": "Ends the warranty when reached."
+          },
+          "warrantyType": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "Standard",
+                  "Extended"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warrantytype"
           },
           "oemRegisteredProductId": {
             "anyOf": [
@@ -184632,6 +187323,10 @@
                   "ASSET_SERVICE_DUE",
                   "ASSET_REPLACEMENT_DUE"
                 ]
+              },
+              {
+                "type": "string",
+                "const": "SVC_SCHEDULE_DUE"
               }
             ],
             "title": "Alerttype"
@@ -184678,7 +187373,8 @@
                 "enum": [
                   "core.company_document",
                   "core.document_requirement",
-                  "hr.asset"
+                  "hr.asset",
+                  "svc.planned_service"
                 ]
               }
             ],
@@ -190923,6 +193619,37 @@
         ],
         "title": "Page[PaymentListItem]"
       },
+      "Page_PlannedServiceItem_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PlannedServiceItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "pageSize": {
+            "type": "integer",
+            "title": "Pagesize"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ],
+        "title": "Page[PlannedServiceItem]"
+      },
       "Page_PoListItem_": {
         "properties": {
           "items": {
@@ -196713,6 +199440,596 @@
           "weightedValue"
         ],
         "title": "PipelineTrendPoint"
+      },
+      "PlannedServiceCallDraft": {
+        "properties": {
+          "service": {
+            "$ref": "#/components/schemas/PlannedServiceItem"
+          },
+          "customerId": {
+            "type": "integer",
+            "title": "Customerid"
+          },
+          "customerCode": {
+            "type": "string",
+            "title": "Customercode"
+          },
+          "customerName": {
+            "type": "string",
+            "title": "Customername"
+          },
+          "callerPhone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Callerphone",
+            "description": "The customer's phone."
+          },
+          "machineUnitId": {
+            "type": "integer",
+            "title": "Machineunitid"
+          },
+          "customerSiteId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customersiteid"
+          },
+          "branchId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branchid"
+          },
+          "principalId": {
+            "type": "integer",
+            "title": "Principalid"
+          },
+          "callTypeLookupId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calltypelookupid"
+          },
+          "callSourceLookupId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Callsourcelookupid"
+          },
+          "complaintDescription": {
+            "type": "string",
+            "title": "Complaintdescription"
+          },
+          "visitDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visitdate",
+            "description": "The planned day; empty when it has passed."
+          },
+          "engineerProblem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engineerproblem",
+            "description": "Why the planned engineer can't get the call: it then waits for the Team Lead to assign it."
+          }
+        },
+        "type": "object",
+        "required": [
+          "service",
+          "customerId",
+          "customerCode",
+          "customerName",
+          "callerPhone",
+          "machineUnitId",
+          "customerSiteId",
+          "branchId",
+          "principalId",
+          "callTypeLookupId",
+          "callSourceLookupId",
+          "complaintDescription",
+          "visitDate",
+          "engineerProblem"
+        ],
+        "title": "PlannedServiceCallDraft",
+        "description": "A new call for a planned service, filled in for a person to check. Nothing is saved yet."
+      },
+      "PlannedServiceCounts": {
+        "properties": {
+          "open": {
+            "type": "integer",
+            "title": "Open"
+          },
+          "overdue": {
+            "type": "integer",
+            "title": "Overdue"
+          },
+          "due": {
+            "type": "integer",
+            "title": "Due"
+          },
+          "upcoming": {
+            "type": "integer",
+            "title": "Upcoming"
+          },
+          "callRaised": {
+            "type": "integer",
+            "title": "Callraised"
+          },
+          "done": {
+            "type": "integer",
+            "title": "Done"
+          },
+          "skipped": {
+            "type": "integer",
+            "title": "Skipped"
+          },
+          "unassigned": {
+            "type": "integer",
+            "title": "Unassigned",
+            "description": "Open services without an engineer."
+          }
+        },
+        "type": "object",
+        "required": [
+          "open",
+          "overdue",
+          "due",
+          "upcoming",
+          "callRaised",
+          "done",
+          "skipped",
+          "unassigned"
+        ],
+        "title": "PlannedServiceCounts"
+      },
+      "PlannedServiceHistory": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "Created",
+              "Moved",
+              "Assigned",
+              "Call raised",
+              "Done",
+              "Skipped",
+              "Cancelled",
+              "Reopened"
+            ],
+            "title": "Action"
+          },
+          "fromDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fromdate"
+          },
+          "toDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Todate"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "byName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Byname",
+            "description": "Who did it; empty = the nightly job."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "action",
+          "fromDate",
+          "toDate",
+          "reason",
+          "createdAt",
+          "byName"
+        ],
+        "title": "PlannedServiceHistory"
+      },
+      "PlannedServiceItem": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "Model",
+              "Warranty",
+              "ASC"
+            ],
+            "title": "Source"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Upcoming",
+              "Due",
+              "Overdue",
+              "Call raised",
+              "Done",
+              "Skipped",
+              "Cancelled"
+            ],
+            "title": "Status",
+            "description": "Today's status: Due from 15 days before the date, Overdue after it."
+          },
+          "dueDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duedate"
+          },
+          "originalDueDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Originalduedate",
+            "description": "The date first planned, when a person moved it."
+          },
+          "dueHmr": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duehmr"
+          },
+          "serviceName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Servicename",
+            "description": "The model's service, if it is one."
+          },
+          "periodNo": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Periodno",
+            "description": "Which visit of the ASC."
+          },
+          "visitsIncluded": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visitsincluded"
+          },
+          "serviceContractId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Servicecontractid"
+          },
+          "contractNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contractno"
+          },
+          "contractStart": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contractstart"
+          },
+          "contractEnd": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contractend"
+          },
+          "warrantyEnd": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warrantyend",
+            "description": "Of a warranty service: when the machine's warranty ends."
+          },
+          "machineId": {
+            "type": "integer",
+            "title": "Machineid"
+          },
+          "serialNumber": {
+            "type": "string",
+            "title": "Serialnumber"
+          },
+          "modelName": {
+            "type": "string",
+            "title": "Modelname"
+          },
+          "customerId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customerid"
+          },
+          "customerName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customername"
+          },
+          "siteName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sitename"
+          },
+          "branchId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branchid"
+          },
+          "branchName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branchname"
+          },
+          "engineerId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engineerid"
+          },
+          "engineerName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engineername"
+          },
+          "changedByHand": {
+            "type": "boolean",
+            "title": "Changedbyhand",
+            "description": "Moved or assigned by a person: automatic updates leave it alone."
+          },
+          "rescheduleReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reschedulereason"
+          },
+          "serviceCallId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Servicecallid"
+          },
+          "callNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Callno"
+          },
+          "rowVersion": {
+            "type": "string",
+            "title": "Rowversion"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "source",
+          "status",
+          "dueDate",
+          "originalDueDate",
+          "dueHmr",
+          "serviceName",
+          "periodNo",
+          "visitsIncluded",
+          "serviceContractId",
+          "contractNo",
+          "contractStart",
+          "contractEnd",
+          "warrantyEnd",
+          "machineId",
+          "serialNumber",
+          "modelName",
+          "customerId",
+          "customerName",
+          "siteName",
+          "branchId",
+          "branchName",
+          "engineerId",
+          "engineerName",
+          "changedByHand",
+          "rescheduleReason",
+          "serviceCallId",
+          "callNo",
+          "rowVersion"
+        ],
+        "title": "PlannedServiceItem"
       },
       "PoCreate": {
         "properties": {
@@ -206798,6 +210115,29 @@
         ],
         "title": "RequestRow"
       },
+      "RescheduleIn": {
+        "properties": {
+          "dueDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Duedate"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 3,
+            "title": "Reason",
+            "description": "Why. Kept in the service's history."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "dueDate",
+          "reason"
+        ],
+        "title": "RescheduleIn"
+      },
       "ReservationCreate": {
         "properties": {
           "itemId": {
@@ -212026,6 +215366,299 @@
         ],
         "title": "ScanResult"
       },
+      "ScheduleCalendar": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "title": "Month"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/ScheduleDay"
+            },
+            "type": "array",
+            "title": "Days",
+            "description": "Only the days with services."
+          }
+        },
+        "type": "object",
+        "required": [
+          "month",
+          "days"
+        ],
+        "title": "ScheduleCalendar"
+      },
+      "ScheduleChange": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "Create",
+              "Update",
+              "Cancel"
+            ],
+            "title": "Action"
+          },
+          "machineId": {
+            "type": "integer",
+            "title": "Machineid"
+          },
+          "serialNumber": {
+            "type": "string",
+            "title": "Serialnumber"
+          },
+          "customerName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customername"
+          },
+          "contractNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contractno"
+          },
+          "periodNo": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Periodno"
+          },
+          "serviceName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Servicename",
+            "description": "The model's service, if it is one."
+          },
+          "dueHmr": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duehmr"
+          },
+          "fromDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fromdate"
+          },
+          "dueDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duedate"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "action",
+          "machineId",
+          "serialNumber",
+          "customerName",
+          "contractNo",
+          "periodNo",
+          "serviceName",
+          "dueHmr",
+          "fromDate",
+          "dueDate",
+          "reason"
+        ],
+        "title": "ScheduleChange"
+      },
+      "ScheduleDay": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "overdue": {
+            "type": "integer",
+            "title": "Overdue"
+          },
+          "due": {
+            "type": "integer",
+            "title": "Due"
+          },
+          "upcoming": {
+            "type": "integer",
+            "title": "Upcoming"
+          },
+          "callRaised": {
+            "type": "integer",
+            "title": "Callraised"
+          },
+          "done": {
+            "type": "integer",
+            "title": "Done"
+          },
+          "skipped": {
+            "type": "integer",
+            "title": "Skipped"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "overdue",
+          "due",
+          "upcoming",
+          "callRaised",
+          "done",
+          "skipped"
+        ],
+        "title": "ScheduleDay"
+      },
+      "ScheduleEngineer": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "employeeCode": {
+            "type": "string",
+            "title": "Employeecode"
+          },
+          "branchId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branchid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "employeeCode",
+          "branchId"
+        ],
+        "title": "ScheduleEngineer"
+      },
+      "ScheduleFigures": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "scheduled": {
+            "type": "integer",
+            "title": "Scheduled"
+          },
+          "completed": {
+            "type": "integer",
+            "title": "Completed"
+          },
+          "pending": {
+            "type": "integer",
+            "title": "Pending",
+            "description": "Still to come, or a call was raised."
+          },
+          "overdue": {
+            "type": "integer",
+            "title": "Overdue",
+            "description": "The date (or the hours) passed and no call was raised."
+          },
+          "skipped": {
+            "type": "integer",
+            "title": "Skipped"
+          },
+          "callRaised": {
+            "type": "integer",
+            "title": "Callraised",
+            "description": "Of the pending ones."
+          },
+          "completedPercent": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completedpercent",
+            "description": "Of the services not skipped."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "scheduled",
+          "completed",
+          "pending",
+          "overdue",
+          "skipped",
+          "callRaised",
+          "completedPercent"
+        ],
+        "title": "ScheduleFigures",
+        "description": "One branch, engineer, source or month. scheduled = completed + pending + overdue + skipped."
+      },
       "ScheduleModelItem": {
         "properties": {
           "modelId": {
@@ -212059,6 +215692,264 @@
         ],
         "title": "ScheduleModelItem",
         "description": "A machine model and how many schedule steps it has."
+      },
+      "ScheduleMonth": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "format": "date",
+            "title": "Month",
+            "description": "First day of the month."
+          },
+          "visits": {
+            "type": "integer",
+            "title": "Visits"
+          }
+        },
+        "type": "object",
+        "required": [
+          "month",
+          "visits"
+        ],
+        "title": "ScheduleMonth"
+      },
+      "SchedulePlan": {
+        "properties": {
+          "machines": {
+            "type": "integer",
+            "title": "Machines",
+            "description": "Machines looked at."
+          },
+          "create": {
+            "type": "integer",
+            "title": "Create"
+          },
+          "change": {
+            "type": "integer",
+            "title": "Change"
+          },
+          "cancel": {
+            "type": "integer",
+            "title": "Cancel"
+          },
+          "withoutEngineer": {
+            "type": "integer",
+            "title": "Withoutengineer",
+            "description": "Of the new visits, how many have no engineer."
+          },
+          "warrantyWithoutServices": {
+            "type": "integer",
+            "title": "Warrantywithoutservices",
+            "description": "Machines under warranty whose model has no service schedule: nothing is planned for them."
+          },
+          "months": {
+            "items": {
+              "$ref": "#/components/schemas/ScheduleMonth"
+            },
+            "type": "array",
+            "title": "Months",
+            "description": "New visits per month."
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ScheduleChange"
+            },
+            "type": "array",
+            "title": "Changes",
+            "description": "The first 200, soonest first."
+          },
+          "reviews": {
+            "items": {
+              "$ref": "#/components/schemas/ScheduleReview"
+            },
+            "type": "array",
+            "title": "Reviews"
+          }
+        },
+        "type": "object",
+        "required": [
+          "machines",
+          "create",
+          "change",
+          "cancel",
+          "withoutEngineer",
+          "warrantyWithoutServices",
+          "months",
+          "changes",
+          "reviews"
+        ],
+        "title": "SchedulePlan",
+        "description": "What creating the schedule would do (preview), or did."
+      },
+      "ScheduleReport": {
+        "properties": {
+          "dueFrom": {
+            "type": "string",
+            "format": "date",
+            "title": "Duefrom"
+          },
+          "dueTo": {
+            "type": "string",
+            "format": "date",
+            "title": "Dueto"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/ScheduleFigures"
+          },
+          "byBranch": {
+            "items": {
+              "$ref": "#/components/schemas/ScheduleFigures"
+            },
+            "type": "array",
+            "title": "Bybranch",
+            "description": "Most overdue first."
+          },
+          "byEngineer": {
+            "items": {
+              "$ref": "#/components/schemas/ScheduleFigures"
+            },
+            "type": "array",
+            "title": "Byengineer"
+          },
+          "bySource": {
+            "items": {
+              "$ref": "#/components/schemas/ScheduleFigures"
+            },
+            "type": "array",
+            "title": "Bysource"
+          },
+          "byMonth": {
+            "items": {
+              "$ref": "#/components/schemas/ScheduleFigures"
+            },
+            "type": "array",
+            "title": "Bymonth",
+            "description": "In order."
+          },
+          "withoutDate": {
+            "type": "integer",
+            "title": "Withoutdate",
+            "description": "Open services due by hours only: in no period, so not counted above."
+          }
+        },
+        "type": "object",
+        "required": [
+          "dueFrom",
+          "dueTo",
+          "totals",
+          "byBranch",
+          "byEngineer",
+          "bySource",
+          "byMonth",
+          "withoutDate"
+        ],
+        "title": "ScheduleReport"
+      },
+      "ScheduleReview": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "OVERLAPPING_ASC",
+              "NO_VISIT_COUNT",
+              "VISITS_DO_NOT_FIT",
+              "ASC_OVER"
+            ],
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "contractId": {
+            "type": "integer",
+            "title": "Contractid"
+          },
+          "contractNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contractno"
+          },
+          "machineId": {
+            "type": "integer",
+            "title": "Machineid"
+          },
+          "serialNumber": {
+            "type": "string",
+            "title": "Serialnumber"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "contractId",
+          "contractNo",
+          "machineId",
+          "serialNumber"
+        ],
+        "title": "ScheduleReview",
+        "description": "An ASC a person should look at."
+      },
+      "ScheduleScopeIn": {
+        "properties": {
+          "branchId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branchid",
+            "description": "Only this branch's ASCs; empty = all your branches."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ScheduleScopeIn"
+      },
+      "ScheduleSettings": {
+        "properties": {
+          "automatic": {
+            "type": "boolean",
+            "title": "Automatic",
+            "description": "The schedule follows ASC changes and is checked every night."
+          },
+          "canSwitch": {
+            "type": "boolean",
+            "title": "Canswitch",
+            "description": "This user may switch it (manages schedules in every branch)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "automatic",
+          "canSwitch"
+        ],
+        "title": "ScheduleSettings"
+      },
+      "ScheduleSettingsIn": {
+        "properties": {
+          "automatic": {
+            "type": "boolean",
+            "title": "Automatic"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "automatic"
+        ],
+        "title": "ScheduleSettingsIn"
       },
       "ScheduleStepIn": {
         "properties": {
@@ -212640,6 +216531,32 @@
             ],
             "title": "Receivedat",
             "description": "Defaults to now."
+          },
+          "plannedServiceId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plannedserviceid",
+            "description": "The planned service this call does (also needs svc.schedule.manage)."
+          },
+          "visitDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visitdate",
+            "description": "Only with plannedServiceId: plan the visit for this day, if the call gets an engineer."
           }
         },
         "additionalProperties": false,
@@ -213154,6 +217071,17 @@
             "description": "Parts requested on the call and not yet delivered, fitted, returned, rejected or cancelled.",
             "default": 0
           },
+          "plannedService": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CallPlannedService"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The planned service this call does."
+          },
           "rowVersion": {
             "type": "string",
             "title": "Rowversion"
@@ -213209,6 +217137,7 @@
           "allowedStatuses",
           "overrideStatuses",
           "openPartRequests",
+          "plannedService",
           "rowVersion"
         ],
         "title": "ServiceCallDetail",
@@ -216159,6 +220088,23 @@
         ],
         "title": "SiteLocation",
         "description": "The phone's position while standing at the site."
+      },
+      "SkipIn": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 3,
+            "title": "Reason",
+            "description": "Why. Kept in the service's history."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "SkipIn"
       },
       "SlaOption": {
         "properties": {
@@ -230603,6 +234549,187 @@
         "type": "object",
         "title": "WarehouseUpdate",
         "description": "Only the fields sent are changed."
+      },
+      "WarrantyFill": {
+        "properties": {
+          "machines": {
+            "type": "integer",
+            "title": "Machines",
+            "description": "Machines that get warranty dates."
+          },
+          "alreadySet": {
+            "type": "integer",
+            "title": "Alreadyset",
+            "description": "Machines with a warranty date already: never changed."
+          },
+          "over": {
+            "type": "integer",
+            "title": "Over",
+            "description": "Left out: the warranty would already be over."
+          },
+          "noStart": {
+            "type": "integer",
+            "title": "Nostart",
+            "description": "Left out: no commissioning or sale date."
+          },
+          "modelNotSet": {
+            "type": "integer",
+            "title": "Modelnotset",
+            "description": "Left out: the model has no standard warranty."
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/WarrantyFillModel"
+            },
+            "type": "array",
+            "title": "Models"
+          },
+          "shown": {
+            "items": {
+              "$ref": "#/components/schemas/WarrantyFillMachine"
+            },
+            "type": "array",
+            "title": "Shown",
+            "description": "The first 200, ending soonest first."
+          }
+        },
+        "type": "object",
+        "required": [
+          "machines",
+          "alreadySet",
+          "over",
+          "noStart",
+          "modelNotSet",
+          "models",
+          "shown"
+        ],
+        "title": "WarrantyFill",
+        "description": "What filling the warranties would do (preview), or did."
+      },
+      "WarrantyFillIn": {
+        "properties": {
+          "modelId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modelid",
+            "description": "Only machines of this model; empty = every model."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "WarrantyFillIn"
+      },
+      "WarrantyFillMachine": {
+        "properties": {
+          "machineId": {
+            "type": "integer",
+            "title": "Machineid"
+          },
+          "serialNumber": {
+            "type": "string",
+            "title": "Serialnumber"
+          },
+          "modelCode": {
+            "type": "string",
+            "title": "Modelcode"
+          },
+          "customerName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customername"
+          },
+          "warrantyStartDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Warrantystartdate"
+          },
+          "warrantyEndDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Warrantyenddate"
+          },
+          "warrantyHoursLimit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warrantyhourslimit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "machineId",
+          "serialNumber",
+          "modelCode",
+          "customerName",
+          "warrantyStartDate",
+          "warrantyEndDate",
+          "warrantyHoursLimit"
+        ],
+        "title": "WarrantyFillMachine"
+      },
+      "WarrantyFillModel": {
+        "properties": {
+          "modelId": {
+            "type": "integer",
+            "title": "Modelid"
+          },
+          "modelCode": {
+            "type": "string",
+            "title": "Modelcode"
+          },
+          "months": {
+            "type": "integer",
+            "title": "Months"
+          },
+          "hours": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hours"
+          },
+          "machines": {
+            "type": "integer",
+            "title": "Machines"
+          },
+          "services": {
+            "type": "integer",
+            "title": "Services",
+            "description": "Services on the model's schedule; 0 = nothing can be planned for it yet."
+          }
+        },
+        "type": "object",
+        "required": [
+          "modelId",
+          "modelCode",
+          "months",
+          "hours",
+          "machines",
+          "services"
+        ],
+        "title": "WarrantyFillModel"
       },
       "WeeklyRestGrantItem": {
         "properties": {

@@ -21,8 +21,11 @@ from trishul_api.db.models import (
     MachineEngineer,
     MachineModel,
     MachineUnit,
+    PlannedService,
     Principal,
     ServiceCall,
+    ServiceContract,
+    ServiceScheduleTemplate,
     ServiceVisit,
     Team,
     TeamMember,
@@ -37,6 +40,7 @@ from trishul_api.modules.service.schemas import (
     AssignedServiceCallListItem,
     AssignedServiceCallQuery,
     CallCover,
+    CallPlannedService,
     CallStatusLogItem,
     EngineerOption,
     EngineerOptionQuery,
@@ -292,6 +296,29 @@ class ServiceCallRepository:
         detail = ServiceCallDetail.model_validate(row)
         detail.support_engineers = support_engineers(self._session, [call_id]).get(call_id, [])
         return detail
+
+    def planned_service(self, call_id: int) -> CallPlannedService | None:
+        """The planned service the call does; none once a cancelled call gave it back to the schedule."""
+        row = (
+            self._session.execute(
+                select(
+                    PlannedService.id,
+                    PlannedService.status,
+                    PlannedService.due_date,
+                    PlannedService.period_no,
+                    ServiceContract.visits_included,
+                    ServiceContract.contract_no,
+                    ServiceScheduleTemplate.service_name,
+                )
+                .join(ServiceCall, ServiceCall.planned_service_id == PlannedService.id)
+                .outerjoin(ServiceContract, ServiceContract.id == PlannedService.service_contract_id)
+                .outerjoin(ServiceScheduleTemplate, ServiceScheduleTemplate.id == PlannedService.schedule_template_id)
+                .where(ServiceCall.id == call_id, PlannedService.service_call_id == call_id, PlannedService.is_active)
+            )
+            .mappings()
+            .one_or_none()
+        )
+        return CallPlannedService.model_validate(row) if row is not None else None
 
     # builtins.list: this class has a method named `list`, which otherwise shadows the builtin here.
     def machine_options(self, scope: RequestScope, query: MachineOptionQuery) -> builtins.list[MachineUnitOption]:

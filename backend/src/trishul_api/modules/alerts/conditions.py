@@ -350,6 +350,12 @@ def open_call_ids(db: Session, call_ids: Iterable[int]) -> set[int]:
     )
 
 
+def schedule_due(db: Session, scope: Scope, params: dict[str, Any], now: datetime) -> list[Candidate]:
+    from trishul_api.modules.service.scheduling.reminders import schedule_due as condition  # avoids an import cycle
+
+    return condition(db, scope, params, now)
+
+
 # ------------------------------------------------------------------ machines and contracts
 
 
@@ -398,41 +404,51 @@ def coverage_expiry(db: Session, scope: Scope, params: dict[str, Any], now: date
                     f"{end.strftime('%d %b %Y')} ({(end - today).days} days).",
                 )
             )
-    if "AMC" in params["coverage"] and scope.branch_id is None:  # contracts have no branch
+    if "AMC" in params["coverage"]:
+        renewal = aliased(ServiceContract)
         contracts = (
             select(
                 ServiceContract.id,
                 ServiceContract.contract_no,
                 ServiceContract.company_id,
                 ServiceContract.principal_id,
+                ServiceContract.branch_id,
+                ServiceContract.contract_type,
                 ServiceContract.end_date,
                 Customer.name.label("customer_name"),
             )
             .join(Customer, Customer.id == ServiceContract.customer_id)
             .where(
                 ServiceContract.is_active,
-                ServiceContract.contract_type == "AMC",
+                ServiceContract.contract_type.in_(("AMC", "ASC")),
                 ServiceContract.status == "Active",
                 ServiceContract.end_date >= today,
                 ServiceContract.end_date <= last_day,
                 ServiceContract.company_id == scope.company_id,
+                ~exists().where(
+                    renewal.renewed_from_contract_id == ServiceContract.id,
+                    renewal.is_active,
+                    renewal.status != "Cancelled",
+                ),
             )
             .order_by(ServiceContract.id)
         )
         if scope.principal_id is not None:
             contracts = contracts.where(ServiceContract.principal_id == scope.principal_id)
+        if scope.branch_id is not None:
+            contracts = contracts.where(ServiceContract.branch_id == scope.branch_id)
         for contract in db.execute(contracts):
-            end = contract.end_date
+            end, kind = contract.end_date, contract.contract_type
             found.append(
                 Candidate(
                     entity_type="svc.service_contract",
                     entity_id=contract.id,
-                    dedupe_key=f"svc.service_contract:{contract.id}:amc:{end.isoformat()}",
+                    dedupe_key=f"svc.service_contract:{contract.id}:{kind.lower()}:{end.isoformat()}",
                     company_id=contract.company_id,
                     principal_id=contract.principal_id,
-                    branch_id=None,
-                    title=f"AMC ending: {contract.contract_no}",
-                    message=f"AMC {contract.contract_no} of {contract.customer_name} ends on "
+                    branch_id=contract.branch_id,
+                    title=f"{kind} ending: {contract.contract_no}",
+                    message=f"{kind} {contract.contract_no} of {contract.customer_name} ends on "
                     f"{end.strftime('%d %b %Y')} ({(end - today).days} days).",
                 )
             )
@@ -1005,6 +1021,7 @@ _SCHEDULED = {
     "SVC_SLA_DUE": sla_due,
     "SVC_STATUS_STALE": status_stale,
     "SVC_AWAITING_PARTS": awaiting_parts,
+    "SVC_SCHEDULE_DUE": schedule_due,
     "MACHINE_COVERAGE_EXPIRY": coverage_expiry,
     "INV_REORDER": reorder_due,
     "PRE_FOLLOW_UP_OVERDUE": follow_up_overdue,

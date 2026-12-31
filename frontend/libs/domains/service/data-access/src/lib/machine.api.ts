@@ -5,9 +5,11 @@ import {
   PageMachineListItem,
   activateMachine,
   createMachine,
+  createMachineWarranties,
   deactivateMachine,
   getMachine,
   getMachineFormOptions,
+  getWarrantyFillPreview,
   listMachines,
   updateMachine,
   withRowVersion,
@@ -18,6 +20,7 @@ import {
   MachineFormOptions,
   MachineQuery,
   MachineUpdate,
+  WarrantyFill,
 } from './machine.models';
 
 /** /svc/machines and the form's option lists, through ApiClient and the generated functions. */
@@ -61,5 +64,15 @@ export class MachineApi {
   /** Models of the selected brand. */
   formOptions(): Observable<MachineFormOptions> {
     return this.api.call(getMachineFormOptions);
+  }
+
+  /** The warranty dates the models' standard warranty would give. Nothing is saved. */
+  warrantyPreview(): Observable<WarrantyFill> {
+    return this.api.call(getWarrantyFillPreview, {});
+  }
+
+  /** Saves them, for machines without any warranty date. */
+  fillWarranties(): Observable<WarrantyFill> {
+    return this.api.call(createMachineWarranties, { body: {} });
   }
 }

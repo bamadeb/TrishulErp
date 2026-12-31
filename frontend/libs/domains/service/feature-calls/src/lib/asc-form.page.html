@@ -236,6 +236,11 @@
     </button>
     }
   </aside>
+  @if (canSeeSchedule) {
+  <section class="card wide" aria-label="Planned services">
+    <trishul-planned-service-panel [contractId]="c.id" />
+  </section>
+  }
   <section class="card wide" aria-label="ASC visit history">
     <trishul-asc-visit-days [contract]="c" />
   </section>

@@ -51,10 +51,7 @@ import {
   startWith,
   switchMap,
 } from 'rxjs';
-import {
-  AuthStore,
-  BranchGroupsPipe,
-} from '@trishul/core-auth';
+import { AuthStore, BranchGroupsPipe } from '@trishul/core-auth';
 import {
   ASC_MANAGE_PERMISSION,
   AscApi,
@@ -62,15 +59,14 @@ import {
   MachineUnitOption,
   ServiceCallApi,
   ServiceContractDetail,
+  SCHEDULE_VIEW_PERMISSIONS,
 } from '@trishul/service-data-access';
-import {
-  PageHeader,
-  StatusBadge,
-  confirmAction,
-} from '@trishul/shared-ui';
+import { PageHeader, StatusBadge, confirmAction } from '@trishul/shared-ui';
 import { AscBadge } from './asc-badge';
 import { AscCallVisits } from './asc-call-visits';
 import { AscVisitDays } from './asc-visit-days';
+import { planEndDate } from './plan-end-date';
+import { PlannedServicePanel } from './planned-service.panel';
 import { ASC_STATE_SEVERITY } from './asc-list.page';
 
 type MachineValue = MachineUnitOption | string;
@@ -86,18 +82,6 @@ function pickedMachine(control: AbstractControl): ValidationErrors | null {
   const v = control.value;
   if (!v) return { required: true };
   return typeof v === 'string' ? { notPicked: true } : null;
-}
-
-/** yyyy-mm-dd of the last day of a plan of `months` starting on `start` (as the API works it out). */
-export function planEndDate(start: string, months: number): string {
-  const [y, m, d] = start.split('-').map(Number);
-  const index = m - 1 + months;
-  const year = y + Math.floor(index / 12);
-  const month = (index % 12) + 1;
-  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  const end = new Date(Date.UTC(year, month - 1, Math.min(d, lastDay)));
-  end.setUTCDate(end.getUTCDate() - 1);
-  return end.toISOString().slice(0, 10);
 }
 
 function text(value: string | null): string | null {
@@ -138,6 +122,7 @@ export function amount(value: string | null): number | null {
     AscBadge,
     AscCallVisits,
     AscVisitDays,
+    PlannedServicePanel,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './asc-form.page.html',
@@ -155,9 +140,10 @@ export class AscFormPage {
   readonly contractId = input<string>();
 
   protected readonly isNew = computed(() => !this.contractId());
-  protected readonly canManage = this.auth.hasPermission(
-    ASC_MANAGE_PERMISSION,
+  protected readonly canSeeSchedule = this.auth.hasAnyPermission(
+    SCHEDULE_VIEW_PERMISSIONS,
   );
+  protected readonly canManage = this.auth.hasPermission(ASC_MANAGE_PERMISSION);
   protected readonly contract = signal<ServiceContractDetail | null>(null);
   protected readonly loading = signal(false);
   protected readonly saving = signal(false);
@@ -187,7 +173,10 @@ export class AscFormPage {
     ),
     engineerEmployeeId: new FormControl<number | null>(null),
     bookNo: new FormControl<string | null>(null, Validators.maxLength(20)),
-    oemContractId: new FormControl<string | null>(null, Validators.maxLength(40)),
+    oemContractId: new FormControl<string | null>(
+      null,
+      Validators.maxLength(40),
+    ),
     receiptNo: new FormControl<string | null>(null, Validators.maxLength(60)),
     invoiceRef: new FormControl<string | null>(null, Validators.maxLength(60)),
     isRenewal: this.fb.control(false),
@@ -300,7 +289,9 @@ export class AscFormPage {
         catchError(() => EMPTY), // the error toast has been shown
       )
       .subscribe((saved) => {
-        this.notify(current ? 'Changes saved' : `ASC ${saved.contractNo} added`);
+        this.notify(
+          current ? 'Changes saved' : `ASC ${saved.contractNo} added`,
+        );
         if (current) this.show(saved);
         else void this.router.navigate(['/service/asc', saved.id]);
       });

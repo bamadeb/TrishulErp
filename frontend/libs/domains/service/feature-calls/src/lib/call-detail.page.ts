@@ -35,6 +35,7 @@ import {
   ServiceCallDetail,
   SERVICE_CALL_SITE_PERMISSION,
   ServiceReportApi,
+  plannedServiceName,
 } from '@trishul/service-data-access';
 import { AuthStore } from '@trishul/core-auth';
 import { mapsUrl } from '@trishul/shared-data-access';
@@ -113,6 +114,7 @@ export class CallDetailPage {
     SERVICE_CALL_SITE_PERMISSION,
   );
   protected readonly maps = mapsUrl;
+  protected readonly plannedServiceName = plannedServiceName;
 
   readonly callId = input<string>();
 

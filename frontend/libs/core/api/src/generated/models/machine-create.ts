@@ -34,6 +34,12 @@ export interface MachineCreate {
   serialNumber: string;
   status?: 'In stock' | 'Sold' | 'Transferred' | 'Scrapped';
   warrantyEndDate?: (string | null);
+
+  /**
+   * Ends the warranty when reached.
+   */
+  warrantyHoursLimit?: (number | null);
   warrantyStartDate?: (string | null);
+  warrantyType?: ('Standard' | 'Extended' | null);
   yearOfManufacture?: (number | null);
 }

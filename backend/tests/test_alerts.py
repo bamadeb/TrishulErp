@@ -673,6 +673,7 @@ def test_alert_types_catalogue(admin: TestClient) -> None:
         "SVC_CALL_REOPENED",
         "MACHINE_COVERAGE_EXPIRY",
         "SVC_PART_REQUEST",
+        "SVC_SCHEDULE_DUE",
         "CMP_COMPLAINT_RAISED",
         "CMP_COMPLAINT_UPDATED",
         "INV_REORDER",

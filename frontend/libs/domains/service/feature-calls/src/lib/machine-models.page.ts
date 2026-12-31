@@ -30,7 +30,11 @@ import {
   listMachineModels,
 } from '@trishul/core-api';
 import { AuthStore } from '@trishul/core-auth';
-import { SLA_RULES_PERMISSION } from '@trishul/service-data-access';
+import {
+  MACHINE_MANAGE_PERMISSION,
+  SLA_RULES_PERMISSION,
+  WarrantyFill,
+} from '@trishul/service-data-access';
 import {
   PageHeader,
   StatusBadge,
@@ -39,6 +43,7 @@ import {
 } from '@trishul/shared-ui';
 import { EMPTY, catchError, filter, finalize, switchMap } from 'rxjs';
 import { openMachineModelDialog } from './machine-model.dialog';
+import { WarrantyFillDialog } from './warranty-fill.dialog';
 
 type ModelFilter = 'active' | 'inactive' | 'all';
 const STATUS_SEVERITY: Record<string, StatusSeverity> = {
@@ -74,6 +79,12 @@ const STATUS_SEVERITY: Record<string, StatusSeverity> = {
       title="Machine models"
       subtitle="The models offered when adding a machine, by brand"
     >
+      @if (canFill) {
+        <button mat-stroked-button type="button" (click)="fillWarranties()">
+          <mat-icon>verified_user</mat-icon>
+          Fill warranties
+        </button>
+      }
       @if (canEdit) {
         <button mat-flat-button type="button" (click)="edit(null)">
           <mat-icon>add</mat-icon>
@@ -223,6 +234,10 @@ export class MachineModelsPage {
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
   protected readonly canEdit = this.auth.hasPermission(SLA_RULES_PERMISSION);
+  /** It changes machines, not models. */
+  protected readonly canFill = this.auth.hasPermission(
+    MACHINE_MANAGE_PERMISSION,
+  );
   protected readonly statusSeverity = STATUS_SEVERITY;
   protected readonly columns = [
     'code',
@@ -285,6 +300,18 @@ export class MachineModelsPage {
         this.load();
       }),
     );
+  }
+
+  protected fillWarranties(): void {
+    this.dialog
+      .open(WarrantyFillDialog, { width: '760px', maxWidth: '95vw' })
+      .afterClosed()
+      .subscribe((saved?: WarrantyFill) => {
+        if (saved)
+          this.notify(
+            `Warranty filled on ${saved.machines} ${saved.machines === 1 ? 'machine' : 'machines'}`,
+          );
+      });
   }
 
   protected retire(model: MachineModelItem): void {

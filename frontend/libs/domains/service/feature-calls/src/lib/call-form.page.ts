@@ -1,3 +1,4 @@
+import { DatePipe } from '@angular/common';
 import { MatOptgroup } from '@angular/material/core';
 import {
   ChangeDetectionStrategy,
@@ -34,7 +35,7 @@ import { MatInput } from '@angular/material/input';
 import { MatProgressBar } from '@angular/material/progress-bar';
 import { MatOption, MatSelect } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   EMPTY,
   Observable,
@@ -54,8 +55,11 @@ import {
   CustomerListItem,
   MACHINE_ADD_PERMISSIONS,
   MachineUnitOption,
+  PlannedServiceCallDraft,
   SERVICE_CALL_CREATE_PERMISSION,
+  ScheduleApi,
   ServiceCallApi,
+  plannedServiceName,
 } from '@trishul/service-data-access';
 import {
   ApiClient,
@@ -85,10 +89,14 @@ function pickedCustomer(control: AbstractControl): ValidationErrors | null {
   return typeof control.value === 'string' ? { notPicked: true } : null;
 }
 
-/** Log a new service call (/service/calls/new). */
+/**
+ * Log a new service call (/service/calls/new). With ?plannedService=<id> it is the call of a planned service:
+ * filled in from the schedule, for that machine only.
+ */
 @Component({
   selector: 'trishul-call-form-page',
   imports: [
+    DatePipe,
     BranchGroupsPipe,
     MatOptgroup,
     ReactiveFormsModule,
@@ -122,6 +130,20 @@ export class CallFormPage {
   private readonly auth = inject(AuthStore);
   private readonly client = inject(ApiClient);
   private readonly dialog = inject(MatDialog);
+  private readonly schedule = inject(ScheduleApi);
+
+  /** The planned service this call is for; null for a normal call. */
+  protected readonly plannedServiceId =
+    Number(
+      inject(ActivatedRoute).snapshot.queryParamMap.get('plannedService'),
+    ) || null;
+  protected readonly backTo = this.plannedServiceId
+    ? '/service/planned-services'
+    : '/service/calls';
+  protected readonly draft = signal<PlannedServiceCallDraft | null>(null);
+  protected readonly loadingDraft = signal(false);
+  protected readonly plannedServiceName = plannedServiceName;
+  protected readonly today = new Date().toLocaleDateString('en-CA');
 
   protected readonly canCreate = this.auth.hasPermission(
     SERVICE_CALL_CREATE_PERMISSION,
@@ -185,6 +207,7 @@ export class CallFormPage {
       Validators.maxLength(2000),
     ]),
     isMachineDown: this.fb.control(false),
+    visitDate: new FormControl<string | null>(null),
   });
 
   protected readonly isSaving = signal(false);
@@ -266,6 +289,45 @@ export class CallFormPage {
         if (m?.customerSiteId)
           this.form.controls.customerSiteId.setValue(m.customerSiteId);
       });
+    if (this.plannedServiceId && this.canCreate)
+      this.loadDraft(this.plannedServiceId);
+  }
+
+  private loadDraft(serviceId: number): void {
+    this.loadingDraft.set(true);
+    this.schedule
+      .callDraft(serviceId)
+      .pipe(
+        finalize(() => this.loadingDraft.set(false)),
+        catchError(() => {
+          // The error toast has said why (already has a call, ASC over, ...).
+          void this.router.navigateByUrl(this.backTo);
+          return EMPTY;
+        }),
+      )
+      .subscribe((draft) => {
+        const c = this.form.controls;
+        this.draft.set(draft);
+        // The customer first: setting it clears the machine and site.
+        c.customer.setValue({
+          id: draft.customerId,
+          name: draft.customerName,
+          code: draft.customerCode,
+        });
+        this.form.patchValue({
+          principalId: draft.principalId,
+          branchId: draft.branchId ?? c.branchId.value,
+          machineUnitId: draft.machineUnitId,
+          customerSiteId: draft.customerSiteId,
+          callTypeLookupId: draft.callTypeLookupId,
+          callSourceLookupId: draft.callSourceLookupId,
+          complaintDescription: draft.complaintDescription,
+          callerPhone: draft.callerPhone ?? '',
+          visitDate: draft.visitDate,
+        });
+        for (const fixed of [c.principalId, c.customer, c.machineUnitId])
+          fixed.disable();
+      });
   }
 
   protected addSite(): void {
@@ -318,6 +380,10 @@ export class CallFormPage {
       callerName: v.callerName?.trim() || null,
       callerPhone: v.callerPhone.trim(),
       isMachineDown: v.isMachineDown,
+      ...(this.plannedServiceId && {
+        plannedServiceId: this.plannedServiceId,
+        visitDate: v.visitDate || null,
+      }),
     };
     this.isSaving.set(true);
     this.api
@@ -330,7 +396,7 @@ export class CallFormPage {
         this.snackBar.open(`Call ${saved.callNo} logged`, 'OK', {
           duration: 5000,
         });
-        void this.router.navigate(['/service/calls']);
+        void this.router.navigateByUrl(this.backTo);
       });
   }
 }

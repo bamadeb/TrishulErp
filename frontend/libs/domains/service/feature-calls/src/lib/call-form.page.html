@@ -1,20 +1,53 @@
 <trishul-page-header
   title="New service call"
-  subtitle="Log a complaint or service request"
+  [subtitle]="plannedServiceId ? 'For a planned service' : 'Log a complaint or service request'"
 >
-  <a mat-button routerLink="/service/calls">
+  <a mat-button [routerLink]="backTo">
     <mat-icon>arrow_back</mat-icon>
-    All calls
+    {{ plannedServiceId ? 'Planned services' : 'All calls' }}
   </a>
 </trishul-page-header>
 
 <div class="progress">
-  @if (isSaving()) {
+  @if (isSaving() || loadingDraft()) {
   <mat-progress-bar mode="indeterminate" />
   }
 </div>
 
 <form class="card" [formGroup]="form" (ngSubmit)="save()" novalidate>
+  @if (draft(); as d) {
+  <section class="planned">
+    <h2>{{ plannedServiceName(d.service) }}</h2>
+    <p>
+      <mat-icon aria-hidden="true">event_note</mat-icon>
+      <span>
+        Due {{ (d.service.dueDate | date: 'dd MMM yyyy') ?? 'at a meter reading' }}
+        @if (d.service.contractNo) { under ASC {{ d.service.contractNo }} }
+      </span>
+    </p>
+    <p>
+      <mat-icon aria-hidden="true">engineering</mat-icon>
+      @if (d.engineerProblem) {
+      <span
+        >{{ d.engineerProblem }} The call will wait for the Team Lead to assign
+        it.</span
+      >
+      } @else {
+      <span
+        >The call will be assigned to <b>{{ d.service.engineerName }}</b
+        >.</span
+      >
+      }
+    </p>
+    @if (!d.engineerProblem) {
+    <mat-form-field appearance="outline">
+      <mat-label>Visit date (optional)</mat-label>
+      <input matInput type="date" formControlName="visitDate" [min]="today" />
+    </mat-form-field>
+    }
+  </section>
+  }
+
   <section>
     <h2>Call</h2>
     <div class="fields">
@@ -96,6 +129,7 @@
         >
         }
       </div>
+      @if (!plannedServiceId) {
       <div class="wide asc-line">
         <mat-icon>engineering</mat-icon>
         @if (m.engineerName) {
@@ -110,7 +144,7 @@
         >
         }
       </div>
-      }
+      } }
       <mat-form-field appearance="outline" class="wide">
         <mat-label>Site (optional)</mat-label>
         <mat-icon matPrefix>location_on</mat-icon>
@@ -206,11 +240,15 @@
 
   @if (canCreate) {
   <div class="buttons">
-    <button mat-flat-button type="submit" [disabled]="isSaving()">
+    <button
+      mat-flat-button
+      type="submit"
+      [disabled]="isSaving() || (!!plannedServiceId && !draft())"
+    >
       <mat-icon>add</mat-icon>
       Log call
     </button>
-    <a mat-button routerLink="/service/calls">Cancel</a>
+    <a mat-button [routerLink]="backTo">Cancel</a>
   </div>
   }
 </form>

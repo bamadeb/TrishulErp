@@ -14,6 +14,7 @@ from .test_customer_sites import ACTOR_ID, if_match, make_client
 from .test_service_call_create import BRANCH, COMPANY, PRINCIPAL
 
 TABLES = [
+    "core.system_setting",
     "core.company",
     "core.branch",
     "core.principal",

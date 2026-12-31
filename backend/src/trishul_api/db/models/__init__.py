@@ -103,7 +103,9 @@ from trishul_api.db.models.leave import (
 from trishul_api.db.models.loan import LoanApplication
 from trishul_api.db.models.machine import MachineEngineer
 from trishul_api.db.models.machine_cover import MachineFinance, MachineInsurance
+from trishul_api.db.models.machine_warranty import WarrantyType
 from trishul_api.db.models.payroll_payment import PayrollPayment, PayrollPaymentBatch
+from trishul_api.db.models.planned_service_change import PlannedServiceAction, PlannedServiceChange
 from trishul_api.db.models.presales import LeadFeedback, OpportunityItem
 from trishul_api.db.models.price_import import ItemPriceHistory, PriceImport, PriceImportLine
 from trishul_api.db.models.rating import (
@@ -233,6 +235,8 @@ __all__ = [
     "TadaRate",
     "PayrollPayment",
     "PayrollPaymentBatch",
+    "PlannedServiceAction",
+    "PlannedServiceChange",
     "PriceImport",
     "PriceImportLine",
     "ReportingAssignment",
@@ -265,6 +269,7 @@ __all__ = [
     "TrkTripStatusMaster",
     "TrkTripTypeMaster",
     "TrkTripVehicleTypeMaster",
+    "WarrantyType",
     "WorkLocation",
     "EntityRating",
     "LeadFeedback",

@@ -45,6 +45,19 @@
       </div>
       <div><dt>Call type</dt><dd>{{ c.callType ?? '—' }}</dd></div>
       <div><dt>Source</dt><dd>{{ c.callSource ?? '—' }}</dd></div>
+      @if (c.plannedService; as planned) {
+      <div>
+        <dt>Planned service</dt>
+        <dd>
+          {{ plannedServiceName(planned) }}
+          @if (planned.dueDate) {
+          <span class="muted"
+            >· due {{ planned.dueDate | date: 'dd MMM yyyy' }}</span
+          >
+          }
+        </dd>
+      </div>
+      }
       @if (c.oemCallId) {
       <div><dt>OEM call ID</dt><dd>{{ c.oemCallId }}</dd></div>
       } @if (c.sourceReference) {

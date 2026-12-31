@@ -131,7 +131,7 @@ def plan_visit(db: Session, call: ServiceCall, engineer_id: int, day: date, user
         ServiceVisit(
             service_call_id=call.id,
             visit_no=last + 1,
-            visit_purpose="Inspection",
+            visit_purpose="Periodic service" if call.planned_service_id is not None else "Inspection",
             engineer_employee_id=engineer_id,
             planned_date=day,
             status="Planned",

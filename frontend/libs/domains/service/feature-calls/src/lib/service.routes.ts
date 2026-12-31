@@ -13,6 +13,7 @@ import {
   SERVICE_CALL_IMPORT_LOG_PERMISSIONS,
   SERVICE_CALL_IMPORT_PERMISSION,
   SERVICE_CALL_OPEN_PERMISSIONS,
+  SCHEDULE_VIEW_PERMISSIONS,
   SERVICE_CALL_VIEW_PERMISSIONS,
   SERVICE_MANAGER_PERMISSIONS,
   SLA_RULES_PERMISSION,
@@ -37,6 +38,8 @@ import { ServiceReportPage } from './service-report.page';
 import { ServiceReportsListPage } from './service-reports-list.page';
 import { MachineModelsPage } from './machine-models.page';
 import { MaintenanceDuePage } from './maintenance-due.page';
+import { PlannedServicesPage } from './planned-services.page';
+import { ScheduleReportPage } from './schedule-report.page';
 import { ServiceManagerPage } from './service-manager.page';
 import { ServiceSchedulesPage } from './service-schedules.page';
 import { SlaRulesPage } from './sla-rules.page';
@@ -98,6 +101,25 @@ export const serviceRoutes: Route[] = [
     title: 'Maintenance due',
     canActivate: [permissionGuard(...MACHINE_VIEW_PERMISSIONS)],
     component: MaintenanceDuePage,
+  },
+  {
+    path: 'planned-services',
+    title: 'Planned services',
+    canActivate: [permissionGuard(...SCHEDULE_VIEW_PERMISSIONS)],
+    component: PlannedServicesPage,
+  },
+  {
+    path: 'planned-services/report',
+    title: 'Planned services report',
+    canActivate: [permissionGuard(...SCHEDULE_VIEW_PERMISSIONS)],
+    component: ScheduleReportPage,
+  },
+  {
+    // One service, from its reminder.
+    path: 'planned-services/:serviceId',
+    title: 'Planned services',
+    canActivate: [permissionGuard(...SCHEDULE_VIEW_PERMISSIONS)],
+    component: PlannedServicesPage,
   },
   {
     path: 'schedules',

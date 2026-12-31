@@ -13,10 +13,20 @@ import { MatIcon } from '@angular/material/icon';
 import { MatProgressBar } from '@angular/material/progress-bar';
 import { MatTooltip } from '@angular/material/tooltip';
 import { RouterLink } from '@angular/router';
-import { ApiClient, Dashboard, DashboardVisit, getDashboard } from '@trishul/core-api';
+import {
+  ApiClient,
+  Dashboard,
+  DashboardVisit,
+  PlannedServiceCounts,
+  ScheduleFigures,
+  getDashboard,
+  getPlannedServiceCounts,
+  getScheduleReport,
+} from '@trishul/core-api';
 import { AuthStore } from '@trishul/core-auth';
+import { SCHEDULE_VIEW_PERMISSIONS } from '@trishul/service-data-access';
 import { PageHeader, StatusBadge, StatusSeverity } from '@trishul/shared-ui';
-import { EMPTY, catchError, finalize } from 'rxjs';
+import { EMPTY, catchError, finalize, forkJoin } from 'rxjs';
 
 /** One figure on the dashboard; a link when there is a screen that lists those records. */
 interface Tile {
@@ -85,7 +95,7 @@ export class DashboardPage {
 
   protected readonly empty = computed(() => {
     const d = this.data();
-    return !!d && !d.myWork && !d.calls && !d.asc;
+    return !!d && !d.myWork && !d.calls && !d.asc && !this.canSeeSchedule();
   });
 
   protected readonly myTiles = computed<Tile[]>(() => {
@@ -229,6 +239,59 @@ export class DashboardPage {
     return tiles;
   });
 
+  protected readonly canSeeSchedule = computed(() =>
+    this.auth.hasAnyPermission(SCHEDULE_VIEW_PERMISSIONS),
+  );
+  /** Planned warranty and ASC services; null until loaded, or when they could not be. */
+  protected readonly schedule = signal<{
+    counts: PlannedServiceCounts;
+    month: ScheduleFigures;
+  } | null>(null);
+
+  protected readonly scheduleTiles = computed<Tile[]>(() => {
+    const s = this.schedule();
+    if (!s) return [];
+    const link = '/service/planned-services';
+    const branchId = this.auth.branchId();
+    const query = (more: Record<string, string>): Record<string, string> => ({
+      ...(branchId ? { branch: String(branchId) } : {}),
+      ...more,
+    });
+    return [
+      {
+        label: 'Overdue services',
+        value: s.counts.overdue,
+        icon: 'event_busy',
+        tone: s.counts.overdue ? 'danger' : undefined,
+        link,
+        query: query({ status: 'Overdue' }),
+      },
+      {
+        label: 'Due in 15 days',
+        value: s.counts.due,
+        icon: 'schedule',
+        tone: s.counts.due ? 'warn' : undefined,
+        link,
+        query: query({ status: 'Due' }),
+      },
+      {
+        label: 'No engineer',
+        value: s.counts.unassigned,
+        icon: 'person_off',
+        tone: s.counts.unassigned ? 'warn' : undefined,
+        link,
+        query: query({ engineer: 'none' }),
+      },
+      {
+        label: 'Done this month',
+        value: `${s.month.completed} / ${s.month.scheduled}`,
+        icon: 'task_alt',
+        hint: 'Of the services due this month',
+        link: '/service/planned-services/report',
+      },
+    ];
+  });
+
   constructor() {
     // Load now, and again when the user switches branch or brand.
     effect(() => {
@@ -251,6 +314,22 @@ export class DashboardPage {
         }),
       )
       .subscribe((dashboard) => this.data.set(dashboard));
+    this.loadSchedule();
+  }
+
+  /** On its own: a problem here leaves the rest of the dashboard. */
+  private loadSchedule(): void {
+    this.schedule.set(null);
+    if (!this.canSeeSchedule()) return;
+    const branchId = this.auth.branchId() ?? undefined;
+    forkJoin({
+      counts: this.api.call(getPlannedServiceCounts, { branchId }),
+      report: this.api.call(getScheduleReport, { branchId }),
+    })
+      .pipe(catchError(() => EMPTY))
+      .subscribe(({ counts, report }) =>
+        this.schedule.set({ counts, month: report.totals }),
+      );
   }
 
   /** "Today", "Tomorrow", or the date; overdue days are flagged in the template. */

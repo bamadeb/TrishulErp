@@ -21,6 +21,7 @@ import {
   listMaintenanceDue,
 } from '@trishul/core-api';
 import { AuthStore } from '@trishul/core-auth';
+import { SCHEDULE_VIEW_PERMISSIONS } from '@trishul/service-data-access';
 import { PageHeader, StatusBadge } from '@trishul/shared-ui';
 import { EMPTY, catchError, finalize } from 'rxjs';
 import { MAINTENANCE_SEVERITY } from './machine-maintenance.panel';
@@ -48,13 +49,20 @@ type StatusFilter = 'all' | 'Overdue' | 'Due';
   template: `
     <trishul-page-header
       title="Maintenance due"
-      subtitle="Machines whose next scheduled service is due or overdue, overdue first"
+      subtitle="Machines without a warranty or ASC schedule, whose next service is due or overdue"
     >
       <button mat-stroked-button type="button" (click)="load()">
         <mat-icon>refresh</mat-icon>
         Refresh
       </button>
     </trishul-page-header>
+
+    @if (canSeeSchedule) {
+      <p class="muted">
+        Machines with services planned from a warranty or an ASC are under
+        <a routerLink="/service/planned-services">Planned services</a>.
+      </p>
+    }
 
     <div class="filters">
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
@@ -152,6 +160,9 @@ export class MaintenanceDuePage {
   private readonly api = inject(ApiClient);
   private readonly auth = inject(AuthStore);
   protected readonly severity = MAINTENANCE_SEVERITY;
+  protected readonly canSeeSchedule = this.auth.hasAnyPermission(
+    SCHEDULE_VIEW_PERMISSIONS,
+  );
   protected readonly columns = [
     'machine',
     'customer',

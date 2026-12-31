@@ -36,6 +36,8 @@ export interface MachineDetail {
   siteName: (string | null);
   status: 'In stock' | 'Sold' | 'Transferred' | 'Scrapped';
   warrantyEndDate: (string | null);
+  warrantyHoursLimit: (number | null);
   warrantyStartDate: (string | null);
+  warrantyType: ('Standard' | 'Extended' | null);
   yearOfManufacture: (number | null);
 }

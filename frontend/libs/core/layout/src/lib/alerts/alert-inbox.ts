@@ -55,6 +55,10 @@ export function alertLink(
       return ['/service/calls', String(alert.entityId)];
     case 'core.machine_unit':
       return ['/service/machines', String(alert.entityId)];
+    case 'svc.planned_service':
+      return ['/service/planned-services', String(alert.entityId)];
+    case 'svc.service_contract':
+      return ['/service/asc', String(alert.entityId)];
     case 'core.complaint':
       return ['/complaints', String(alert.entityId)];
     case 'core.company_document':

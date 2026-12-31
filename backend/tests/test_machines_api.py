@@ -20,6 +20,7 @@ from .sqlite_db import insert_row, sqlite_engine
 
 TABLES = [
     "core.company",
+    "core.system_setting",
     "core.principal",
     "core.customer",
     "core.machine_model",

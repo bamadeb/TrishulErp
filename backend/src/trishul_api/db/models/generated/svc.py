@@ -18,7 +18,8 @@ ServiceContractContractType = Literal["ASC", "AMC", "Extended warranty", "Free s
 ServiceContractStatus = Literal["Draft", "Active", "Expired", "Cancelled"]
 ServiceContractBillingFrequency = Literal["One time", "Monthly", "Quarterly", "Half yearly", "Yearly"]
 ChecklistTemplateItemResponseType = Literal["OK Not OK", "Number", "Text", "Photo"]
-PlannedServiceStatus = Literal["Upcoming", "Due", "Overdue", "Call raised", "Done", "Skipped"]
+PlannedServiceStatus = Literal["Upcoming", "Due", "Overdue", "Call raised", "Done", "Skipped", "Cancelled"]
+PlannedServiceSource = Literal["Model", "Warranty", "ASC"]
 ServiceCallCoverageType = Literal["Warranty", "Contract", "Chargeable", "Goodwill"]
 ServiceCallPriority = Literal["Critical", "High", "Normal", "Low"]
 ServiceCallClosureType = Literal["Resolved", "Cancelled", "Duplicate", "Not reachable"]
@@ -210,6 +211,13 @@ class PlannedService(Base):
     row_version: Mapped[bytes] = mapped_column(mssql.ROWVERSION(), server_default=sa.FetchedValue(), server_onupdate=sa.FetchedValue())
     service_contract_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("svc.service_contract.id"))
     plan_label: Mapped[str | None] = mapped_column(sa.NVARCHAR(40))
+    source: Mapped[PlannedServiceSource] = mapped_column(sa.NVARCHAR(20), server_default=sa.FetchedValue())
+    period_no: Mapped[int | None] = mapped_column(sa.SmallInteger())
+    original_due_date: Mapped[dt.date | None] = mapped_column(sa.Date())
+    branch_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.branch.id"))
+    engineer_employee_id: Mapped[int | None] = mapped_column(sa.BigInteger(), sa.ForeignKey("core.employee.id"))
+    reschedule_reason: Mapped[str | None] = mapped_column(sa.NVARCHAR(300))
+    changed_by_hand: Mapped[bool] = mapped_column(sa.Boolean(), server_default=sa.FetchedValue())
 
     __mapper_args__ = {"version_id_col": row_version, "version_id_generator": False}
 

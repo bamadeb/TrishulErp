@@ -15,3 +15,6 @@ export * from './lib/asc.api';
 export * from './lib/asc-list.store';
 export * from './lib/service-report.api';
 export * from './lib/sla-rule.api';
+export * from './lib/schedule.models';
+export * from './lib/schedule.api';
+export * from './lib/schedule-list.store';

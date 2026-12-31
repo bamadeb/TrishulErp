@@ -43,6 +43,7 @@ from trishul_api.modules.service.imports.schemas import (
     FieldChange,
 )
 from trishul_api.modules.service.machine_engineer import assign_machine_engineer
+from trishul_api.modules.service.scheduling.calls import follow_call
 from trishul_api.modules.service.status_log import record_status_change
 
 # Legal-form and connective words dropped when matching a customer name, so
@@ -386,6 +387,7 @@ class BydImportService:
         # Advance the status without moving it backwards; honour a cancellation at any point.
         if res.status == "Cancelled":
             call.current_status = "Cancelled"
+            follow_call(self._db, call, self._actor.id)
         elif call.current_status == "Logged" and res.status == "Assigned":
             call.current_status = "Assigned"
         # Fill a link that was missing before, and recompute the flag.

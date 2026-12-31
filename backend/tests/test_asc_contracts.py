@@ -47,6 +47,7 @@ TABLES = [
     "core.lookup_value",
     "core.number_series",
     "core.app_user",
+    "core.system_setting",
     "core.audit_log",
     "hr.designation",
     "core.team",

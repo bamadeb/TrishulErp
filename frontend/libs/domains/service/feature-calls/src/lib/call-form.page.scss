@@ -22,6 +22,17 @@ h2 {
   font: var(--mat-sys-title-medium);
 }
 
+.planned p {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.5rem;
+}
+
+.planned mat-form-field {
+  margin-top: 0.5rem;
+}
+
 .fields {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));

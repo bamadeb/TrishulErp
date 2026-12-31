@@ -53,6 +53,7 @@ from trishul_api.modules.service.contracts.schemas import (
     ServiceContractUpdate,
 )
 from trishul_api.modules.service.contracts.visit_days import visit_days
+from trishul_api.modules.service.scheduling.generator import replan_after_change
 
 DOCUMENT_TYPE = "SERVICE_CONTRACT"
 DEFAULT_PRINCIPAL_CODE = "TATA_HITACHI"
@@ -145,6 +146,7 @@ class ContractService:
         self._db.flush()
         self._db.add(_coverage(contract.id, machine.id, plan, self._actor.id))
         self._mark_asc_customer(machine.customer_id)
+        replan_after_change(self._db, [machine.id], self._actor.id)
         self._db.commit()
         return self._detail(contract.id)
 
@@ -157,6 +159,7 @@ class ContractService:
             raise ApiError("A cancelled ASC can't be changed.")
         changed = data.model_fields_set
         visits_before = (contract.visits_used, contract.visits_included)
+        dates_before = (contract.start_date, contract.end_date)
 
         if "contract_plan_id" in changed:
             plan = self._check_plan(data.contract_plan_id)
@@ -191,6 +194,9 @@ class ContractService:
                     errors={"visitsUsed": ["Lower than the visits counted from service calls."]},
                 )
         self._touch(contract)
+        if machine_id is not None:
+            moved = (contract.start_date, contract.end_date) != dates_before
+            replan_after_change(self._db, [machine_id], self._actor.id, respread=moved)
         self._db.commit()
         return self._detail(contract_id)
 
@@ -298,6 +304,7 @@ class ContractService:
         self._db.add(new)
         self._db.flush()
         self._db.add(_coverage(new.id, machine_id, plan, self._actor.id))
+        replan_after_change(self._db, [machine_id], self._actor.id)
         self._db.commit()
         return self._detail(new.id)
 
@@ -306,6 +313,9 @@ class ContractService:
         if contract.status != "Cancelled":
             contract.status = "Cancelled"
             self._touch(contract)
+            machine_id = self._repo.covered_machine(contract.id)
+            if machine_id is not None:
+                replan_after_change(self._db, [machine_id], self._actor.id)
             self._db.commit()
         return self._detail(contract_id)
 

@@ -12,7 +12,9 @@ unmarked history shows one due service, not all of them); otherwise Overdue (hou
 due day passed), Due (within the tolerance / DUE_SOON_HOURS or DUE_SOON_DAYS of it) or Upcoming. "Whichever comes
 first": a step is due by hours or by date. The next step is the first that is not Done, Skipped or Missed. The due
 list and the maintenance alert use only each machine's next step, so a machine is one line, not many; and they
-leave out machines whose schedule is finished (its last step overdue: every service has passed, none is next).
+leave out machines whose schedule is finished (its last step overdue: every service has passed, none is next), and
+machines with services planned from a warranty or an ASC: those are on the service schedule, with a date, an engineer
+and their own reminders (service/scheduling), so no service is listed or alerted twice.
 """
 
 import datetime as dt
@@ -23,7 +25,7 @@ from decimal import Decimal
 from typing import Any, Literal, cast
 
 from pydantic import Field, model_validator
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from trishul_api.auth.deps import RequestScope
@@ -38,6 +40,8 @@ from trishul_api.db.models import (
     MachineModel,
     MachineUnit,
     PlannedService,
+    PlannedServiceAction,
+    PlannedServiceChange,
     Principal,
     ServiceCall,
     ServiceScheduleTemplate,
@@ -479,6 +483,18 @@ class Maintenance:
                     "Choose a call of this machine.", errors={"serviceCallId": ["Not a call of this machine."]}
                 )
         row = self._planned(machine_id, step_id)
+        if row is not None and row.status == "Call raised":
+            raise ApiError("A service call was raised for this service: finish or cancel the call instead.")
+        if row is not None and row.source in (
+            "Warranty",
+            "ASC",
+        ):  # planned from the warranty or an ASC: it keeps its plan
+            self._history(row, data.status)
+            row.status = data.status
+            row.service_call_id = data.service_call_id
+            row.updated_at, row.updated_by_user_id = _now(), self._actor_id
+            self._db.commit()
+            return self.machine(machine_id)
         start, _ = start_date(machine)
         if row is None:
             row = PlannedService(
@@ -497,7 +513,14 @@ class Maintenance:
     def reopen_step(self, machine_id: int, step_id: int) -> MachineMaintenance:
         self._machine(machine_id)
         row = self._planned(machine_id, step_id)
-        if row is not None:
+        if row is not None and row.source in ("Warranty", "ASC"):
+            if row.status in ("Done", "Skipped"):
+                self._history(row, "Reopened")
+                row.status = "Upcoming"
+                row.service_call_id = None
+                row.updated_at, row.updated_by_user_id = _now(), self._actor_id
+                self._db.commit()
+        elif row is not None:
             row.is_active = False
             row.updated_at, row.updated_by_user_id = _now(), self._actor_id
             self._db.commit()
@@ -512,8 +535,10 @@ class Maintenance:
         company_id: int | None = None,
         due_soon_days: int = DUE_SOON_DAYS,
     ) -> list[MaintenanceDueItem]:
-        """Machines whose next service is due or overdue: overdue first, then soonest. Like the machine list, the
-        brand narrows it; the branch (the selling branch) only when by_branch is set, as many machines have none."""
+        """Machines without planned services whose next service is due or overdue: overdue first, then soonest.
+
+        Like the machine list, the brand narrows it; the branch (the selling branch) only when by_branch is set, as
+        many machines have none."""
         steps = self._steps_by_model(None)
         if not steps:
             return []
@@ -539,6 +564,14 @@ class Maintenance:
             .join(Customer, Customer.id == MachineUnit.customer_id)
             .outerjoin(Branch, Branch.id == MachineUnit.sold_by_branch_id)
             .where(MachineUnit.is_active, MachineUnit.model_id.in_(sorted(steps)))
+            .where(
+                ~exists().where(
+                    PlannedService.machine_unit_id == MachineUnit.id,
+                    PlannedService.is_active,
+                    PlannedService.source.in_(("Warranty", "ASC")),
+                    PlannedService.status.in_(("Upcoming", "Due", "Overdue", "Call raised")),
+                )
+            )
         )
         # A NULL selling branch never equals the selected one, so the nullable column is fine here.
         branch = cast("InstrumentedAttribute[int]", MachineUnit.sold_by_branch_id) if by_branch else None
@@ -594,12 +627,23 @@ class Maintenance:
             raise NotFound("Schedule step not found.")
         return row
 
+    def _history(self, row: PlannedService, action: PlannedServiceAction) -> None:
+        self._db.add(
+            PlannedServiceChange(
+                planned_service_id=row.id,
+                action=action,
+                reason="Marked on the machine's page",
+                created_by_user_id=self._actor_id,
+            )
+        )
+
     def _planned(self, machine_id: int, step_id: int) -> PlannedService | None:
         return self._db.scalar(
             select(PlannedService).where(
                 PlannedService.machine_unit_id == machine_id,
                 PlannedService.schedule_template_id == step_id,
                 PlannedService.is_active,
+                PlannedService.status != "Cancelled",
             )
         )
 

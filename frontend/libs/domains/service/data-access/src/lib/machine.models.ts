@@ -12,6 +12,7 @@ export type {
   MachineListItem,
   MachineModelOption,
   MachineUpdate,
+  WarrantyFill,
 } from '@trishul/core-api';
 
 export type MachineStatusFilter = NonNullable<ListMachines$Params['status']>;
@@ -34,6 +35,9 @@ export const MACHINE_STATUSES = allOf<MachineStatus>()([
   'Transferred',
   'Scrapped',
 ]);
+
+export type WarrantyType = NonNullable<MachineDetail['warrantyType']>;
+export const WARRANTY_TYPES = allOf<WarrantyType>()(['Standard', 'Extended']);
 
 /** Open the machine screens / change machines. The API checks the same codes. */
 export const MACHINE_VIEW_PERMISSIONS = [

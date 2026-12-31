@@ -35,6 +35,11 @@ export interface ServiceCallCreate {
   machineUnitId?: (number | null);
 
   /**
+   * The planned service this call does (also needs svc.schedule.manage).
+   */
+  plannedServiceId?: (number | null);
+
+  /**
    * Brand; defaults to the selected brand.
    */
   principalId?: (number | null);
@@ -44,4 +49,9 @@ export interface ServiceCallCreate {
    * Defaults to now.
    */
   receivedAt?: (string | null);
+
+  /**
+   * Only with plannedServiceId: plan the visit for this day, if the call gets an engineer.
+   */
+  visitDate?: (string | null);
 }

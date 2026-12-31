@@ -127,6 +127,8 @@ class MachineRepository:
                 MachineUnit.sale_date,
                 MachineUnit.commissioning_date,
                 MachineUnit.warranty_start_date,
+                MachineUnit.warranty_hours_limit,
+                MachineUnit.warranty_type,  # type: ignore[attr-defined]
                 MachineUnit.oem_registered_product_id,
                 MachineUnit.row_version,
             )
@@ -169,7 +171,12 @@ class MachineRepository:
 
     def models(self, scope: RequestScope) -> list[MachineModelOption]:
         statement = select(
-            MachineModel.id, MachineModel.model_code, MachineModel.model_name, MachineModel.product_line
+            MachineModel.id,
+            MachineModel.model_code,
+            MachineModel.model_name,
+            MachineModel.product_line,
+            MachineModel.default_warranty_months,
+            MachineModel.default_warranty_hours,
         ).where(MachineModel.is_active)
         if scope.principal_id is not None:
             statement = statement.where(MachineModel.principal_id == scope.principal_id)

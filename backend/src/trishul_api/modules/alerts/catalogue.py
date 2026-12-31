@@ -29,11 +29,13 @@ EntityType = Literal[
     "core.company_document",
     "core.document_requirement",
     "hr.asset",
+    "svc.planned_service",
     "core.customer",
 ]
 
 # Recipients that come from the record itself rather than from the rule.
 CALL_RECIPIENTS = ("Assigned engineer", "Call logged by")
+SCHEDULE_RECIPIENTS = ("Assigned engineer",)  # the engineer the service is planned for
 DOCUMENT_RECIPIENTS = ("Responsible person",)
 GAP_STATES = ("Missing", "Expired", "Not yet valid")
 
@@ -172,13 +174,29 @@ CATALOGUE: dict[str, AlertTypeDef] = {
             dynamic_recipients=CALL_RECIPIENTS,
         ),
         AlertTypeDef(
+            code="SVC_SCHEDULE_DUE",
+            name="Planned service due or overdue",
+            description=(
+                "A service planned from a warranty or an ASC: a reminder some days before its date, on the date, and "
+                "again while it is overdue. Stops when the service is done, skipped or moved, or its call is raised."
+            ),
+            module="Service",
+            trigger="Scheduled",
+            entity_type="svc.planned_service",
+            params=(
+                ParamDef("daysBefore", "First reminder", "integer", True, 15, 1, 90, "days before"),
+                ParamDef("repeatDays", "Remind again while overdue every", "integer", True, 7, 1, 60, "days"),
+            ),
+            dynamic_recipients=SCHEDULE_RECIPIENTS,
+        ),
+        AlertTypeDef(
             code="MACHINE_COVERAGE_EXPIRY",
             name="Machine warranty, AMC, insurance or loan ending, or service due",
             description=(
-                "A machine's warranty, insurance policy or loan, or a customer's AMC contract, ends within the set "
-                "number of days. A renewed policy (a later one entered on the machine) or a closed loan does not "
-                "alert. Maintenance: the machine's next scheduled service is due within the set number of days (or "
-                "its hour meter is close), or is overdue."
+                "A machine's warranty, insurance policy or loan, or a customer's AMC or ASC contract, ends within the "
+                "set number of days (AMC covers both kinds of contract). A renewed contract or policy (a later one "
+                "entered) or a closed loan does not alert. Maintenance: the next service of a machine without planned "
+                "services is due within the set number of days (or its hour meter is close), or is overdue."
             ),
             module="Service",
             trigger="Scheduled",

@@ -82,6 +82,12 @@ class ServiceCallCreate(InputModel):
     caller_phone: str = Field(pattern=_PHONE_PATTERN, max_length=15)
     is_machine_down: bool = False
     received_at: UtcDateTime | None = Field(None, description="Defaults to now.")
+    planned_service_id: int | None = Field(
+        None, gt=0, description="The planned service this call does (also needs svc.schedule.manage)."
+    )
+    visit_date: dt.date | None = Field(
+        None, description="Only with plannedServiceId: plan the visit for this day, if the call gets an engineer."
+    )
 
 
 class ServiceCallStatusChange(InputModel):
@@ -196,6 +202,18 @@ class EngineerOption(ApiModel):
     open_calls: int = Field(0, description="Unfinished calls they are on, as lead or support.")
 
 
+class CallPlannedService(ApiModel):
+    """The planned service a call does."""
+
+    id: int
+    status: str
+    due_date: dt.date | None
+    period_no: int | None = Field(description="Which visit of the ASC.")
+    visits_included: int | None
+    contract_no: str | None
+    service_name: str | None
+
+
 class ServiceCallDetail(ApiModel):
     """Everything the call detail page shows."""
 
@@ -256,6 +274,7 @@ class ServiceCallDetail(ApiModel):
     open_part_requests: int = Field(
         0, description="Parts requested on the call and not yet delivered, fitted, returned, rejected or cancelled."
     )
+    planned_service: CallPlannedService | None = Field(None, description="The planned service this call does.")
     row_version: RowVersion
 
 

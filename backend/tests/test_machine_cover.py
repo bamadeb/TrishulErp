@@ -18,6 +18,7 @@ from .test_service_call_create import BRANCH, COMPANY, CUSTOMER_ID, MACHINE_ID, 
 
 TABLES = [
     "core.company",
+    "core.system_setting",
     "core.branch",
     "core.principal",
     "core.customer",

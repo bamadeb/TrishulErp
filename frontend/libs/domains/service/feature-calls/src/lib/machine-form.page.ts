@@ -29,6 +29,7 @@ import {
   MatHint,
   MatLabel,
   MatPrefix,
+  MatSuffix,
 } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
@@ -68,11 +69,16 @@ import {
   MachineDetail,
   MachineStatus,
   ServiceCallApi,
+  SCHEDULE_VIEW_PERMISSIONS,
+  WARRANTY_TYPES,
+  WarrantyType,
 } from '@trishul/service-data-access';
 import { PageHeader, StatusBadge, StatusSeverity } from '@trishul/shared-ui';
 import { MachineActions } from './machine-actions';
 import { MachineCoverPanel } from './machine-cover.panel';
 import { MachineMaintenancePanel } from './machine-maintenance.panel';
+import { planEndDate } from './plan-end-date';
+import { PlannedServicePanel } from './planned-service.panel';
 
 type CustomerChoice = Pick<CustomerListItem, 'id' | 'name' | 'code'>;
 type CustomerValue = CustomerChoice | string;
@@ -93,6 +99,14 @@ function pickedCustomer(control: AbstractControl): ValidationErrors | null {
   return typeof v === 'string' ? { notPicked: true } : null;
 }
 
+/** The API refuses a warranty that ends before it starts; this shows it on the field first. */
+function endsAfterStart(control: AbstractControl): ValidationErrors | null {
+  const start = control.parent?.get('warrantyStartDate')?.value;
+  return start && control.value && control.value < start
+    ? { beforeStart: true }
+    : null;
+}
+
 function text(value: string | null): string | null {
   return value?.trim() || null;
 }
@@ -108,6 +122,7 @@ function text(value: string | null): string | null {
     MatHint,
     MatError,
     MatPrefix,
+    MatSuffix,
     MatInput,
     MatSelect,
     MatOption,
@@ -121,6 +136,7 @@ function text(value: string | null): string | null {
     DatePipe,
     MachineCoverPanel,
     MachineMaintenancePanel,
+    PlannedServicePanel,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './machine-form.page.html',
@@ -145,6 +161,9 @@ export class MachineFormPage {
       ? this.auth.hasAnyPermission(MACHINE_ADD_PERMISSIONS)
       : this.auth.hasPermission(MACHINE_MANAGE_PERMISSION),
   );
+  protected readonly canSeeSchedule = this.auth.hasAnyPermission(
+    SCHEDULE_VIEW_PERMISSIONS,
+  );
   protected readonly canSeeCover = this.auth.hasAnyPermission(
     MACHINE_COVER_PERMISSIONS,
   );
@@ -153,6 +172,7 @@ export class MachineFormPage {
   protected readonly saving = signal(false);
   protected readonly activeSeverity = ACTIVE_SEVERITY;
   protected readonly statuses = MACHINE_STATUSES;
+  protected readonly warrantyTypes = WARRANTY_TYPES;
   protected readonly customerLabel = customerLabel;
   protected readonly maps = mapsUrl;
   /** Sites of the picked owner; null while none is picked or they are loading. */
@@ -221,7 +241,13 @@ export class MachineFormPage {
     saleDate: new FormControl<string | null>(null),
     commissioningDate: new FormControl<string | null>(null),
     warrantyStartDate: new FormControl<string | null>(null),
-    warrantyEndDate: new FormControl<string | null>(null),
+    warrantyEndDate: new FormControl<string | null>(null, endsAfterStart),
+    warrantyHoursLimit: new FormControl<number | null>(null, [
+      Validators.min(1),
+      Validators.max(1_000_000),
+      Validators.pattern(/^\d+$/),
+    ]),
+    warrantyType: new FormControl<WarrantyType | null>(null),
     oemRegisteredProductId: new FormControl<string | null>(
       null,
       Validators.maxLength(40),
@@ -260,6 +286,11 @@ export class MachineFormPage {
           this.loadSites(id);
         }
       });
+    this.form.controls.warrantyStartDate.valueChanges
+      .pipe(takeUntilDestroyed())
+      .subscribe(() =>
+        this.form.controls.warrantyEndDate.updateValueAndValidity(),
+      );
     this.form.controls.customerSiteId.valueChanges
       .pipe(takeUntilDestroyed())
       .subscribe((v) => this.siteValue.set(v));
@@ -289,6 +320,8 @@ export class MachineFormPage {
       commissioningDate: v.commissioningDate || null,
       warrantyStartDate: v.warrantyStartDate || null,
       warrantyEndDate: v.warrantyEndDate || null,
+      warrantyHoursLimit: v.warrantyHoursLimit || null,
+      warrantyType: v.warrantyType,
       oemRegisteredProductId: text(v.oemRegisteredProductId),
       engineerEmployeeId: v.engineerEmployeeId,
       // Only a change of site is sent, so an untouched one is not recorded as a move.
@@ -316,6 +349,46 @@ export class MachineFormPage {
         if (current) this.show(saved);
         else void this.router.navigate(['/service/machines', saved.id]);
       });
+  }
+
+  /** Why the model's warranty cannot be used yet, or null when it can. */
+  protected noModelWarranty(): string | null {
+    const v = this.form.getRawValue();
+    if (v.modelId === null) return 'Choose the model first.';
+    if (!this.chosenModel()?.defaultWarrantyMonths)
+      return 'This model has no standard warranty yet. It is set under Machine models.';
+    if (!v.warrantyStartDate && !v.commissioningDate && !v.saleDate)
+      return 'Enter the commissioning or sale date first.';
+    return null;
+  }
+
+  protected modelWarranty(): string {
+    const model = this.chosenModel();
+    const hours = model?.defaultWarrantyHours;
+    return `${model?.defaultWarrantyMonths} months${hours ? ` or ${hours} hours` : ''}`;
+  }
+
+  /** Fills only the empty warranty fields; the form still has to be saved. */
+  protected useModelWarranty(): void {
+    const months = this.chosenModel()?.defaultWarrantyMonths;
+    const v = this.form.getRawValue();
+    const start = v.warrantyStartDate || v.commissioningDate || v.saleDate;
+    if (!months || !start) return;
+    this.form.patchValue({
+      warrantyStartDate: start,
+      warrantyEndDate: planEndDate(start, months),
+      warrantyHoursLimit:
+        v.warrantyHoursLimit ||
+        this.chosenModel()?.defaultWarrantyHours ||
+        null,
+      warrantyType: v.warrantyType ?? 'Standard',
+    });
+    this.form.markAsDirty();
+  }
+
+  private chosenModel() {
+    const id = this.form.controls.modelId.value;
+    return this.models().find((m) => m.id === id);
   }
 
   protected siteChanged(): boolean {
@@ -365,6 +438,8 @@ export class MachineFormPage {
       commissioningDate: null,
       warrantyStartDate: null,
       warrantyEndDate: null,
+      warrantyHoursLimit: null,
+      warrantyType: null,
       oemRegisteredProductId: null,
       engineerEmployeeId: null,
       customerSiteId: null,
@@ -436,6 +511,8 @@ export class MachineFormPage {
       commissioningDate: machine.commissioningDate,
       warrantyStartDate: machine.warrantyStartDate,
       warrantyEndDate: machine.warrantyEndDate,
+      warrantyHoursLimit: machine.warrantyHoursLimit,
+      warrantyType: machine.warrantyType,
       oemRegisteredProductId: machine.oemRegisteredProductId,
       engineerEmployeeId: machine.engineerEmployeeId ?? null,
       customerSiteId: machine.customerSiteId ?? null,

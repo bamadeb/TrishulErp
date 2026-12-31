@@ -154,7 +154,7 @@ class ServiceActivityHandler:
             visit = ServiceVisit(
                 service_call_id=call.id,
                 visit_no=next_no,
-                visit_purpose="Inspection",
+                visit_purpose="Periodic service" if call.planned_service_id is not None else "Inspection",
                 engineer_employee_id=employee_id,
                 status="On the way",
                 client_uuid=client_uuid,

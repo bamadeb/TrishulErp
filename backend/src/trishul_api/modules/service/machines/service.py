@@ -36,6 +36,7 @@ from trishul_api.modules.service.machines.schemas import (
     MachineOwnershipHistoryItem,
     MachineUpdate,
 )
+from trishul_api.modules.service.scheduling.generator import replan_after_change
 
 _DUPLICATE = "Another machine already has this serial number."
 # Fields copied straight from the request to the row (serial, model and owner are handled separately).
@@ -48,6 +49,8 @@ _PLAIN_FIELDS = (
     "commissioning_date",
     "warranty_start_date",
     "warranty_end_date",
+    "warranty_hours_limit",
+    "warranty_type",
     "oem_registered_product_id",
 )
 
@@ -81,6 +84,7 @@ class MachineService:
             created_by_user_id=self._actor.id,
             **{field: getattr(data, field) for field in _PLAIN_FIELDS},
         )
+        _check_warranty(machine)
         self._repo.add(machine)
         if data.customer_site_id is not None:
             self._repo.flush()
@@ -124,6 +128,8 @@ class MachineService:
                 if field == "status" and data.status is None:
                     continue
                 setattr(machine, field, getattr(data, field))
+        if changed & {"warranty_start_date", "warranty_end_date"}:
+            _check_warranty(machine)
         engineer_changed = "engineer_employee_id" in changed
         if engineer_changed:
             self._check_engineer(data.engineer_employee_id)
@@ -192,6 +198,7 @@ class MachineService:
         if machine.is_active:
             machine.is_active = False
             self._touch(machine)
+            replan_after_change(self._db, [machine_id], self._actor.id)
             self._db.commit()
         return self._detail(machine_id)
 
@@ -200,6 +207,7 @@ class MachineService:
         if not machine.is_active:
             machine.is_active = True
             self._touch(machine)
+            replan_after_change(self._db, [machine_id], self._actor.id)
             self._db.commit()
         return self._detail(machine_id)
 
@@ -232,6 +240,7 @@ class MachineService:
                 self._record_owner(machine, machine.customer_id, previous_owner)
             if engineer[0]:
                 set_machine_engineer(self._db, machine_id, engineer[1], self._actor.id, _now())
+            replan_after_change(self._db, [machine_id], self._actor.id)
             self._db.commit()
         except IntegrityError as error:
             self._db.rollback()
@@ -303,6 +312,14 @@ class MachineService:
     def _touch(self, machine: MachineUnit) -> None:
         machine.updated_at = _now()
         machine.updated_by_user_id = self._actor.id
+
+
+def _check_warranty(machine: MachineUnit) -> None:
+    start, end = machine.warranty_start_date, machine.warranty_end_date
+    if start is not None and end is not None and end < start:
+        raise ApiError(
+            "The warranty ends before it starts.", errors={"warrantyEndDate": ["Must be after the start date."]}
+        )
 
 
 def _now() -> datetime:

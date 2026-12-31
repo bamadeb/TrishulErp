@@ -81,6 +81,7 @@ import {
   ASC_VIEW_PERMISSIONS,
   MACHINE_VIEW_PERMISSIONS,
   MY_TRIPS_PERMISSION,
+  SCHEDULE_VIEW_PERMISSIONS,
   SERVICE_CALL_ASSIGN_PERMISSION,
   SERVICE_MANAGER_PERMISSIONS,
   SERVICE_CALL_IMPORT_LOG_PERMISSIONS,
@@ -170,6 +171,12 @@ export const navItems: NavItem[] = [
         icon: 'precision_manufacturing',
         route: '/service/machines',
         permissions: [...MACHINE_VIEW_PERMISSIONS],
+      },
+      {
+        label: 'Planned services',
+        icon: 'calendar_month',
+        route: '/service/planned-services',
+        permissions: [...SCHEDULE_VIEW_PERMISSIONS],
       },
       {
         label: 'Maintenance due',

@@ -1,5 +1,5 @@
 """The background jobs service: evaluates scheduled alert rules every minute, closes trips left running, and
-runs the nightly pre-sales jobs (APScheduler).
+runs the nightly pre-sales and service schedule jobs (APScheduler).
 
 Runs as the locked 'system' account (migration 0010), which holds ADMIN so row-level security shows it every
 branch and brand; its writes are audited with source 'System'. Run exactly one instance (the TrishulJobs
@@ -24,6 +24,7 @@ from trishul_api.modules.alerts.engine import AlertEngine, RunSummary
 from trishul_api.modules.alerts.recipients import SYSTEM_USERNAME
 from trishul_api.modules.presales.rating_service import RatingService
 from trishul_api.modules.presales.snapshot_service import take_snapshot
+from trishul_api.modules.service.scheduling.generator import refresh_all
 from trishul_api.modules.trk.service import TripService
 from trishul_api.secrets import create_secret_provider
 
@@ -85,6 +86,15 @@ def pre_sales_ratings(engine: Engine, user_id: int) -> int:
     return count
 
 
+def service_schedule(engine: Engine, user_id: int) -> int:
+    """Checks every machine's planned ASC visits. Does nothing until automatic updates are switched on."""
+    with user_session(engine, user_id) as session:
+        set_audit_context(session, user_id=user_id, source="System", ip_address=None)
+        count = refresh_all(session, user_id)
+    log.info("Service schedule: %d changes", count)
+    return count
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Trishul background jobs (alert processing).")
     parser.add_argument("--once", action="store_true", help="run one pass and exit")
@@ -100,6 +110,7 @@ def main() -> None:
         auto_close_trips(engine, user_id, settings.trip_auto_close_hours)
         pipeline_snapshot(engine, user_id)
         pre_sales_ratings(engine, user_id)
+        service_schedule(engine, user_id)
         return
 
     scheduler = BlockingScheduler(timezone="UTC")
@@ -144,8 +155,19 @@ def main() -> None:
         coalesce=True,
         misfire_grace_time=3600,
     )
+    scheduler.add_job(
+        service_schedule,
+        "cron",
+        hour=19,
+        minute=30,  # 19:30 UTC = 01:00 IST, after the ratings
+        args=[engine, user_id],
+        id="service-schedule",
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=3600,
+    )
     log.info(
-        "TrishulJobs started: alerts every %ss, trip auto-close hourly (%sh), pipeline snapshot and ratings daily",
+        "TrishulJobs started: alerts every %ss, trip auto-close hourly (%sh), snapshot, ratings and schedule daily",
         settings.alert_job_interval_seconds,
         settings.trip_auto_close_hours,
     )

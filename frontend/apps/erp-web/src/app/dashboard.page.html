@@ -142,6 +142,13 @@
 </section>
 }
 
+@if (schedule()) {
+<section class="card">
+  <h2><mat-icon>calendar_month</mat-icon> Planned services</h2>
+  <ng-container *ngTemplateOutlet="tiles; context: { $implicit: scheduleTiles() }" />
+</section>
+}
+
 @if (data()?.asc; as asc) {
 <section class="card">
   <h2><mat-icon>verified</mat-icon> ASC contracts</h2>

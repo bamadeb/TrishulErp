@@ -200,7 +200,43 @@
         <mat-form-field appearance="outline">
           <mat-label>Warranty till</mat-label>
           <input matInput type="date" formControlName="warrantyEndDate" />
+          <mat-error>The warranty must end after it starts.</mat-error>
         </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Warranty hours limit</mat-label>
+          <input
+            matInput
+            type="number"
+            formControlName="warrantyHoursLimit"
+            min="1"
+            max="1000000"
+          />
+          <span matTextSuffix>h</span>
+          <mat-hint>Ends the warranty early when reached.</mat-hint>
+          <mat-error>Enter whole hours, 1 or more.</mat-error>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Warranty type</mat-label>
+          <mat-select formControlName="warrantyType">
+            <mat-option [value]="null">— Not set —</mat-option>
+            @for (t of warrantyTypes; track t) {
+            <mat-option [value]="t">{{ t }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+        @if (canManage() && !form.controls.warrantyEndDate.value) {
+        <div class="site-actions wide">
+          <button
+            mat-stroked-button
+            type="button"
+            [disabled]="!!noModelWarranty()"
+            (click)="useModelWarranty()"
+          >
+            <mat-icon>verified_user</mat-icon>Use the model's warranty
+          </button>
+          <span class="muted">{{ noModelWarranty() ?? modelWarranty() }}</span>
+        </div>
+        }
       </div>
     </section>
 
@@ -310,6 +346,10 @@
   [canManage]="canManage()"
   [financers]="financers()"
 />
+} @if (canSeeSchedule) {
+<section class="card schedule" aria-label="Planned services">
+  <trishul-planned-service-panel [machineId]="current.id" />
+</section>
 }
 <trishul-machine-maintenance-panel
   [machineId]="current.id"

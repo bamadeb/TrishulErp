@@ -53,8 +53,9 @@ class RecipientResolver:
                 checked.update(self._usable([spec.app_user_id]))
             elif spec.recipient_type == "Assigned engineer" and candidate.assigned_engineer_id is not None:
                 users.update(self._engineer(candidate.assigned_engineer_id))
-                for engineer in support_ids(self._db, candidate.entity_id):
-                    users.update(self._engineer(engineer))
+                if candidate.entity_type == "svc.service_call":
+                    for engineer in support_ids(self._db, candidate.entity_id):
+                        users.update(self._engineer(engineer))
             elif spec.recipient_type == "Call logged by" and candidate.logged_by_user_id is not None:
                 users.update(self._usable([candidate.logged_by_user_id]))
             elif spec.recipient_type == "Responsible person" and candidate.responsible_employee_id is not None:

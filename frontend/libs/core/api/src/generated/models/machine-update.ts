@@ -31,6 +31,12 @@ export interface MachineUpdate {
   siteMoveReason?: (string | null);
   status?: ('In stock' | 'Sold' | 'Transferred' | 'Scrapped' | null);
   warrantyEndDate?: (string | null);
+
+  /**
+   * Ends the warranty when reached.
+   */
+  warrantyHoursLimit?: (number | null);
   warrantyStartDate?: (string | null);
+  warrantyType?: ('Standard' | 'Extended' | null);
   yearOfManufacture?: (number | null);
 }

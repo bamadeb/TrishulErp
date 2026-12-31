@@ -4,6 +4,7 @@ from typing import Literal
 from pydantic import Field
 
 from trishul_api.common.schemas import ApiModel, InputModel, PageQuery, RowVersion, UtcDateTime
+from trishul_api.db.models import WarrantyType
 from trishul_api.db.models.generated.core import MachineModelProductLine, MachineUnitStatus
 from trishul_api.modules.service.machines.cover import FinancerOption
 
@@ -48,6 +49,8 @@ class MachineDetail(MachineListItem):
     sale_date: dt.date | None
     commissioning_date: dt.date | None
     warranty_start_date: dt.date | None
+    warranty_hours_limit: int | None
+    warranty_type: WarrantyType | None
     oem_registered_product_id: str | None
     row_version: RowVersion
 
@@ -65,6 +68,8 @@ class MachineCreate(InputModel):
     commissioning_date: dt.date | None = None
     warranty_start_date: dt.date | None = None
     warranty_end_date: dt.date | None = None
+    warranty_hours_limit: int | None = Field(None, ge=1, le=1_000_000, description="Ends the warranty when reached.")
+    warranty_type: WarrantyType | None = None
     oem_registered_product_id: str | None = Field(None, max_length=40)
     engineer_employee_id: int | None = Field(
         None, description="Service engineer attached to the machine: new service calls are assigned to them."
@@ -89,6 +94,8 @@ class MachineUpdate(InputModel):
     commissioning_date: dt.date | None = None
     warranty_start_date: dt.date | None = None
     warranty_end_date: dt.date | None = None
+    warranty_hours_limit: int | None = Field(None, ge=1, le=1_000_000, description="Ends the warranty when reached.")
+    warranty_type: WarrantyType | None = None
     oem_registered_product_id: str | None = Field(None, max_length=40)
     engineer_employee_id: int | None = Field(None, description="null takes the attached engineer off.")
 
@@ -111,6 +118,8 @@ class MachineModelOption(ApiModel):
     model_code: str
     model_name: str
     product_line: MachineModelProductLine
+    default_warranty_months: int | None
+    default_warranty_hours: int | None
 
 
 class MachineEngineerOption(ApiModel):

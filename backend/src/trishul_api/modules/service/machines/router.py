@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Path, Query, Response
 
 from trishul_api.auth import CurrentUserDep, DbSession, ScopeDep, require_permission
 from trishul_api.common.concurrency import if_match_row_version
-from trishul_api.common.errors import CONCURRENCY_RESPONSES, NOT_FOUND_RESPONSE
+from trishul_api.common.errors import CONCURRENCY_RESPONSES, NOT_FOUND_RESPONSE, problem_response
 from trishul_api.common.schemas import Page
 from trishul_api.modules.core.customers.sites import MachineSiteHistoryItem
 from trishul_api.modules.service.machines.cover import MachineCover, MachineCovers, MachineFinanceIn, MachineInsuranceIn
@@ -36,6 +36,7 @@ from trishul_api.modules.service.machines.schemas import (
     MachineUpdate,
 )
 from trishul_api.modules.service.machines.service import MachineService
+from trishul_api.modules.service.machines.warranty import MachineWarranties, WarrantyFill, WarrantyFillIn
 
 router = APIRouter(prefix="/svc", tags=["machines"])
 
@@ -133,6 +134,31 @@ def get_machine_form_options(
         engineers=repo.engineers(actor.branch_ids),
         financers=MachineCovers(db, actor.id).financer_options(),
     )
+
+
+# Declared before /machines/{machineId} so "warranty-preview" is not parsed as a machine id.
+@router.get(
+    "/machines/warranty-preview",
+    summary="Which machines would get their model's standard warranty; saves nothing",
+    dependencies=[CAN_MANAGE],
+)
+def get_warranty_fill_preview(
+    query: Annotated[WarrantyFillIn, Query()], actor: CurrentUserDep, scope: ScopeDep, db: DbSession
+) -> WarrantyFill:
+    return MachineWarranties(db, actor, scope).preview(query)
+
+
+@router.post(
+    "/machines/warranties",
+    summary="Give machines without warranty dates their model's standard warranty",
+    status_code=201,
+    dependencies=[CAN_MANAGE],
+    responses={409: problem_response("Someone else changed one of the machines; preview again.")},
+)
+def create_machine_warranties(
+    data: WarrantyFillIn, actor: CurrentUserDep, scope: ScopeDep, db: DbSession
+) -> WarrantyFill:
+    return MachineWarranties(db, actor, scope).fill(data)
 
 
 @router.get("/machines/{machineId}", summary="One machine", dependencies=[CAN_VIEW], responses=NOT_FOUND_RESPONSE)

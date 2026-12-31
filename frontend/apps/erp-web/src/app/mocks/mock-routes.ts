@@ -451,6 +451,7 @@ export const mockRoutes: MockRoute[] = [
             !['Closed', 'Completed', 'Cancelled', 'Reopened'].includes(s),
         ),
         openPartRequests: 0,
+        plannedService: null,
         overrideStatuses: [],
         rowVersion: call.rowVersion,
       };
@@ -548,6 +549,7 @@ export const mockRoutes: MockRoute[] = [
             !['Closed', 'Completed', 'Cancelled', 'Reopened'].includes(s),
         ),
         openPartRequests: 0,
+        plannedService: null,
         overrideStatuses: [],
         rowVersion: call.rowVersion,
       };
