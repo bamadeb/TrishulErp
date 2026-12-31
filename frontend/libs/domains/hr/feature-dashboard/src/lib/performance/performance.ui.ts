@@ -230,6 +230,9 @@ export class PerformanceFormSection {
     }
     header, footer { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem; padding: 0.9rem 1rem; border-bottom: 1px solid var(--mat-sys-outline-variant); }
     footer { border-bottom: 0; border-top: 1px solid var(--mat-sys-outline-variant); justify-content: flex-end; flex-wrap: wrap; }
+    header button[aria-label="Close"] { position: relative; overflow: hidden; }
+    header button[aria-label="Close"] ::ng-deep .mat-mdc-button-persistent-ripple,
+    header button[aria-label="Close"] ::ng-deep .mat-ripple { inset: 0; }
     h2 { margin: 0; font-size: 1.05rem; }
     header p { margin: 0.15rem 0 0; color: var(--mat-sys-on-surface-variant); font: var(--mat-sys-body-small); }
     .body { overflow: auto; padding: 0.4rem 1rem 1rem; }

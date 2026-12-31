@@ -137,11 +137,44 @@ def settings(service: Any, actor: CurrentUser) -> dict[str, Any]:
         """
     )
     mapped = _designation_map(service)
+    kra_names: dict[int, str] = {}
+    from trishul_api.modules.hr.performance.kra import schema_ready
+
+    if schema_ready(service):
+        for kra in service._rows("SELECT id, name FROM hr.performance_kra"):
+            kra_names[int(kra["id"])] = str(kra["name"])
     for item in items:
         links = mapped.get(int(item["id"]), [])
         item["designationIds"] = [int(row["designationId"]) for row in links]
         item["designationNames"] = [str(row["designationName"]) for row in links]
         item["designationLabel"] = ", ".join(item["designationNames"]) or "All designations"
+        if item.get("kraId"):
+            item["kraName"] = kra_names.get(int(item["kraId"]))
+    from trishul_api.modules.hr.performance.kpa import schema_ready as kpa_schema_ready
+
+    if kpa_schema_ready(service):
+        kpa_names = {int(row["id"]): row for row in service._rows("SELECT id, code, name, kra_id, is_active FROM hr.performance_kpa")}
+        kra_flags = {int(row["id"]): row.get("isActive") for row in service._rows("SELECT id, is_active FROM hr.performance_kra")}
+        for item in items:
+            if item.get("kpaId") and int(item["kpaId"]) in kpa_names:
+                item["kpaName"] = kpa_names[int(item["kpaId"])]["name"]
+                item["kpaCode"] = kpa_names[int(item["kpaId"])]["code"]
+                item["kpaIsActive"] = kpa_names[int(item["kpaId"])].get("isActive")
+                item["kraIsActive"] = kra_flags.get(int(kpa_names[int(item["kpaId"])].get("kraId") or item.get("kraId") or 0))
+            elif item.get("kraId"):
+                item["kraIsActive"] = kra_flags.get(int(item["kraId"]))
+        from trishul_api.modules.hr.performance.hierarchy import parent_active
+
+        items = [
+            item
+            for item in items
+            if item.get("kind") != "kpi"
+            or not (item.get("kpaId") or item.get("kraId"))
+            or (
+                parent_active(item.get("kraIsActive"))
+                and (not item.get("kpaId") or parent_active(item.get("kpaIsActive")))
+            )
+        ]
     profiles = service._rows(
         """
         SELECT p.*, department.name AS department_name, designation.name AS designation_name
@@ -202,14 +235,18 @@ def save_settings(service: Any, actor: CurrentUser, body: dict[str, Any]) -> dic
     items = body.get("items") or []
     if not isinstance(items, list) or not items:
         raise ApiError("Choose a settings section.")
+    warning = None
     for item in items:
-        _save_item(service, actor, item)
+        warning = _save_item(service, actor, item) or warning
     _validate_org_weights(service)
     service._db.commit()
-    return settings(service, actor)
+    result = settings(service, actor)
+    if warning:
+        result["warning"] = warning
+    return result
 
 
-def _save_item(service: Any, actor: CurrentUser, item: dict[str, Any]) -> None:
+def _save_item(service: Any, actor: CurrentUser, item: dict[str, Any]) -> str | None:
     kind = str(item.get("kind") or "").strip()
     if not kind:
         raise ApiError("Choose a settings section.")
@@ -222,9 +259,16 @@ def _save_item(service: Any, actor: CurrentUser, item: dict[str, Any]) -> None:
             if used:
                 raise ApiError("This category is used by a KPI. Move or remove that KPI first.")
         if current_id:
+            if kind == "kpi":
+                used = service._one(
+                    "SELECT TOP 1 id FROM hr.performance_goal_kpi WHERE library_kpi_id=:id",
+                    {"id": current_id},
+                )
+                if used:
+                    raise ApiError("This KPI is used by an existing performance evaluation and cannot be deleted.")
             service._exec("DELETE FROM hr.performance_config_designation WHERE config_id=:id", {"id": current_id})
             service._exec("DELETE FROM hr.performance_rating_config WHERE id=:id", {"id": current_id})
-        return
+        return None
     name = str(item.get("name") or "").strip()
     if not name:
         raise ApiError("Name is required.")
@@ -232,6 +276,7 @@ def _save_item(service: Any, actor: CurrentUser, item: dict[str, Any]) -> None:
     designation_ids = _ids(item.get("designationIds") or item.get("designationId"))
     category_id = int(item["categoryId"]) if item.get("categoryId") else None
     competency_type = str(item.get("competencyType") or "").strip() or None
+    mapping = None
     if kind == "category":
         department_id = _ensure_department(service, department_id, True)
         duplicate = service._one(
@@ -270,6 +315,9 @@ def _save_item(service: Any, actor: CurrentUser, item: dict[str, Any]) -> None:
         )
         if duplicate:
             raise ApiError("A KPI with this name already exists for the selected department and category.")
+        from trishul_api.modules.hr.performance.kra import schema_ready, validate_kpi_mapping
+
+        mapping = validate_kpi_mapping(service, item, current_id) if schema_ready(service) else None
     elif kind == "competency":
         department_id = _ensure_department(service, department_id, True)
         if competency_type not in COMPETENCY_TYPES:
@@ -309,17 +357,57 @@ def _save_item(service: Any, actor: CurrentUser, item: dict[str, Any]) -> None:
         "default_target": str(item.get("defaultTarget") or "").strip() or None,
         "measure_type": str(item.get("measureType") or "").strip() or None,
         "direction": str(item.get("direction") or "").strip() or None,
-        "user_id": actor.user_id,
+        "user_id": getattr(actor, "id", None) or getattr(actor, "user_id", None),
+        "kra_id": None,
+        "kpa_id": None,
+        "measure_unit": None,
+        "formula": None,
+        "data_source": None,
+        "tracking_mechanism": None,
     }
+    warning = None
+    if kind == "kpi":
+        from trishul_api.modules.hr.performance.kra import schema_ready
+
+        mapping = locals().get("mapping")
+        if schema_ready(service) and mapping:
+            payload["kra_id"] = mapping.get("kraId")
+            payload["kpa_id"] = mapping.get("kpaId")
+            payload["measure_unit"] = mapping.get("measureUnit")
+            payload["formula"] = mapping.get("formula")
+            payload["data_source"] = mapping.get("dataSource")
+            payload["tracking_mechanism"] = mapping.get("trackingMechanism")
+            payload["frequency"] = mapping.get("frequency") or payload["frequency"]
+            payload["measure_type"] = mapping.get("measureType") or payload["measure_type"]
+            payload["direction"] = mapping.get("direction") or payload["direction"]
+            if mapping.get("weight") is not None:
+                payload["weight"] = mapping.get("weight")
+            warning = mapping.get("warning")
     if current_id:
+        extra = ""
+        if kind == "kpi" and payload.get("kra_id") is not None:
+            extra = ", kra_id=:kra_id, measure_unit=:measure_unit, formula=:formula, data_source=:data_source"
+            from trishul_api.modules.hr.performance.kpa import schema_ready as kpa_schema_ready
+
+            if kpa_schema_ready(service):
+                extra += ", kpa_id=:kpa_id, tracking_mechanism=:tracking_mechanism"
+        elif kind == "kpi":
+            from trishul_api.modules.hr.performance.kra import schema_ready
+
+            if schema_ready(service):
+                extra = ", measure_unit=:measure_unit, formula=:formula, data_source=:data_source"
+                payload["measure_unit"] = str(item.get("measureUnit") or "").strip() or None
+                payload["formula"] = str(item.get("formula") or "").strip() or None
+                payload["data_source"] = str(item.get("dataSource") or "").strip() or None
         service._exec(
-            """
+            f"""
             UPDATE hr.performance_rating_config
             SET name=:name, description=:description, frequency=:frequency, is_active=:is_active,
                 category_id=:category_id, department_id=:department_id, designation_id=:designation_id,
                 weight=:weight, min_score=:min_score, max_score=:max_score, sort_order=:sort_order,
                 appraisal_type=:appraisal_type, competency_type=:competency_type,
-                default_target=:default_target, measure_type=:measure_type, direction=:direction,
+                default_target=:default_target, measure_type=:measure_type, direction=:direction
+                {extra},
                 updated_at=SYSUTCDATETIME(), updated_by_user_id=:user_id
             WHERE id=:id
             """,
@@ -327,24 +415,40 @@ def _save_item(service: Any, actor: CurrentUser, item: dict[str, Any]) -> None:
         )
         config_id = current_id
     else:
+        extra_cols = ""
+        extra_vals = ""
+        if kind == "kpi":
+            from trishul_api.modules.hr.performance.kra import schema_ready
+
+            if schema_ready(service):
+                extra_cols = ", kra_id, measure_unit, formula, data_source"
+                extra_vals = ", :kra_id, :measure_unit, :formula, :data_source"
+                from trishul_api.modules.hr.performance.kpa import schema_ready as kpa_schema_ready
+
+                if kpa_schema_ready(service):
+                    extra_cols += ", kpa_id, tracking_mechanism"
+                    extra_vals += ", :kpa_id, :tracking_mechanism"
         config_id = int(
             service._insert(
-                """
+                f"""
                 INSERT INTO hr.performance_rating_config
                     (kind, code, name, description, frequency, is_active, category_id, department_id,
                      designation_id, weight, min_score, max_score, sort_order, appraisal_type,
-                     competency_type, default_target, measure_type, direction, created_at, created_by_user_id)
+                     competency_type, default_target, measure_type, direction, created_at, created_by_user_id
+                     {extra_cols})
                 OUTPUT INSERTED.id
                 VALUES
                     (:kind, :code, :name, :description, :frequency, :is_active, :category_id, :department_id,
                      :designation_id, :weight, :min_score, :max_score, :sort_order, :appraisal_type,
-                     :competency_type, :default_target, :measure_type, :direction, SYSUTCDATETIME(), :user_id)
+                     :competency_type, :default_target, :measure_type, :direction, SYSUTCDATETIME(), :user_id
+                     {extra_vals})
                 """,
                 {**payload, "kind": kind, "code": _unique_code(service, kind, name, department_id, None)},
             )
         )
     if kind in {"kpi", "competency"}:
         _save_designations(service, config_id, designation_ids)
+    return warning
 
 
 def _validate_org_weights(service: Any) -> None:
@@ -557,7 +661,100 @@ def applicable_masters(
     items = catalog["items"]
     categories = [row for row in items if row.get("kind") == "category" and _applies(row, department_id, None)]
     kpis = [row for row in items if row.get("kind") == "kpi" and _applies(row, department_id, designation_id)]
+    from trishul_api.modules.hr.performance.hierarchy import kpi_visible
+
+    kpa_active = {}
+    kra_active = {}
+    from trishul_api.modules.hr.performance.kpa import schema_ready as kpa_schema_ready_for_kpis
+
+    if kpa_schema_ready_for_kpis(service):
+        for row in service._rows("SELECT id, kra_id, is_active FROM hr.performance_kpa"):
+            kpa_active[int(row["id"])] = row.get("isActive")
+        for row in service._rows("SELECT id, is_active FROM hr.performance_kra"):
+            kra_active[int(row["id"])] = row.get("isActive")
+        kpis = [
+            row
+            for row in kpis
+            if kpi_visible(
+                kra_active.get(int(row.get("kraId") or 0), False),
+                kpa_active.get(int(row.get("kpaId") or 0), False),
+                row.get("isActive"),
+            )
+        ]
     competencies = [row for row in items if row.get("kind") == "competency" and _applies(row, department_id, designation_id)]
+    kras: list[dict[str, Any]] = []
+    from trishul_api.modules.hr.performance.kra import schema_ready as kra_schema_ready
+
+    if kra_schema_ready(service):
+        assigned = service._rows(
+            """
+            SELECT k.id, k.code, k.name, k.department_id, k.weight, k.is_active,
+                   k.perspective_code, k.perspective_name
+            FROM hr.performance_kra k
+            WHERE k.is_active=1
+              AND (k.department_id=:department_id OR k.department_id IS NULL OR :department_id IS NULL)
+            ORDER BY k.name
+            """,
+            {"department_id": department_id},
+        )
+        mapped = {}
+        for row in service._rows(
+            """
+            SELECT kra_id, designation_id
+            FROM hr.performance_kra_designation
+            """
+        ):
+            mapped.setdefault(int(row["kraId"]), []).append(int(row["designationId"]))
+        for row in assigned:
+            designation_ids = mapped.get(int(row["id"]), [])
+            if designation_ids and designation_id and int(designation_id) not in designation_ids:
+                continue
+            row["designationIds"] = designation_ids
+            from trishul_api.modules.hr.performance.kra import mapped_perspective
+
+            mapped_view = mapped_perspective(service, int(row["id"]))
+            row["perspectiveCode"] = mapped_view.get("perspectiveCode") or row.get("perspectiveCode")
+            row["perspectiveName"] = mapped_view.get("perspectiveName") or row.get("perspectiveName")
+            kras.append(row)
+    kpas: list[dict[str, Any]] = []
+    from trishul_api.modules.hr.performance.kpa import schema_ready as kpa_schema_ready
+
+    if kpa_schema_ready(service):
+        assigned_kpas = service._rows(
+            """
+            SELECT p.id, p.code, p.name, p.kra_id, p.department_id, p.is_active,
+                   kra.name AS kra_name, kra.weight AS kra_weight,
+                   kra.perspective_code, kra.perspective_name
+            FROM hr.performance_kpa p
+            JOIN hr.performance_kra kra ON kra.id = p.kra_id
+            WHERE p.is_active=1 AND kra.is_active=1
+              AND (p.department_id=:department_id OR p.department_id IS NULL OR :department_id IS NULL)
+            ORDER BY kra.name, p.name
+            """,
+            {"department_id": department_id},
+        )
+        kpa_mapped: dict[int, list[int]] = {}
+        for row in service._rows("SELECT kpa_id, designation_id FROM hr.performance_kpa_designation"):
+            kpa_mapped.setdefault(int(row["kpaId"]), []).append(int(row["designationId"]))
+        kra_ids = {int(row["id"]) for row in kras}
+        for row in assigned_kpas:
+            if kra_ids and int(row["kraId"]) not in kra_ids:
+                continue
+            designation_ids = kpa_mapped.get(int(row["id"]), [])
+            if designation_ids and designation_id and int(designation_id) not in designation_ids:
+                continue
+            mapped_kpis = [
+                item for item in kpis
+                if int(item.get("kpaId") or 0) == int(row["id"]) and item.get("isActive") is not False
+            ]
+            row["designationIds"] = designation_ids
+            row["kpiWeightTotal"] = round(sum(float(item.get("weight") or 0) for item in mapped_kpis), 2)
+            from trishul_api.modules.hr.performance.kra import mapped_perspective
+
+            mapped_view = mapped_perspective(service, int(row["kraId"]))
+            row["perspectiveCode"] = mapped_view.get("perspectiveCode") or row.get("perspectiveCode")
+            row["perspectiveName"] = mapped_view.get("perspectiveName") or row.get("perspectiveName")
+            kpas.append(row)
     weights = resolve_weights(service, appraisal_type, department_id, designation_id, cycle_id, member_id)
     return {
         "employee": employee,
@@ -565,6 +762,8 @@ def applicable_masters(
         "designationId": designation_id,
         "appraisalType": appraisal_type,
         "categories": categories,
+        "kras": kras,
+        "kpas": kpas,
         "kpis": kpis,
         "competencies": competencies,
         "weights": weights["items"],
@@ -709,6 +908,21 @@ def validate_assigned_goal(service: Any, member_id: int, body: dict[str, Any]) -
         raise ApiError("The appraisal assignment was not found.")
     scope = employee_scope(service, int(member["employeeId"]))
     category_name = str(body.get("category") or "").strip()
+    kra = None
+    from trishul_api.modules.hr.performance.kra import schema_ready as kra_schema_ready
+
+    if kra_schema_ready(service) and category_name:
+        kra = service._one(
+            """
+            SELECT id, name, department_id, is_active
+            FROM hr.performance_kra
+            WHERE name=:name AND (department_id=:department_id OR department_id IS NULL)
+            ORDER BY CASE WHEN department_id IS NULL THEN 1 ELSE 0 END
+            """,
+            {"name": category_name, "department_id": scope.get("departmentId")},
+        )
+        if kra and kra.get("isActive") in (False, 0):
+            raise ApiError("Choose an active KRA.")
     category = service._one(
         """
         SELECT id, name, department_id
@@ -718,12 +932,79 @@ def validate_assigned_goal(service: Any, member_id: int, body: dict[str, Any]) -
         """,
         {"name": category_name, "department_id": scope.get("departmentId")},
     )
-    if not category:
-        raise ApiError("Choose a goal category that applies to the employee's department.")
+    if not kra and not category:
+        raise ApiError("Choose a KRA that applies to the employee's department.")
     kpis = body.get("kpis") or []
+    from trishul_api.modules.hr.performance.kpa import schema_ready as kpa_schema_ready
+
+    selected_kpa = None
+    if kpa_schema_ready(service):
+        kpa_id = int(body["kpaId"]) if body.get("kpaId") else 0
+        from trishul_api.modules.hr.performance.kra import mapped_perspective
+
+        if kpa_id:
+            selected_kpa = service._one(
+                """
+                SELECT p.id, p.name, p.kra_id, p.department_id, p.is_active, kra.name AS kra_name,
+                       kra.is_active AS kra_is_active, kra.perspective_code, kra.perspective_name
+                FROM hr.performance_kpa p
+                JOIN hr.performance_kra kra ON kra.id = p.kra_id
+                WHERE p.id=:id
+                """,
+                {"id": kpa_id},
+            )
+            from trishul_api.modules.hr.performance.hierarchy import kpa_visible
+
+            if not selected_kpa or not kpa_visible(selected_kpa.get("kraIsActive"), selected_kpa.get("isActive")):
+                raise ApiError("Choose an active KPA under an active KRA.")
+            if kra and int(selected_kpa["kraId"]) != int(kra["id"]):
+                raise ApiError("Choose a KPA that belongs to the selected KRA.")
+            if not kra and str(selected_kpa.get("kraName") or "") != category_name:
+                raise ApiError("Choose a KPA that belongs to the selected KRA.")
+            if selected_kpa.get("departmentId") and scope.get("departmentId") and int(selected_kpa["departmentId"]) != int(scope["departmentId"]):
+                raise ApiError("Choose a KPA that applies to the employee's department.")
+            mapped_designations = [
+                int(row["designationId"])
+                for row in service._rows(
+                    "SELECT designation_id FROM hr.performance_kpa_designation WHERE kpa_id=:id",
+                    {"id": kpa_id},
+                )
+            ]
+            if mapped_designations and scope.get("designationId") and int(scope["designationId"]) not in mapped_designations:
+                raise ApiError("Choose a KPA that applies to the employee's designation.")
+            _assert_unique_kpa_goal(service, member_id, kpa_id, body.get("id"))
+            mapped_view = mapped_perspective(service, int(selected_kpa["kraId"]))
+            perspective_name = str(mapped_view.get("perspectiveName") or "").strip()
+            if not perspective_name:
+                raise ApiError("This KPA has no Balanced Scorecard Perspective mapping. Map the parent KRA on KRA Master.")
+            body["perspective"] = perspective_name
+        elif kra:
+            mapped_view = mapped_perspective(service, int(kra["id"]))
+            perspective_name = str(mapped_view.get("perspectiveName") or "").strip()
+            if not perspective_name:
+                raise ApiError("This KRA has no Balanced Scorecard Perspective mapping. Map the KRA on KRA Master.")
+            body["perspective"] = perspective_name
+            existing = service._one(
+                """
+                SELECT TOP 1 id FROM hr.performance_goal_assignment
+                WHERE cycle_employee_id=:member_id AND category=:category AND id <> ISNULL(:id, 0)
+                """,
+                {"member_id": member_id, "category": category_name, "id": int(body["id"]) if body.get("id") else 0},
+            )
+            if existing:
+                raise ApiError("This KRA is already assigned. Open that goal and save to update it.")
+        else:
+            raise ApiError("Choose a KPA that applies to the selected KRA.")
     library = service._rows(
         """
-        SELECT c.id, c.name, c.department_id
+        SELECT c.id, c.code, c.name, c.description, c.department_id, c.kpa_id, c.kra_id, c.weight,
+               c.measure_type, c.direction, c.tracking_mechanism, c.default_target, c.is_active
+        FROM hr.performance_rating_config c
+        WHERE c.kind=N'kpi' AND c.is_active=1
+        """
+    ) if kpa_schema_ready(service) else service._rows(
+        """
+        SELECT c.id, c.name, c.description, c.department_id
         FROM hr.performance_rating_config c
         WHERE c.kind=N'kpi' AND c.is_active=1
         """
@@ -735,15 +1016,157 @@ def validate_assigned_goal(service: Any, member_id: int, body: dict[str, Any]) -
         if _applies(row, scope.get("departmentId"), scope.get("designationId")):
             applicable.append(row)
     if not applicable:
+        if selected_kpa:
+            raise ApiError("Choose KPIs mapped to the selected KPA.")
         return
     allowed = {str(row["name"]).strip().lower(): row for row in applicable}
     for kpi in kpis:
         name = str(kpi.get("name") or "").strip()
         match = allowed.get(name.lower())
         library_id = kpi.get("libraryKpiId") or kpi.get("libraryId")
+        if selected_kpa and not library_id:
+            raise ApiError("Choose a KPI from KPI Master.")
         if library_id:
             match = next((row for row in applicable if int(row["id"]) == int(library_id)), None)
         if not match:
             raise ApiError("Choose KPIs that apply to the employee's department and designation.")
         kpi["libraryKpiId"] = match["id"]
-        kpi["name"] = match["name"]
+        if selected_kpa and int(match.get("kpaId") or 0) != int(selected_kpa["id"]):
+            raise ApiError("Choose KPIs mapped to the selected KPA.")
+        if not selected_kpa and kra and (match.get("kpaId") or int(match.get("kraId") or 0) != int(kra["id"])):
+            raise ApiError("Choose KPIs mapped directly to the selected KRA.")
+        if match.get("isActive") is False:
+            raise ApiError("Choose an active KPI from KPI Master.")
+        if selected_kpa:
+            from trishul_api.modules.hr.performance.hierarchy import require_active_kpi
+
+            require_active_kpi(service, int(match["id"]))
+        elif kra:
+            from trishul_api.modules.hr.performance.hierarchy import kpi_visible_without_kpa, parent_active
+
+            kra_flag = service._one("SELECT is_active FROM hr.performance_kra WHERE id=:id", {"id": int(kra["id"])})
+            if not kra_flag or not kpi_visible_without_kpa(kra_flag.get("isActive"), match.get("isActive")):
+                raise ApiError("Choose an active KPI under an active KRA.")
+            if not parent_active(kra_flag.get("isActive")):
+                raise ApiError("Choose an active KRA.")
+        if not name:
+            kpi["name"] = match.get("description") or match["name"]
+        kpi["measureType"] = match.get("measureType") or "Percentage"
+        kpi["direction"] = match.get("direction") or "Higher is Better"
+        if match.get("weight") is not None:
+            kpi["weightage"] = match.get("weight")
+        kpi["trackingMechanism"] = match.get("trackingMechanism")
+        _validate_kpi_target(kpi)
+    if selected_kpa or kra:
+        seen: set[int] = set()
+        total = 0.0
+        for kpi in kpis:
+            library_id = int(kpi.get("libraryKpiId") or 0)
+            if library_id in seen:
+                raise ApiError("Each mapped KPI can be assigned only once on this goal.")
+            if library_id:
+                seen.add(library_id)
+            total += float(kpi.get("weightage") or 0)
+        if total <= 0:
+            raise ApiError("Enter the goal weightage.")
+        if total > 100.01:
+            raise ApiError("KPI weightages under this KPA cannot exceed 100%.")
+        body["weightage"] = round(total, 2)
+        other = service._one(
+            """
+            SELECT ISNULL(SUM(weightage), 0) AS total
+            FROM hr.performance_goal_assignment
+            WHERE cycle_employee_id=:member_id AND id <> ISNULL(:id, 0)
+            """,
+            {"member_id": member_id, "id": int(body["id"]) if body.get("id") else 0},
+        )
+        allocated = float((other or {}).get("total") or 0) + float(body["weightage"])
+        if allocated > 100.01:
+            raise ApiError(f"Goal weightage cannot exceed 100%. Current total would be {round(allocated, 2)}%.")
+
+
+def _validate_kpi_target(kpi: dict[str, Any]) -> None:
+    target = str(kpi.get("targetText") or kpi.get("target") or "").strip()
+    measure = str(kpi.get("measureType") or "Percentage")
+    if not target:
+        raise ApiError("Enter the employee target for each KPI.")
+    if measure == "Yes/No":
+        if target.lower() not in {"yes", "no"}:
+            raise ApiError("Enter Yes or No for this KPI target.")
+        return
+    cleaned = target.replace("%", "").replace(",", "").strip()
+    try:
+        number = float(cleaned)
+    except ValueError as exc:
+        raise ApiError(f"Enter a numeric target for {measure}.") from exc
+    if measure == "Percentage" and (number < 0 or number > 100):
+        raise ApiError("Percentage target must be between 0 and 100.")
+    direction = str(kpi.get("direction") or "Higher is Better")
+    if direction in {"Higher is Better", "Lower is Better", "Exact Target"} and number < 0:
+        raise ApiError("Enter a target of zero or greater for this KPI.")
+
+
+def _assert_unique_kpa_goal(service: Any, member_id: int, kpa_id: int, assignment_id: Any) -> None:
+    current_id = int(assignment_id) if assignment_id else 0
+    rows = service._rows(
+        """
+        SELECT DISTINCT a.id
+        FROM hr.performance_goal_assignment a
+        JOIN hr.performance_goal_kpi k ON k.assignment_id = a.id
+        JOIN hr.performance_rating_config c ON c.id = k.library_kpi_id
+        WHERE a.cycle_employee_id=:member_id
+          AND c.kpa_id=:kpa_id
+          AND a.id <> :assignment_id
+        """,
+        {"member_id": member_id, "kpa_id": kpa_id, "assignment_id": current_id},
+    )
+    if rows:
+        raise ApiError("This KPA is already assigned. Open that goal and save to update it.")
+
+
+def enrich_assigned_goals(service: Any, goals: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    from trishul_api.modules.hr.performance.kpa import schema_ready as kpa_schema_ready
+
+    if not goals or not kpa_schema_ready(service):
+        return goals
+    library = {
+        int(row["id"]): row
+        for row in service._rows(
+            """
+            SELECT c.id, c.kpa_id, c.kra_id, c.tracking_mechanism, c.weight,
+                   kpa.name AS kpa_name, kra.name AS kra_name, kra.weight AS kra_weight
+            FROM hr.performance_rating_config c
+            LEFT JOIN hr.performance_kpa kpa ON kpa.id = c.kpa_id
+            LEFT JOIN hr.performance_kra kra ON kra.id = ISNULL(c.kra_id, kpa.kra_id)
+            WHERE c.kind=N'kpi'
+            """
+        )
+    }
+    for goal in goals:
+        kpa_ids: list[int] = []
+        kra_weight = None
+        for kpi in goal.get("kpis") or []:
+            lib = library.get(int(kpi.get("libraryKpiId") or 0))
+            if not lib:
+                continue
+            kpi["trackingMechanism"] = lib.get("trackingMechanism")
+            kpi["kpaId"] = lib.get("kpaId")
+            kpi["kpaName"] = lib.get("kpaName")
+            if lib.get("kraWeight") is not None:
+                kra_weight = lib.get("kraWeight")
+            if lib.get("kpaId"):
+                kpa_ids.append(int(lib["kpaId"]))
+        unique = sorted(set(kpa_ids))
+        goal["kraWeight"] = kra_weight
+        if len(unique) == 1:
+            goal["kpaId"] = unique[0]
+            goal["kpaName"] = next(
+                (kpi.get("kpaName") for kpi in goal.get("kpis") or [] if int(kpi.get("kpaId") or 0) == unique[0]),
+                None,
+            )
+            goal["kpaWeight"] = round(sum(float(kpi.get("weightage") or 0) for kpi in goal.get("kpis") or []), 2)
+        else:
+            goal["kpaId"] = None
+            goal["kpaName"] = None
+            goal["kpaWeight"] = None
+    return goals

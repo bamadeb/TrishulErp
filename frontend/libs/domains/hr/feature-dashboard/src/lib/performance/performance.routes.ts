@@ -1,6 +1,8 @@
 import { Route } from '@angular/router';
 import { permissionGuard } from '@trishul/core-auth';
 import { PERFORMANCE_ACCESS } from '@trishul/hr-data-access';
+import { GoalTemplatePage } from './goal-template.page';
+import { KraPage } from './kra.page';
 import { MyGoalsPage } from './my-goals.page';
 import { MyHistoryPage } from './my-history.page';
 import { MySelfPage } from './my-self.page';
@@ -20,6 +22,8 @@ export const performanceRoutes: Route[] = [
   { path: 'cycles', title: 'Appraisal Cycles', canActivate: [hr], data: { section: 'cycles' }, component: PerformancePage },
   { path: 'goals', title: 'Goals Management', canActivate: [hr], data: { section: 'goals' }, component: PerformancePage },
   { path: 'kpis', title: 'KPI Management', canActivate: [hr], data: { section: 'kpis' }, component: PerformancePage },
+  { path: 'kras', title: 'KRA Master', canActivate: [hr], component: KraPage },
+  { path: 'goal-templates', title: 'Goal Templates', canActivate: [hr], component: GoalTemplatePage },
   { path: 'scorecard', title: 'Balanced Scorecard', canActivate: [hr], data: { section: 'scorecard' }, component: PerformancePage },
   { path: 'employees', title: 'Employee Performance', canActivate: [hr], data: { section: 'employees' }, component: PerformancePage },
   { path: 'self', title: 'My Self Assessment', canActivate: [open], data: { section: 'self' }, component: PerformancePage },
