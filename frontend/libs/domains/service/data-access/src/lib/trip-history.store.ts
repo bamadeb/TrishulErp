@@ -1,4 +1,5 @@
 import { computed, inject } from '@angular/core';
+import { AuthStore } from '@trishul/core-auth';
 import {
   patchState,
   signalStore,
@@ -13,6 +14,7 @@ import {
   CallTripHistoryItem,
   GpsDiagnosticItem,
   ManualTravelOut,
+  TRIP_REVIEW_PERMISSIONS,
   TripAdjustmentItem,
   TripOut,
   TripRoute,
@@ -56,12 +58,27 @@ const initialState: TripHistoryState = {
 /** State of a service call's trip-history page. Provide it in the page component, not in root. */
 export const TripHistoryStore = signalStore(
   withState(initialState),
-  withComputed((store) => ({
-    selectedTrip: computed(
+  withComputed((store, auth = inject(AuthStore)) => {
+    const selectedTrip = computed(
       () =>
         store.items().find((t) => t.id === store.selectedTripId()) ?? null,
-    ),
-  })),
+    );
+    return {
+      selectedTrip,
+      /**
+       * The GPS trail and adjustment history open only for the engineer who made the trip and for
+       * reviewers; the API answers 404 to anyone else on the call (backend trk TripService._viewable_trip).
+       */
+      canSeeDetails: computed(() => {
+        const trip = selectedTrip();
+        if (!trip) return false;
+        return (
+          trip.engineerEmployeeId === auth.user()?.employeeId ||
+          auth.hasAnyPermission([...TRIP_REVIEW_PERMISSIONS])
+        );
+      }),
+    };
+  }),
   withMethods((store, api = inject(TripApi)) => {
     const loadAdjustments = rxMethod<number | null>(
       pipe(
@@ -127,8 +144,9 @@ export const TripHistoryStore = signalStore(
 
     const select = (tripId: number | null): void => {
       patchState(store, { selectedTripId: tripId });
-      loadAdjustments(tripId);
-      loadEvidence(tripId);
+      const readable = store.canSeeDetails() ? tripId : null;
+      loadAdjustments(readable);
+      loadEvidence(readable);
     };
 
     const loadManualTravel = rxMethod<number>(

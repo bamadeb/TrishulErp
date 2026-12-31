@@ -419,7 +419,11 @@
       @if (trip.isGpsTracked) {
       <div class="evidence">
         <h3>GPS evidence</h3>
-        @if (store.evidenceLoading()) {
+        @if (!store.canSeeDetails()) {
+          <p class="muted">
+            Only the engineer who made this trip and their reviewers can see its GPS details.
+          </p>
+        } @else if (store.evidenceLoading()) {
           <mat-progress-bar mode="indeterminate" />
         } @else if (store.evidenceFailed()) {
           <p class="muted">Could not load the GPS details of this trip.</p>
@@ -627,7 +631,15 @@
           </button>
         </div>
 
-        @if (store.adjustmentsLoading()) {
+        @if (!store.canSeeDetails()) {
+          <p class="muted empty-trail">
+            {{
+              trip.isDistanceAdjusted
+                ? 'The distance was adjusted by hand. Only the engineer who made this trip and their reviewers can see the history.'
+                : 'No adjustments. The GPS-calculated distance stands.'
+            }}
+          </p>
+        } @else if (store.adjustmentsLoading()) {
           <p class="muted">Loading…</p>
         } @else if (store.adjustments().length === 0) {
           <p class="muted empty-trail">

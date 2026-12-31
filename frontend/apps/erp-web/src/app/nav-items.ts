@@ -19,7 +19,7 @@ import {
   COMPANY_DOCUMENT_VIEW_PERMISSIONS,
   COMPLIANCE_VIEW_PERMISSIONS,
 } from '@trishul/compliance-data-access';
-import { SERVICE_TEAM_LEAD_ROLE } from '@trishul/core-auth';
+import { SERVICE_ENGINEER_ROLE, SERVICE_TEAM_LEAD_ROLE } from '@trishul/core-auth';
 import { NavItem } from '@trishul/core-layout';
 import {
   EMPLOYEE_MANAGE_PERMISSION,
@@ -238,7 +238,7 @@ export const navItems: NavItem[] = [
   },
   {
     label: 'Warehouse Management',
-    hiddenForRoles: [SERVICE_TEAM_LEAD_ROLE],
+    hiddenForRoles: [SERVICE_ENGINEER_ROLE, SERVICE_TEAM_LEAD_ROLE],
     icon: 'warehouse',
     children: [
       {
@@ -293,7 +293,7 @@ export const navItems: NavItem[] = [
   },
   {
     label: 'Inventory',
-    hiddenForRoles: [SERVICE_TEAM_LEAD_ROLE],
+    hiddenForRoles: [SERVICE_ENGINEER_ROLE, SERVICE_TEAM_LEAD_ROLE],
     icon: 'inventory_2',
     children: [
       {
@@ -554,7 +554,7 @@ export const navItems: NavItem[] = [
   },
   {
     label: 'Sales',
-    hiddenForRoles: [SERVICE_TEAM_LEAD_ROLE],
+    hiddenForRoles: [SERVICE_ENGINEER_ROLE, SERVICE_TEAM_LEAD_ROLE],
     icon: 'storefront',
     children: [
       {
@@ -822,6 +822,7 @@ export const navItems: NavItem[] = [
   },
   {
     label: 'Performance Management',
+    hiddenForRoles: [SERVICE_ENGINEER_ROLE, SERVICE_TEAM_LEAD_ROLE],
     icon: 'leaderboard',
     route: '/hr/performance/dashboard',
     permissions: [...PERFORMANCE_HR_ACCESS],
@@ -853,6 +854,7 @@ export const navItems: NavItem[] = [
   },
   {
     label: 'HR Management',
+    hiddenForRoles: [SERVICE_ENGINEER_ROLE],
     icon: 'diversity_3',
     // Shown when any section below is. The HR sections each require the explicit HR grant, so an
     // attendance, leave or payroll code alone does not open them. Performance, Recruitment,
@@ -1270,7 +1272,7 @@ export const navItems: NavItem[] = [
       },
       {
         label: 'Performance Management',
-        hiddenForRoles: [SERVICE_TEAM_LEAD_ROLE],
+        hiddenForRoles: [SERVICE_ENGINEER_ROLE, SERVICE_TEAM_LEAD_ROLE],
         icon: 'leaderboard',
         route: '/hr/performance/dashboard',
         permissions: [...PERFORMANCE_ACCESS],

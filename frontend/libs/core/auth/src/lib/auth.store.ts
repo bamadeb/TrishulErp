@@ -16,6 +16,8 @@ const PRINCIPAL_KEY = 'trishul.principalId';
 
 /** Role name as in Role Management (code TEAM_LEAD). Renaming the role there needs the same change here. */
 export const SERVICE_TEAM_LEAD_ROLE = 'Service Team Lead';
+/** Role name as in Role Management (code SERVICE_ENGINEER). Same rule on renaming. */
+export const SERVICE_ENGINEER_ROLE = 'Service engineer';
 
 interface AuthState {
   user: CurrentUser | null;

@@ -27,6 +27,9 @@ export const TRIP_MANAGE_PERMISSION = 'trk.trip.manage';
 /** Manually adjust a trip's distance. The API checks the same code. */
 export const TRIP_ADJUST_PERMISSION = 'trk.trip.adjust';
 
+/** Open the GPS trail and adjustment history of other people's trips. */
+export const TRIP_REVIEW_PERMISSIONS = ['trk.trip.view.team', TRIP_ADJUST_PERMISSION] as const;
+
 /**
  * Any of these may open a call's trip history. Used by the route guard and the menu.
  * The API checks the same codes: backend service/router.py (CAN_VIEW_CALL_TRIPS).
