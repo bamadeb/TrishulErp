@@ -223,6 +223,10 @@ class ServiceCallDetail(ApiModel):
     branch_name: str | None
     principal_code: str
     principal_name: str | None
+    is_note_attachment_only: bool = Field(
+        False,
+        description="The brand needs no inspection report: a visit's report is only notes and attachments.",
+    )
     customer_id: int
     customer_name: str
     customer_phone: str | None

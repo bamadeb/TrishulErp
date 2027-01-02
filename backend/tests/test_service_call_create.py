@@ -21,6 +21,7 @@ from trishul_api.db.models import (
     Designation,
     Employee,
     MachineUnit,
+    Principal,
     ServiceCall,
     ServiceReport,
     ServiceVisit,
@@ -261,6 +262,16 @@ def test_get_call_detail(client: TestClient) -> None:
     assert body["currentStatus"] == "Logged"
     assert body["machineSerialNo"] == "SN-1" and body["machineModel"] == "EX200"
     assert body["machineModelCode"] == "EX200" and body["machineIsActive"] is True
+
+
+def test_call_detail_carries_the_brand_report_flag_before_any_visit(client: TestClient, db: Engine) -> None:
+    """The app names the visits section "Notes & attachments" from the call itself, before a visit exists."""
+    call = create(client).json()
+    for required, notes_only in ((True, False), (False, True)):
+        with Session(db) as s:
+            s.execute(update(Principal).values(inspection_report_required=required))
+            s.commit()
+        assert client.get(f"{URL}/{call['id']}").json()["isNoteAttachmentOnly"] is notes_only
 
 
 def test_get_call_detail_unknown_is_404(client: TestClient) -> None:

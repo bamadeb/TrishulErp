@@ -238,6 +238,7 @@ class ServiceCallRepository:
                 Branch.name.label("branch_name"),
                 Principal.code.label("principal_code"),
                 Principal.name.label("principal_name"),
+                Principal.inspection_report_required,
                 ServiceCall.customer_id,
                 Customer.name.label("customer_name"),
                 Customer.primary_phone.label("customer_phone"),
@@ -294,6 +295,8 @@ class ServiceCallRepository:
         if row is None:
             return None
         detail = ServiceCallDetail.model_validate(row)
+        # Same rule as the visit report (reports.service._brand): no inspection report means notes and files only.
+        detail.is_note_attachment_only = not row["inspection_report_required"]
         detail.support_engineers = support_engineers(self._session, [call_id]).get(call_id, [])
         return detail
 
