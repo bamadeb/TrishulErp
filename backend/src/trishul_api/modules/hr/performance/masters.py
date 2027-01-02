@@ -123,7 +123,7 @@ def _unique_code(service: Any, kind: str, name: str, department_id: int | None, 
     return code
 
 
-def settings(service: Any, actor: CurrentUser) -> dict[str, Any]:
+def settings(service: Any, actor: CurrentUser, include_inactive_parents: bool = False) -> dict[str, Any]:
     _need_view(actor)
     items = service._rows(
         """
@@ -138,11 +138,13 @@ def settings(service: Any, actor: CurrentUser) -> dict[str, Any]:
     )
     mapped = _designation_map(service)
     kra_names: dict[int, str] = {}
+    kra_codes: dict[int, str] = {}
     from trishul_api.modules.hr.performance.kra import schema_ready
 
     if schema_ready(service):
-        for kra in service._rows("SELECT id, name FROM hr.performance_kra"):
+        for kra in service._rows("SELECT id, code, name FROM hr.performance_kra"):
             kra_names[int(kra["id"])] = str(kra["name"])
+            kra_codes[int(kra["id"])] = str(kra["code"])
     for item in items:
         links = mapped.get(int(item["id"]), [])
         item["designationIds"] = [int(row["designationId"]) for row in links]
@@ -150,6 +152,7 @@ def settings(service: Any, actor: CurrentUser) -> dict[str, Any]:
         item["designationLabel"] = ", ".join(item["designationNames"]) or "All designations"
         if item.get("kraId"):
             item["kraName"] = kra_names.get(int(item["kraId"]))
+            item["kraCode"] = kra_codes.get(int(item["kraId"]))
     from trishul_api.modules.hr.performance.kpa import schema_ready as kpa_schema_ready
 
     if kpa_schema_ready(service):
@@ -168,7 +171,8 @@ def settings(service: Any, actor: CurrentUser) -> dict[str, Any]:
         items = [
             item
             for item in items
-            if item.get("kind") != "kpi"
+            if include_inactive_parents
+            or item.get("kind") != "kpi"
             or not (item.get("kpaId") or item.get("kraId"))
             or (
                 parent_active(item.get("kraIsActive"))
@@ -290,7 +294,7 @@ def _save_item(service: Any, actor: CurrentUser, item: dict[str, Any]) -> str | 
         if duplicate:
             raise ApiError("A goal category with this name already exists in the selected department.")
     elif kind == "kpi":
-        department_id = _ensure_department(service, department_id, True)
+        department_id = _ensure_department(service, department_id, False)
         if not category_id:
             raise ApiError("Choose an active goal category for this KPI.")
         category = service._one(
@@ -302,14 +306,18 @@ def _save_item(service: Any, actor: CurrentUser, item: dict[str, Any]) -> str | 
         )
         if not category:
             raise ApiError("Choose an active goal category for this KPI.")
-        if category.get("departmentId") and int(category["departmentId"]) != int(department_id):
+        if department_id and category.get("departmentId") and int(category["departmentId"]) != int(department_id):
             raise ApiError("The goal category must belong to the same department as the KPI.")
         _ensure_designations(service, designation_ids)
         duplicate = service._one(
             """
             SELECT id FROM hr.performance_rating_config
-            WHERE kind=N'kpi' AND department_id=:department_id AND category_id=:category_id
+            WHERE kind=N'kpi' AND category_id=:category_id
               AND LOWER(name)=LOWER(:name) AND id <> ISNULL(:id, 0)
+              AND (
+                    (:department_id IS NULL AND department_id IS NULL)
+                 OR department_id = :department_id
+              )
             """,
             {"department_id": department_id, "category_id": category_id, "name": name, "id": current_id or 0},
         )

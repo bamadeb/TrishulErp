@@ -1342,8 +1342,8 @@ def eligibility(self: Any, actor: CurrentUser, body: dict[str, Any]) -> dict[str
     return result
 
 
-def settings(self: Any, actor: CurrentUser) -> dict[str, Any]:
-    return department_settings(self, actor)
+def settings(self: Any, actor: CurrentUser, include_inactive_parents: bool = False) -> dict[str, Any]:
+    return department_settings(self, actor, include_inactive_parents)
 
 
 def save_settings(self: Any, actor: CurrentUser, body: dict[str, Any]) -> dict[str, Any]:

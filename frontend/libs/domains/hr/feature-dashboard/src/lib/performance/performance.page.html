@@ -501,9 +501,10 @@
           }
           @if (settingsTab() === 'kpi' || settingsTab() === 'competency' || settingsTab() === 'eligibility') {
             <mat-form-field appearance="outline">
-              <mat-label>{{ settingsTab() === 'eligibility' ? 'Department' : 'Department *' }}</mat-label>
+              <mat-label>{{ settingsTab() === 'competency' ? 'Department *' : 'Department' }}</mat-label>
               <mat-select [(ngModel)]="draft['departmentId']" name="settingDepartmentMap" [disabled]="settingsView()">
                 @if (settingsTab() === 'eligibility') { <mat-option value="">Organisation default</mat-option> }
+                @if (settingsTab() === 'kpi') { <mat-option value="">All departments</mat-option> }
                 @for (item of departments(); track item['id']) { <mat-option [value]="item['id']">{{ item['name'] }}</mat-option> }
               </mat-select>
             </mat-form-field>

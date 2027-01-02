@@ -551,8 +551,12 @@ def performance_kpi_hierarchy(actor: CurrentUserDep, service: Service) -> dict[s
 
 
 @router.get("/settings")
-def performance_settings(actor: CurrentUserDep, service: Service) -> dict[str, Any]:
-    return service.settings(actor)
+def performance_settings(
+    actor: CurrentUserDep,
+    service: Service,
+    include_inactive_parents: Annotated[bool, Query(alias="includeInactiveParents")] = False,
+) -> dict[str, Any]:
+    return service.settings(actor, include_inactive_parents)
 
 
 @router.post("/settings")

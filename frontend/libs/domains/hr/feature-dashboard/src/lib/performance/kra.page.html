@@ -1,12 +1,13 @@
 <trishul-performance-page-header title="KRA Master" [subtitle]="subtitle()" tone="primary">
   @if (canConfigure) {
-    <button mat-flat-button color="primary" type="button" (click)="open()">{{ tab() === 'kpa' ? 'Add KPA' : 'Add KRA' }}</button>
+    <button mat-flat-button color="primary" type="button" (click)="open()">{{ addLabel() }}</button>
   }
 </trishul-performance-page-header>
 
 <nav class="tabs">
   <button type="button" [class.active]="tab() === 'kra'" (click)="chooseTab('kra')">KRA</button>
   <button type="button" [class.active]="tab() === 'kpa'" (click)="chooseTab('kpa')">KPA</button>
+  <button type="button" [class.active]="tab() === 'kpi'" (click)="chooseTab('kpi')">KPI</button>
 </nav>
 
 @if (loading()) {
@@ -34,12 +35,21 @@
       @for (item of designations(); track item['id']) { <mat-option [value]="item['id']">{{ item['name'] }}</mat-option> }
     </mat-select>
   </mat-form-field>
-  @if (tab() === 'kpa') {
+  @if (tab() === 'kpa' || tab() === 'kpi') {
     <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>Parent KRA</mat-label>
       <mat-select [ngModel]="kraId()" (ngModelChange)="kraId.set($event); reload()" name="kpaParentFilter">
         <mat-option value="">All KRAs</mat-option>
-        @for (item of kraOptions(); track item['id']) { <mat-option [value]="item['id']">{{ item['code'] }} · {{ item['name'] }}</mat-option> }
+        @for (item of krasForFilter(); track item['id']) { <mat-option [value]="item['id']">{{ item['code'] }} · {{ item['name'] }}</mat-option> }
+      </mat-select>
+    </mat-form-field>
+  }
+  @if (tab() === 'kpi') {
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Parent KPA</mat-label>
+      <mat-select [ngModel]="kpaId()" (ngModelChange)="kpaId.set($event); reload()" name="kpiParentFilter">
+        <mat-option value="">All KPAs</mat-option>
+        @for (item of kpasForFilter(); track item['id']) { <mat-option [value]="item['id']">{{ item['code'] }} · {{ item['name'] }}</mat-option> }
       </mat-select>
     </mat-form-field>
   }
@@ -93,7 +103,7 @@
     </tbody>
   </table>
 </section>
-} @else {
+} @else if (tab() === 'kpa') {
 <section class="card">
   <table>
     <thead>
@@ -143,16 +153,146 @@
     </tbody>
   </table>
 </section>
+} @else {
+<section class="card">
+  <table>
+    <thead>
+      <tr>
+        <th>KPI Name</th>
+        <th>Parent KRA</th>
+        <th>Parent KPA</th>
+        <th>Department</th>
+        <th>Designation</th>
+        <th>Weightage</th>
+        <th>Status</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (row of kpiRows(); track row['id']) {
+        <tr>
+          <td>
+            <div class="name-cell">
+              <strong>{{ row['name'] }}</strong>
+              <small>{{ row['code'] }}</small>
+            </div>
+          </td>
+          <td>
+            <div class="name-cell">
+              <strong>{{ row['kraName'] || '—' }}</strong>
+              <small>{{ row['kraCode'] || '' }}</small>
+            </div>
+          </td>
+          <td>
+            <div class="name-cell">
+              <strong>{{ row['kpaName'] || '—' }}</strong>
+              <small>{{ row['kpaCode'] || '' }}</small>
+            </div>
+          </td>
+          <td>{{ row['departmentName'] || 'All departments' }}</td>
+          <td>{{ row['designationLabel'] || 'All designations' }}</td>
+          <td>{{ row['weight'] ?? '—' }}</td>
+          <td><span [class]="row['isActive'] === false ? 'state off' : 'state on'">{{ row['isActive'] === false ? 'Inactive' : 'Active' }}</span></td>
+          <td class="row-actions">
+            <button mat-icon-button type="button" aria-label="View" (click)="open(row, true)"><mat-icon>visibility</mat-icon></button>
+            <button mat-icon-button type="button" aria-label="Edit" [disabled]="!canConfigure" (click)="open(row)"><mat-icon>edit</mat-icon></button>
+            <button mat-icon-button type="button" [attr.aria-label]="row['isActive'] === false ? 'Activate' : 'Deactivate'" [disabled]="!canConfigure" (click)="toggle(row)">
+              <mat-icon>{{ row['isActive'] === false ? 'toggle_off' : 'toggle_on' }}</mat-icon>
+            </button>
+            <button mat-icon-button type="button" aria-label="Delete" [disabled]="!canConfigure || busy()" (click)="remove(row)"><mat-icon>delete</mat-icon></button>
+          </td>
+        </tr>
+      } @empty {
+        <tr><td class="empty" colspan="8">No KPI records match this filter.</td></tr>
+      }
+    </tbody>
+  </table>
+</section>
 }
 
 <trishul-performance-detail-drawer
   [open]="editorOpen()"
   [busy]="busy()"
-  [title]="(viewOnly() ? 'View ' : draft['id'] ? 'Edit ' : 'Add ') + (tab() === 'kpa' ? 'KPA' : 'KRA')"
+  [title]="(viewOnly() ? 'View ' : draft['id'] ? 'Edit ' : 'Add ') + drawerKind()"
   [subtitle]="drawerSubtitle()"
   (closed)="close()"
 >
-  @if (tab() === 'kpa') {
+  @if (tab() === 'kpi') {
+  <div class="fields">
+    <mat-form-field appearance="outline" class="wide"><mat-label>KPI Name *</mat-label><input matInput [(ngModel)]="draft['name']" name="kpiName" [readonly]="viewOnly()" /></mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Department</mat-label>
+      <mat-select [(ngModel)]="draft['departmentId']" (ngModelChange)="onDepartmentChange($event)" name="kpiDepartment" [disabled]="viewOnly()">
+        <mat-option value="">All departments</mat-option>
+        @for (item of departments(); track item['id']) { <mat-option [value]="item['id']">{{ item['name'] }}</mat-option> }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Goal category *</mat-label>
+      <mat-select [(ngModel)]="draft['categoryId']" name="kpiCategory" [disabled]="viewOnly()">
+        @for (item of kpiCategories(); track item['id']) { <mat-option [value]="item['id']">{{ item['name'] }}</mat-option> }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Parent KRA *</mat-label>
+      <mat-select [ngModel]="draft['kraId']" (ngModelChange)="onKpiKra($event)" name="kpiKra" [disabled]="viewOnly()">
+        @for (item of kpiKras(); track item['id']) { <mat-option [value]="item['id']">{{ item['code'] }} · {{ item['name'] }}</mat-option> }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Parent KPA *</mat-label>
+      <mat-select [ngModel]="draft['kpaId']" (ngModelChange)="onKpiKpa($event)" name="kpiKpa" [disabled]="viewOnly()">
+        @for (item of kpiKpas(); track item['id']) { <mat-option [value]="item['id']">{{ item['code'] }} · {{ item['name'] }}</mat-option> }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Designations</mat-label>
+      <mat-select multiple [ngModel]="designationChoice()" (ngModelChange)="onDesignationChoice($event)" name="kpiDesignationMap" [disabled]="viewOnly()">
+        <mat-option value="all">All designations</mat-option>
+        @for (item of departmentDesignations(); track item['id']) { <mat-option [value]="item['id']">{{ item['name'] }}</mat-option> }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline"><mat-label>Weightage % *</mat-label><input matInput type="number" min="0.01" max="100" step="0.01" [(ngModel)]="draft['weight']" name="kpiWeight" [readonly]="viewOnly()" /></mat-form-field>
+    <mat-form-field appearance="outline"><mat-label>Default target</mat-label><input matInput [(ngModel)]="draft['defaultTarget']" name="kpiDefaultTarget" [readonly]="viewOnly()" /></mat-form-field>
+    <mat-form-field appearance="outline"><mat-label>Tracking mechanism</mat-label><input matInput [(ngModel)]="draft['trackingMechanism']" name="kpiTracking" [readonly]="viewOnly()" /></mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Measurement type</mat-label>
+      <mat-select [(ngModel)]="draft['measureType']" name="kpiMeasureType" [disabled]="viewOnly()">
+        <mat-option value="Percentage">Percentage</mat-option>
+        <mat-option value="Rating">Rating</mat-option>
+        <mat-option value="Hours">Hours</mat-option>
+        <mat-option value="Number">Number</mat-option>
+        <mat-option value="Count">Count</mat-option>
+        <mat-option value="Amount">Amount</mat-option>
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline"><mat-label>Measurement unit</mat-label><input matInput [(ngModel)]="draft['measureUnit']" name="kpiMeasureUnit" [readonly]="viewOnly()" /></mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Measurement direction</mat-label>
+      <mat-select [(ngModel)]="draft['direction']" name="kpiDirection" [disabled]="viewOnly()">
+        <mat-option value="Higher is Better">Higher is Better</mat-option>
+        <mat-option value="Lower is Better">Lower is Better</mat-option>
+        <mat-option value="Exact Target">Exact Target</mat-option>
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Frequency</mat-label>
+      <mat-select [(ngModel)]="draft['frequency']" name="kpiFrequency" [disabled]="viewOnly()">
+        <mat-option value="Monthly">Monthly</mat-option>
+        <mat-option value="Quarterly">Quarterly</mat-option>
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Data source</mat-label>
+      <mat-select [(ngModel)]="draft['dataSource']" name="kpiDataSource" [disabled]="viewOnly()">
+        <mat-option value="Manual">Manual</mat-option>
+        <mat-option value="System">System</mat-option>
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline"><mat-label>Calculation formula</mat-label><input matInput [(ngModel)]="draft['formula']" name="kpiFormula" [readonly]="viewOnly()" /></mat-form-field>
+    <mat-form-field appearance="outline" class="wide"><mat-label>Description</mat-label><textarea matInput rows="3" [(ngModel)]="draft['description']" name="kpiDescription" [readonly]="viewOnly()"></textarea></mat-form-field>
+  </div>
+  } @else if (tab() === 'kpa') {
   <div class="fields">
     <mat-form-field appearance="outline"><mat-label>KPA Name *</mat-label><input matInput [(ngModel)]="draft['name']" name="kpaName" [readonly]="viewOnly()" /></mat-form-field>
     <mat-form-field appearance="outline">
@@ -206,7 +346,7 @@
     <mat-form-field appearance="outline" class="wide"><mat-label>Description</mat-label><textarea matInput rows="3" [(ngModel)]="draft['description']" name="kraDescription" [readonly]="viewOnly()"></textarea></mat-form-field>
   </div>
   }
-  <p class="hint">{{ tab() === 'kpa' ? 'Enter the KPA weightage. Active KPA weightages under the same KRA cannot exceed 100%. Choose All departments to apply this KPA across the organisation. Choose All designations to apply it to every designation in the selected scope. A KPA belongs to one KRA and uses that KRA’s scorecard perspective.' : 'Choose All departments to apply this KRA across the organisation. Choose All designations to apply it to every designation in the selected scope. The scorecard perspective mapped here is used when employee goals are assigned.' }}</p>
+  <p class="hint">{{ tab() === 'kpi' ? 'Map this KPI to one KPA. Active KPI weightages under the same KPA cannot exceed 100%. Choose All departments to apply this KPI across the organisation. Choose All designations to apply it to every designation in the selected scope.' : tab() === 'kpa' ? 'Enter the KPA weightage. Active KPA weightages under the same KRA cannot exceed 100%. Choose All departments to apply this KPA across the organisation. Choose All designations to apply it to every designation in the selected scope. A KPA belongs to one KRA and uses that KRA’s scorecard perspective.' : 'Choose All departments to apply this KRA across the organisation. Choose All designations to apply it to every designation in the selected scope. The scorecard perspective mapped here is used when employee goals are assigned.' }}</p>
   <div class="status-row">
     <span>Status</span>
     <mat-slide-toggle [(ngModel)]="draft['isActive']" name="kraActive" color="primary" [disabled]="viewOnly()">{{ draft['isActive'] === false ? 'Inactive' : 'Active' }}</mat-slide-toggle>
@@ -227,9 +367,9 @@
       </tbody>
     </table>
   }
-  @if (draft['id']) {
+  @if (draft['id'] && tab() !== 'kpi') {
     <h3>Mapped KPIs</h3>
-    <p class="hint">KPI weightage total: {{ draft['kpiWeightTotal'] || 0 }}%. Map KPIs from Performance Settings / KPI Library.</p>
+    <p class="hint">KPI weightage total: {{ draft['kpiWeightTotal'] || 0 }}%. Map KPIs from the KPI tab.</p>
     <table>
       <thead><tr><th>KPI Code</th><th>KPI</th><th>Target</th><th>Weight</th><th>Status</th></tr></thead>
       <tbody>
@@ -241,7 +381,7 @@
             <td>{{ kpi['weight'] || '—' }}</td>
             <td>{{ kpi['isActive'] === false ? 'Inactive' : 'Active' }}</td>
           </tr>
-        } @empty { <tr><td class="empty" colspan="5">No KPIs are mapped to this KRA yet.</td></tr> }
+        } @empty { <tr><td class="empty" colspan="5">No KPIs are mapped to this {{ tab() === 'kpa' ? 'KPA' : 'KRA' }} yet.</td></tr> }
       </tbody>
     </table>
   }

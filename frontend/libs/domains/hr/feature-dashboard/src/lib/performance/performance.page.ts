@@ -895,7 +895,7 @@ export class PerformancePage {
 
   protected saveMaster(): void {
     const tab = this.settingsTab();
-    if (['category', 'kpi', 'competency'].includes(tab) && !this.draft['departmentId']) {
+    if (['category', 'competency'].includes(tab) && !this.draft['departmentId']) {
       this.error.set('Choose a department from Department Master.');
       return;
     }
